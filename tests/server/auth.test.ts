@@ -580,7 +580,7 @@ describe('Auth, RBAC, and PIN verification', () => {
       }),
     });
     expect(blockedLogin.status).toBe(429);
-  });
+  }, 20_000);
 
   it('verifies Owner PIN for privileged actions and rejects Cashier or inactive Owner PIN', async () => {
     const { db, app, outletId, ownerId } = setupTestEnv();

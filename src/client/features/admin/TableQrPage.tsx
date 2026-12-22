@@ -225,6 +225,7 @@ export function TableQrPage() {
       });
       return;
     }
+    popup.opener = null;
 
     const svgDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvgText)}`;
     const html = `<!doctype html>
@@ -475,7 +476,7 @@ export function TableQrPage() {
           </>
         }
       >
-        <form id="table-form" onSubmit={handleSaveTable} className="space-y-4">
+        <form id="table-form" onSubmit={handleSaveTable} noValidate className="space-y-4">
           {formError ? (
             <div
               role="alert"

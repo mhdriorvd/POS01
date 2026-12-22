@@ -1067,7 +1067,7 @@ export function MenuRecipePage() {
           </>
         }
       >
-        <form id="category-form" onSubmit={handleSaveCategory} className="space-y-4">
+        <form id="category-form" onSubmit={handleSaveCategory} noValidate className="space-y-4">
           {catError ? (
             <div
               role="alert"
@@ -1149,7 +1149,7 @@ export function MenuRecipePage() {
           </>
         }
       >
-        <form id="product-form" onSubmit={handleSaveProduct} className="space-y-6">
+        <form id="product-form" onSubmit={handleSaveProduct} noValidate className="space-y-6">
           {prodError ? (
             <div
               role="alert"

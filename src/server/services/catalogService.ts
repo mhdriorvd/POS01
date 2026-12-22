@@ -551,7 +551,7 @@ const VALID_CHANNEL_CODES = new Set<DeliveryChannelCode>([
 
 const TABLE_CODE_REGEX = /^[a-z0-9][a-z0-9-_]*$/;
 const DATA_IMAGE_URL_REGEX =
-  /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i;
+  /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i;
 const MAX_DATA_URL_LENGTH = 2_000_000;
 
 function isUniqueConstraintError(err: unknown): boolean {
@@ -580,7 +580,7 @@ function normalizeOptionalUrl(
     return null;
   }
   if (trimmed.startsWith('/')) {
-    if (trimmed.startsWith('//')) {
+    if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
       throw new CatalogError(
         400,
         'INVALID_URL',

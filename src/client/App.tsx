@@ -19,7 +19,7 @@ import { LoginPage } from './features/auth/LoginPage';
 import {
   ApiError,
   authApi,
-  clearAuthToken,
+  setUnauthorizedHandler,
   settingsApi,
   type PublicUserDto,
 } from './lib/api';
@@ -127,17 +127,25 @@ function AdminGuard({
 
   if (checking) {
     return (
-      <div className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
+      >
         <div className="w-full">
           <StateView status="loading" title="Memeriksa sesi masuk..." />
         </div>
-      </div>
+      </main>
     );
   }
 
   if (authError) {
     return (
-      <div className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
+      >
         <div className="w-full">
           <StateView
             status="error"
@@ -147,7 +155,7 @@ function AdminGuard({
             onAction={onRetry}
           />
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -157,7 +165,11 @@ function AdminGuard({
 
   if (user.role !== 'OWNER') {
     return (
-      <div className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
+      >
         <div className="w-full space-y-4">
           <StateView
             status="error"
@@ -167,7 +179,7 @@ function AdminGuard({
             onAction={onLogout}
           />
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -199,7 +211,6 @@ function AppRoutes() {
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        clearAuthToken();
         setUser(null);
       } else {
         setAuthError(
@@ -212,6 +223,18 @@ function AppRoutes() {
       setChecking(false);
     }
   }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      setOutletName('');
+      setAuthError('');
+      navigate('/login', { replace: true });
+    });
+    return () => {
+      setUnauthorizedHandler(null);
+    };
+  }, [navigate]);
 
   useEffect(() => {
     void loadSession();
@@ -233,7 +256,7 @@ function AppRoutes() {
     try {
       await authApi.logout();
     } catch {
-      clearAuthToken();
+      // Tetap bersihkan state lokal agar pengguna keluar ke layar masuk
     } finally {
       setUser(null);
       setOutletName('');

@@ -1,17 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AdminShell } from '../../src/client/features/admin/AdminShell';
+import { CouponSettingsPage } from '../../src/client/features/admin/CouponSettingsPage';
 import { InventoryBatchPage } from '../../src/client/features/admin/InventoryBatchPage';
 import { MenuRecipePage } from '../../src/client/features/admin/MenuRecipePage';
 import { TableQrPage } from '../../src/client/features/admin/TableQrPage';
 import { LoginPage } from '../../src/client/features/auth/LoginPage';
-import { clearAuthToken } from '../../src/client/lib/api';
+import {
+  authApi,
+  catalogApi,
+  setUnauthorizedHandler,
+} from '../../src/client/lib/api';
 
 const originalFetch = globalThis.fetch;
 
 beforeEach(() => {
-  clearAuthToken();
+  setUnauthorizedHandler(null);
+  globalThis.sessionStorage?.clear();
   vi.restoreAllMocks();
 });
 
@@ -318,7 +324,7 @@ describe('Fix Round 1 regression tests', () => {
       },
     ];
 
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input);
       if (url.includes('/api/inventory/ingredients')) {
         return Promise.resolve(jsonResponse({ ingredients: mockIngredients }));
@@ -460,7 +466,7 @@ describe('Fix Round 1 regression tests', () => {
   });
 
   it('loads inactive ingredients, matches server Ojol net margin formula, and clears stale rule fields in MenuRecipePage', async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input);
       if (url.includes('/api/catalog')) {
         return Promise.resolve(
@@ -610,5 +616,369 @@ describe('Fix Round 1 regression tests', () => {
     const ruleSelect = screen.getByLabelText(/Aturan #1/i);
     fireEvent.change(ruleSelect, { target: { value: 'REMOVE' } });
     expect(screen.getByLabelText(/Atau bahan target/i)).toHaveValue('');
+  });
+});
+
+describe('Final fix wave regression tests', () => {
+  it('uses cookie-only credentials without sessionStorage/Bearer and invokes unauthorized handler on non-auth 401', async () => {
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+
+    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/auth/login') {
+        return Promise.resolve(
+          jsonResponse({
+            token: 'raw-secret-token',
+            expiresAt: '2026-12-24T00:00:00.000Z',
+            user: {
+              id: 'u-1',
+              outlet_id: 'out-1',
+              name: 'Pemilik',
+              email: 'owner@kafe.id',
+              role: 'OWNER',
+              is_active: true,
+              has_pin: true,
+              created_at: '2026-12-23T00:00:00.000Z',
+              updated_at: '2026-12-23T00:00:00.000Z',
+            },
+          }),
+        );
+      }
+      if (url === '/api/auth/me') {
+        return Promise.resolve(
+          jsonResponse({ error: 'Belum masuk.', code: 'UNAUTHORIZED' }, 401),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse({ error: 'Sesi berakhir.', code: 'UNAUTHORIZED' }, 401),
+      );
+    });
+    globalThis.fetch = fetchMock;
+
+    await authApi.login('owner@kafe.id', 'rahasia123');
+    expect(globalThis.sessionStorage.length).toBe(0);
+
+    await expect(authApi.me()).rejects.toThrow();
+    expect(onUnauthorized).not.toHaveBeenCalled();
+
+    const catalogCall = catalogApi.getCatalog(true);
+    await expect(catalogCall).rejects.toThrow();
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+
+    const lastInit = fetchMock.mock.calls[2][1] as RequestInit;
+    expect(lastInit.credentials).toBe('include');
+    const hdrs = (lastInit.headers ?? {}) as Record<string, string>;
+    expect(hdrs.Authorization).toBeUndefined();
+  });
+
+  it('rejects /admin-evil redirect targets on LoginPage and allows /admin/tables', async () => {
+    const ownerUser = {
+      id: 'u-1',
+      outlet_id: 'out-1',
+      name: 'Pemilik',
+      email: 'owner@kafe.id',
+      role: 'OWNER',
+      is_active: true,
+      has_pin: true,
+      created_at: '2026-12-23T00:00:00.000Z',
+      updated_at: '2026-12-23T00:00:00.000Z',
+    };
+    globalThis.fetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        jsonResponse({
+          token: 'tok',
+          expiresAt: '2026-12-24T00:00:00.000Z',
+          user: ownerUser,
+        }),
+      ),
+    );
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={[{ pathname: '/login', state: { from: '/admin-evil' } }]}>
+        <Routes>
+          <Route path="/login" element={<LoginPage onLoginSuccess={vi.fn()} />} />
+          <Route path="/admin/inventory" element={<div>Halaman Inventori</div>} />
+          <Route path="/admin-evil" element={<div>Halaman Salah</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'owner@kafe.id' } });
+    fireEvent.change(screen.getByLabelText(/Kata sandi/i), { target: { value: 'rahasia123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Masuk ke sistem/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Halaman Inventori')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Halaman Salah')).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/login', state: { from: '/admin/tables' } }]}>
+        <Routes>
+          <Route path="/login" element={<LoginPage onLoginSuccess={vi.fn()} />} />
+          <Route path="/admin/tables" element={<div>Halaman Meja</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'owner@kafe.id' } });
+    fireEvent.change(screen.getByLabelText(/Kata sandi/i), { target: { value: 'rahasia123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Masuk ke sistem/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Halaman Meja')).toBeInTheDocument();
+    });
+  });
+
+  it('keeps numeric drafts, preserves coupon ISO datetimes, excludes CAFE_COURIER, and keeps canonical order in CouponSettingsPage', async () => {
+    let couponPatchBody: Record<string, unknown> | null = null;
+    let channelPutBody: { channels: Array<{ channelCode: string }> } | null = null;
+
+    const initialTaxRules = [
+      { id: 't1', outletId: 'out-1', orderType: 'DELIVERY', serviceChargePct: 0, taxPct: 10, taxIncludesService: false, updatedAt: '' },
+      { id: 't2', outletId: 'out-1', orderType: 'DINE_IN', serviceChargePct: 5, taxPct: 10, taxIncludesService: true, updatedAt: '' },
+      { id: 't3', outletId: 'out-1', orderType: 'TAKEAWAY', serviceChargePct: 0, taxPct: 10, taxIncludesService: false, updatedAt: '' },
+    ];
+    const initialChannels = [
+      { id: 'c0', outletId: 'out-1', channelCode: 'CAFE_COURIER', displayName: 'Kurir Kafe', isActive: true, defaultMarkupPct: 0, commissionPct: 0, createdAt: '', updatedAt: '' },
+      { id: 'c1', outletId: 'out-1', channelCode: 'GOFOOD', displayName: 'GoFood', isActive: true, defaultMarkupPct: 20, commissionPct: 20, createdAt: '', updatedAt: '' },
+      { id: 'c2', outletId: 'out-1', channelCode: 'GRABFOOD', displayName: 'GrabFood', isActive: true, defaultMarkupPct: 20, commissionPct: 20, createdAt: '', updatedAt: '' },
+      { id: 'c3', outletId: 'out-1', channelCode: 'SHOPEEFOOD', displayName: 'ShopeeFood', isActive: true, defaultMarkupPct: 20, commissionPct: 20, createdAt: '', updatedAt: '' },
+    ];
+
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/catalog/coupons/cpn-1') && init?.method === 'PATCH') {
+        couponPatchBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return Promise.resolve(
+          jsonResponse({
+            coupon: {
+              id: 'cpn-1',
+              outletId: 'out-1',
+              code: 'PAGI10',
+              name: 'Promo Pagi',
+              discountType: 'PERCENT',
+              discountValue: 10,
+              maxDiscountAmount: null,
+              minOrderAmount: 0,
+              channelScope: 'BOTH',
+              quota: null,
+              usedCount: 0,
+              validFrom: '2026-12-01T08:00:00+07:00',
+              validUntil: '2026-12-31T23:59:59+07:00',
+              isActive: true,
+              createdAt: '',
+              updatedAt: '',
+            },
+          }),
+        );
+      }
+      if (url.includes('/api/catalog/coupons')) {
+        return Promise.resolve(
+          jsonResponse({
+            coupons: [
+              {
+                id: 'cpn-1',
+                outletId: 'out-1',
+                code: 'PAGI10',
+                name: 'Promo Pagi',
+                discountType: 'PERCENT',
+                discountValue: 10,
+                maxDiscountAmount: null,
+                minOrderAmount: 0,
+                channelScope: 'BOTH',
+                quota: null,
+                usedCount: 0,
+                validFrom: '2026-12-01T08:00:00+07:00',
+                validUntil: '2026-12-31T23:59:59+07:00',
+                isActive: true,
+                createdAt: '',
+                updatedAt: '',
+              },
+            ],
+          }),
+        );
+      }
+      if (url === '/api/settings/tax-rules' && init?.method === 'PUT') {
+        return Promise.resolve(jsonResponse({ taxRules: initialTaxRules }));
+      }
+      if (url === '/api/settings/delivery-channels' && init?.method === 'PUT') {
+        channelPutBody = JSON.parse(String(init.body)) as { channels: Array<{ channelCode: string }> };
+        return Promise.resolve(
+          jsonResponse({
+            deliveryChannels: [
+              initialChannels[0],
+              initialChannels[1],
+              initialChannels[2],
+              initialChannels[3],
+            ],
+          }),
+        );
+      }
+      if (url === '/api/settings') {
+        return Promise.resolve(
+          jsonResponse({
+            outlet: {
+              id: 'out-1',
+              name: 'Kafe Uji',
+              address: 'Jl. Uji',
+              phone: '0812',
+              logoUrl: null,
+              staticQrisUrl: null,
+              demoPaymentEnabled: false,
+              kdsSlaWarnMin: 5,
+              kdsSlaCriticalMin: 10,
+              printerConfig: {},
+              language: 'id',
+              createdAt: '',
+              updatedAt: '',
+            },
+            taxRules: initialTaxRules,
+            deliveryChannels: initialChannels,
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    render(
+      <MemoryRouter>
+        <CouponSettingsPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('PAGI10')).toBeInTheDocument();
+    });
+
+    // Preserve ISO datetime when unchanged on edit
+    fireEvent.click(screen.getByRole('button', { name: /Ubah/i }));
+    const couponForm = document.getElementById('coupon-form');
+    expect(couponForm).toHaveAttribute('novalidate');
+    fireEvent.click(screen.getByRole('button', { name: /Simpan kupon/i }));
+    await waitFor(() => {
+      expect(couponPatchBody).not.toBeNull();
+    });
+    expect(couponPatchBody!.validFrom).toBe('2026-12-01T08:00:00+07:00');
+    expect(couponPatchBody!.validUntil).toBe('2026-12-31T23:59:59+07:00');
+
+    // Outlet SLA clears cleanly without snapping back to 1
+    fireEvent.click(screen.getByRole('tab', { name: 'Profil Outlet & QRIS' }));
+    const slaInput = screen.getByLabelText(/Peringatan SLA KDS/i);
+    fireEvent.change(slaInput, { target: { value: '' } });
+    expect(slaInput).toHaveValue(null);
+    fireEvent.click(screen.getByRole('button', { name: /Simpan profil outlet/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Batas SLA KDS/i);
+
+    // Tax rules preserve canonical order after save and allow clearing input
+    fireEvent.click(screen.getByRole('tab', { name: 'Pajak & Layanan' }));
+    const taxLabelsBefore = screen.getAllByText(/Makan di Tempat|Bungkus|Antar/);
+    expect(taxLabelsBefore.map((el) => el.textContent)).toEqual([
+      'Makan di Tempat',
+      'Bungkus',
+      'Antar',
+    ]);
+    const svcInput = document.getElementById('tax-svc-DINE_IN') as HTMLInputElement;
+    fireEvent.change(svcInput, { target: { value: '' } });
+    expect(svcInput.value).toBe('');
+    fireEvent.change(svcInput, { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Simpan aturan pajak/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Aturan pajak dan biaya layanan berhasil disimpan/i)).toBeInTheDocument();
+    });
+    expect(
+      screen.getAllByText(/Makan di Tempat|Bungkus|Antar/).map((el) => el.textContent),
+    ).toEqual(['Makan di Tempat', 'Bungkus', 'Antar']);
+
+    // Ojol channels exclude CAFE_COURIER and preserve canonical order after save
+    fireEvent.click(screen.getByRole('tab', { name: 'Channel Ojol' }));
+    expect(screen.queryByText(/Kurir Kafe/i)).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText(/^(GoFood|GrabFood|ShopeeFood) \(/).map((el) => el.textContent?.split(' (')[0]),
+    ).toEqual(['GoFood', 'GrabFood', 'ShopeeFood']);
+    fireEvent.click(screen.getByRole('button', { name: /Simpan pengaturan channel/i }));
+    await waitFor(() => {
+      expect(channelPutBody).not.toBeNull();
+    });
+    expect(channelPutBody!.channels.map((ch) => ch.channelCode)).toEqual([
+      'GOFOOD',
+      'GRABFOOD',
+      'SHOPEEFOOD',
+    ]);
+    expect(
+      screen.getAllByText(/^(GoFood|GrabFood|ShopeeFood) \(/).map((el) => el.textContent?.split(' (')[0]),
+    ).toEqual(['GoFood', 'GrabFood', 'ShopeeFood']);
+  });
+
+  it('clears popup.opener immediately when printing QR sticker and marks #table-form noValidate', async () => {
+    const fakePopup = {
+      opener: window,
+      document: {
+        open: vi.fn(),
+        write: vi.fn(),
+        close: vi.fn(),
+      },
+    };
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(fakePopup as unknown as Window);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:qr-preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/qr-svg')) {
+        return Promise.resolve(
+          new Response('<svg xmlns="http://www.w3.org/2000/svg"></svg>', {
+            status: 200,
+            headers: { 'Content-Type': 'image/svg+xml' },
+          }),
+        );
+      }
+      if (url.includes('/api/catalog/tables')) {
+        return Promise.resolve(
+          jsonResponse({
+            tables: [
+              {
+                id: 'tbl-1',
+                outletId: 'out-1',
+                area: 'Indoor',
+                code: 'T01',
+                label: 'Meja 01',
+                qrToken: 'abcdef1234567890',
+                capacity: 4,
+                status: 'AVAILABLE',
+                isActive: true,
+                createdAt: '',
+                updatedAt: '',
+              },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    render(
+      <MemoryRouter>
+        <TableQrPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Meja 01')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah Meja 01' }));
+    expect(document.getElementById('table-form')).toHaveAttribute('novalidate');
+    fireEvent.click(screen.getByRole('button', { name: 'Batal' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Lihat QR/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Cetak stiker/i })).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Cetak stiker/i }));
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(fakePopup.opener).toBeNull();
   });
 });

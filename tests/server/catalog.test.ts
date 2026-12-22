@@ -774,6 +774,25 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         station: 'BAR',
         priceRp: 18000,
         baseRecipe: [{ ingredientId: ingredient.id, qty: 30 }],
+        variantGroups: [
+          {
+            name: 'Takaran',
+            isRequired: false,
+            variants: [
+              {
+                name: 'Ekstra Sirup',
+                priceDeltaRp: 3000,
+                rules: [
+                  {
+                    ruleType: 'ADD',
+                    ingredientId: ingredient.id,
+                    qty: 10,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
       }),
     });
     expect(prodRes.status).toBe(201);
@@ -913,17 +932,45 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
       ).status,
     ).toBe(403);
 
-    // Cashier allowed on catalog read, override, table read, QR SVG, coupon read, settings read
+    // Cashier allowed on catalog read (redacted), override (redacted), table read, QR SVG, coupon read, settings read
     const catalogGet = await app.request('/api/catalog', {
       headers: cashierHeaders,
     });
     expect(catalogGet.status).toBe(200);
     const catalogBody = (await catalogGet.json()) as {
-      products: Array<{ id: string; isAvailable: boolean }>;
+      products: Array<Record<string, unknown> & {
+        id: string;
+        isAvailable: boolean;
+        variantGroups: Array<{ variants: Array<Record<string, unknown>> }>;
+      }>;
       categories: Array<{ id: string }>;
     };
     expect(catalogBody.categories).toHaveLength(1);
     expect(catalogBody.products).toHaveLength(1);
+    const cashierProd = catalogBody.products[0];
+    expect('estimatedCogsRp' in cashierProd).toBe(false);
+    expect('normalMarginPct' in cashierProd).toBe(false);
+    expect('ojolNetMarginPct' in cashierProd).toBe(false);
+    expect('baseRecipe' in cashierProd).toBe(false);
+    expect(cashierProd.variantGroups[0].variants).toHaveLength(1);
+    expect('rules' in cashierProd.variantGroups[0].variants[0]).toBe(false);
+
+    // Owner GET /api/catalog retains HPP, margins, baseRecipe, and variant rules
+    const ownerCatalogGet = await app.request('/api/catalog', {
+      headers: ownerHeaders,
+    });
+    expect(ownerCatalogGet.status).toBe(200);
+    const ownerCatalogBody = (await ownerCatalogGet.json()) as {
+      products: Array<Record<string, unknown> & {
+        variantGroups: Array<{ variants: Array<Record<string, unknown>> }>;
+      }>;
+    };
+    const ownerProd = ownerCatalogBody.products[0];
+    expect('estimatedCogsRp' in ownerProd).toBe(true);
+    expect('normalMarginPct' in ownerProd).toBe(true);
+    expect('ojolNetMarginPct' in ownerProd).toBe(true);
+    expect('baseRecipe' in ownerProd).toBe(true);
+    expect('rules' in ownerProd.variantGroups[0].variants[0]).toBe(true);
 
     const overrideRes = await app.request(
       `/api/catalog/products/${product.id}/override`,
@@ -935,10 +982,70 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     );
     expect(overrideRes.status).toBe(200);
     const overrideBody = (await overrideRes.json()) as {
-      product: { isAvailable: boolean; manualAvailableOverride: boolean };
+      product: Record<string, unknown> & {
+        isAvailable: boolean;
+        manualAvailableOverride: boolean;
+        variantGroups: Array<{ variants: Array<Record<string, unknown>> }>;
+      };
     };
     expect(overrideBody.product.manualAvailableOverride).toBe(true);
     expect(overrideBody.product.isAvailable).toBe(true);
+    expect('estimatedCogsRp' in overrideBody.product).toBe(false);
+    expect('normalMarginPct' in overrideBody.product).toBe(false);
+    expect('ojolNetMarginPct' in overrideBody.product).toBe(false);
+    expect('baseRecipe' in overrideBody.product).toBe(false);
+    expect('rules' in overrideBody.product.variantGroups[0].variants[0]).toBe(false);
+
+    const ownerOverrideRes = await app.request(
+      `/api/catalog/products/${product.id}/override`,
+      {
+        method: 'PATCH',
+        headers: ownerHeaders,
+        body: JSON.stringify({ manualOverride: true }),
+      },
+    );
+    expect(ownerOverrideRes.status).toBe(200);
+    const ownerOverrideBody = (await ownerOverrideRes.json()) as {
+      product: Record<string, unknown> & {
+        variantGroups: Array<{ variants: Array<Record<string, unknown>> }>;
+      };
+    };
+    expect('estimatedCogsRp' in ownerOverrideBody.product).toBe(true);
+    expect('normalMarginPct' in ownerOverrideBody.product).toBe(true);
+    expect('ojolNetMarginPct' in ownerOverrideBody.product).toBe(true);
+    expect('baseRecipe' in ownerOverrideBody.product).toBe(true);
+    expect('rules' in ownerOverrideBody.product.variantGroups[0].variants[0]).toBe(true);
+
+    // Reject SVG data URL and backslash protocol-relative URL bypass
+    const svgDataRes = await app.request('/api/catalog/products', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        categoryId: category.id,
+        name: 'Produk SVG',
+        productType: 'REGULAR',
+        station: 'BAR',
+        priceRp: 15000,
+        imageUrl: 'data:image/svg+xml;base64,PHN2Zy8+',
+      }),
+    });
+    expect(svgDataRes.status).toBe(400);
+    expect(((await svgDataRes.json()) as { code: string }).code).toBe('INVALID_URL');
+
+    const backslashUrlRes = await app.request('/api/catalog/products', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        categoryId: category.id,
+        name: 'Produk Backslash',
+        productType: 'REGULAR',
+        station: 'BAR',
+        priceRp: 15000,
+        imageUrl: '/\\evil.com/x.png',
+      }),
+    });
+    expect(backslashUrlRes.status).toBe(400);
+    expect(((await backslashUrlRes.json()) as { code: string }).code).toBe('INVALID_URL');
 
     const qrRes = await app.request(
       `/api/catalog/tables/${table.id}/qr-svg`,
@@ -946,6 +1053,8 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     );
     expect(qrRes.status).toBe(200);
     expect(qrRes.headers.get('content-type')).toContain('image/svg+xml');
+    expect(qrRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(qrRes.headers.get('content-security-policy')).toBe("default-src 'none'");
     const qrSvg = await qrRes.text();
     expect(qrSvg).toContain('<svg');
 

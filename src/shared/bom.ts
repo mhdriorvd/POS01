@@ -56,12 +56,14 @@ function matchesRuleTarget(line: WorkingRecipeLine, rule: VariantRecipeRule): bo
   return false;
 }
 
+const STOCK_EPSILON = 1e-9;
+
 function hasSufficientStock(
   usage: Map<string, number>,
   stockByIngredient: Map<string, number>
 ): boolean {
   for (const [ingredientId, neededQty] of usage) {
-    if ((stockByIngredient.get(ingredientId) ?? 0) < neededQty) {
+    if ((stockByIngredient.get(ingredientId) ?? 0) + STOCK_EPSILON < neededQty) {
       return false;
     }
   }

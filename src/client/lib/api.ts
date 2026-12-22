@@ -21,37 +21,10 @@ export class ApiError extends Error {
   }
 }
 
-const TOKEN_STORAGE_KEY = 'pos01_auth_token';
-let memoryToken: string | null = null;
+let unauthorizedHandler: (() => void) | null = null;
 
-export function getAuthToken(): string | null {
-  if (memoryToken) {
-    return memoryToken;
-  }
-  try {
-    const stored = globalThis.sessionStorage?.getItem(TOKEN_STORAGE_KEY) ?? null;
-    memoryToken = stored;
-    return stored;
-  } catch {
-    return null;
-  }
-}
-
-export function setAuthToken(token: string | null): void {
-  memoryToken = token;
-  try {
-    if (token) {
-      globalThis.sessionStorage?.setItem(TOKEN_STORAGE_KEY, token);
-    } else {
-      globalThis.sessionStorage?.removeItem(TOKEN_STORAGE_KEY);
-    }
-  } catch {
-    // Abaikan jika sessionStorage tidak tersedia
-  }
-}
-
-export function clearAuthToken(): void {
-  setAuthToken(null);
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
 }
 
 interface RequestOptions {
@@ -65,10 +38,6 @@ function buildHeaders(hasBody: boolean): HeadersInit {
   const headers: Record<string, string> = {};
   if (hasBody) {
     headers['Content-Type'] = 'application/json';
-  }
-  const token = getAuthToken();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
   }
   return headers;
 }
@@ -123,6 +92,14 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
       }
     } catch {
       // Gunakan pesan default berbahasa Indonesia
+    }
+    const pathname = path.split('?')[0];
+    if (
+      response.status === 401 &&
+      pathname !== '/api/auth/login' &&
+      pathname !== '/api/auth/me'
+    ) {
+      unauthorizedHandler?.();
     }
     throw new ApiError(response.status, code, message);
   }
@@ -183,20 +160,14 @@ export interface UpdateUserPayload {
 }
 
 export const authApi = {
-  async login(email: string, password: string): Promise<AuthTokenDto> {
-    const result = await apiRequest<AuthTokenDto>('/api/auth/login', {
+  login(email: string, password: string): Promise<AuthTokenDto> {
+    return apiRequest<AuthTokenDto>('/api/auth/login', {
       method: 'POST',
       body: { email, password },
     });
-    setAuthToken(result.token);
-    return result;
   },
   async logout(): Promise<void> {
-    try {
-      await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
-    } finally {
-      clearAuthToken();
-    }
+    await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
   },
   me(): Promise<{ user: PublicUserDto }> {
     return apiRequest<{ user: PublicUserDto }>('/api/auth/me');
@@ -690,6 +661,7 @@ export interface CatalogResponseDto {
   categories: CategoryDto[];
   products: CatalogProductDto[];
   deliveryChannels: DeliveryChannelDto[];
+  taxRules?: TaxRuleDto[];
 }
 
 export const catalogApi = {
@@ -723,8 +695,8 @@ export const catalogApi = {
       },
     );
   },
-  deleteCategory(id: string): Promise<{ deleted: boolean }> {
-    return apiRequest<{ deleted: boolean }>(
+  deleteCategory(id: string): Promise<{ deletedId: string }> {
+    return apiRequest<{ deletedId: string }>(
       `/api/catalog/categories/${encodeURIComponent(id)}`,
       {
         method: 'DELETE',
@@ -854,6 +826,7 @@ export const settingsApi = {
     demoPaymentEnabled?: boolean;
     kdsSlaWarnMin?: number;
     kdsSlaCriticalMin?: number;
+    printerConfig?: Record<string, unknown>;
     language?: string;
   }): Promise<{ outlet: OutletProfileDto }> {
     return apiRequest<{ outlet: OutletProfileDto }>('/api/settings/outlet', {

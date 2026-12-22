@@ -21,8 +21,15 @@ export function formatRupiah(amount: number): string {
   return rounded < 0 ? `-Rp${absFormatted}` : `Rp${absFormatted}`;
 }
 
+const SQLITE_UTC_TIMESTAMP_REGEX =
+  /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/;
+
 export function formatDateTimeWib(iso: string): string {
-  const date = new Date(iso);
+  const trimmed = iso.trim();
+  const normalized = SQLITE_UTC_TIMESTAMP_REGEX.test(trimmed)
+    ? `${trimmed.replace(' ', 'T')}Z`
+    : trimmed;
+  const date = new Date(normalized);
   if (Number.isNaN(date.getTime())) {
     return iso;
   }

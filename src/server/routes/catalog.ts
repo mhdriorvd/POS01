@@ -20,6 +20,7 @@ import {
   updateCoupon,
   updateProduct,
   updateTable,
+  type CatalogProductRecord,
 } from '../services/catalogService';
 
 const FIELD_LABELS_ID: Record<string, string> = {
@@ -540,6 +541,24 @@ function parseIncludeInactive(c: Context<AppEnv>): boolean {
   return param === undefined ? true : param !== 'false';
 }
 
+function redactProductForNonOwner(product: CatalogProductRecord) {
+  const {
+    estimatedCogsRp: _estimatedCogsRp,
+    normalMarginPct: _normalMarginPct,
+    ojolNetMarginPct: _ojolNetMarginPct,
+    baseRecipe: _baseRecipe,
+    variantGroups,
+    ...rest
+  } = product;
+  return {
+    ...rest,
+    variantGroups: variantGroups.map((group) => ({
+      ...group,
+      variants: group.variants.map(({ rules: _rules, ...variant }) => variant),
+    })),
+  };
+}
+
 export function createCatalogRoutes(): Hono<AppEnv> {
   const router = new Hono<AppEnv>();
 
@@ -548,6 +567,15 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     const catalog = getCatalogWithAvailability(c.get('db'), user.outletId, {
       includeInactive: parseIncludeInactive(c),
     });
+    if (user.role !== 'OWNER') {
+      return c.json(
+        {
+          ...catalog,
+          products: catalog.products.map(redactProductForNonOwner),
+        },
+        200,
+      );
+    }
     return c.json(catalog, 200);
   });
 
@@ -700,7 +728,15 @@ export function createCatalogRoutes(): Hono<AppEnv> {
           c.req.param('id').trim(),
           parsed.data.manualOverride,
         );
-        return c.json({ product }, 200);
+        return c.json(
+          {
+            product:
+              user.role === 'OWNER'
+                ? product
+                : redactProductForNonOwner(product),
+          },
+          200,
+        );
       } catch (err) {
         return handleCatalogError(c, err);
       }
@@ -795,6 +831,8 @@ export function createCatalogRoutes(): Hono<AppEnv> {
         return c.body(svg, 200, {
           'Content-Type': 'image/svg+xml; charset=utf-8',
           'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'",
         });
       } catch (err) {
         return handleCatalogError(c, err);

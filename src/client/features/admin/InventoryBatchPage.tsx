@@ -904,6 +904,7 @@ export function InventoryBatchPage() {
           ) : (
             <form
               onSubmit={handleStockInSubmit}
+              noValidate
               className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
             >
               <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
@@ -1056,6 +1057,7 @@ export function InventoryBatchPage() {
               {/* Editor Formula Sub-Resep */}
               <form
                 onSubmit={handleSaveFormula}
+                noValidate
                 className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
               >
                 <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
@@ -1204,6 +1206,7 @@ export function InventoryBatchPage() {
               {/* Produksi Batch */}
               <form
                 onSubmit={handleProduceBatch}
+                noValidate
                 className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
               >
                 <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
@@ -1336,6 +1339,7 @@ export function InventoryBatchPage() {
             <div className="grid gap-6 xl:grid-cols-2">
           <form
             onSubmit={handleOpnameSubmit}
+            noValidate
             className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1481,6 +1485,7 @@ export function InventoryBatchPage() {
 
           <form
             onSubmit={handleWasteSubmit}
+            noValidate
             className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
           >
             <div>
@@ -1705,7 +1710,7 @@ export function InventoryBatchPage() {
           </>
         }
       >
-        <form id="ingredient-form" onSubmit={handleSaveIngredient} className="space-y-4">
+        <form id="ingredient-form" onSubmit={handleSaveIngredient} noValidate className="space-y-4">
           {formError ? (
             <div
               role="alert"

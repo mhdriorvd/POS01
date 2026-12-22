@@ -37,6 +37,13 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'staff', label: 'Staf & PIN' },
 ];
 
+const ORDER_TYPE_ORDER: OrderType[] = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
+const OJOL_CHANNEL_ORDER: DeliveryChannelCode[] = [
+  'GOFOOD',
+  'GRABFOOD',
+  'SHOPEEFOOD',
+];
+
 const ORDER_TYPE_LABELS: Record<OrderType, string> = {
   DINE_IN: 'Makan di Tempat',
   TAKEAWAY: 'Bungkus',
@@ -49,6 +56,62 @@ const CHANNEL_LABELS: Record<DeliveryChannelCode, string> = {
   SHOPEEFOOD: 'ShopeeFood',
   CAFE_COURIER: 'Kurir Kafe',
 };
+
+interface TaxRuleDraft {
+  orderType: OrderType;
+  serviceChargePct: string;
+  taxPct: string;
+  taxIncludesService: boolean;
+}
+
+interface DeliveryChannelDraft {
+  channelCode: DeliveryChannelCode;
+  displayName: string;
+  isActive: boolean;
+  defaultMarkupPct: string;
+  commissionPct: string;
+}
+
+function buildOrderedTaxRuleDrafts(rules: TaxRuleDto[]): TaxRuleDraft[] {
+  const taxMap = new Map(rules.map((r) => [r.orderType, r]));
+  return ORDER_TYPE_ORDER.map((orderType) => {
+    const found = taxMap.get(orderType);
+    return {
+      orderType,
+      serviceChargePct: String(found?.serviceChargePct ?? 0),
+      taxPct: String(found?.taxPct ?? 0),
+      taxIncludesService: found?.taxIncludesService ?? false,
+    };
+  });
+}
+
+function buildOrderedChannelDrafts(
+  channels: DeliveryChannelDto[],
+): DeliveryChannelDraft[] {
+  const chMap = new Map(channels.map((ch) => [ch.channelCode, ch]));
+  return OJOL_CHANNEL_ORDER.map((channelCode) => {
+    const found = chMap.get(channelCode);
+    return {
+      channelCode,
+      displayName: found?.displayName ?? CHANNEL_LABELS[channelCode],
+      isActive: found?.isActive ?? false,
+      defaultMarkupPct: String(found?.defaultMarkupPct ?? 0),
+      commissionPct: String(found?.commissionPct ?? 0),
+    };
+  });
+}
+
+function parseDraftPct(raw: string): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return Number.NaN;
+  return Number(trimmed);
+}
+
+function formatDraftPctForHeading(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return formatPct(0);
+  return formatPct(Number(trimmed));
+}
 
 const ROLE_LABELS: Record<Role, string> = {
   OWNER: 'Pemilik',
@@ -78,6 +141,8 @@ interface CouponFormState {
   quota: string;
   validFrom: string;
   validUntil: string;
+  origValidFrom: string | null;
+  origValidUntil: string | null;
   isActive: boolean;
 }
 
@@ -93,6 +158,8 @@ const EMPTY_COUPON_FORM: CouponFormState = {
   quota: '',
   validFrom: '',
   validUntil: '',
+  origValidFrom: null,
+  origValidUntil: null,
   isActive: true,
 };
 
@@ -163,8 +230,9 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
   const [loadingSettings, setLoadingSettings] = useState(true);
   const [settingsError, setSettingsError] = useState('');
   const [outlet, setOutlet] = useState<OutletProfileDto | null>(null);
-  const [taxRules, setTaxRules] = useState<TaxRuleDto[]>([]);
-  const [channels, setChannels] = useState<DeliveryChannelDto[]>([]);
+  const [outletSlaDraft, setOutletSlaDraft] = useState({ warn: '', critical: '' });
+  const [taxRules, setTaxRules] = useState<TaxRuleDraft[]>([]);
+  const [channels, setChannels] = useState<DeliveryChannelDraft[]>([]);
   const [savingOutlet, setSavingOutlet] = useState(false);
   const [savingTax, setSavingTax] = useState(false);
   const [savingChannels, setSavingChannels] = useState(false);
@@ -201,45 +269,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
     try {
       const res = await settingsApi.getSettings();
       setOutlet(res.outlet);
-      const orderOrder: OrderType[] = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
-      const taxMap = new Map(res.taxRules.map((r) => [r.orderType, r]));
-      setTaxRules(
-        orderOrder.map(
-          (ot) =>
-            taxMap.get(ot) ?? {
-              id: ot,
-              outletId: res.outlet.id,
-              orderType: ot,
-              serviceChargePct: 0,
-              taxPct: 0,
-              taxIncludesService: false,
-              updatedAt: '',
-            },
-        ),
-      );
-      const chOrder: DeliveryChannelCode[] = [
-        'GOFOOD',
-        'GRABFOOD',
-        'SHOPEEFOOD',
-        'CAFE_COURIER',
-      ];
-      const chMap = new Map(res.deliveryChannels.map((ch) => [ch.channelCode, ch]));
-      setChannels(
-        chOrder.map(
-          (code) =>
-            chMap.get(code) ?? {
-              id: code,
-              outletId: res.outlet.id,
-              channelCode: code,
-              displayName: CHANNEL_LABELS[code],
-              isActive: false,
-              defaultMarkupPct: 0,
-              commissionPct: 0,
-              createdAt: '',
-              updatedAt: '',
-            },
-        ),
-      );
+      setOutletSlaDraft({
+        warn: String(res.outlet.kdsSlaWarnMin),
+        critical: String(res.outlet.kdsSlaCriticalMin),
+      });
+      setTaxRules(buildOrderedTaxRuleDrafts(res.taxRules));
+      setChannels(buildOrderedChannelDrafts(res.deliveryChannels));
     } catch (err) {
       setSettingsError(getErrorMessage(err, 'Pengaturan outlet gagal dimuat dari server.'));
     } finally {
@@ -292,6 +327,8 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       quota: coupon.quota !== null ? String(coupon.quota) : '',
       validFrom: coupon.validFrom ? coupon.validFrom.slice(0, 10) : '',
       validUntil: coupon.validUntil ? coupon.validUntil.slice(0, 10) : '',
+      origValidFrom: coupon.validFrom,
+      origValidUntil: coupon.validUntil,
       isActive: coupon.isActive,
     });
     setCouponFormError('');
@@ -329,6 +366,21 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       return setCouponFormError('Kuota harus bilangan bulat non-negatif.');
     }
 
+    const trimmedValidFrom = couponForm.validFrom.trim();
+    const trimmedValidUntil = couponForm.validUntil.trim();
+    const validFrom = !trimmedValidFrom
+      ? null
+      : couponForm.origValidFrom &&
+          trimmedValidFrom === couponForm.origValidFrom.slice(0, 10)
+        ? couponForm.origValidFrom
+        : trimmedValidFrom;
+    const validUntil = !trimmedValidUntil
+      ? null
+      : couponForm.origValidUntil &&
+          trimmedValidUntil === couponForm.origValidUntil.slice(0, 10)
+        ? couponForm.origValidUntil
+        : trimmedValidUntil;
+
     const payload = {
       code,
       name,
@@ -338,8 +390,8 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       minOrderAmount,
       channelScope: couponForm.channelScope,
       quota,
-      validFrom: couponForm.validFrom.trim() || null,
-      validUntil: couponForm.validUntil.trim() || null,
+      validFrom,
+      validUntil,
       isActive: couponForm.isActive,
     };
 
@@ -384,8 +436,20 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
     if (!outlet.name.trim()) {
       return setBanner({ kind: 'error', text: 'Nama outlet wajib diisi.' });
     }
-    if (outlet.kdsSlaWarnMin <= 0 || outlet.kdsSlaCriticalMin <= 0) {
-      return setBanner({ kind: 'error', text: 'Batas SLA KDS harus lebih dari 0 menit.' });
+    const warnRaw = outletSlaDraft.warn.trim();
+    const criticalRaw = outletSlaDraft.critical.trim();
+    const kdsSlaWarnMin = warnRaw ? Number(warnRaw) : Number.NaN;
+    const kdsSlaCriticalMin = criticalRaw ? Number(criticalRaw) : Number.NaN;
+    if (
+      !Number.isInteger(kdsSlaWarnMin) ||
+      kdsSlaWarnMin <= 0 ||
+      !Number.isInteger(kdsSlaCriticalMin) ||
+      kdsSlaCriticalMin <= 0
+    ) {
+      return setBanner({
+        kind: 'error',
+        text: 'Batas SLA KDS harus berupa bilangan bulat lebih dari 0 menit.',
+      });
     }
 
     setSavingOutlet(true);
@@ -397,10 +461,14 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
         logoUrl: outlet.logoUrl?.trim() || null,
         staticQrisUrl: outlet.staticQrisUrl?.trim() || null,
         demoPaymentEnabled: outlet.demoPaymentEnabled,
-        kdsSlaWarnMin: outlet.kdsSlaWarnMin,
-        kdsSlaCriticalMin: outlet.kdsSlaCriticalMin,
+        kdsSlaWarnMin,
+        kdsSlaCriticalMin,
       });
       setOutlet(res.outlet);
+      setOutletSlaDraft({
+        warn: String(res.outlet.kdsSlaWarnMin),
+        critical: String(res.outlet.kdsSlaCriticalMin),
+      });
       onOutletNameChange?.(res.outlet.name);
       setBanner({ kind: 'success', text: 'Profil outlet dan konfigurasi QRIS berhasil disimpan.' });
     } catch (err) {
@@ -414,17 +482,44 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
   async function handleSaveTax(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBanner(null);
+
+    const parsedRules: {
+      orderType: OrderType;
+      serviceChargePct: number;
+      taxPct: number;
+      taxIncludesService: boolean;
+    }[] = [];
+    for (const rule of taxRules) {
+      const serviceChargePct = parseDraftPct(rule.serviceChargePct);
+      const taxPct = parseDraftPct(rule.taxPct);
+      if (
+        !Number.isFinite(serviceChargePct) ||
+        serviceChargePct < 0 ||
+        serviceChargePct > 100
+      ) {
+        return setBanner({
+          kind: 'error',
+          text: `Service charge untuk ${ORDER_TYPE_LABELS[rule.orderType]} harus berupa angka 0 sampai 100.`,
+        });
+      }
+      if (!Number.isFinite(taxPct) || taxPct < 0 || taxPct > 100) {
+        return setBanner({
+          kind: 'error',
+          text: `Pajak PB1 untuk ${ORDER_TYPE_LABELS[rule.orderType]} harus berupa angka 0 sampai 100.`,
+        });
+      }
+      parsedRules.push({
+        orderType: rule.orderType,
+        serviceChargePct,
+        taxPct,
+        taxIncludesService: rule.taxIncludesService,
+      });
+    }
+
     setSavingTax(true);
     try {
-      const res = await settingsApi.updateTaxRules(
-        taxRules.map((rule) => ({
-          orderType: rule.orderType,
-          serviceChargePct: Number(rule.serviceChargePct),
-          taxPct: Number(rule.taxPct),
-          taxIncludesService: rule.taxIncludesService,
-        })),
-      );
-      setTaxRules(res.taxRules);
+      const res = await settingsApi.updateTaxRules(parsedRules);
+      setTaxRules(buildOrderedTaxRuleDrafts(res.taxRules));
       setBanner({ kind: 'success', text: 'Aturan pajak dan biaya layanan berhasil disimpan.' });
     } catch (err) {
       setBanner({ kind: 'error', text: getErrorMessage(err, 'Gagal menyimpan aturan pajak.') });
@@ -437,18 +532,46 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
   async function handleSaveChannels(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBanner(null);
+
+    const parsedChannels: {
+      channelCode: DeliveryChannelCode;
+      displayName: string;
+      isActive: boolean;
+      defaultMarkupPct: number;
+      commissionPct: number;
+    }[] = [];
+    for (const ch of channels) {
+      const defaultMarkupPct = parseDraftPct(ch.defaultMarkupPct);
+      const commissionPct = parseDraftPct(ch.commissionPct);
+      if (!Number.isFinite(defaultMarkupPct) || defaultMarkupPct < 0) {
+        return setBanner({
+          kind: 'error',
+          text: `Markup default untuk ${CHANNEL_LABELS[ch.channelCode]} harus berupa angka non-negatif.`,
+        });
+      }
+      if (
+        !Number.isFinite(commissionPct) ||
+        commissionPct < 0 ||
+        commissionPct > 100
+      ) {
+        return setBanner({
+          kind: 'error',
+          text: `Komisi platform untuk ${CHANNEL_LABELS[ch.channelCode]} harus berupa angka 0 sampai 100.`,
+        });
+      }
+      parsedChannels.push({
+        channelCode: ch.channelCode,
+        displayName: ch.displayName.trim() || CHANNEL_LABELS[ch.channelCode],
+        isActive: ch.isActive,
+        defaultMarkupPct,
+        commissionPct,
+      });
+    }
+
     setSavingChannels(true);
     try {
-      const res = await settingsApi.updateDeliveryChannels(
-        channels.map((ch) => ({
-          channelCode: ch.channelCode,
-          displayName: ch.displayName.trim() || CHANNEL_LABELS[ch.channelCode],
-          isActive: ch.isActive,
-          defaultMarkupPct: Number(ch.defaultMarkupPct),
-          commissionPct: Number(ch.commissionPct),
-        })),
-      );
-      setChannels(res.deliveryChannels);
+      const res = await settingsApi.updateDeliveryChannels(parsedChannels);
+      setChannels(buildOrderedChannelDrafts(res.deliveryChannels));
       setBanner({
         kind: 'success',
         text: 'Pengaturan markup dan komisi channel ojol berhasil disimpan.',
@@ -763,6 +886,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           ) : (
             <form
               onSubmit={handleSaveOutlet}
+              noValidate
               className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
             >
               <h2 className="text-[1.125rem] font-bold">Profil Outlet & QRIS Statis</h2>
@@ -807,9 +931,9 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                   type="number"
                   step="1"
                   min="1"
-                  value={String(outlet.kdsSlaWarnMin)}
+                  value={outletSlaDraft.warn}
                   onChange={(event) =>
-                    setOutlet({ ...outlet, kdsSlaWarnMin: Number(event.target.value || 1) })
+                    setOutletSlaDraft((prev) => ({ ...prev, warn: event.target.value }))
                   }
                 />
                 <LabeledInput
@@ -818,9 +942,9 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                   type="number"
                   step="1"
                   min="1"
-                  value={String(outlet.kdsSlaCriticalMin)}
+                  value={outletSlaDraft.critical}
                   onChange={(event) =>
-                    setOutlet({ ...outlet, kdsSlaCriticalMin: Number(event.target.value || 1) })
+                    setOutletSlaDraft((prev) => ({ ...prev, critical: event.target.value }))
                   }
                 />
               </div>
@@ -869,6 +993,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           ) : (
             <form
               onSubmit={handleSaveTax}
+              noValidate
               className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
             >
               <h2 className="text-[1.125rem] font-bold">Pajak PB1 & Biaya Layanan per Tipe Pesanan</h2>
@@ -891,12 +1016,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                         step="any"
                         min="0"
                         max="100"
-                        value={String(rule.serviceChargePct)}
+                        value={rule.serviceChargePct}
                         onChange={(event) =>
                           setTaxRules((prev) =>
                             prev.map((item) =>
                               item.orderType === rule.orderType
-                                ? { ...item, serviceChargePct: Number(event.target.value || 0) }
+                                ? { ...item, serviceChargePct: event.target.value }
                                 : item,
                             ),
                           )
@@ -909,12 +1034,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                         step="any"
                         min="0"
                         max="100"
-                        value={String(rule.taxPct)}
+                        value={rule.taxPct}
                         onChange={(event) =>
                           setTaxRules((prev) =>
                             prev.map((item) =>
                               item.orderType === rule.orderType
-                                ? { ...item, taxPct: Number(event.target.value || 0) }
+                                ? { ...item, taxPct: event.target.value }
                                 : item,
                             ),
                           )
@@ -974,6 +1099,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           ) : (
             <form
               onSubmit={handleSaveChannels}
+              noValidate
               className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
             >
               <h2 className="text-[1.125rem] font-bold">Markup & Komisi Channel Pengiriman</h2>
@@ -989,8 +1115,8 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-[1rem] font-bold">
-                        {CHANNEL_LABELS[ch.channelCode]} ({formatPct(ch.defaultMarkupPct)} markup /{' '}
-                        {formatPct(ch.commissionPct)} komisi)
+                        {CHANNEL_LABELS[ch.channelCode]} ({formatDraftPctForHeading(ch.defaultMarkupPct)} markup /{' '}
+                        {formatDraftPctForHeading(ch.commissionPct)} komisi)
                       </p>
                       <label className="flex min-h-[48px] items-center gap-2 text-[0.875rem] font-medium">
                         <input
@@ -1031,12 +1157,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                         type="number"
                         step="any"
                         min="0"
-                        value={String(ch.defaultMarkupPct)}
+                        value={ch.defaultMarkupPct}
                         onChange={(event) =>
                           setChannels((prev) =>
                             prev.map((item) =>
                               item.channelCode === ch.channelCode
-                                ? { ...item, defaultMarkupPct: Number(event.target.value || 0) }
+                                ? { ...item, defaultMarkupPct: event.target.value }
                                 : item,
                             ),
                           )
@@ -1049,12 +1175,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                         step="any"
                         min="0"
                         max="100"
-                        value={String(ch.commissionPct)}
+                        value={ch.commissionPct}
                         onChange={(event) =>
                           setChannels((prev) =>
                             prev.map((item) =>
                               item.channelCode === ch.channelCode
-                                ? { ...item, commissionPct: Number(event.target.value || 0) }
+                                ? { ...item, commissionPct: event.target.value }
                                 : item,
                             ),
                           )
@@ -1181,7 +1307,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           </>
         }
       >
-        <form id="coupon-form" onSubmit={handleSaveCoupon} className="space-y-4">
+        <form id="coupon-form" onSubmit={handleSaveCoupon} noValidate className="space-y-4">
           {couponFormError ? (
             <div
               role="alert"
@@ -1352,7 +1478,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           </>
         }
       >
-        <form id="staff-form" onSubmit={handleSaveStaff} className="space-y-4">
+        <form id="staff-form" onSubmit={handleSaveStaff} noValidate className="space-y-4">
           {staffFormError ? (
             <div
               role="alert"

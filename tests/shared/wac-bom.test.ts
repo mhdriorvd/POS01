@@ -334,6 +334,31 @@ describe('Alternative-variant and Combo Auto-Habis (RF-1.3)', () => {
     ).toEqual({ isAvailable: false, unavailableVariantIds: [] });
   });
 
+  it('guards floating-point precision when SCALE 1.1 matches exact stock (100 ml * 1.1 vs 110 ml)', () => {
+    const res = evaluateProductAvailability(
+      {
+        productType: 'REGULAR',
+        manualOverride: false,
+        baseRecipe: [{ ingredientId: 'milk', qty: 100, roleTag: 'MILK' }],
+        requiredVariantGroups: [
+          {
+            id: 'vg-size',
+            variants: [
+              {
+                id: 'v-scaled',
+                rules: [
+                  { ruleType: 'SCALE', targetRoleTag: 'MILK', scaleFactor: 1.1 },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      new Map([['milk', 110]])
+    );
+    expect(res).toEqual({ isAvailable: true, unavailableVariantIds: [] });
+  });
+
   it('respects manualOverride=true regardless of zero stock or unavailable combo components', () => {
     expect(
       evaluateProductAvailability(

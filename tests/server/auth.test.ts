@@ -651,8 +651,12 @@ describe('Auth, RBAC, and PIN verification', () => {
       body: JSON.stringify({ pin: '5678' }),
     });
     expect(cashierPinRejected.status).toBe(401);
-    const rejBody = (await cashierPinRejected.json()) as { valid: boolean };
+    const rejBody = (await cashierPinRejected.json()) as {
+      valid: boolean;
+      code?: string;
+    };
     expect(rejBody.valid).toBe(false);
+    expect(rejBody.code).toBe('INVALID_OWNER_PIN');
 
     const invalidPinFormat = await app.request('/api/auth/verify-owner-pin', {
       method: 'POST',

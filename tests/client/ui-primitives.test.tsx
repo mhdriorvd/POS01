@@ -25,6 +25,18 @@ describe('formatRupiah and formatDateTimeWib', () => {
     expect(midnightWib).toContain('WIB');
     expect(midnightWib).not.toContain('24.15');
   });
+
+  it('normalizes bare SQLite UTC timestamps to WIB (UTC+7)', () => {
+    const sqliteFormatted = formatDateTimeWib('2026-12-23 02:30:00');
+    expect(sqliteFormatted).toContain('23 Des 2026');
+    expect(sqliteFormatted).toContain('09.30');
+    expect(sqliteFormatted).toContain('WIB');
+
+    const sqliteMsFormatted = formatDateTimeWib('2026-12-23 02:30:00.500');
+    expect(sqliteMsFormatted).toContain('23 Des 2026');
+    expect(sqliteMsFormatted).toContain('09.30');
+    expect(sqliteMsFormatted).toContain('WIB');
+  });
 });
 
 describe('Button', () => {

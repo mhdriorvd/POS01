@@ -58,7 +58,8 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       const stateFrom = (location.state as { from?: string } | null)?.from;
       if (result.user.role === 'OWNER') {
         const target =
-          typeof stateFrom === 'string' && stateFrom.startsWith('/admin')
+          typeof stateFrom === 'string' &&
+          (stateFrom === '/admin' || stateFrom.startsWith('/admin/'))
             ? stateFrom
             : '/admin/inventory';
         navigate(target, { replace: true });

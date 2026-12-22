@@ -891,13 +891,18 @@ export function recomputeProductAvailabilityForOutlet(
     return opts;
   }
 
+  const STOCK_EPSILON = 1e-9;
+
   function hasStockForScaledUsage(
     usage: Map<string, number>,
     quantity: number,
     remainingStock: Map<string, number>,
   ): boolean {
     for (const [ingredientId, unitQty] of usage) {
-      if ((remainingStock.get(ingredientId) ?? 0) < unitQty * quantity) {
+      if (
+        (remainingStock.get(ingredientId) ?? 0) + STOCK_EPSILON <
+        unitQty * quantity
+      ) {
         return false;
       }
     }
@@ -959,11 +964,14 @@ export function recomputeProductAvailabilityForOutlet(
       ) {
         continue;
       }
-      // Subtract scaled usage for backtracking check across combo items
+      // Save exact prior stock before subtracting scaled usage to prevent floating-point drift on restore
+      const previousEntries: Array<[string, number | undefined]> = [];
       for (const [ingredientId, unitQty] of optionUsage) {
+        const prev = remainingStock.get(ingredientId);
+        previousEntries.push([ingredientId, prev]);
         remainingStock.set(
           ingredientId,
-          (remainingStock.get(ingredientId) ?? 0) - unitQty * current.quantity,
+          (prev ?? 0) - unitQty * current.quantity,
         );
       }
       const satisfied = canSatisfyFlattenedCombo(
@@ -971,12 +979,13 @@ export function recomputeProductAvailabilityForOutlet(
         remainingStock,
         index + 1,
       );
-      // Restore stock before returning or trying the next option
-      for (const [ingredientId, unitQty] of optionUsage) {
-        remainingStock.set(
-          ingredientId,
-          (remainingStock.get(ingredientId) ?? 0) + unitQty * current.quantity,
-        );
+      // Restore exact previous stock before returning or trying the next option
+      for (const [ingredientId, prev] of previousEntries) {
+        if (prev === undefined) {
+          remainingStock.delete(ingredientId);
+        } else {
+          remainingStock.set(ingredientId, prev);
+        }
       }
       if (satisfied) {
         return true;
@@ -1526,6 +1535,19 @@ export function recordStockOpname(
       'VALIDATION_ERROR',
       'Minimal satu bahan harus dimasukkan untuk stok opname.',
     );
+  }
+
+  const seenIngredientIds = new Set<string>();
+  for (const item of input.items) {
+    const normalizedId = item.ingredientId.trim();
+    if (seenIngredientIds.has(normalizedId)) {
+      throw new InventoryError(
+        400,
+        'DUPLICATE_OPNAME_INGREDIENT',
+        'Bahan tidak boleh dipilih lebih dari sekali dalam satu stok opname.',
+      );
+    }
+    seenIngredientIds.add(normalizedId);
   }
 
   return withTransaction(db, () => {

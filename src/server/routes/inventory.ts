@@ -271,7 +271,11 @@ export function createInventoryRoutes(): Hono<AppEnv> {
       includeInactive,
       search,
     });
-    return c.json({ ingredients }, 200);
+    const payloadIngredients =
+      user.role === 'OWNER'
+        ? ingredients
+        : ingredients.map(({ wacCostMicros: _wacCostMicros, ...rest }) => rest);
+    return c.json({ ingredients: payloadIngredients }, 200);
   });
 
   router.post('/ingredients', requireAuth(['OWNER']), async (c) => {

@@ -333,7 +333,11 @@ export function createAuthRoutes(): Hono<AppEnv> {
     if (!result.valid) {
       limiter.recordFailure(rateKey);
       return c.json(
-        { valid: false, error: 'PIN Pemilik tidak valid.' },
+        {
+          valid: false,
+          code: 'INVALID_OWNER_PIN',
+          error: 'PIN Pemilik tidak valid.',
+        },
         401,
       );
     }

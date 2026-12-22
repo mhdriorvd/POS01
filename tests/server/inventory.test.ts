@@ -600,15 +600,33 @@ describe('Inventory & Sub-Recipe Batch Production', () => {
       ingredient: { id: string };
     };
 
-    // Cashier can GET /ingredients
+    // Cashier can GET /ingredients, without sensitive wacCostMicros
     const cashierGet = await app.request('/api/inventory/ingredients', {
       headers: { Authorization: `Bearer ${cashierToken}` },
     });
     expect(cashierGet.status).toBe(200);
     const cashierGetBody = (await cashierGet.json()) as {
-      ingredients: unknown[];
+      ingredients: Array<Record<string, unknown>>;
     };
     expect(cashierGetBody.ingredients).toHaveLength(2);
+    for (const ing of cashierGetBody.ingredients) {
+      expect('wacCostMicros' in ing).toBe(false);
+      expect(ing.wacCostMicros).toBeUndefined();
+    }
+
+    // Owner GET /ingredients keeps wacCostMicros
+    const ownerGet = await app.request('/api/inventory/ingredients', {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    expect(ownerGet.status).toBe(200);
+    const ownerGetBody = (await ownerGet.json()) as {
+      ingredients: Array<Record<string, unknown>>;
+    };
+    expect(ownerGetBody.ingredients).toHaveLength(2);
+    for (const ing of ownerGetBody.ingredients) {
+      expect('wacCostMicros' in ing).toBe(true);
+      expect(typeof ing.wacCostMicros).toBe('number');
+    }
 
     // Cashier blocked with 403 on all write routes and /ledger
     const forbiddenChecks = [
@@ -828,6 +846,25 @@ describe('Inventory & Sub-Recipe Batch Production', () => {
       }),
     });
     expect(batchRes.status).toBe(201);
+
+    // Duplicate ingredientId in one opname is rejected before mutating DB
+    const dupOpnameRes = await app.request('/api/inventory/opname', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        items: [
+          { ingredientId: raw.id, physicalStock: 100 },
+          { ingredientId: raw.id, physicalStock: 200 },
+        ],
+      }),
+    });
+    expect(dupOpnameRes.status).toBe(400);
+    const dupOpnameBody = (await dupOpnameRes.json()) as {
+      code: string;
+      error: string;
+    };
+    expect(dupOpnameBody.code).toBe('DUPLICATE_OPNAME_INGREDIENT');
+    expect(dupOpnameBody.error).toContain('lebih dari sekali');
 
     const opnameRes = await app.request('/api/inventory/opname', {
       method: 'POST',

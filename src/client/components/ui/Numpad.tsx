@@ -44,8 +44,10 @@ export function Numpad({
     onChange(value.slice(0, -1));
   };
 
-  const cellClasses =
-    'pressable inline-flex min-h-[56px] min-w-[56px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[1.125rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60 disabled:cursor-not-allowed';
+  const baseCellClasses =
+    'pressable inline-flex min-h-[56px] min-w-[56px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60 disabled:cursor-not-allowed';
+  const digitCellClasses = `${baseCellClasses} text-[1.125rem] font-bold`;
+  const clearCellClasses = `${baseCellClasses} text-[0.875rem] font-semibold`;
 
   return (
     <div role="group" className="flex flex-col gap-3" aria-label="Papan angka">
@@ -56,7 +58,7 @@ export function Numpad({
             type="button"
             disabled={disabled}
             onClick={() => appendDigit(digit)}
-            className={cellClasses}
+            className={digitCellClasses}
           >
             {digit}
           </button>
@@ -65,7 +67,7 @@ export function Numpad({
           type="button"
           disabled={disabled}
           onClick={handleClear}
-          className={`${cellClasses} text-[0.875rem] font-semibold`}
+          className={clearCellClasses}
         >
           Bersihkan
         </button>
@@ -73,7 +75,7 @@ export function Numpad({
           type="button"
           disabled={disabled}
           onClick={() => appendDigit('0')}
-          className={cellClasses}
+          className={digitCellClasses}
         >
           0
         </button>
@@ -82,7 +84,7 @@ export function Numpad({
           disabled={disabled}
           aria-label="Hapus satu digit"
           onClick={handleBackspace}
-          className={cellClasses}
+          className={baseCellClasses}
         >
           <Backspace size={22} weight="regular" aria-hidden="true" />
         </button>

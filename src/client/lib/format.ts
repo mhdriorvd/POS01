@@ -9,7 +9,7 @@ const wibDateTimeFormatter = new Intl.DateTimeFormat('id-ID', {
   year: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
-  hour12: false,
+  hourCycle: 'h23',
 });
 
 export function formatRupiah(amount: number): string {

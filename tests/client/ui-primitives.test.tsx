@@ -15,10 +15,15 @@ describe('formatRupiah and formatDateTimeWib', () => {
     expect(formatRupiah(-5000)).toBe('-Rp5.000');
   });
 
-  it('formats ISO timestamps in WIB timezone', () => {
+  it('formats ISO timestamps in WIB timezone including midnight as 00.xx', () => {
     const formatted = formatDateTimeWib('2026-12-23T02:30:00.000Z');
     expect(formatted).toContain('09.30');
     expect(formatted).toContain('WIB');
+
+    const midnightWib = formatDateTimeWib('2026-12-22T17:15:00.000Z');
+    expect(midnightWib).toContain('00.15');
+    expect(midnightWib).toContain('WIB');
+    expect(midnightWib).not.toContain('24.15');
   });
 });
 
@@ -178,7 +183,12 @@ describe('Numpad', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hapus satu digit' }));
     expect(onChange).toHaveBeenCalledWith('1');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bersihkan' }));
+    const clearButton = screen.getByRole('button', { name: 'Bersihkan' });
+    expect(clearButton.className).toContain('text-[0.875rem]');
+    expect(clearButton.className).toContain('font-semibold');
+    expect(clearButton.className).not.toContain('text-[1.125rem]');
+    expect(clearButton.className).not.toContain('font-bold');
+    fireEvent.click(clearButton);
     expect(onChange).toHaveBeenCalledWith('');
 
     fireEvent.click(screen.getByRole('button', { name: 'Terapkan' }));

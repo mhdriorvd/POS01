@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import type { AppEnv } from './middleware/auth';
 import { createAuthRoutes } from './routes/auth';
+import { createInventoryRoutes } from './routes/inventory';
 
 export function createApp(db: DatabaseSync): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -21,6 +22,7 @@ export function createApp(db: DatabaseSync): Hono<AppEnv> {
   });
 
   app.route('/api/auth', createAuthRoutes());
+  app.route('/api/inventory', createInventoryRoutes());
 
   return app;
 }

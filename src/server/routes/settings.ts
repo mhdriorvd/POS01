@@ -8,6 +8,7 @@ import {
   updateOutletProfile,
   updateTaxRules,
 } from '../services/catalogService';
+import { formatZodErrorId } from './catalog';
 
 const updateOutletSchema = z.object({
   name: z
@@ -44,7 +45,9 @@ const taxRulesBodySchema = z.object({
   rules: z
     .array(
       z.object({
-        orderType: z.enum(['DINE_IN', 'TAKEAWAY', 'DELIVERY']),
+        orderType: z.enum(['DINE_IN', 'TAKEAWAY', 'DELIVERY'], {
+          message: 'Tipe pesanan tidak valid.',
+        }),
         serviceChargePct: z
           .number()
           .finite('Persentase service charge tidak valid.')
@@ -65,13 +68,15 @@ const deliveryChannelsBodySchema = z.object({
   channels: z
     .array(
       z.object({
-        channelCode: z.enum([
-          'GOFOOD',
-          'GRABFOOD',
-          'SHOPEEFOOD',
-          'CAFE_COURIER',
-        ]),
-        displayName: z.string().trim().max(60).optional(),
+        channelCode: z.enum(
+          ['GOFOOD', 'GRABFOOD', 'SHOPEEFOOD', 'CAFE_COURIER'],
+          { message: 'Kode channel pengiriman tidak valid.' },
+        ),
+        displayName: z
+          .string()
+          .trim()
+          .max(60, 'Nama tampilan channel maksimal 60 karakter.')
+          .optional(),
         isActive: z.boolean(),
         defaultMarkupPct: z
           .number()
@@ -135,8 +140,10 @@ export function createSettingsRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error:
-            parsed.error.issues[0]?.message ?? 'Data profil outlet tidak valid.',
+          error: formatZodErrorId(
+            parsed.error,
+            'Data profil outlet tidak valid.',
+          ),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -162,8 +169,10 @@ export function createSettingsRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error:
-            parsed.error.issues[0]?.message ?? 'Data aturan pajak tidak valid.',
+          error: formatZodErrorId(
+            parsed.error,
+            'Data aturan pajak tidak valid.',
+          ),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -189,9 +198,10 @@ export function createSettingsRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error:
-            parsed.error.issues[0]?.message ??
+          error: formatZodErrorId(
+            parsed.error,
             'Data channel pengiriman tidak valid.',
+          ),
           code: 'VALIDATION_ERROR',
         },
         400,

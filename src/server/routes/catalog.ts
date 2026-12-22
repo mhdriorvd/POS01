@@ -22,18 +22,137 @@ import {
   updateTable,
 } from '../services/catalogService';
 
-const productTypeSchema = z.enum(['REGULAR', 'COMBO']);
-const stationSchema = z.enum(['BAR', 'KITCHEN', 'NONE']);
-const deliveryChannelCodeSchema = z.enum([
-  'GOFOOD',
-  'GRABFOOD',
-  'SHOPEEFOOD',
-  'CAFE_COURIER',
-]);
-const recipeRuleTypeSchema = z.enum(['ADD', 'REPLACE', 'REMOVE', 'SCALE']);
-const tableStatusSchema = z.enum(['AVAILABLE', 'OCCUPIED']);
-const couponDiscountTypeSchema = z.enum(['PERCENT', 'FIXED']);
-const couponChannelScopeSchema = z.enum(['POS', 'QR', 'BOTH']);
+const FIELD_LABELS_ID: Record<string, string> = {
+  name: 'nama',
+  sortOrder: 'urutan',
+  isActive: 'status aktif',
+  ingredientId: 'bahan',
+  qty: 'jumlah',
+  roleTag: 'tag peran',
+  ruleType: 'jenis aturan resep',
+  targetRoleTag: 'tag peran target',
+  targetIngredientId: 'bahan target',
+  replacementIngredientId: 'bahan pengganti',
+  scaleFactor: 'faktor skala',
+  id: 'ID',
+  priceDeltaRp: 'selisih harga varian',
+  isDefault: 'opsi bawaan',
+  isRequired: 'status wajib',
+  isMultiSelect: 'status pilihan ganda',
+  variants: 'opsi varian',
+  rules: 'aturan',
+  channelCode: 'kode channel',
+  overridePriceRp: 'harga khusus channel',
+  productId: 'produk komponen',
+  allowVariantSelection: 'izin pilihan varian',
+  categoryId: 'kategori',
+  sku: 'SKU',
+  barcode: 'barcode',
+  description: 'deskripsi',
+  imageUrl: 'URL foto produk',
+  productType: 'tipe produk',
+  station: 'stasiun',
+  priceRp: 'harga produk',
+  baseRecipe: 'resep dasar',
+  variantGroups: 'grup varian',
+  channelPrices: 'harga channel',
+  comboItems: 'komponen paket',
+  manualOverride: 'status override ketersediaan',
+  area: 'area meja',
+  code: 'kode',
+  label: 'label meja',
+  capacity: 'kapasitas meja',
+  status: 'status meja',
+  discountType: 'tipe diskon',
+  discountValue: 'nilai diskon',
+  maxDiscountAmount: 'batas maksimum diskon',
+  minOrderAmount: 'minimum belanja',
+  channelScope: 'cakupan channel',
+  quota: 'kuota kupon',
+  validFrom: 'tanggal mulai kupon',
+  validUntil: 'tanggal berakhir kupon',
+  address: 'alamat',
+  phone: 'nomor telepon',
+  logoUrl: 'URL logo',
+  staticQrisUrl: 'URL QRIS statis',
+  demoPaymentEnabled: 'mode simulasi pembayaran',
+  kdsSlaWarnMin: 'batas peringatan SLA KDS',
+  kdsSlaCriticalMin: 'batas kritis SLA KDS',
+  printerConfig: 'konfigurasi printer',
+  language: 'bahasa',
+  orderType: 'tipe pesanan',
+  serviceChargePct: 'persentase service charge',
+  taxPct: 'persentase pajak PB1',
+  taxIncludesService: 'opsi pajak termasuk layanan',
+  channels: 'daftar channel pengiriman',
+  displayName: 'nama tampilan channel',
+  defaultMarkupPct: 'persentase markup default',
+  commissionPct: 'persentase komisi platform',
+};
+
+const ENGLISH_ZOD_MESSAGE_REGEX =
+  /^(Invalid\b|Expected\b|Required\b|Too small\b|Too big\b|Unrecognized\b|Not a\b|Number must\b|String must\b|Array must\b)/i;
+
+export function formatZodErrorId(error: z.ZodError, fallback: string): string {
+  const issue = error.issues[0];
+  if (!issue) {
+    return fallback;
+  }
+  const msg = issue.message?.trim() ?? '';
+  if (msg && !ENGLISH_ZOD_MESSAGE_REGEX.test(msg)) {
+    return msg;
+  }
+
+  let fieldKey = '';
+  for (let i = issue.path.length - 1; i >= 0; i--) {
+    const seg = issue.path[i];
+    if (typeof seg === 'string') {
+      fieldKey = seg;
+      break;
+    }
+  }
+  const label = FIELD_LABELS_ID[fieldKey] ?? '';
+
+  switch (issue.code) {
+    case 'invalid_type':
+      return label ? `Format nilai ${label} tidak valid.` : fallback;
+    case 'invalid_value':
+      return label ? `Pilihan ${label} tidak valid.` : fallback;
+    case 'too_small':
+      return label ? `Nilai ${label} terlalu kecil.` : fallback;
+    case 'too_big':
+      return label ? `Nilai ${label} terlalu besar.` : fallback;
+    case 'invalid_format':
+      return label ? `Format ${label} tidak valid.` : fallback;
+    case 'unrecognized_keys':
+      return 'Terdapat kolom data yang tidak dikenali.';
+    default:
+      return fallback;
+  }
+}
+
+const productTypeSchema = z.enum(['REGULAR', 'COMBO'], {
+  message: 'Tipe produk tidak valid.',
+});
+const stationSchema = z.enum(['BAR', 'KITCHEN', 'NONE'], {
+  message: 'Stasiun tidak valid.',
+});
+const deliveryChannelCodeSchema = z.enum(
+  ['GOFOOD', 'GRABFOOD', 'SHOPEEFOOD', 'CAFE_COURIER'],
+  { message: 'Kode channel pengiriman tidak valid.' },
+);
+const recipeRuleTypeSchema = z.enum(['ADD', 'REPLACE', 'REMOVE', 'SCALE'], {
+  message: 'Jenis aturan resep varian tidak valid.',
+});
+const tableStatusSchema = z.enum(['AVAILABLE', 'OCCUPIED'], {
+  message: 'Status meja tidak valid.',
+});
+const couponDiscountTypeSchema = z.enum(['PERCENT', 'FIXED'], {
+  message: 'Tipe diskon kupon tidak valid.',
+});
+const couponChannelScopeSchema = z.enum(['POS', 'QR', 'BOTH'], {
+  message: 'Cakupan channel kupon tidak valid.',
+});
 
 const createCategorySchema = z.object({
   name: z
@@ -68,26 +187,56 @@ const recipeLineSchema = z.object({
     .number()
     .finite('Takaran bahan tidak valid.')
     .positive('Takaran bahan resep harus lebih besar dari 0.'),
-  roleTag: z.string().trim().max(40, 'Tag peran maksimal 40 karakter.').nullable().optional(),
+  roleTag: z
+    .string()
+    .trim()
+    .max(40, 'Tag peran maksimal 40 karakter.')
+    .nullable()
+    .optional(),
 });
 
 const variantRecipeRuleSchema = z.object({
   ruleType: recipeRuleTypeSchema,
-  targetRoleTag: z.string().trim().max(40).nullable().optional(),
-  targetIngredientId: z.string().trim().min(1).nullable().optional(),
-  replacementIngredientId: z.string().trim().min(1).nullable().optional(),
-  ingredientId: z.string().trim().min(1).nullable().optional(),
-  qty: z.number().finite().positive('Takaran aturan harus lebih besar dari 0.').nullable().optional(),
+  targetRoleTag: z
+    .string()
+    .trim()
+    .max(40, 'Tag peran target maksimal 40 karakter.')
+    .nullable()
+    .optional(),
+  targetIngredientId: z
+    .string()
+    .trim()
+    .min(1, 'Bahan target wajib dipilih.')
+    .nullable()
+    .optional(),
+  replacementIngredientId: z
+    .string()
+    .trim()
+    .min(1, 'Bahan pengganti wajib dipilih.')
+    .nullable()
+    .optional(),
+  ingredientId: z
+    .string()
+    .trim()
+    .min(1, 'Bahan aturan wajib dipilih.')
+    .nullable()
+    .optional(),
+  qty: z
+    .number()
+    .finite('Takaran aturan tidak valid.')
+    .positive('Takaran aturan harus lebih besar dari 0.')
+    .nullable()
+    .optional(),
   scaleFactor: z
     .number()
-    .finite()
+    .finite('Faktor skala tidak valid.')
     .positive('Faktor skala harus lebih besar dari 0.')
     .nullable()
     .optional(),
 });
 
 const variantInputSchema = z.object({
-  id: z.string().trim().min(1).optional(),
+  id: z.string().trim().min(1, 'ID varian tidak boleh kosong.').optional(),
   name: z
     .string()
     .trim()
@@ -98,13 +247,16 @@ const variantInputSchema = z.object({
     .int('Selisih harga varian harus berupa bilangan bulat.')
     .optional(),
   isDefault: z.boolean().optional(),
-  sortOrder: z.number().int().optional(),
+  sortOrder: z
+    .number()
+    .int('Urutan varian harus berupa bilangan bulat.')
+    .optional(),
   isActive: z.boolean().optional(),
   rules: z.array(variantRecipeRuleSchema).optional(),
 });
 
 const variantGroupInputSchema = z.object({
-  id: z.string().trim().min(1).optional(),
+  id: z.string().trim().min(1, 'ID grup varian tidak boleh kosong.').optional(),
   name: z
     .string()
     .trim()
@@ -112,7 +264,10 @@ const variantGroupInputSchema = z.object({
     .max(80, 'Nama grup varian maksimal 80 karakter.'),
   isRequired: z.boolean().optional(),
   isMultiSelect: z.boolean().optional(),
-  sortOrder: z.number().int().optional(),
+  sortOrder: z
+    .number()
+    .int('Urutan grup varian harus berupa bilangan bulat.')
+    .optional(),
   variants: z.array(variantInputSchema),
 });
 
@@ -132,13 +287,26 @@ const comboItemInputSchema = z.object({
     .int('Jumlah komponen paket harus berupa bilangan bulat.')
     .positive('Jumlah komponen paket harus lebih besar dari 0.'),
   allowVariantSelection: z.boolean().optional(),
-  sortOrder: z.number().int().optional(),
+  sortOrder: z
+    .number()
+    .int('Urutan komponen paket harus berupa bilangan bulat.')
+    .optional(),
 });
 
 const createProductSchema = z.object({
-  categoryId: z.string().trim().min(1).nullable().optional(),
+  categoryId: z
+    .string()
+    .trim()
+    .min(1, 'Kategori produk tidak boleh kosong.')
+    .nullable()
+    .optional(),
   sku: z.string().trim().max(60, 'SKU maksimal 60 karakter.').optional(),
-  barcode: z.string().trim().max(60, 'Barcode maksimal 60 karakter.').nullable().optional(),
+  barcode: z
+    .string()
+    .trim()
+    .max(60, 'Barcode maksimal 60 karakter.')
+    .nullable()
+    .optional(),
   name: z
     .string()
     .trim()
@@ -153,7 +321,10 @@ const createProductSchema = z.object({
     .int('Harga produk harus berupa bilangan bulat.')
     .min(0, 'Harga produk tidak boleh negatif.'),
   isActive: z.boolean().optional(),
-  sortOrder: z.number().int().optional(),
+  sortOrder: z
+    .number()
+    .int('Urutan produk harus berupa bilangan bulat.')
+    .optional(),
   baseRecipe: z.array(recipeLineSchema).optional(),
   variantGroups: z.array(variantGroupInputSchema).optional(),
   channelPrices: z.array(channelPriceOverrideSchema).optional(),
@@ -161,9 +332,24 @@ const createProductSchema = z.object({
 });
 
 const updateProductSchema = z.object({
-  categoryId: z.string().trim().min(1).nullable().optional(),
-  sku: z.string().trim().min(1, 'SKU produk wajib diisi.').max(60).optional(),
-  barcode: z.string().trim().max(60).nullable().optional(),
+  categoryId: z
+    .string()
+    .trim()
+    .min(1, 'Kategori produk tidak boleh kosong.')
+    .nullable()
+    .optional(),
+  sku: z
+    .string()
+    .trim()
+    .min(1, 'SKU produk wajib diisi.')
+    .max(60, 'SKU maksimal 60 karakter.')
+    .optional(),
+  barcode: z
+    .string()
+    .trim()
+    .max(60, 'Barcode maksimal 60 karakter.')
+    .nullable()
+    .optional(),
   name: z
     .string()
     .trim()
@@ -180,7 +366,10 @@ const updateProductSchema = z.object({
     .min(0, 'Harga produk tidak boleh negatif.')
     .optional(),
   isActive: z.boolean().optional(),
-  sortOrder: z.number().int().optional(),
+  sortOrder: z
+    .number()
+    .int('Urutan produk harus berupa bilangan bulat.')
+    .optional(),
   baseRecipe: z.array(recipeLineSchema).optional(),
   variantGroups: z.array(variantGroupInputSchema).optional(),
   channelPrices: z.array(channelPriceOverrideSchema).optional(),
@@ -378,8 +567,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error:
-            parsed.error.issues[0]?.message ?? 'Data kategori tidak valid.',
+          error: formatZodErrorId(parsed.error, 'Data kategori tidak valid.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -401,8 +589,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error:
-            parsed.error.issues[0]?.message ?? 'Data kategori tidak valid.',
+          error: formatZodErrorId(parsed.error, 'Data kategori tidak valid.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -444,7 +631,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Data produk tidak valid.',
+          error: formatZodErrorId(parsed.error, 'Data produk tidak valid.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -466,7 +653,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Data produk tidak valid.',
+          error: formatZodErrorId(parsed.error, 'Data produk tidak valid.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -496,9 +683,10 @@ export function createCatalogRoutes(): Hono<AppEnv> {
       if (!parsed.success) {
         return c.json(
           {
-            error:
-              parsed.error.issues[0]?.message ??
+            error: formatZodErrorId(
+              parsed.error,
               'Status override ketersediaan tidak valid.',
+            ),
             code: 'VALIDATION_ERROR',
           },
           400,
@@ -535,7 +723,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Data meja tidak valid.',
+          error: formatZodErrorId(parsed.error, 'Data meja tidak valid.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -557,7 +745,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Data meja tidak valid.',
+          error: formatZodErrorId(parsed.error, 'Data meja tidak valid.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -630,7 +818,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Data kupon tidak valid.',
+          error: formatZodErrorId(parsed.error, 'Data kupon tidak valid.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -652,7 +840,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Data kupon tidak valid.',
+          error: formatZodErrorId(parsed.error, 'Data kupon tidak valid.'),
           code: 'VALIDATION_ERROR',
         },
         400,

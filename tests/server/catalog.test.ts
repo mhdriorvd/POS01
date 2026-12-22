@@ -1053,4 +1053,187 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     };
     expect(couponsBody.coupons[0].code).toBe('DISKON5');
   });
+
+  it('rejects variantGroups on COMBO products during create and update', () => {
+    const { db, outletId } = setupDb();
+    const kopi = createProduct(db, outletId, {
+      name: 'Kopi Tubruk',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 15000,
+    });
+
+    expect(() =>
+      createProduct(db, outletId, {
+        name: 'Paket Dengan Varian',
+        productType: 'COMBO',
+        station: 'NONE',
+        priceRp: 25000,
+        comboItems: [{ productId: kopi.id, qty: 1 }],
+        variantGroups: [
+          {
+            name: 'Ukuran',
+            variants: [{ name: 'Large', priceDeltaRp: 5000 }],
+          },
+        ],
+      }),
+    ).toThrow(/Menu paket tidak boleh memiliki grup varian langsung/);
+
+    const validCombo = createProduct(db, outletId, {
+      name: 'Paket Valid',
+      productType: 'COMBO',
+      station: 'NONE',
+      priceRp: 25000,
+      comboItems: [{ productId: kopi.id, qty: 1 }],
+    });
+
+    expect(() =>
+      updateProduct(db, outletId, validCombo.id, {
+        variantGroups: [
+          {
+            name: 'Ukuran',
+            variants: [{ name: 'Large', priceDeltaRp: 5000 }],
+          },
+        ],
+      }),
+    ).toThrow(/Menu paket tidak boleh memiliki grup varian langsung/);
+  });
+
+  it('validates coupon ISO dates strictly and compares timezone-aware timestamps', () => {
+    const { db, outletId } = setupDb();
+
+    expect(() =>
+      createCoupon(db, outletId, {
+        code: 'TGLBESOK',
+        name: 'Format Salah',
+        discountType: 'FIXED',
+        discountValue: 5000,
+        validFrom: 'besok',
+      }),
+    ).toThrow(/Tanggal mulai kupon tidak valid/);
+
+    expect(() =>
+      createCoupon(db, outletId, {
+        code: 'FEBTIGA0',
+        name: 'Kalender Salah',
+        discountType: 'FIXED',
+        discountValue: 5000,
+        validUntil: '2026-02-30',
+      }),
+    ).toThrow(/Tanggal berakhir kupon tidak valid/);
+
+    expect(() =>
+      createCoupon(db, outletId, {
+        code: 'FEBTIGA0DT',
+        name: 'Datetime Salah',
+        discountType: 'FIXED',
+        discountValue: 5000,
+        validFrom: '2026-02-30T10:00:00Z',
+      }),
+    ).toThrow(/Tanggal mulai kupon tidak valid/);
+
+    // 2026-12-01T10:00:00+07:00 is 03:00Z, which is earlier than 09:00Z
+    const tzCoupon = createCoupon(db, outletId, {
+      code: 'TZVALID',
+      name: 'Promo Beda Zona',
+      discountType: 'PERCENT',
+      discountValue: 10,
+      validFrom: '2026-12-01T10:00:00+07:00',
+      validUntil: '2026-12-01T09:00:00Z',
+    });
+    expect(tzCoupon.code).toBe('TZVALID');
+
+    // 2026-12-01T10:00:00Z is later than 2026-12-01T16:00:00+07:00 (09:00Z)
+    expect(() =>
+      createCoupon(db, outletId, {
+        code: 'TZINVERTED',
+        name: 'Promo Terbalik',
+        discountType: 'PERCENT',
+        discountValue: 10,
+        validFrom: '2026-12-01T10:00:00Z',
+        validUntil: '2026-12-01T16:00:00+07:00',
+      }),
+    ).toThrow(/sebelum tanggal mulai/);
+  });
+
+  it('returns Indonesian validation messages without leaking English Zod defaults', async () => {
+    const { db } = setupDb();
+    const app = createApp(db);
+    const ownerToken = await loginAsOwner(app);
+    const ownerHeaders = {
+      Authorization: `Bearer ${ownerToken}`,
+      'Content-Type': 'application/json',
+    };
+
+    const badTypeRes = await app.request('/api/catalog/products', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        name: 'Kopi Salah Harga',
+        productType: 'REGULAR',
+        station: 'BAR',
+        priceRp: 'abc',
+      }),
+    });
+    expect(badTypeRes.status).toBe(400);
+    const badTypeBody = (await badTypeRes.json()) as { error: string; code: string };
+    expect(badTypeBody.code).toBe('VALIDATION_ERROR');
+    expect(badTypeBody.error).toMatch(/harga produk/i);
+    expect(badTypeBody.error).not.toMatch(/Invalid|expected|received|Too small|Too big/i);
+
+    const badEnumRes = await app.request('/api/catalog/products', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        name: 'Kopi Salah Stasiun',
+        productType: 'REGULAR',
+        station: 'INVALID',
+        priceRp: 18000,
+      }),
+    });
+    expect(badEnumRes.status).toBe(400);
+    const badEnumBody = (await badEnumRes.json()) as { error: string; code: string };
+    expect(badEnumBody.code).toBe('VALIDATION_ERROR');
+    expect(badEnumBody.error).toMatch(/Stasiun tidak valid/i);
+    expect(badEnumBody.error).not.toMatch(/Invalid|expected|received/i);
+
+    const badTaxRes = await app.request('/api/settings/tax-rules', {
+      method: 'PUT',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        rules: [
+          {
+            orderType: 'INVALID',
+            serviceChargePct: 5,
+            taxPct: 10,
+            taxIncludesService: true,
+          },
+        ],
+      }),
+    });
+    expect(badTaxRes.status).toBe(400);
+    const badTaxBody = (await badTaxRes.json()) as { error: string };
+    expect(badTaxBody.error).toMatch(/Tipe pesanan tidak valid/i);
+    expect(badTaxBody.error).not.toMatch(/Invalid|expected|received/i);
+
+    const badChannelRes = await app.request('/api/settings/delivery-channels', {
+      method: 'PUT',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        channels: [
+          {
+            channelCode: 'GOFOOD',
+            displayName: 'A'.repeat(65),
+            isActive: true,
+            defaultMarkupPct: 20,
+            commissionPct: 20,
+          },
+        ],
+      }),
+    });
+    expect(badChannelRes.status).toBe(400);
+    const badChannelBody = (await badChannelRes.json()) as { error: string };
+    expect(badChannelBody.error).toMatch(/maksimal 60 karakter/i);
+    expect(badChannelBody.error).not.toMatch(/Invalid|expected|received|Too big/i);
+  });
 });

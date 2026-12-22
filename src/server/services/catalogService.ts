@@ -1936,6 +1936,13 @@ export function createProduct(
       'Menu paket (combo) menggunakan komponen produk, bukan resep bahan langsung.',
     );
   }
+  if (input.productType === 'COMBO' && input.variantGroups?.length) {
+    throw new CatalogError(
+      400,
+      'VALIDATION_ERROR',
+      'Menu paket tidak boleh memiliki grup varian langsung; atur varian pada produk komponennya.',
+    );
+  }
   if (input.productType === 'REGULAR' && input.comboItems?.length) {
     throw new CatalogError(
       400,
@@ -2034,6 +2041,13 @@ export function updateProduct(
         400,
         'VALIDATION_ERROR',
         'Menu paket (combo) menggunakan komponen produk, bukan resep bahan langsung.',
+      );
+    }
+    if (nextType === 'COMBO' && input.variantGroups?.length) {
+      throw new CatalogError(
+        400,
+        'VALIDATION_ERROR',
+        'Menu paket tidak boleh memiliki grup varian langsung; atur varian pada produk komponennya.',
       );
     }
     if (nextType === 'REGULAR' && input.comboItems?.length) {
@@ -2459,6 +2473,85 @@ export function listCoupons(
   return rows.map(toCouponRecord);
 }
 
+const ISO_DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_DATETIME_REGEX =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(?:Z|([+-])(\d{2}):(\d{2}))$/i;
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  return (
+    probe.getUTCFullYear() === year &&
+    probe.getUTCMonth() === month - 1 &&
+    probe.getUTCDate() === day
+  );
+}
+
+function parseCouponDateMs(
+  raw: string,
+  fieldLabel: string,
+  boundary: 'start' | 'end',
+): number {
+  const trimmed = raw.trim();
+  const dateOnlyMatch = ISO_DATE_ONLY_REGEX.exec(trimmed);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    if (!isValidCalendarDate(year, month, day)) {
+      throw new CatalogError(
+        400,
+        'VALIDATION_ERROR',
+        `${fieldLabel} tidak valid. Gunakan format tanggal YYYY-MM-DD atau ISO-8601.`,
+      );
+    }
+    return boundary === 'start'
+      ? Date.UTC(year, month - 1, day, 0, 0, 0, 0)
+      : Date.UTC(year, month - 1, day, 23, 59, 59, 999);
+  }
+
+  const dtMatch = ISO_DATETIME_REGEX.exec(trimmed);
+  if (!dtMatch) {
+    throw new CatalogError(
+      400,
+      'VALIDATION_ERROR',
+      `${fieldLabel} tidak valid. Gunakan format tanggal YYYY-MM-DD atau ISO-8601.`,
+    );
+  }
+  const year = Number(dtMatch[1]);
+  const month = Number(dtMatch[2]);
+  const day = Number(dtMatch[3]);
+  const hour = Number(dtMatch[4]);
+  const minute = Number(dtMatch[5]);
+  const second = dtMatch[6] !== undefined ? Number(dtMatch[6]) : 0;
+  const offsetHour = dtMatch[9] !== undefined ? Number(dtMatch[9]) : 0;
+  const offsetMinute = dtMatch[10] !== undefined ? Number(dtMatch[10]) : 0;
+
+  if (
+    !isValidCalendarDate(year, month, day) ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59 ||
+    offsetHour > 23 ||
+    offsetMinute > 59
+  ) {
+    throw new CatalogError(
+      400,
+      'VALIDATION_ERROR',
+      `${fieldLabel} tidak valid. Gunakan format tanggal YYYY-MM-DD atau ISO-8601.`,
+    );
+  }
+
+  const parsedMs = Date.parse(trimmed);
+  if (!Number.isFinite(parsedMs)) {
+    throw new CatalogError(
+      400,
+      'VALIDATION_ERROR',
+      `${fieldLabel} tidak valid. Gunakan format tanggal YYYY-MM-DD atau ISO-8601.`,
+    );
+  }
+  return parsedMs;
+}
+
 function validateCouponState(state: {
   discountType: CouponDiscountType;
   discountValue: number;
@@ -2496,11 +2589,13 @@ function validateCouponState(state: {
       'Kuota kupon harus berupa bilangan bulat minimal 0.',
     );
   }
-  if (
-    state.validFrom &&
-    state.validUntil &&
-    state.validUntil < state.validFrom
-  ) {
+  const fromMs = state.validFrom
+    ? parseCouponDateMs(state.validFrom, 'Tanggal mulai kupon', 'start')
+    : null;
+  const untilMs = state.validUntil
+    ? parseCouponDateMs(state.validUntil, 'Tanggal berakhir kupon', 'end')
+    : null;
+  if (fromMs !== null && untilMs !== null && untilMs < fromMs) {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',

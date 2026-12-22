@@ -1,0 +1,135 @@
+@import "tailwindcss";
+
+:root {
+  /* Neutral Warm Base (tidak dihitung ke batas 2-3 warna inti per R-29) */
+  --color-canvas: #F5F3EF;             /* Kertas hangat anti-silau */
+  --color-surface: #FFFFFF;            /* Kartu produk, panel cart, modal */
+  --color-surface-receipt: #FAF9F6;    /* Blok ringkasan harga gaya struk */
+  --color-surface-subtle: #EAE6DF;     /* Track segmented control & latar chip */
+  --color-surface-active: #ECFDF5;     /* Kartu produk aktif di keranjang */
+
+  /* Borders & Dividers */
+  --color-border-control: #78716C;     /* Batas kontrol interaktif: 4.80:1 di #FFF, 4.33:1 di #F5F3EF, 3.86:1 di #EAE6DF (PASS >= 3:1) */
+  --color-border-divider: #D6D1C7;     /* Khusus garis pemisah dekoratif non-interaktif antar baris */
+
+  /* Core 1: Espresso Ink (Teks, Navigasi Aktif, Focus Ring) */
+  --color-text-primary: #1C1917;       /* 17.49:1 di #FFF, 15.78:1 di #F5F3EF, 16.60:1 di #ECFDF5 (PASS) */
+  --color-text-secondary: #57534E;     /* 7.63:1 di #FFF, 6.88:1 di #F5F3EF, 7.25:1 di #FAF9F6, 6.13:1 di #EAE6DF (PASS) */
+  --color-nav-active: #292524;         /* Tab kategori & navigasi aktif: 15.17:1 dgn #FFF (PASS) */
+  --color-on-nav-active: #FFFFFF;
+  --color-focus-ring: #1C1917;         /* Ring fokus keyboard 3px: 17.49:1 di #FFF, 15.78:1 di #F5F3EF (PASS) */
+  --color-scrim-solid: #1C1917;        /* Latar solid badge "Habis" di atas foto: 17.49:1 dgn #FFF (PASS) */
+
+  /* 1 Deliberate Accent: Matcha Emerald (Khusus Bayar, Badge Aktif, Status Lunas/Online) */
+  --color-accent-pay: #047857;         /* 5.48:1 dgn #FFF, 5.21:1 di #ECFDF5 (PASS) */
+  --color-accent-pay-pressed: #065F46; /* 7.68:1 dgn #FFF (PASS) */
+  --color-on-accent-pay: #FFFFFF;
+
+  /* Semantic Status (Fungsional saja, selalu berpasangan dengan ikon & teks) */
+  --color-status-online-bg: #ECFDF5;
+  --color-status-online-text: #065F46; /* 7.29:1 di #ECFDF5 (PASS) */
+  --color-status-online-dot: #047857;  /* 5.21:1 di #ECFDF5 (PASS >= 3:1) */
+
+  --color-destructive: #B91C1C;        /* 6.47:1 dgn #FFF (PASS) */
+  --color-destructive-bg: #FEF2F2;
+  --color-destructive-text: #B91C1C;   /* 5.91:1 di #FEF2F2 (PASS) */
+
+  --color-warning-bg: #FEF3C7;
+  --color-warning-text: #92400E;       /* 6.37:1 di #FEF3C7, 6.40:1 di #F5F3EF (PASS) */
+  --color-warning-border: #92400E;     /* 7.09:1 di #FFF (PASS >= 3:1) */
+
+  --space-1: 4px;
+  --space-2: 8px;   /* Jarak minimum antar target sentuh */
+  --space-3: 12px;  /* Gap grid kartu dan padding kartu */
+  --space-4: 16px;  /* Padding panel dan margin halaman */
+  --space-5: 20px;  /* Padding aman bawah minimum */
+  --space-6: 24px;  /* Padding modal dan jeda antar seksi admin */
+
+  --radius-xs: 4px;   /* Tag paket [Paket] dan label status kecil */
+  --radius-sm: 8px;   /* Foto dalam kartu, stepper, chip */
+  --radius-md: 12px;  /* Kartu produk, input pencarian, tombol bayar */
+  --radius-lg: 16px;  /* Modal, bottom sheet, panel drawer */
+  --radius-pill: 9999px; /* Khusus badge jumlah dan pill status */
+
+  /* Elevasi dibatasi 2 lapis saja (R-12): kartu duduk datar dengan border */
+  --shadow-sticky: 0 -2px 8px rgba(28, 25, 23, 0.08);
+  --shadow-modal: 0 12px 32px rgba(28, 25, 23, 0.18);
+
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-text-primary);
+    font-size: 16px;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-canvas);
+    color: var(--color-text-primary);
+  }
+
+  /* Wajib dipasang di base layer setelah CSS reset (R-39) */
+  a[href], button, summary, select, label[for],
+  label:has(> input[type="checkbox"], > input[type="radio"]),
+  [role="button"], [role="link"], [role="tab"], [role="menuitem"],
+  [role="option"], [role="switch"],
+  input[type="checkbox"], input[type="radio"], input[type="file"] {
+    cursor: pointer;
+  }
+
+  :disabled, [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  /* Focus ring kontras tinggi, dilarang outline: none tanpa pengganti (R-32) */
+  :focus-visible {
+    outline: 3px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Motion fungsional mengikuti DIAL MOTION 1 (R-19, R-39) */
+@media (prefers-reduced-motion: no-preference) {
+  .pressable {
+    transition: transform 90ms ease-out, background-color 90ms ease-out;
+  }
+  .pressable:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 12px 16px;
+  background-color: var(--color-text-primary);
+  color: var(--color-on-nav-active);
+  font-weight: 700;
+  border-radius: 0 0 var(--radius-sm) 0;
+}
+
+.skip-link:focus {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  border-radius: var(--radius-sm);
+}

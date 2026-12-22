@@ -78,13 +78,13 @@ function ReportsPlaceholder() {
           Ringkasan Laporan
         </h1>
         <p className="mt-1 text-[0.875rem] text-[var(--color-text-secondary)]">
-          Segera hadir (Plan 4): Laporan omzet bersih, komisi ojol, HPP, dan selisih shift kasir.
+          Segera tersedia: Laporan omzet bersih, komisi ojol, HPP, dan selisih shift kasir.
         </p>
       </header>
       <StateView
         status="empty"
-        title="Modul laporan belum diaktifkan pada tahap Plan 1."
-        description="Gunakan menu Stok & Bahan atau Menu & Resep untuk menyiapkan data HPP sebelum transaksi berjalan di Plan 2 sampai Plan 4."
+        title="Modul laporan belum diaktifkan."
+        description="Gunakan menu Stok & Bahan atau Menu & Resep untuk menyiapkan data HPP sambil menunggu modul laporan tersedia."
       />
       <div>
         <Link
@@ -114,6 +114,16 @@ function AdminGuard({
   onLogout: () => void;
 }) {
   const location = useLocation();
+
+  useEffect(() => {
+    if (checking) {
+      document.title = 'Memeriksa sesi | POS01';
+    } else if (authError) {
+      document.title = 'Gagal memeriksa sesi | POS01';
+    } else if (user && user.role !== 'OWNER') {
+      document.title = 'Akses ditolak | POS01';
+    }
+  }, [checking, authError, user]);
 
   if (checking) {
     return (
@@ -244,7 +254,7 @@ function AppRoutes() {
           <RoutePlaceholder
             docTitle="Layar Kasir | POS01"
             title="Layar Kasir"
-            description="Segera hadir (Plan 2): Modul kasir layar sentuh belum diaktifkan pada tahap fondasi ini."
+            description="Segera tersedia: Modul kasir layar sentuh belum diaktifkan pada tahap ini."
             showLoginLink
           />
         }
@@ -255,7 +265,7 @@ function AppRoutes() {
           <RoutePlaceholder
             docTitle="Menu Meja | POS01"
             title="Menu Meja"
-            description="Segera hadir (Plan 3): Modul pemesanan QR meja belum diaktifkan pada tahap fondasi ini."
+            description="Segera tersedia: Modul pemesanan QR meja belum diaktifkan pada tahap ini."
           />
         }
       />
@@ -265,7 +275,7 @@ function AppRoutes() {
           <RoutePlaceholder
             docTitle="Layar Dapur dan Bar | POS01"
             title="Layar Dapur dan Bar"
-            description="Segera hadir (Plan 3): Modul antrean stasiun KDS belum diaktifkan pada tahap fondasi ini."
+            description="Segera tersedia: Modul antrean stasiun KDS belum diaktifkan pada tahap ini."
             showLoginLink
           />
         }

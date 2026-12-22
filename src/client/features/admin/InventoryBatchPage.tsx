@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   CheckCircle,
   PencilSimple,
@@ -91,7 +91,27 @@ function getErrorMessage(err: unknown, fallback: string): string {
 
 export function InventoryBatchPage() {
   const [activeTab, setActiveTab] = useState<InventoryTab>('ingredients');
+  const tabRefs = useRef<Partial<Record<InventoryTab, HTMLButtonElement | null>>>({});
   const [ingredients, setIngredients] = useState<IngredientDto[]>([]);
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + TABS.length) % TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = TABS.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const targetTab = TABS[nextIndex];
+    setActiveTab(targetTab.id);
+    setBanner(null);
+    tabRefs.current[targetTab.id]?.focus();
+  }
   const [loadingIngredients, setLoadingIngredients] = useState(true);
   const [ingredientsError, setIngredientsError] = useState('');
 
@@ -205,19 +225,38 @@ export function InventoryBatchPage() {
     [ingredients],
   );
 
-  // Auto-select sensible defaults when lists populate
+  // Reconcile selected defaults whenever ingredients reload (handles deactivation/deletion)
   useEffect(() => {
-    if (!stockInIngredientId && activeIngredients.length > 0) {
-      setStockInIngredientId(activeIngredients[0].id);
+    const nextActiveId = activeIngredients[0]?.id ?? '';
+    if (
+      activeIngredients.length === 0
+        ? stockInIngredientId !== ''
+        : !activeIngredients.some((item) => item.id === stockInIngredientId)
+    ) {
+      setStockInIngredientId(nextActiveId);
     }
-    if (!wasteIngredientId && activeIngredients.length > 0) {
-      setWasteIngredientId(activeIngredients[0].id);
+    if (
+      activeIngredients.length === 0
+        ? wasteIngredientId !== ''
+        : !activeIngredients.some((item) => item.id === wasteIngredientId)
+    ) {
+      setWasteIngredientId(nextActiveId);
     }
-    if (!selectedSubRecipeId && subRecipes.length > 0) {
-      setSelectedSubRecipeId(subRecipes[0].id);
+
+    const nextSubRecipeId = subRecipes[0]?.id ?? '';
+    if (
+      subRecipes.length === 0
+        ? selectedSubRecipeId !== ''
+        : !subRecipes.some((item) => item.id === selectedSubRecipeId)
+    ) {
+      setSelectedSubRecipeId(nextSubRecipeId);
     }
-    if (!batchSubRecipeId && subRecipes.length > 0) {
-      setBatchSubRecipeId(subRecipes[0].id);
+    if (
+      subRecipes.length === 0
+        ? batchSubRecipeId !== ''
+        : !subRecipes.some((item) => item.id === batchSubRecipeId)
+    ) {
+      setBatchSubRecipeId(nextSubRecipeId);
     }
   }, [
     activeIngredients,
@@ -232,6 +271,7 @@ export function InventoryBatchPage() {
     if (!ingredientId) {
       setFormulaYield('');
       setFormulaLines([]);
+      setFormulaError('');
       return;
     }
     setLoadingFormula(true);
@@ -247,6 +287,8 @@ export function InventoryBatchPage() {
         })),
       );
     } catch (err) {
+      setFormulaYield('');
+      setFormulaLines([]);
       setFormulaError(getErrorMessage(err, 'Formula sub-resep gagal dimuat.'));
     } finally {
       setLoadingFormula(false);
@@ -502,6 +544,18 @@ export function InventoryBatchPage() {
     event.preventDefault();
     setBanner(null);
 
+    for (let i = 0; i < opnameRows.length; i++) {
+      const row = opnameRows[i];
+      const hasIngredient = Boolean(row.ingredientId);
+      const hasPhysical = row.physicalStock.trim() !== '';
+      if (hasIngredient !== hasPhysical) {
+        return setBanner({
+          kind: 'error',
+          text: `Baris opname #${i + 1} belum lengkap. Pilih bahan dan isi stok fisik, atau hapus baris tersebut.`,
+        });
+      }
+    }
+
     const items = opnameRows
       .filter((row) => row.ingredientId && row.physicalStock.trim() !== '')
       .map((row) => ({
@@ -603,7 +657,7 @@ export function InventoryBatchPage() {
           </p>
         </div>
         <Button variant="primary" onClick={openCreateModal}>
-          <Plus size={18} weight="bold" aria-hidden="true" />
+          <Plus size={18} weight="regular" aria-hidden="true" />
           <span>Tambah bahan</span>
         </Button>
       </header>
@@ -627,7 +681,7 @@ export function InventoryBatchPage() {
           <button
             type="button"
             onClick={() => setBanner(null)}
-            className="text-[0.8125rem] font-semibold underline"
+            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.8125rem] font-semibold underline"
           >
             Tutup
           </button>
@@ -639,14 +693,21 @@ export function InventoryBatchPage() {
         aria-label="Bagian inventory"
         className="flex flex-wrap gap-2"
       >
-        {TABS.map((tab) => {
+        {TABS.map((tab, index) => {
           const selected = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              id={`inv-tab-${tab.id}`}
               type="button"
               role="tab"
               aria-selected={selected}
+              aria-controls={`inv-panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
               onClick={() => {
                 setActiveTab(tab.id);
                 setBanner(null);
@@ -666,7 +727,13 @@ export function InventoryBatchPage() {
 
       {/* Tab 1: Daftar Bahan */}
       {activeTab === 'ingredients' ? (
-        <section aria-label="Daftar bahan" className="space-y-4">
+        <section
+          id="inv-panel-ingredients"
+          role="tabpanel"
+          aria-labelledby="inv-tab-ingredients"
+          tabIndex={0}
+          className="space-y-4"
+        >
           {loadingIngredients ? (
             <StateView status="loading" title="Memuat daftar bahan..." />
           ) : ingredientsError ? (
@@ -809,9 +876,23 @@ export function InventoryBatchPage() {
 
       {/* Tab 2: Stok Masuk */}
       {activeTab === 'stock-in' ? (
-        <section aria-label="Pencatatan stok masuk" className="max-w-2xl">
+        <section
+          id="inv-panel-stock-in"
+          role="tabpanel"
+          aria-labelledby="inv-tab-stock-in"
+          tabIndex={0}
+          className="max-w-2xl"
+        >
           {loadingIngredients ? (
             <StateView status="loading" title="Memuat daftar bahan..." />
+          ) : ingredientsError ? (
+            <StateView
+              status="error"
+              title="Daftar bahan gagal dimuat dari server."
+              description={ingredientsError}
+              actionLabel="Coba lagi"
+              onAction={() => void loadIngredients()}
+            />
           ) : activeIngredients.length === 0 ? (
             <StateView
               status="empty"
@@ -941,9 +1022,23 @@ export function InventoryBatchPage() {
 
       {/* Tab 3: Sub-Resep & Produksi Batch */}
       {activeTab === 'sub-recipes' ? (
-        <section aria-label="Sub-resep dan produksi batch" className="space-y-6">
+        <section
+          id="inv-panel-sub-recipes"
+          role="tabpanel"
+          aria-labelledby="inv-tab-sub-recipes"
+          tabIndex={0}
+          className="space-y-6"
+        >
           {loadingIngredients ? (
             <StateView status="loading" title="Memuat daftar sub-resep..." />
+          ) : ingredientsError ? (
+            <StateView
+              status="error"
+              title="Daftar sub-resep gagal dimuat dari server."
+              description={ingredientsError}
+              actionLabel="Coba lagi"
+              onAction={() => void loadIngredients()}
+            />
           ) : subRecipes.length === 0 ? (
             <StateView
               status="empty"
@@ -1021,7 +1116,7 @@ export function InventoryBatchPage() {
                             ])
                           }
                         >
-                          <Plus size={16} weight="bold" aria-hidden="true" />
+                          <Plus size={16} weight="regular" aria-hidden="true" />
                           <span>Tambah baris</span>
                         </Button>
                       </div>
@@ -1221,7 +1316,24 @@ export function InventoryBatchPage() {
 
       {/* Tab 4: Stok Opname & Waste */}
       {activeTab === 'opname-waste' ? (
-        <section aria-label="Stok opname dan waste" className="grid gap-6 xl:grid-cols-2">
+        <section
+          id="inv-panel-opname-waste"
+          role="tabpanel"
+          aria-labelledby="inv-tab-opname-waste"
+          tabIndex={0}
+        >
+          {loadingIngredients ? (
+            <StateView status="loading" title="Memuat daftar bahan..." />
+          ) : ingredientsError ? (
+            <StateView
+              status="error"
+              title="Daftar bahan gagal dimuat dari server."
+              description={ingredientsError}
+              actionLabel="Coba lagi"
+              onAction={() => void loadIngredients()}
+            />
+          ) : (
+            <div className="grid gap-6 xl:grid-cols-2">
           <form
             onSubmit={handleOpnameSubmit}
             className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
@@ -1244,7 +1356,7 @@ export function InventoryBatchPage() {
                   ])
                 }
               >
-                <Plus size={16} weight="bold" aria-hidden="true" />
+                <Plus size={16} weight="regular" aria-hidden="true" />
                 <span>Tambah baris</span>
               </Button>
             </div>
@@ -1437,12 +1549,20 @@ export function InventoryBatchPage() {
               </>
             )}
           </form>
+            </div>
+          )}
         </section>
       ) : null}
 
       {/* Tab 5: Kartu Stok */}
       {activeTab === 'ledger' ? (
-        <section aria-label="Kartu stok" className="space-y-4">
+        <section
+          id="inv-panel-ledger"
+          role="tabpanel"
+          aria-labelledby="inv-tab-ledger"
+          tabIndex={0}
+          className="space-y-4"
+        >
           <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4">
             <div className="min-w-[200px] flex-1">
               <label htmlFor="ledger-ing" className="mb-1.5 block text-[0.875rem] font-semibold">
@@ -1629,8 +1749,8 @@ export function InventoryBatchPage() {
               }
               className={SELECT_CLASS}
             >
-              <option value="RAW">Bahan baku (RAW)</option>
-              <option value="SUB_RECIPE">Sub-resep racikan (SUB_RECIPE)</option>
+              <option value="RAW">Bahan mentah</option>
+              <option value="SUB_RECIPE">Sub-resep racikan</option>
             </select>
           </div>
 

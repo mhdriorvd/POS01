@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   CheckCircle,
   PencilSimple,
@@ -41,11 +41,20 @@ const STATION_LABELS: Record<Station, string> = {
 };
 
 const RULE_TYPE_LABELS: Record<RecipeRuleType, string> = {
-  ADD: 'Tambah bahan (ADD)',
-  REPLACE: 'Ganti bahan (REPLACE)',
-  REMOVE: 'Hapus bahan (REMOVE)',
-  SCALE: 'Skala takaran (SCALE)',
+  ADD: 'Tambah bahan',
+  REPLACE: 'Ganti bahan',
+  REMOVE: 'Hapus bahan',
+  SCALE: 'Skala takaran',
 };
+
+const MENU_TABS: { id: MenuTab; label: string }[] = [
+  { id: 'products', label: 'Daftar Menu & Resep' },
+  { id: 'categories', label: 'Kategori Menu' },
+];
+
+function formatIngredientOption(ing: IngredientDto): string {
+  return `${ing.name} (${ing.baseUnit})${ing.isActive ? '' : ' (Nonaktif)'}`;
+}
 
 interface RecipeLineDraft {
   key: string;
@@ -194,7 +203,26 @@ function getErrorMessage(err: unknown, fallback: string): string {
 
 export function MenuRecipePage() {
   const [activeTab, setActiveTab] = useState<MenuTab>('products');
+  const tabRefs = useRef<Partial<Record<MenuTab, HTMLButtonElement | null>>>({});
   const [categories, setCategories] = useState<CategoryDto[]>([]);
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % MENU_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + MENU_TABS.length) % MENU_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = MENU_TABS.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const targetTab = MENU_TABS[nextIndex];
+    setActiveTab(targetTab.id);
+    tabRefs.current[targetTab.id]?.focus();
+  }
   const [products, setProducts] = useState<CatalogProductDto[]>([]);
   const [deliveryChannels, setDeliveryChannels] = useState<DeliveryChannelDto[]>([]);
   const [ingredients, setIngredients] = useState<IngredientDto[]>([]);
@@ -237,12 +265,18 @@ export function MenuRecipePage() {
     try {
       const [catalogRes, ingRes] = await Promise.all([
         catalogApi.getCatalog(true),
-        inventoryApi.listIngredients({ includeInactive: false }),
+        inventoryApi.listIngredients({ includeInactive: true }),
       ]);
+      const sortedIngredients = [...ingRes.ingredients].sort((a, b) => {
+        if (a.isActive !== b.isActive) {
+          return a.isActive ? -1 : 1;
+        }
+        return a.name.localeCompare(b.name, 'id-ID');
+      });
       setCategories(catalogRes.categories);
       setProducts(catalogRes.products);
       setDeliveryChannels(catalogRes.deliveryChannels);
-      setIngredients(ingRes.ingredients);
+      setIngredients(sortedIngredients);
     } catch (err) {
       setError(getErrorMessage(err, 'Katalog menu gagal dimuat dari server.'));
     } finally {
@@ -501,10 +535,10 @@ export function MenuRecipePage() {
 
           if (r.ruleType === 'ADD') {
             if (!targetIng) {
-              return setProdError(`Aturan ADD pada "${v.name}" wajib memilih bahan tambahan.`);
+              return setProdError(`Aturan Tambah bahan pada "${v.name}" wajib memilih bahan tambahan.`);
             }
             if (qty === null || !Number.isFinite(qty) || qty <= 0) {
-              return setProdError(`Aturan ADD pada "${v.name}" wajib mengisi takaran > 0.`);
+              return setProdError(`Aturan Tambah bahan pada "${v.name}" wajib mengisi takaran lebih dari 0.`);
             }
             rules.push({
               ruleType: r.ruleType,
@@ -514,11 +548,11 @@ export function MenuRecipePage() {
           } else if (r.ruleType === 'REPLACE') {
             if (!roleTag && !targetIng) {
               return setProdError(
-                `Aturan REPLACE pada "${v.name}" wajib mengisi tag peran atau bahan target.`,
+                `Aturan Ganti bahan pada "${v.name}" wajib mengisi tag peran atau bahan target.`,
               );
             }
             if (!replIng) {
-              return setProdError(`Aturan REPLACE pada "${v.name}" wajib memilih bahan pengganti.`);
+              return setProdError(`Aturan Ganti bahan pada "${v.name}" wajib memilih bahan pengganti.`);
             }
             rules.push({
               ruleType: r.ruleType,
@@ -530,7 +564,7 @@ export function MenuRecipePage() {
           } else if (r.ruleType === 'REMOVE') {
             if (!roleTag && !targetIng) {
               return setProdError(
-                `Aturan REMOVE pada "${v.name}" wajib mengisi tag peran atau bahan target.`,
+                `Aturan Hapus bahan pada "${v.name}" wajib mengisi tag peran atau bahan target.`,
               );
             }
             rules.push({
@@ -541,11 +575,11 @@ export function MenuRecipePage() {
           } else if (r.ruleType === 'SCALE') {
             if (!roleTag && !targetIng) {
               return setProdError(
-                `Aturan SCALE pada "${v.name}" wajib mengisi tag peran atau bahan target.`,
+                `Aturan Skala takaran pada "${v.name}" wajib mengisi tag peran atau bahan target.`,
               );
             }
             if (scaleFactor === null || !Number.isFinite(scaleFactor) || scaleFactor <= 0) {
-              return setProdError(`Aturan SCALE pada "${v.name}" wajib mengisi faktor skala > 0.`);
+              return setProdError(`Aturan Skala takaran pada "${v.name}" wajib mengisi faktor skala lebih dari 0.`);
             }
             rules.push({
               ruleType: r.ruleType,
@@ -658,11 +692,11 @@ export function MenuRecipePage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={openCreateCategory}>
-            <Plus size={18} weight="bold" aria-hidden="true" />
+            <Plus size={18} weight="regular" aria-hidden="true" />
             <span>Tambah kategori</span>
           </Button>
           <Button variant="primary" onClick={openCreateProduct}>
-            <Plus size={18} weight="bold" aria-hidden="true" />
+            <Plus size={18} weight="regular" aria-hidden="true" />
             <span>Tambah menu</span>
           </Button>
         </div>
@@ -687,7 +721,7 @@ export function MenuRecipePage() {
           <button
             type="button"
             onClick={() => setBanner(null)}
-            className="text-[0.8125rem] font-semibold underline"
+            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.8125rem] font-semibold underline"
           >
             Tutup
           </button>
@@ -695,34 +729,33 @@ export function MenuRecipePage() {
       ) : null}
 
       <div role="tablist" aria-label="Bagian katalog" className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'products'}
-          onClick={() => setActiveTab('products')}
-          className={[
-            'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
-            activeTab === 'products'
-              ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
-              : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
-          ].join(' ')}
-        >
-          Daftar Menu & Resep
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'categories'}
-          onClick={() => setActiveTab('categories')}
-          className={[
-            'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
-            activeTab === 'categories'
-              ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
-              : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
-          ].join(' ')}
-        >
-          Kategori Menu
-        </button>
+        {MENU_TABS.map((tab, index) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              id={`menu-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`menu-panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+              onClick={() => setActiveTab(tab.id)}
+              className={[
+                'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
+                selected
+                  ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
+                  : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+              ].join(' ')}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {loading ? (
@@ -736,7 +769,13 @@ export function MenuRecipePage() {
           onAction={() => void loadAll()}
         />
       ) : activeTab === 'products' ? (
-        <section aria-label="Daftar menu dan resep" className="space-y-4">
+        <section
+          id="menu-panel-products"
+          role="tabpanel"
+          aria-labelledby="menu-tab-products"
+          tabIndex={0}
+          className="space-y-4"
+        >
           {products.length === 0 ? (
             <StateView
               status="empty"
@@ -945,7 +984,13 @@ export function MenuRecipePage() {
           )}
         </section>
       ) : (
-        <section aria-label="Kategori menu" className="space-y-4">
+        <section
+          id="menu-panel-categories"
+          role="tabpanel"
+          aria-labelledby="menu-tab-categories"
+          tabIndex={0}
+          className="space-y-4"
+        >
           {categories.length === 0 ? (
             <StateView
               status="empty"
@@ -1177,7 +1222,7 @@ export function MenuRecipePage() {
                   className={SELECT_CLASS}
                 >
                   <option value="REGULAR">Reguler</option>
-                  <option value="COMBO">Paket (Combo)</option>
+                  <option value="COMBO">Paket</option>
                 </select>
               </div>
               <div className="flex flex-col gap-1.5">
@@ -1255,7 +1300,7 @@ export function MenuRecipePage() {
             <div className="grid gap-3 text-[0.875rem] tabular-nums sm:grid-cols-3">
               <div>
                 <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                  Estimasi HPP (live)
+                  Estimasi HPP (langsung)
                 </p>
                 <p className="text-[1rem] font-bold">{formatRupiah(livePreviewCogsRp)}</p>
               </div>
@@ -1315,7 +1360,7 @@ export function MenuRecipePage() {
                       }))
                     }
                   >
-                    <Plus size={16} weight="bold" aria-hidden="true" />
+                    <Plus size={16} weight="regular" aria-hidden="true" />
                     <span>Tambah bahan resep</span>
                   </Button>
                 </div>
@@ -1352,7 +1397,7 @@ export function MenuRecipePage() {
                           <option value="">Pilih bahan...</option>
                           {ingredients.map((ing) => (
                             <option key={ing.id} value={ing.id}>
-                              {ing.name} ({ing.baseUnit})
+                              {formatIngredientOption(ing)}
                             </option>
                           ))}
                         </select>
@@ -1412,7 +1457,7 @@ export function MenuRecipePage() {
                   <div>
                     <h3 className="text-[1rem] font-bold">Grup Varian & Aturan Resep</h3>
                     <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                      Aturan REPLACE diterapkan sebelum SCALE agar perubahan susu dan ukuran gelas tetap akurat.
+                      Aturan Ganti bahan diterapkan sebelum Skala takaran agar perubahan susu dan ukuran gelas tetap akurat.
                     </p>
                   </div>
                   <Button
@@ -1433,7 +1478,7 @@ export function MenuRecipePage() {
                       }))
                     }
                   >
-                    <Plus size={16} weight="bold" aria-hidden="true" />
+                    <Plus size={16} weight="regular" aria-hidden="true" />
                     <span>Tambah grup varian</span>
                   </Button>
                 </div>
@@ -1618,7 +1663,7 @@ export function MenuRecipePage() {
                           {/* Variant Recipe Rules */}
                           <div className="space-y-2 border-t border-dashed border-[var(--color-border-divider)] pt-2">
                             {variant.rules.map((rule, ri) => (
-                              <div key={rule.key} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[170px_1fr_1fr_auto] lg:items-end">
+                              <div key={rule.key} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[160px_1fr_1fr_1fr_auto] lg:items-end">
                                 <div>
                                   <label
                                     htmlFor={`vr-type-${rule.key}`}
@@ -1629,7 +1674,8 @@ export function MenuRecipePage() {
                                   <select
                                     id={`vr-type-${rule.key}`}
                                     value={rule.ruleType}
-                                    onChange={(event) =>
+                                    onChange={(event) => {
+                                      const nextType = event.target.value as RecipeRuleType;
                                       setProdForm((prev) => ({
                                         ...prev,
                                         variantGroups: prev.variantGroups.map((g) =>
@@ -1643,9 +1689,14 @@ export function MenuRecipePage() {
                                                         rules: o.rules.map((rl) =>
                                                           rl.key === rule.key
                                                             ? {
-                                                                ...rl,
-                                                                ruleType: event.target
-                                                                  .value as RecipeRuleType,
+                                                                key: rl.key,
+                                                                ruleType: nextType,
+                                                                targetRoleTag: '',
+                                                                targetIngredientId: '',
+                                                                replacementIngredientId: '',
+                                                                qty: '',
+                                                                scaleFactor:
+                                                                  nextType === 'SCALE' ? '1.35' : '',
                                                               }
                                                             : rl,
                                                         ),
@@ -1655,8 +1706,8 @@ export function MenuRecipePage() {
                                               }
                                             : g,
                                         ),
-                                      }))
-                                    }
+                                      }));
+                                    }}
                                     className={SELECT_CLASS}
                                   >
                                     {(Object.keys(RULE_TYPE_LABELS) as RecipeRuleType[]).map(
@@ -1714,7 +1765,7 @@ export function MenuRecipePage() {
                                         <option value="">Pilih bahan...</option>
                                         {ingredients.map((ing) => (
                                           <option key={ing.id} value={ing.id}>
-                                            {ing.name} ({ing.baseUnit})
+                                            {formatIngredientOption(ing)}
                                           </option>
                                         ))}
                                       </select>
@@ -1788,16 +1839,162 @@ export function MenuRecipePage() {
                                       }
                                     />
                                     {rule.ruleType === 'REPLACE' ? (
-                                      <div>
-                                        <label
-                                          htmlFor={`vr-repl-${rule.key}`}
-                                          className="mb-1 block text-[0.8125rem] font-semibold"
-                                        >
-                                          Ganti dengan
-                                        </label>
-                                        <select
-                                          id={`vr-repl-${rule.key}`}
-                                          value={rule.replacementIngredientId}
+                                      <>
+                                        <div>
+                                          <label
+                                            htmlFor={`vr-target-ing-${rule.key}`}
+                                            className="mb-1 block text-[0.8125rem] font-semibold"
+                                          >
+                                            Atau bahan target
+                                          </label>
+                                          <select
+                                            id={`vr-target-ing-${rule.key}`}
+                                            value={rule.targetIngredientId}
+                                            onChange={(event) =>
+                                              setProdForm((prev) => ({
+                                                ...prev,
+                                                variantGroups: prev.variantGroups.map((g) =>
+                                                  g.key === group.key
+                                                    ? {
+                                                        ...g,
+                                                        variants: g.variants.map((o) =>
+                                                          o.key === variant.key
+                                                            ? {
+                                                                ...o,
+                                                                rules: o.rules.map((rl) =>
+                                                                  rl.key === rule.key
+                                                                    ? {
+                                                                        ...rl,
+                                                                        targetIngredientId:
+                                                                          event.target.value,
+                                                                      }
+                                                                    : rl,
+                                                                ),
+                                                              }
+                                                            : o,
+                                                        ),
+                                                      }
+                                                    : g,
+                                                ),
+                                              }))
+                                            }
+                                            className={SELECT_CLASS}
+                                          >
+                                            <option value="">Berdasarkan tag peran</option>
+                                            {ingredients.map((ing) => (
+                                              <option key={ing.id} value={ing.id}>
+                                                {formatIngredientOption(ing)}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </div>
+                                        <div>
+                                          <label
+                                            htmlFor={`vr-repl-${rule.key}`}
+                                            className="mb-1 block text-[0.8125rem] font-semibold"
+                                          >
+                                            Ganti dengan
+                                          </label>
+                                          <select
+                                            id={`vr-repl-${rule.key}`}
+                                            value={rule.replacementIngredientId}
+                                            onChange={(event) =>
+                                              setProdForm((prev) => ({
+                                                ...prev,
+                                                variantGroups: prev.variantGroups.map((g) =>
+                                                  g.key === group.key
+                                                    ? {
+                                                        ...g,
+                                                        variants: g.variants.map((o) =>
+                                                          o.key === variant.key
+                                                            ? {
+                                                                ...o,
+                                                                rules: o.rules.map((rl) =>
+                                                                  rl.key === rule.key
+                                                                    ? {
+                                                                        ...rl,
+                                                                        replacementIngredientId:
+                                                                          event.target.value,
+                                                                      }
+                                                                    : rl,
+                                                                ),
+                                                              }
+                                                            : o,
+                                                        ),
+                                                      }
+                                                    : g,
+                                                ),
+                                              }))
+                                            }
+                                            className={SELECT_CLASS}
+                                          >
+                                            <option value="">Pilih bahan pengganti...</option>
+                                            {ingredients.map((ing) => (
+                                              <option key={ing.id} value={ing.id}>
+                                                {formatIngredientOption(ing)}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </div>
+                                      </>
+                                    ) : rule.ruleType === 'SCALE' ? (
+                                      <>
+                                        <div>
+                                          <label
+                                            htmlFor={`vr-scale-ing-${rule.key}`}
+                                            className="mb-1 block text-[0.8125rem] font-semibold"
+                                          >
+                                            Atau bahan target
+                                          </label>
+                                          <select
+                                            id={`vr-scale-ing-${rule.key}`}
+                                            value={rule.targetIngredientId}
+                                            onChange={(event) =>
+                                              setProdForm((prev) => ({
+                                                ...prev,
+                                                variantGroups: prev.variantGroups.map((g) =>
+                                                  g.key === group.key
+                                                    ? {
+                                                        ...g,
+                                                        variants: g.variants.map((o) =>
+                                                          o.key === variant.key
+                                                            ? {
+                                                                ...o,
+                                                                rules: o.rules.map((rl) =>
+                                                                  rl.key === rule.key
+                                                                    ? {
+                                                                        ...rl,
+                                                                        targetIngredientId:
+                                                                          event.target.value,
+                                                                      }
+                                                                    : rl,
+                                                                ),
+                                                              }
+                                                            : o,
+                                                        ),
+                                                      }
+                                                    : g,
+                                                ),
+                                              }))
+                                            }
+                                            className={SELECT_CLASS}
+                                          >
+                                            <option value="">Berdasarkan tag peran</option>
+                                            {ingredients.map((ing) => (
+                                              <option key={ing.id} value={ing.id}>
+                                                {formatIngredientOption(ing)}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </div>
+                                        <LabeledInput
+                                          id={`vr-scale-${rule.key}`}
+                                          label="Faktor skala"
+                                          type="number"
+                                          step="any"
+                                          min="0"
+                                          placeholder="1.35"
+                                          value={rule.scaleFactor}
                                           onChange={(event) =>
                                             setProdForm((prev) => ({
                                               ...prev,
@@ -1813,8 +2010,7 @@ export function MenuRecipePage() {
                                                                 rl.key === rule.key
                                                                   ? {
                                                                       ...rl,
-                                                                      replacementIngredientId:
-                                                                        event.target.value,
+                                                                      scaleFactor: event.target.value,
                                                                     }
                                                                   : rl,
                                                               ),
@@ -1826,53 +2022,8 @@ export function MenuRecipePage() {
                                               ),
                                             }))
                                           }
-                                          className={SELECT_CLASS}
-                                        >
-                                          <option value="">Pilih bahan pengganti...</option>
-                                          {ingredients.map((ing) => (
-                                            <option key={ing.id} value={ing.id}>
-                                              {ing.name} ({ing.baseUnit})
-                                            </option>
-                                          ))}
-                                        </select>
-                                      </div>
-                                    ) : rule.ruleType === 'SCALE' ? (
-                                      <LabeledInput
-                                        id={`vr-scale-${rule.key}`}
-                                        label="Faktor skala"
-                                        type="number"
-                                        step="any"
-                                        min="0"
-                                        placeholder="1.35"
-                                        value={rule.scaleFactor}
-                                        onChange={(event) =>
-                                          setProdForm((prev) => ({
-                                            ...prev,
-                                            variantGroups: prev.variantGroups.map((g) =>
-                                              g.key === group.key
-                                                ? {
-                                                    ...g,
-                                                    variants: g.variants.map((o) =>
-                                                      o.key === variant.key
-                                                        ? {
-                                                            ...o,
-                                                            rules: o.rules.map((rl) =>
-                                                              rl.key === rule.key
-                                                                ? {
-                                                                    ...rl,
-                                                                    scaleFactor: event.target.value,
-                                                                  }
-                                                                : rl,
-                                                            ),
-                                                          }
-                                                        : o,
-                                                    ),
-                                                  }
-                                                : g,
-                                            ),
-                                          }))
-                                        }
-                                      />
+                                        />
+                                      </>
                                     ) : (
                                       <div>
                                         <label
@@ -1917,7 +2068,7 @@ export function MenuRecipePage() {
                                           <option value="">Berdasarkan tag peran</option>
                                           {ingredients.map((ing) => (
                                             <option key={ing.id} value={ing.id}>
-                                              {ing.name}
+                                              {formatIngredientOption(ing)}
                                             </option>
                                           ))}
                                         </select>
@@ -1991,7 +2142,7 @@ export function MenuRecipePage() {
                                 }))
                               }
                             >
-                              <Plus size={14} weight="bold" aria-hidden="true" />
+                              <Plus size={14} weight="regular" aria-hidden="true" />
                               <span>Tambah aturan resep</span>
                             </Button>
                           </div>
@@ -2024,7 +2175,7 @@ export function MenuRecipePage() {
                           }))
                         }
                       >
-                        <Plus size={14} weight="bold" aria-hidden="true" />
+                        <Plus size={14} weight="regular" aria-hidden="true" />
                         <span>Tambah opsi varian</span>
                       </Button>
                     </div>
@@ -2037,7 +2188,7 @@ export function MenuRecipePage() {
             <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-[1rem] font-bold">Komponen Paket (Combo)</h3>
+                  <h3 className="text-[1rem] font-bold">Komponen Paket</h3>
                   <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
                     Jika salah satu komponen wajib habis, seluruh paket otomatis berstatus Habis.
                   </p>
@@ -2059,7 +2210,7 @@ export function MenuRecipePage() {
                     }))
                   }
                 >
-                  <Plus size={16} weight="bold" aria-hidden="true" />
+                  <Plus size={16} weight="regular" aria-hidden="true" />
                   <span>Tambah komponen</span>
                 </Button>
               </div>
@@ -2177,15 +2328,18 @@ export function MenuRecipePage() {
                   Number.isFinite(formPriceNum) && formPriceNum > 0
                     ? Math.round(formPriceNum * (1 + ch.defaultMarkupPct / 100))
                     : 0;
-                const effectivePrice = rawVal.trim() ? Number(rawVal) : defaultMarkedUp;
-                const netAfterCommission =
-                  Number.isFinite(effectivePrice) && effectivePrice > 0
-                    ? effectivePrice * (1 - ch.commissionPct / 100)
+                const parsedOverride = rawVal.trim() !== '' ? Number(rawVal) : defaultMarkedUp;
+                const effectivePrice =
+                  Number.isFinite(parsedOverride) && parsedOverride >= 0
+                    ? Math.round(parsedOverride)
                     : 0;
-                const netMargin =
-                  Number.isFinite(effectivePrice) && effectivePrice > 0
-                    ? ((netAfterCommission - livePreviewCogsRp) / effectivePrice) * 100
+                const commissionRp = Math.round(effectivePrice * (ch.commissionPct / 100));
+                const netRevenueRp = effectivePrice - commissionRp;
+                const rawNetMargin =
+                  netRevenueRp > 0
+                    ? Math.round(((netRevenueRp - livePreviewCogsRp) / netRevenueRp) * 10000) / 100
                     : 0;
+                const netMargin = Object.is(rawNetMargin, -0) ? 0 : rawNetMargin;
 
                 return (
                   <div

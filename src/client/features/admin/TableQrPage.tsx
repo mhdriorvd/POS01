@@ -293,7 +293,7 @@ export function TableQrPage() {
           </p>
         </div>
         <Button variant="primary" onClick={openCreateModal}>
-          <Plus size={18} weight="bold" aria-hidden="true" />
+          <Plus size={18} weight="regular" aria-hidden="true" />
           <span>Tambah meja</span>
         </Button>
       </header>
@@ -317,7 +317,7 @@ export function TableQrPage() {
           <button
             type="button"
             onClick={() => setBanner(null)}
-            className="text-[0.8125rem] font-semibold underline"
+            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.8125rem] font-semibold underline"
           >
             Tutup
           </button>
@@ -345,11 +345,10 @@ export function TableQrPage() {
       ) : (
         <>
           {areas.length > 0 ? (
-            <div role="tablist" aria-label="Filter area meja" className="flex flex-wrap gap-2">
+            <div role="group" aria-label="Filter area meja" className="flex flex-wrap gap-2">
               <button
                 type="button"
-                role="tab"
-                aria-selected={areaFilter === 'ALL'}
+                aria-pressed={areaFilter === 'ALL'}
                 onClick={() => setAreaFilter('ALL')}
                 className={[
                   'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
@@ -364,8 +363,7 @@ export function TableQrPage() {
                 <button
                   key={area}
                   type="button"
-                  role="tab"
-                  aria-selected={areaFilter === area}
+                  aria-pressed={areaFilter === area}
                   onClick={() => setAreaFilter(area)}
                   className={[
                     'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
@@ -380,74 +378,84 @@ export function TableQrPage() {
             </div>
           ) : null}
 
-          <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)]">
-            <table className="w-full min-w-[720px] border-collapse text-left text-[0.875rem]">
-              <thead>
-                <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                  <th className="px-4 py-3">Meja</th>
-                  <th className="px-4 py-3">Area</th>
-                  <th className="px-4 py-3 text-right">Kapasitas</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Token QR</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-border-divider)]">
-                {filteredTables.map((table) => (
-                  <tr key={table.id}>
-                    <td className="px-4 py-3">
-                      <p className="font-semibold">{table.label}</p>
-                      <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
-                        {table.code}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 text-[var(--color-text-secondary)]">
-                      {table.area || 'Utama'}
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{table.capacity} kursi</td>
-                    <td className="px-4 py-3">
-                      {!table.isActive ? (
-                        <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                          Nonaktif
-                        </span>
-                      ) : table.status === 'OCCUPIED' ? (
-                        <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
-                          Terisi
-                        </span>
-                      ) : (
-                        <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-status-online-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
-                          Kosong
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
-                      {table.qrToken.slice(0, 8)}...
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap justify-end gap-2">
-                        <Button variant="secondary" onClick={() => void openQrPreview(table)}>
-                          <QrCode size={16} weight="regular" aria-hidden="true" />
-                          <span>Lihat QR</span>
-                        </Button>
-                        <Button variant="secondary" onClick={() => setRegenTarget(table)}>
-                          <ArrowsClockwise size={16} weight="regular" aria-hidden="true" />
-                          <span>Buat ulang token QR</span>
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          aria-label={`Ubah ${table.label}`}
-                          onClick={() => openEditModal(table)}
-                        >
-                          <PencilSimple size={16} weight="regular" aria-hidden="true" />
-                          <span>Ubah</span>
-                        </Button>
-                      </div>
-                    </td>
+          {filteredTables.length === 0 ? (
+            <StateView
+              status="empty"
+              title="Tidak ada meja pada area ini."
+              description="Pilih area lain atau tampilkan kembali semua area meja."
+              actionLabel="Tampilkan semua area"
+              onAction={() => setAreaFilter('ALL')}
+            />
+          ) : (
+            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)]">
+              <table className="w-full min-w-[720px] border-collapse text-left text-[0.875rem]">
+                <thead>
+                  <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                    <th className="px-4 py-3">Meja</th>
+                    <th className="px-4 py-3">Area</th>
+                    <th className="px-4 py-3 text-right">Kapasitas</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Token QR</th>
+                    <th className="px-4 py-3 text-right">Aksi</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border-divider)]">
+                  {filteredTables.map((table) => (
+                    <tr key={table.id}>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold">{table.label}</p>
+                        <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                          {table.code}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-[var(--color-text-secondary)]">
+                        {table.area || 'Utama'}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">{table.capacity} kursi</td>
+                      <td className="px-4 py-3">
+                        {!table.isActive ? (
+                          <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                            Nonaktif
+                          </span>
+                        ) : table.status === 'OCCUPIED' ? (
+                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
+                            Terisi
+                          </span>
+                        ) : (
+                          <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-status-online-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
+                            Kosong
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        {table.qrToken.slice(0, 8)}...
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button variant="secondary" onClick={() => void openQrPreview(table)}>
+                            <QrCode size={16} weight="regular" aria-hidden="true" />
+                            <span>Lihat QR</span>
+                          </Button>
+                          <Button variant="secondary" onClick={() => setRegenTarget(table)}>
+                            <ArrowsClockwise size={16} weight="regular" aria-hidden="true" />
+                            <span>Buat ulang token QR</span>
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            aria-label={`Ubah ${table.label}`}
+                            onClick={() => openEditModal(table)}
+                          >
+                            <PencilSimple size={16} weight="regular" aria-hidden="true" />
+                            <span>Ubah</span>
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       )}
 

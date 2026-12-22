@@ -909,8 +909,9 @@ export function formatQty(value: number): string {
 }
 
 export function formatPct(value: number): string {
+  const safe = Number.isFinite(value) ? (Object.is(value, -0) ? 0 : value) : 0;
   return `${new Intl.NumberFormat('id-ID', {
     minimumFractionDigits: 0,
-    maximumFractionDigits: 1,
-  }).format(value)}%`;
+    maximumFractionDigits: 2,
+  }).format(safe)}%`;
 }

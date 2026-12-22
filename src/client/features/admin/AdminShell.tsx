@@ -43,7 +43,7 @@ const NAV_GROUPS: NavGroup[] = [
       {
         to: '/admin/reports',
         label: 'Ringkasan Laporan',
-        badge: 'Plan 4',
+        badge: 'Segera tersedia',
         icon: ChartBar,
       },
     ],

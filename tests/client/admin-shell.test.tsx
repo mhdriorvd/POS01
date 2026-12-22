@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AdminShell } from '../../src/client/features/admin/AdminShell';
 import { InventoryBatchPage } from '../../src/client/features/admin/InventoryBatchPage';
+import { MenuRecipePage } from '../../src/client/features/admin/MenuRecipePage';
+import { TableQrPage } from '../../src/client/features/admin/TableQrPage';
 import { LoginPage } from '../../src/client/features/auth/LoginPage';
 import { clearAuthToken } from '../../src/client/lib/api';
 
@@ -212,5 +214,401 @@ describe('LoginPage validation', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Email atau kata sandi salah.');
     });
+  });
+});
+
+describe('Fix Round 1 regression tests', () => {
+  it('supports WAI-ARIA ArrowRight keyboard tab navigation and renders error state across InventoryBatchPage tabs', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        jsonResponse({ error: 'Basis data sibuk.', code: 'DB_BUSY' }, 500),
+      );
+    globalThis.fetch = fetchMock;
+
+    render(
+      <MemoryRouter>
+        <InventoryBatchPage />
+      </MemoryRouter>,
+    );
+
+    const firstTab = screen.getByRole('tab', { name: 'Daftar Bahan' });
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/Daftar bahan gagal dimuat/i);
+    });
+
+    expect(firstTab).toHaveAttribute('tabindex', '0');
+    const stockInTab = screen.getByRole('tab', { name: 'Stok Masuk' });
+    expect(stockInTab).toHaveAttribute('tabindex', '-1');
+
+    firstTab.focus();
+    fireEvent.keyDown(firstTab, { key: 'ArrowRight' });
+    expect(stockInTab).toHaveFocus();
+    expect(stockInTab).toHaveAttribute('aria-selected', 'true');
+    expect(stockInTab).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute(
+      'aria-labelledby',
+      stockInTab.getAttribute('id'),
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/Daftar bahan gagal dimuat/i);
+
+    fireEvent.keyDown(stockInTab, { key: 'ArrowRight' });
+    const subRecipeTab = screen.getByRole('tab', { name: 'Sub-Resep & Produksi Batch' });
+    expect(subRecipeTab).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Daftar sub-resep gagal dimuat/i);
+
+    fireEvent.keyDown(subRecipeTab, { key: 'ArrowRight' });
+    const opnameTab = screen.getByRole('tab', { name: 'Stok Opname & Waste' });
+    expect(opnameTab).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Daftar bahan gagal dimuat/i);
+  });
+
+  it('rejects incomplete opname rows inline and clears stale formula on sub-recipe fetch error', async () => {
+    const mockIngredients = [
+      {
+        id: 'ing-1',
+        outletId: 'out-1',
+        sku: 'SKU-RAW-1',
+        name: 'Gula Pasir',
+        ingredientType: 'RAW',
+        baseUnit: 'gram',
+        purchaseUnit: 'kg',
+        purchaseConversion: 1000,
+        currentStock: 500,
+        minStock: 100,
+        wacCostMicros: 15000,
+        subRecipeYieldQty: null,
+        isActive: true,
+        createdAt: '2026-12-23T00:00:00.000Z',
+        updatedAt: '2026-12-23T00:00:00.000Z',
+      },
+      {
+        id: 'sr-1',
+        outletId: 'out-1',
+        sku: 'SKU-SR-1',
+        name: 'Sirup A',
+        ingredientType: 'SUB_RECIPE',
+        baseUnit: 'ml',
+        purchaseUnit: 'ml',
+        purchaseConversion: 1,
+        currentStock: 100,
+        minStock: 50,
+        wacCostMicros: 20000,
+        subRecipeYieldQty: 1000,
+        isActive: true,
+        createdAt: '2026-12-23T00:00:00.000Z',
+        updatedAt: '2026-12-23T00:00:00.000Z',
+      },
+      {
+        id: 'sr-2',
+        outletId: 'out-1',
+        sku: 'SKU-SR-2',
+        name: 'Sirup B',
+        ingredientType: 'SUB_RECIPE',
+        baseUnit: 'ml',
+        purchaseUnit: 'ml',
+        purchaseConversion: 1,
+        currentStock: 50,
+        minStock: 20,
+        wacCostMicros: 25000,
+        subRecipeYieldQty: 500,
+        isActive: true,
+        createdAt: '2026-12-23T00:00:00.000Z',
+        updatedAt: '2026-12-23T00:00:00.000Z',
+      },
+    ];
+
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/inventory/ingredients')) {
+        return Promise.resolve(jsonResponse({ ingredients: mockIngredients }));
+      }
+      if (url.includes('/api/inventory/sub-recipes/sr-1')) {
+        return Promise.resolve(
+          jsonResponse({
+            ingredientId: 'sr-1',
+            yieldQty: 1000,
+            lines: [
+              {
+                ingredientId: 'ing-1',
+                ingredientName: 'Gula Pasir',
+                ingredientSku: 'SKU-RAW-1',
+                baseUnit: 'gram',
+                qty: 500,
+              },
+            ],
+          }),
+        );
+      }
+      if (url.includes('/api/inventory/sub-recipes/sr-2')) {
+        return Promise.resolve(
+          jsonResponse({ error: 'Formula korup.', code: 'FORMULA_ERROR' }, 500),
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    globalThis.fetch = fetchMock;
+
+    render(
+      <MemoryRouter>
+        <InventoryBatchPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Gula Pasir')).toBeInTheDocument();
+    });
+
+    // Opname incomplete row validation
+    fireEvent.click(screen.getByRole('tab', { name: 'Stok Opname & Waste' }));
+    const opSelect = screen.getByLabelText(/Bahan #1/i);
+    fireEvent.change(opSelect, { target: { value: 'ing-1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Simpan stok opname/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Baris opname #1 belum lengkap/i);
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes('/api/inventory/opname')),
+    ).toBe(false);
+
+    // Sub-recipe stale formula cleared on error
+    fireEvent.click(screen.getByRole('tab', { name: 'Sub-Resep & Produksi Batch' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Hasil teoritis per 1 batch/i)).toHaveValue(1000);
+    });
+
+    fireEvent.change(screen.getByLabelText(/Pilih sub-resep/i), { target: { value: 'sr-2' } });
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Formula korup.');
+    });
+    expect(screen.getByLabelText(/Hasil teoritis per 1 batch/i)).toHaveValue(null);
+    expect(screen.getByText(/Belum ada komponen bahan pada formula ini/i)).toBeInTheDocument();
+  });
+
+  it('uses aria-pressed filter group on TableQrPage and shows empty filtered StateView with reset action', async () => {
+    let tablesState = [
+      {
+        id: 'tbl-1',
+        outletId: 'out-1',
+        area: 'Indoor',
+        code: 'T01',
+        label: 'Meja 01',
+        qrToken: 'abcdef1234567890',
+        capacity: 4,
+        status: 'AVAILABLE',
+        isActive: true,
+        createdAt: '2026-12-23T00:00:00.000Z',
+        updatedAt: '2026-12-23T00:00:00.000Z',
+      },
+      {
+        id: 'tbl-2',
+        outletId: 'out-1',
+        area: 'Outdoor',
+        code: 'T02',
+        label: 'Meja 02',
+        qrToken: '1234567890abcdef',
+        capacity: 2,
+        status: 'AVAILABLE',
+        isActive: true,
+        createdAt: '2026-12-23T00:00:00.000Z',
+        updatedAt: '2026-12-23T00:00:00.000Z',
+      },
+    ];
+
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/catalog/tables/tbl-1') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as { area: string };
+        tablesState = tablesState.map((t) => (t.id === 'tbl-1' ? { ...t, area: body.area } : t));
+        return Promise.resolve(jsonResponse({ table: tablesState[0] }));
+      }
+      if (url.includes('/api/catalog/tables')) {
+        return Promise.resolve(jsonResponse({ tables: tablesState }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    render(
+      <MemoryRouter>
+        <TableQrPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Meja 01')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    const filterGroup = screen.getByRole('group', { name: /Filter area meja/i });
+    expect(filterGroup).toBeInTheDocument();
+
+    const indoorBtn = screen.getByRole('button', { name: 'Indoor' });
+    fireEvent.click(indoorBtn);
+    expect(indoorBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Meja 02')).not.toBeInTheDocument();
+
+    // Move sole Indoor table to Outdoor while Indoor filter stays active
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah Meja 01' }));
+    fireEvent.change(screen.getByLabelText('Area'), { target: { value: 'Outdoor' } });
+    fireEvent.click(screen.getByRole('button', { name: /Simpan meja/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Tidak ada meja pada area ini/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Tampilkan semua area/i }));
+    expect(screen.getByText('Meja 01')).toBeInTheDocument();
+    expect(screen.getByText('Meja 02')).toBeInTheDocument();
+  });
+
+  it('loads inactive ingredients, matches server Ojol net margin formula, and clears stale rule fields in MenuRecipePage', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/catalog')) {
+        return Promise.resolve(
+          jsonResponse({
+            categories: [],
+            products: [
+              {
+                id: 'prod-1',
+                outletId: 'out-1',
+                categoryId: null,
+                sku: 'MNU-1',
+                barcode: null,
+                name: 'Kopi Susu',
+                description: '',
+                imageUrl: null,
+                productType: 'REGULAR',
+                station: 'BAR',
+                priceRp: 20000,
+                isActive: true,
+                manualAvailableOverride: false,
+                sortOrder: 0,
+                isAvailable: true,
+                unavailableVariantIds: [],
+                channelPrices: { GOFOOD: 25000 },
+                channelPriceOverrides: [{ channelCode: 'GOFOOD', overridePriceRp: 25000 }],
+                estimatedCogsRp: 10000,
+                normalMarginPct: 50,
+                ojolNetMarginPct: { GOFOOD: 50 },
+                baseRecipe: [
+                  {
+                    ingredientId: 'ing-inactive',
+                    ingredientName: 'Susu Lama',
+                    baseUnit: 'ml',
+                    qty: 100,
+                    roleTag: 'MILK',
+                  },
+                ],
+                variantGroups: [
+                  {
+                    id: 'vg-1',
+                    name: 'Ukuran',
+                    isRequired: true,
+                    isMultiSelect: false,
+                    sortOrder: 0,
+                    variants: [
+                      {
+                        id: 'vo-1',
+                        name: 'Large',
+                        priceDeltaRp: 5000,
+                        isDefault: false,
+                        sortOrder: 0,
+                        isActive: true,
+                        isAvailable: true,
+                        rules: [
+                          {
+                            id: 'vr-1',
+                            ruleType: 'ADD',
+                            targetRoleTag: null,
+                            targetIngredientId: 'ing-inactive',
+                            replacementIngredientId: null,
+                            qty: 50,
+                            scaleFactor: null,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+                comboItems: [],
+                createdAt: '2026-12-23T00:00:00.000Z',
+                updatedAt: '2026-12-23T00:00:00.000Z',
+              },
+            ],
+            deliveryChannels: [
+              {
+                id: 'ch-1',
+                outletId: 'out-1',
+                channelCode: 'GOFOOD',
+                displayName: 'GoFood',
+                isActive: true,
+                defaultMarkupPct: 20,
+                commissionPct: 20,
+                createdAt: '2026-12-23T00:00:00.000Z',
+                updatedAt: '2026-12-23T00:00:00.000Z',
+              },
+            ],
+          }),
+        );
+      }
+      if (url.includes('/api/inventory/ingredients')) {
+        return Promise.resolve(
+          jsonResponse({
+            ingredients: [
+              {
+                id: 'ing-inactive',
+                outletId: 'out-1',
+                sku: 'SKU-OLD',
+                name: 'Susu Lama',
+                ingredientType: 'RAW',
+                baseUnit: 'ml',
+                purchaseUnit: 'ml',
+                purchaseConversion: 1,
+                currentStock: 0,
+                minStock: 0,
+                wacCostMicros: 100000,
+                subRecipeYieldQty: null,
+                isActive: false,
+                createdAt: '2026-12-23T00:00:00.000Z',
+                updatedAt: '2026-12-23T00:00:00.000Z',
+              },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    globalThis.fetch = fetchMock;
+
+    render(
+      <MemoryRouter>
+        <MenuRecipePage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Kopi Susu')).toBeInTheDocument();
+    });
+
+    expect(
+      fetchMock.mock.calls.some(([url]) =>
+        String(url).includes('/api/inventory/ingredients?includeInactive=true'),
+      ),
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah Kopi Susu' }));
+    // Inactive ingredient remains labeled and feeds accurate COGS (100 * 100 = Rp10.000)
+    expect(screen.getAllByRole('option', { name: /Susu Lama \(ml\) \(Nonaktif\)/i }).length).toBeGreaterThanOrEqual(1);
+    // GoFood override 25.000, komisi 20% = 5.000, netRevenue = 20.000, cogs = 10.000 => margin 50%
+    expect(screen.getByText(/Harga efektif: Rp25\.000 \| Est\. margin bersih:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Harga efektif: Rp25\.000 \| Est\. margin bersih:/i)).toHaveTextContent('50%');
+
+    // Negative/invalid override never shows RpNaN
+    fireEvent.change(screen.getByLabelText(/GoFood \(markup/i), { target: { value: 'abc' } });
+    expect(screen.queryByText(/RpNaN/i)).not.toBeInTheDocument();
+
+    // Switching ruleType clears stale targetIngredientId
+    const ruleSelect = screen.getByLabelText(/Aturan #1/i);
+    fireEvent.change(ruleSelect, { target: { value: 'REMOVE' } });
+    expect(screen.getByLabelText(/Atau bahan target/i)).toHaveValue('');
   });
 });

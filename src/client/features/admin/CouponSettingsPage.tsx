@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   CheckCircle,
   PencilSimple,
@@ -51,7 +51,7 @@ const CHANNEL_LABELS: Record<DeliveryChannelCode, string> = {
 };
 
 const ROLE_LABELS: Record<Role, string> = {
-  OWNER: 'Pemilik (Owner)',
+  OWNER: 'Pemilik',
   CASHIER: 'Kasir',
   BARISTA: 'Barista',
   KITCHEN: 'Dapur',
@@ -128,7 +128,27 @@ export interface CouponSettingsPageProps {
 
 export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPageProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('coupons');
+  const tabRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
   const [banner, setBanner] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + TABS.length) % TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = TABS.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const targetTab = TABS[nextIndex];
+    setActiveTab(targetTab.id);
+    setBanner(null);
+    tabRefs.current[targetTab.id]?.focus();
+  }
 
   // Coupons state
   const [coupons, setCoupons] = useState<CouponDto[]>([]);
@@ -549,12 +569,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
         </div>
         {activeTab === 'coupons' ? (
           <Button variant="primary" onClick={openCreateCoupon}>
-            <Plus size={18} weight="bold" aria-hidden="true" />
+            <Plus size={18} weight="regular" aria-hidden="true" />
             <span>Tambah kupon</span>
           </Button>
         ) : activeTab === 'staff' ? (
           <Button variant="primary" onClick={openCreateStaff}>
-            <Plus size={18} weight="bold" aria-hidden="true" />
+            <Plus size={18} weight="regular" aria-hidden="true" />
             <span>Tambah staf</span>
           </Button>
         ) : null}
@@ -579,7 +599,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           <button
             type="button"
             onClick={() => setBanner(null)}
-            className="text-[0.8125rem] font-semibold underline"
+            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.8125rem] font-semibold underline"
           >
             Tutup
           </button>
@@ -587,14 +607,21 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       ) : null}
 
       <div role="tablist" aria-label="Bagian pengaturan" className="flex flex-wrap gap-2">
-        {TABS.map((tab) => {
+        {TABS.map((tab, index) => {
           const selected = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              id={`settings-tab-${tab.id}`}
               type="button"
               role="tab"
               aria-selected={selected}
+              aria-controls={`settings-panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
               onClick={() => {
                 setActiveTab(tab.id);
                 setBanner(null);
@@ -614,7 +641,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
 
       {/* Tab 1: Kupon */}
       {activeTab === 'coupons' ? (
-        <section aria-label="Kupon promo">
+        <section
+          id="settings-panel-coupons"
+          role="tabpanel"
+          aria-labelledby="settings-tab-coupons"
+          tabIndex={0}
+        >
           {loadingCoupons ? (
             <StateView status="loading" title="Memuat daftar kupon..." />
           ) : couponsError ? (
@@ -711,7 +743,13 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
 
       {/* Tab 2: Profil Outlet & QRIS */}
       {activeTab === 'outlet' ? (
-        <section aria-label="Profil outlet dan QRIS" className="max-w-2xl">
+        <section
+          id="settings-panel-outlet"
+          role="tabpanel"
+          aria-labelledby="settings-tab-outlet"
+          tabIndex={0}
+          className="max-w-2xl"
+        >
           {loadingSettings ? (
             <StateView status="loading" title="Memuat profil outlet..." />
           ) : settingsError || !outlet ? (
@@ -811,7 +849,13 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
 
       {/* Tab 3: Pajak & Layanan */}
       {activeTab === 'tax' ? (
-        <section aria-label="Aturan pajak dan biaya layanan" className="max-w-3xl">
+        <section
+          id="settings-panel-tax"
+          role="tabpanel"
+          aria-labelledby="settings-tab-tax"
+          tabIndex={0}
+          className="max-w-3xl"
+        >
           {loadingSettings ? (
             <StateView status="loading" title="Memuat aturan pajak..." />
           ) : settingsError ? (
@@ -910,7 +954,13 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
 
       {/* Tab 4: Channel Ojol */}
       {activeTab === 'channels' ? (
-        <section aria-label="Pengaturan channel ojol" className="max-w-3xl">
+        <section
+          id="settings-panel-channels"
+          role="tabpanel"
+          aria-labelledby="settings-tab-channels"
+          tabIndex={0}
+          className="max-w-3xl"
+        >
           {loadingSettings ? (
             <StateView status="loading" title="Memuat pengaturan channel ojol..." />
           ) : settingsError ? (
@@ -1025,7 +1075,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
 
       {/* Tab 5: Staf & PIN */}
       {activeTab === 'staff' ? (
-        <section aria-label="Manajemen staf dan PIN">
+        <section
+          id="settings-panel-staff"
+          role="tabpanel"
+          aria-labelledby="settings-tab-staff"
+          tabIndex={0}
+        >
           {loadingUsers ? (
             <StateView status="loading" title="Memuat daftar staf..." />
           ) : usersError ? (
@@ -1328,7 +1383,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               <option value="CASHIER">Kasir</option>
               <option value="BARISTA">Barista</option>
               <option value="KITCHEN">Dapur</option>
-              <option value="OWNER">Pemilik (Owner)</option>
+              <option value="OWNER">Pemilik</option>
             </select>
           </div>
           <LabeledInput

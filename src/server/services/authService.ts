@@ -195,12 +195,14 @@ export function createSession(
   const token = randomBytes(32).toString('hex');
   const tokenHash = hashSessionToken(token);
   const sessionId = randomUUID();
-  const expiresAt = toSqliteUtc(new Date(Date.now() + ttlMs));
+  const expiresDate = new Date(Date.now() + ttlMs);
+  const expiresAtDb = toSqliteUtc(expiresDate);
+  const expiresAt = expiresDate.toISOString();
 
   db.prepare(
     `INSERT INTO sessions (id, outlet_id, user_id, token_hash, expires_at)
      VALUES (?, ?, ?, ?, ?)`,
-  ).run(sessionId, outletId, userId, tokenHash, expiresAt);
+  ).run(sessionId, outletId, userId, tokenHash, expiresAtDb);
 
   return { token, sessionId, expiresAt };
 }
@@ -608,8 +610,9 @@ export function updateStaffUser(
       revokeUserSessions(db, userId);
     } else if (
       nextRole !== existing.role ||
-      input.password !== undefined ||
-      input.pin !== undefined
+      nextEmail !== existing.email ||
+      nextPasswordHash !== existing.password_hash ||
+      nextPinHash !== existing.pin_hash
     ) {
       revokeUserSessions(db, userId, options?.excludeSessionId);
     }
@@ -626,33 +629,40 @@ export function switchUserByPin(
   db: DatabaseSync,
   outletId: string,
   pin: string,
+  previousSessionToken?: string,
 ): AuthTokenResult {
-  const rows = db
-    .prepare(
-      `SELECT id, outlet_id, name, email, password_hash, pin_hash, role, is_active, created_at, updated_at
-       FROM users
-       WHERE outlet_id = ? AND is_active = 1 AND pin_hash IS NOT NULL`,
-    )
-    .all(outletId) as unknown as CredentialUserRow[];
+  return withTransaction(db, () => {
+    const rows = db
+      .prepare(
+        `SELECT id, outlet_id, name, email, password_hash, pin_hash, role, is_active, created_at, updated_at
+         FROM users
+         WHERE outlet_id = ? AND is_active = 1 AND pin_hash IS NOT NULL`,
+      )
+      .all(outletId) as unknown as CredentialUserRow[];
 
-  const matches: CredentialUserRow[] = [];
-  for (const row of rows) {
-    if (row.pin_hash !== null && verifySecret(pin, row.pin_hash)) {
-      matches.push(row);
+    const matches: CredentialUserRow[] = [];
+    for (const row of rows) {
+      if (row.pin_hash !== null && verifySecret(pin, row.pin_hash)) {
+        matches.push(row);
+      }
     }
-  }
 
-  if (matches.length !== 1) {
-    throw new AuthError(401, 'INVALID_PIN', 'PIN tidak valid.');
-  }
+    if (matches.length !== 1) {
+      throw new AuthError(401, 'INVALID_PIN', 'PIN tidak valid.');
+    }
 
-  const matched = matches[0];
-  const session = createSession(db, matched.id, matched.outlet_id);
-  return {
-    token: session.token,
-    expiresAt: session.expiresAt,
-    user: toPublicUser(matched),
-  };
+    if (previousSessionToken) {
+      revokeSession(db, previousSessionToken);
+    }
+
+    const matched = matches[0];
+    const session = createSession(db, matched.id, matched.outlet_id);
+    return {
+      token: session.token,
+      expiresAt: session.expiresAt,
+      user: toPublicUser(matched),
+    };
+  });
 }
 
 export function verifyOwnerPin(

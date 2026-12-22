@@ -51,11 +51,13 @@ describe('Auth, RBAC, and PIN verification', () => {
     expect(loginRes.status).toBe(200);
     const loginBody = (await loginRes.json()) as {
       token: string;
+      expiresAt: string;
       user: { role: string };
     };
     expectNoHashes(loginBody);
     const ownerToken = loginBody.token;
     expect(ownerToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(loginBody.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(loginBody.user.role).toBe('OWNER');
 
     const createStaff = await app.request('/api/auth/users', {
@@ -87,12 +89,20 @@ describe('Auth, RBAC, and PIN verification', () => {
     expect(switchRes.status).toBe(200);
     const switchBody = (await switchRes.json()) as {
       token: string;
+      expiresAt: string;
       user: { role: string; name: string };
     };
     expectNoHashes(switchBody);
     expect(switchBody.user.role).toBe('CASHIER');
     expect(switchBody.user.name).toBe('Kasir 1');
     expect(switchBody.token).not.toBe(ownerToken);
+    expect(switchBody.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+
+    // Caller's prior session must be revoked atomically on PIN handoff.
+    const oldOwnerMe = await app.request('/api/auth/me', {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    expect(oldOwnerMe.status).toBe(401);
 
     const forbidden = await app.request('/api/auth/users', {
       method: 'POST',
@@ -351,7 +361,7 @@ describe('Auth, RBAC, and PIN verification', () => {
     expectNoHashes(listBody);
     expect(listBody.users).toHaveLength(2);
 
-    // Log in as barista via switch-pin, then deactivate barista and confirm session revoked.
+    // Log in as barista via switch-pin, confirm prior owner token is revoked, then re-login Owner to deactivate barista.
     const switchBarista = await app.request('/api/auth/switch-pin', {
       method: 'POST',
       headers: {
@@ -365,13 +375,31 @@ describe('Auth, RBAC, and PIN verification', () => {
       token: string;
     };
 
+    const oldOwnerAfterSwitch = await app.request('/api/auth/me', {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    expect(oldOwnerAfterSwitch.status).toBe(401);
+
+    const ownerRelogin = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'owner@kafe.local',
+        password: 'password123',
+      }),
+    });
+    expect(ownerRelogin.status).toBe(200);
+    const { token: ownerToken2 } = (await ownerRelogin.json()) as {
+      token: string;
+    };
+
     const deactivateBarista = await app.request(
       `/api/auth/users/${barista.id}`,
       {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${ownerToken}`,
+          Authorization: `Bearer ${ownerToken2}`,
         },
         body: JSON.stringify({ is_active: false }),
       },
@@ -387,11 +415,171 @@ describe('Auth, RBAC, and PIN verification', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${ownerToken}`,
+        Authorization: `Bearer ${ownerToken2}`,
       },
       body: JSON.stringify({ pin: '4321' }),
     });
     expect(switchInactive.status).toBe(401);
+  });
+
+  it('revokes other active sessions when clearing email login on a staff account', async () => {
+    const { app } = setupTestEnv();
+
+    const ownerLogin = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'owner@kafe.local',
+        password: 'password123',
+      }),
+    });
+    const { token: ownerToken } = (await ownerLogin.json()) as { token: string };
+
+    const createKasir = await app.request('/api/auth/users', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({
+        name: 'Kasir Dual',
+        email: 'dual@kafe.local',
+        password: 'password123',
+        role: 'CASHIER',
+        pin: '6789',
+      }),
+    });
+    expect(createKasir.status).toBe(201);
+    const kasir = ((await createKasir.json()) as { user: { id: string } }).user;
+
+    const kasirLogin = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'dual@kafe.local',
+        password: 'password123',
+      }),
+    });
+    expect(kasirLogin.status).toBe(200);
+    const { token: kasirToken } = (await kasirLogin.json()) as { token: string };
+
+    const clearEmailRes = await app.request(`/api/auth/users/${kasir.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({ email: null }),
+    });
+    expect(clearEmailRes.status).toBe(200);
+    const updatedBody = (await clearEmailRes.json()) as {
+      user: { email: string | null; has_pin: boolean };
+    };
+    expect(updatedBody.user.email).toBeNull();
+    expect(updatedBody.user.has_pin).toBe(true);
+
+    const kasirMe = await app.request('/api/auth/me', {
+      headers: { Authorization: `Bearer ${kasirToken}` },
+    });
+    expect(kasirMe.status).toBe(401);
+
+    const kasirRelogin = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'dual@kafe.local',
+        password: 'password123',
+      }),
+    });
+    expect(kasirRelogin.status).toBe(401);
+  });
+
+  it('rate limits repeated failed login, switch-pin, and verify-owner-pin attempts with 429', async () => {
+    const { app } = setupTestEnv();
+
+    const loginRes = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'owner@kafe.local',
+        password: 'password123',
+      }),
+    });
+    const { token: ownerToken } = (await loginRes.json()) as { token: string };
+
+    for (let i = 0; i < 10; i += 1) {
+      const fail = await app.request('/api/auth/verify-owner-pin', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify({ pin: '9999' }),
+      });
+      expect(fail.status).toBe(401);
+    }
+
+    const blockedOwnerPin = await app.request('/api/auth/verify-owner-pin', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({ pin: '1234' }),
+    });
+    expect(blockedOwnerPin.status).toBe(429);
+    const blockedBody = (await blockedOwnerPin.json()) as {
+      valid: boolean;
+      error: string;
+    };
+    expect(blockedBody.valid).toBe(false);
+    expect(blockedBody.error).toBe(
+      'Terlalu banyak percobaan gagal. Coba lagi beberapa menit lagi.',
+    );
+
+    for (let i = 0; i < 10; i += 1) {
+      const fail = await app.request('/api/auth/switch-pin', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify({ pin: '9999' }),
+      });
+      expect(fail.status).toBe(401);
+    }
+
+    const blockedSwitch = await app.request('/api/auth/switch-pin', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({ pin: '1234' }),
+    });
+    expect(blockedSwitch.status).toBe(429);
+
+    for (let i = 0; i < 10; i += 1) {
+      const fail = await app.request('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'owner@kafe.local',
+          password: 'wrong-password',
+        }),
+      });
+      expect(fail.status).toBe(401);
+    }
+
+    const blockedLogin = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'owner@kafe.local',
+        password: 'password123',
+      }),
+    });
+    expect(blockedLogin.status).toBe(429);
   });
 
   it('verifies Owner PIN for privileged actions and rejects Cashier or inactive Owner PIN', async () => {

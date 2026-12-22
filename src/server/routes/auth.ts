@@ -125,6 +125,56 @@ function setSessionCookie(c: Context<AppEnv>, token: string): void {
   });
 }
 
+const RATE_LIMIT_MAX_FAILURES = 10;
+const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
+const RATE_LIMIT_MESSAGE =
+  'Terlalu banyak percobaan gagal. Coba lagi beberapa menit lagi.';
+
+interface FailedAttemptLimiter {
+  isBlocked(key: string): boolean;
+  recordFailure(key: string): void;
+  reset(key: string): void;
+}
+
+function createFailedAttemptLimiter(
+  maxFailures: number = RATE_LIMIT_MAX_FAILURES,
+  windowMs: number = RATE_LIMIT_WINDOW_MS,
+): FailedAttemptLimiter {
+  const attempts = new Map<string, number[]>();
+
+  function prune(key: string, now: number): number[] {
+    const cutoff = now - windowMs;
+    const recent = (attempts.get(key) ?? []).filter((ts) => ts > cutoff);
+    if (recent.length === 0) {
+      attempts.delete(key);
+    } else {
+      attempts.set(key, recent);
+    }
+    return recent;
+  }
+
+  return {
+    isBlocked(key: string): boolean {
+      return prune(key, Date.now()).length >= maxFailures;
+    },
+    recordFailure(key: string): void {
+      const now = Date.now();
+      const recent = prune(key, now);
+      recent.push(now);
+      attempts.set(key, recent);
+    },
+    reset(key: string): void {
+      attempts.delete(key);
+    },
+  };
+}
+
+function getClientKey(c: Context<AppEnv>): string {
+  const forwarded = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+  const realIp = c.req.header('x-real-ip')?.trim();
+  return forwarded || realIp || 'local';
+}
+
 function handleAuthError(c: Context<AppEnv>, err: unknown): Response {
   if (err instanceof AuthError) {
     return c.json({ error: err.message, code: err.code }, err.status);
@@ -134,6 +184,7 @@ function handleAuthError(c: Context<AppEnv>, err: unknown): Response {
 
 export function createAuthRoutes(): Hono<AppEnv> {
   const router = new Hono<AppEnv>();
+  const limiter = createFailedAttemptLimiter();
 
   router.post('/login', async (c) => {
     const raw = await readJsonBody(c);
@@ -152,15 +203,27 @@ export function createAuthRoutes(): Hono<AppEnv> {
       );
     }
 
+    const rateKey = `login:${getClientKey(c)}`;
+    if (limiter.isBlocked(rateKey)) {
+      return c.json(
+        { error: RATE_LIMIT_MESSAGE, code: 'RATE_LIMITED' },
+        429,
+      );
+    }
+
     try {
       const result = loginWithEmailPassword(
         c.get('db'),
         parsed.data.email,
         parsed.data.password,
       );
+      limiter.reset(rateKey);
       setSessionCookie(c, result.token);
       return c.json(result, 200);
     } catch (err) {
+      if (err instanceof AuthError && err.status === 401) {
+        limiter.recordFailure(rateKey);
+      }
       return handleAuthError(c, err);
     }
   });
@@ -208,16 +271,29 @@ export function createAuthRoutes(): Hono<AppEnv> {
       );
     }
 
+    const currentUser = c.get('user');
+    const rateKey = `switch-pin:${getClientKey(c)}:${currentUser.outletId}`;
+    if (limiter.isBlocked(rateKey)) {
+      return c.json(
+        { error: RATE_LIMIT_MESSAGE, code: 'RATE_LIMITED' },
+        429,
+      );
+    }
+
     try {
-      const currentUser = c.get('user');
       const result = switchUserByPin(
         c.get('db'),
         currentUser.outletId,
         parsed.data.pin,
+        c.get('sessionToken'),
       );
+      limiter.reset(rateKey);
       setSessionCookie(c, result.token);
       return c.json(result, 200);
     } catch (err) {
+      if (err instanceof AuthError && err.status === 401) {
+        limiter.recordFailure(rateKey);
+      }
       return handleAuthError(c, err);
     }
   });
@@ -241,17 +317,27 @@ export function createAuthRoutes(): Hono<AppEnv> {
     }
 
     const currentUser = c.get('user');
+    const rateKey = `verify-owner-pin:${getClientKey(c)}:${currentUser.outletId}:${currentUser.id}`;
+    if (limiter.isBlocked(rateKey)) {
+      return c.json(
+        { valid: false, error: RATE_LIMIT_MESSAGE, code: 'RATE_LIMITED' },
+        429,
+      );
+    }
+
     const result = verifyOwnerPin(
       c.get('db'),
       currentUser.outletId,
       parsed.data.pin,
     );
     if (!result.valid) {
+      limiter.recordFailure(rateKey);
       return c.json(
         { valid: false, error: 'PIN Pemilik tidak valid.' },
         401,
       );
     }
+    limiter.reset(rateKey);
     return c.json({ valid: true, ownerId: result.ownerId }, 200);
   });
 

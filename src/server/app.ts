@@ -1,8 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
+import type { AppEnv } from './middleware/auth';
+import { createAuthRoutes } from './routes/auth';
 
-export function createApp(db: DatabaseSync): Hono {
-  const app = new Hono();
+export function createApp(db: DatabaseSync): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+
+  app.use('*', async (c, next) => {
+    c.set('db', db);
+    await next();
+  });
 
   app.get('/api/health', (c) => {
     try {
@@ -12,6 +19,8 @@ export function createApp(db: DatabaseSync): Hono {
       return c.json({ ok: false }, 500);
     }
   });
+
+  app.route('/api/auth', createAuthRoutes());
 
   return app;
 }

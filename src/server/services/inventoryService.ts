@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   evaluateProductAvailability,
+  resolveItemIngredientUsage,
   type ProductAvailabilityResult,
   type RecipeLine,
   type RequiredVariantGroupInput,
@@ -121,6 +122,20 @@ export interface SubRecipeFormulaRecord {
   subRecipeId: string;
   yieldQty: number;
   lines: SubRecipeFormulaLineInput[];
+}
+
+export interface SubRecipeFormulaDetailLine {
+  ingredientId: string;
+  ingredientName: string;
+  ingredientSku: string;
+  baseUnit: string;
+  qty: number;
+}
+
+export interface SubRecipeFormulaDetail {
+  ingredientId: string;
+  yieldQty: number | null;
+  lines: SubRecipeFormulaDetailLine[];
 }
 
 export interface ProduceBatchInput {
@@ -294,11 +309,43 @@ interface VariantRuleRow {
 interface ComboItemRow {
   combo_product_id: string;
   component_product_id: string;
+  quantity: number;
+}
+
+interface SubRecipeFormulaDetailRow {
+  component_ingredient_id: string;
+  component_name: string;
+  component_sku: string;
+  component_base_unit: string;
+  qty: number;
 }
 
 function roundQty(value: number): number {
   const rounded = Math.round(value * 1_000_000) / 1_000_000;
   return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function roundPositiveQty(
+  value: number,
+  code: string,
+  message: string,
+): number {
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new InventoryError(400, code, message);
+  }
+  const rounded = roundQty(value);
+  if (rounded <= 0) {
+    throw new InventoryError(400, code, message);
+  }
+  return rounded;
+}
+
+function computeTotalCostMagnitudeRp(
+  qty: number,
+  wacCostMicros: number,
+): number {
+  const rounded = Math.round((Math.abs(qty) * wacCostMicros) / 1000);
+  return rounded === 0 ? 0 : rounded;
 }
 
 function isUniqueConstraintError(err: unknown): boolean {
@@ -363,17 +410,6 @@ function requireIngredientRow(
     throw new InventoryError(404, 'INGREDIENT_NOT_FOUND', 'Bahan tidak ditemukan.');
   }
   return row;
-}
-
-function hasColumn(
-  db: DatabaseSync,
-  tableName: 'products' | 'variants',
-  columnName: string,
-): boolean {
-  const rows = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{
-    name: string;
-  }>;
-  return rows.some((row) => row.name === columnName);
 }
 
 function hasCycleFrom(
@@ -738,16 +774,22 @@ export function recomputeProductAvailabilityForOutlet(
 
   const comboRows = db
     .prepare(
-      `SELECT combo_product_id, component_product_id
+      `SELECT combo_product_id, component_product_id, quantity
        FROM combo_items
        WHERE outlet_id = ?
        ORDER BY sort_order ASC, id ASC`,
     )
     .all(outletId) as unknown as ComboItemRow[];
-  const componentsByCombo = new Map<string, string[]>();
+  const componentsByCombo = new Map<
+    string,
+    Array<{ productId: string; quantity: number }>
+  >();
   for (const row of comboRows) {
     const list = componentsByCombo.get(row.combo_product_id) ?? [];
-    list.push(row.component_product_id);
+    list.push({
+      productId: row.component_product_id,
+      quantity: row.quantity,
+    });
     componentsByCombo.set(row.combo_product_id, list);
   }
 
@@ -757,7 +799,7 @@ export function recomputeProductAvailabilityForOutlet(
   }
 
   const results: Record<string, ProductAvailabilityResult> = {};
-  const unavailableVariantSet = new Set<string>();
+  const requiredGroupsByProduct = new Map<string, RequiredVariantGroupInput[]>();
 
   // Pass 1: evaluate all REGULAR products
   for (const product of products) {
@@ -784,6 +826,7 @@ export function recomputeProductAvailabilityForOutlet(
         optionalVariants.push(...groupVariants);
       }
     }
+    requiredGroupsByProduct.set(product.id, requiredVariantGroups);
 
     const evaluated = evaluateProductAvailability(
       {
@@ -797,74 +840,194 @@ export function recomputeProductAvailabilityForOutlet(
     );
 
     results[product.id] = evaluated;
-    for (const variantId of evaluated.unavailableVariantIds) {
-      unavailableVariantSet.add(variantId);
-    }
   }
 
-  // Pass 2: evaluate all COMBO products (memoized with cycle guard for nested combos)
-  const resolvingCombos = new Set<string>();
-  function resolveCombo(comboProduct: ProductRow): ProductAvailabilityResult {
-    const cached = results[comboProduct.id];
+  // Build unit ingredient usage options for each regular product (handles variant alternatives)
+  const unitOptionsCache = new Map<string, Array<Map<string, number>>>();
+  function getRegularUnitUsageOptions(
+    product: ProductRow,
+  ): Array<Map<string, number>> {
+    const cached = unitOptionsCache.get(product.id);
     if (cached) {
       return cached;
     }
-    if (resolvingCombos.has(comboProduct.id)) {
-      return { isAvailable: false, unavailableVariantIds: [] };
+    if (product.manual_available_override === 1) {
+      const opts = [new Map<string, number>()];
+      unitOptionsCache.set(product.id, opts);
+      return opts;
     }
-    resolvingCombos.add(comboProduct.id);
 
-    const componentIds = componentsByCombo.get(comboProduct.id) ?? [];
-    const componentAvailability = componentIds.map((compId) => {
-      const comp = productById.get(compId);
-      if (!comp || comp.is_active !== 1) {
+    const baseRecipe = recipesByProduct.get(product.id) ?? [];
+    const requiredGroups = requiredGroupsByProduct.get(product.id) ?? [];
+    if (requiredGroups.length === 0) {
+      const opts = [resolveItemIngredientUsage(baseRecipe, [], 1)];
+      unitOptionsCache.set(product.id, opts);
+      return opts;
+    }
+    if (requiredGroups.some((g) => g.variants.length === 0)) {
+      unitOptionsCache.set(product.id, []);
+      return [];
+    }
+
+    let combinations: VariantOptionAvailabilityInput[][] = [[]];
+    for (const group of requiredGroups) {
+      const next: VariantOptionAvailabilityInput[][] = [];
+      for (const prefix of combinations) {
+        for (const variant of group.variants) {
+          next.push([...prefix, variant]);
+        }
+      }
+      combinations = next;
+    }
+
+    const opts = combinations.map((combo) =>
+      resolveItemIngredientUsage(
+        baseRecipe,
+        combo.flatMap((v) => v.rules),
+        1,
+      ),
+    );
+    unitOptionsCache.set(product.id, opts);
+    return opts;
+  }
+
+  function hasStockForScaledUsage(
+    usage: Map<string, number>,
+    quantity: number,
+    remainingStock: Map<string, number>,
+  ): boolean {
+    for (const [ingredientId, unitQty] of usage) {
+      if ((remainingStock.get(ingredientId) ?? 0) < unitQty * quantity) {
         return false;
       }
-      if (comp.product_type === 'COMBO') {
-        return resolveCombo(comp).isAvailable;
-      }
-      return results[comp.id]?.isAvailable ?? false;
-    });
+    }
+    return true;
+  }
 
-    const evaluated = evaluateProductAvailability(
+  function flattenComboComponents(
+    comboProductId: string,
+    multiplier: number,
+    resolving: Set<string>,
+  ): Array<{ product: ProductRow; quantity: number }> | null {
+    if (resolving.has(comboProductId)) {
+      return null;
+    }
+    const items = componentsByCombo.get(comboProductId) ?? [];
+    if (items.length === 0) {
+      return null;
+    }
+    resolving.add(comboProductId);
+    const flattened: Array<{ product: ProductRow; quantity: number }> = [];
+    for (const item of items) {
+      const comp = productById.get(item.productId);
+      if (!comp || comp.is_active !== 1) {
+        resolving.delete(comboProductId);
+        return null;
+      }
+      const totalQty = item.quantity * multiplier;
+      if (comp.product_type === 'COMBO') {
+        if (comp.manual_available_override === 1) {
+          continue;
+        }
+        const nested = flattenComboComponents(comp.id, totalQty, resolving);
+        if (!nested) {
+          resolving.delete(comboProductId);
+          return null;
+        }
+        flattened.push(...nested);
+      } else {
+        flattened.push({ product: comp, quantity: totalQty });
+      }
+    }
+    resolving.delete(comboProductId);
+    return flattened;
+  }
+
+  function canSatisfyFlattenedCombo(
+    items: Array<{ product: ProductRow; quantity: number }>,
+    remainingStock: Map<string, number>,
+    index: number,
+  ): boolean {
+    if (index >= items.length) {
+      return true;
+    }
+    const current = items[index];
+    const options = getRegularUnitUsageOptions(current.product);
+    for (const optionUsage of options) {
+      if (
+        !hasStockForScaledUsage(optionUsage, current.quantity, remainingStock)
+      ) {
+        continue;
+      }
+      // Subtract scaled usage for backtracking check across combo items
+      for (const [ingredientId, unitQty] of optionUsage) {
+        remainingStock.set(
+          ingredientId,
+          (remainingStock.get(ingredientId) ?? 0) - unitQty * current.quantity,
+        );
+      }
+      const satisfied = canSatisfyFlattenedCombo(
+        items,
+        remainingStock,
+        index + 1,
+      );
+      // Restore stock before returning or trying the next option
+      for (const [ingredientId, unitQty] of optionUsage) {
+        remainingStock.set(
+          ingredientId,
+          (remainingStock.get(ingredientId) ?? 0) + unitQty * current.quantity,
+        );
+      }
+      if (satisfied) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Pass 2: evaluate all COMBO products dynamically using component quantities & shared stock
+  for (const product of products) {
+    if (product.product_type !== 'COMBO') {
+      continue;
+    }
+    if (product.manual_available_override === 1) {
+      results[product.id] = evaluateProductAvailability(
+        {
+          productType: 'COMBO',
+          manualOverride: true,
+          componentAvailability: [],
+        },
+        stockByIngredient,
+      );
+      continue;
+    }
+
+    const rawItems = componentsByCombo.get(product.id) ?? [];
+    if (rawItems.length === 0) {
+      results[product.id] = evaluateProductAvailability(
+        {
+          productType: 'COMBO',
+          manualOverride: false,
+          componentAvailability: [],
+        },
+        stockByIngredient,
+      );
+      continue;
+    }
+
+    const flattened = flattenComboComponents(product.id, 1, new Set());
+    const canFulfill =
+      flattened !== null &&
+      canSatisfyFlattenedCombo(flattened, new Map(stockByIngredient), 0);
+
+    results[product.id] = evaluateProductAvailability(
       {
         productType: 'COMBO',
-        manualOverride: comboProduct.manual_available_override === 1,
-        componentAvailability,
+        manualOverride: false,
+        componentAvailability: [canFulfill],
       },
       stockByIngredient,
     );
-
-    resolvingCombos.delete(comboProduct.id);
-    results[comboProduct.id] = evaluated;
-    return evaluated;
-  }
-
-  for (const product of products) {
-    if (product.product_type === 'COMBO') {
-      resolveCombo(product);
-    }
-  }
-
-  // Update persisted columns only when present in the active schema
-  if (hasColumn(db, 'products', 'is_available')) {
-    const updateProduct = db.prepare(
-      'UPDATE products SET is_available = ? WHERE id = ? AND outlet_id = ?',
-    );
-    for (const product of products) {
-      const isAvailable = results[product.id]?.isAvailable ?? false;
-      updateProduct.run(isAvailable ? 1 : 0, product.id, outletId);
-    }
-  }
-
-  if (hasColumn(db, 'variants', 'is_available')) {
-    const updateVariant = db.prepare(
-      'UPDATE variants SET is_available = ? WHERE id = ? AND outlet_id = ?',
-    );
-    for (const row of variantRows) {
-      const isAvailable = !unavailableVariantSet.has(row.id);
-      updateVariant.run(isAvailable ? 1 : 0, row.id, outletId);
-    }
   }
 
   return { products: results };
@@ -905,14 +1068,11 @@ export function recordStockIn(
 
     let addedQtyBase: number;
     if (input.qtyBase !== undefined) {
-      if (!Number.isFinite(input.qtyBase) || input.qtyBase <= 0) {
-        throw new InventoryError(
-          400,
-          'INVALID_QTY',
-          'Jumlah stok masuk harus lebih besar dari 0.',
-        );
-      }
-      addedQtyBase = roundQty(input.qtyBase);
+      addedQtyBase = roundPositiveQty(
+        input.qtyBase,
+        'INVALID_QTY',
+        'Jumlah stok masuk harus lebih besar dari 0.',
+      );
     } else {
       const purchaseQty = input.purchaseQty as number;
       if (!Number.isFinite(purchaseQty) || purchaseQty <= 0) {
@@ -922,9 +1082,14 @@ export function recordStockIn(
           'Jumlah pembelian harus lebih besar dari 0.',
         );
       }
-      addedQtyBase = roundQty(purchaseQty * ingredient.purchase_conversion);
+      addedQtyBase = roundPositiveQty(
+        purchaseQty * ingredient.purchase_conversion,
+        'INVALID_QTY',
+        'Jumlah stok masuk harus lebih besar dari 0.',
+      );
     }
 
+    const totalCostRp = input.totalCostRp === 0 ? 0 : input.totalCostRp;
     const previousStock = ingredient.current_stock;
     const previousWacMicros = ingredient.wac_cost_micros;
     const newStock = roundQty(previousStock + addedQtyBase);
@@ -932,9 +1097,9 @@ export function recordStockIn(
       previousStock,
       previousWacMicros,
       addedQtyBase,
-      input.totalCostRp,
+      totalCostRp,
     );
-    const unitCostMicros = Math.round((input.totalCostRp * 1000) / addedQtyBase);
+    const unitCostMicros = Math.round((totalCostRp * 1000) / addedQtyBase) || 0;
     const movementId = randomUUID();
 
     db.prepare(
@@ -956,7 +1121,7 @@ export function recordStockIn(
       addedQtyBase,
       newStock,
       unitCostMicros,
-      input.totalCostRp,
+      totalCostRp,
       note,
       userId,
     );
@@ -972,9 +1137,52 @@ export function recordStockIn(
       previousWacMicros,
       newWacMicros,
       unitCostMicros,
-      totalCostRp: input.totalCostRp,
+      totalCostRp,
     };
   });
+}
+
+export function getSubRecipeFormula(
+  db: DatabaseSync,
+  outletId: string,
+  subRecipeId: string,
+): SubRecipeFormulaDetail {
+  const target = requireIngredientRow(db, outletId, subRecipeId);
+  if (target.ingredient_type !== 'SUB_RECIPE') {
+    throw new InventoryError(
+      400,
+      'NOT_SUB_RECIPE',
+      'Formula hanya berlaku untuk bahan bertipe sub-resep.',
+    );
+  }
+
+  const rows = db
+    .prepare(
+      `SELECT
+        f.component_ingredient_id,
+        c.name AS component_name,
+        c.sku AS component_sku,
+        c.base_unit AS component_base_unit,
+        f.qty
+      FROM sub_recipe_formulas f
+      INNER JOIN ingredients c
+        ON c.id = f.component_ingredient_id AND c.outlet_id = f.outlet_id
+      WHERE f.outlet_id = ? AND f.sub_recipe_ingredient_id = ?
+      ORDER BY c.name ASC, c.sku ASC`,
+    )
+    .all(outletId, subRecipeId) as unknown as SubRecipeFormulaDetailRow[];
+
+  return {
+    ingredientId: target.id,
+    yieldQty: target.sub_recipe_yield_qty,
+    lines: rows.map((row) => ({
+      ingredientId: row.component_ingredient_id,
+      ingredientName: row.component_name,
+      ingredientSku: row.component_sku,
+      baseUnit: row.component_base_unit,
+      qty: row.qty,
+    })),
+  };
 }
 
 export function saveSubRecipeFormula(
@@ -983,13 +1191,11 @@ export function saveSubRecipeFormula(
   subRecipeId: string,
   input: SaveSubRecipeFormulaInput,
 ): SubRecipeFormulaRecord {
-  if (!Number.isFinite(input.yieldQty) || input.yieldQty <= 0) {
-    throw new InventoryError(
-      400,
-      'VALIDATION_ERROR',
-      'Hasil teoritis sub-resep harus lebih besar dari 0.',
-    );
-  }
+  const yieldQty = roundPositiveQty(
+    input.yieldQty,
+    'VALIDATION_ERROR',
+    'Hasil teoritis sub-resep harus lebih besar dari 0.',
+  );
   if (!input.lines || input.lines.length === 0) {
     throw new InventoryError(
       400,
@@ -998,15 +1204,14 @@ export function saveSubRecipeFormula(
     );
   }
 
+  const normalizedLines: SubRecipeFormulaLineInput[] = [];
   const seenComponents = new Set<string>();
   for (const line of input.lines) {
-    if (!Number.isFinite(line.qty) || line.qty <= 0) {
-      throw new InventoryError(
-        400,
-        'VALIDATION_ERROR',
-        'Takaran bahan formula harus lebih besar dari 0.',
-      );
-    }
+    const qty = roundPositiveQty(
+      line.qty,
+      'VALIDATION_ERROR',
+      'Takaran bahan formula harus lebih besar dari 0.',
+    );
     if (seenComponents.has(line.ingredientId)) {
       throw new InventoryError(
         400,
@@ -1015,6 +1220,7 @@ export function saveSubRecipeFormula(
       );
     }
     seenComponents.add(line.ingredientId);
+    normalizedLines.push({ ingredientId: line.ingredientId, qty });
   }
 
   return withTransaction(db, () => {
@@ -1078,7 +1284,7 @@ export function saveSubRecipeFormula(
       `UPDATE ingredients
        SET sub_recipe_yield_qty = ?, updated_at = datetime('now')
        WHERE id = ? AND outlet_id = ?`,
-    ).run(input.yieldQty, subRecipeId, outletId);
+    ).run(yieldQty, subRecipeId, outletId);
 
     db.prepare(
       `DELETE FROM sub_recipe_formulas
@@ -1090,7 +1296,7 @@ export function saveSubRecipeFormula(
         id, outlet_id, sub_recipe_ingredient_id, component_ingredient_id, qty
       ) VALUES (?, ?, ?, ?, ?)`,
     );
-    for (const line of input.lines) {
+    for (const line of normalizedLines) {
       insertLine.run(
         randomUUID(),
         outletId,
@@ -1102,11 +1308,8 @@ export function saveSubRecipeFormula(
 
     return {
       subRecipeId,
-      yieldQty: input.yieldQty,
-      lines: input.lines.map((line) => ({
-        ingredientId: line.ingredientId,
-        qty: line.qty,
-      })),
+      yieldQty,
+      lines: normalizedLines,
     };
   });
 }
@@ -1175,16 +1378,26 @@ export function produceBatch(
       );
     }
 
-    const theoreticalYieldQty = roundQty(
+    const theoreticalYieldQty = roundPositiveQty(
       subRecipe.sub_recipe_yield_qty * input.batchMultiplier,
+      'INVALID_YIELD',
+      'Hasil teoritis produksi harus lebih besar dari 0.',
     );
     const actualYieldQty =
       input.actualYieldQty !== undefined
-        ? roundQty(input.actualYieldQty)
+        ? roundPositiveQty(
+            input.actualYieldQty,
+            'INVALID_YIELD',
+            'Hasil aktual produksi harus lebih besar dari 0.',
+          )
         : theoreticalYieldQty;
 
     const consumptions = formulaLines.map((line) => {
-      const consumeQty = roundQty(line.qty * input.batchMultiplier);
+      const consumeQty = roundPositiveQty(
+        line.qty * input.batchMultiplier,
+        'INVALID_QTY',
+        'Jumlah bahan produksi terlalu kecil setelah pembulatan.',
+      );
       const lineCostMicros = consumeQty * line.wac_cost_micros;
       return {
         ingredientId: line.component_ingredient_id,
@@ -1192,7 +1405,10 @@ export function produceBatch(
         wacCostMicros: line.wac_cost_micros,
         consumeQty,
         lineCostMicros,
-        lineCostRp: Math.round(lineCostMicros / 1000),
+        lineCostRp: computeTotalCostMagnitudeRp(
+          consumeQty,
+          line.wac_cost_micros,
+        ),
       };
     });
 
@@ -1200,10 +1416,9 @@ export function produceBatch(
       (sum, item) => sum + item.lineCostMicros,
       0,
     );
-    const totalCostRp = Math.round(totalBatchCostMicros / 1000);
-    const batchUnitCostMicros = Math.round(
-      (totalCostRp * 1000) / actualYieldQty,
-    );
+    const totalCostRp = Math.round(totalBatchCostMicros / 1000) || 0;
+    const batchUnitCostMicros =
+      Math.round((totalCostRp * 1000) / actualYieldQty) || 0;
     const newWacMicros = computeNewWacMicros(
       subRecipe.current_stock,
       subRecipe.wac_cost_micros,
@@ -1347,8 +1562,9 @@ export function recordStockOpname(
       const physicalStock = roundQty(item.physicalStock);
       const systemQty = ingredient.current_stock;
       const diffQty = roundQty(physicalStock - systemQty);
-      const totalCostRp = Math.round(
-        (diffQty * ingredient.wac_cost_micros) / 1000,
+      const totalCostRp = computeTotalCostMagnitudeRp(
+        diffQty,
+        ingredient.wac_cost_micros,
       );
       const note = (item.note ?? '').trim();
       const opnameId = randomUUID();
@@ -1400,13 +1616,11 @@ export function recordWaste(
   userId: string,
   input: RecordWasteInput,
 ): WasteResult {
-  if (!Number.isFinite(input.qtyBase) || input.qtyBase <= 0) {
-    throw new InventoryError(
-      400,
-      'INVALID_QTY',
-      'Jumlah bahan terbuang harus lebih besar dari 0.',
-    );
-  }
+  const qtyBase = roundPositiveQty(
+    input.qtyBase,
+    'INVALID_QTY',
+    'Jumlah bahan terbuang harus lebih besar dari 0.',
+  );
   const reason = input.reason.trim();
   if (!reason) {
     throw new InventoryError(
@@ -1420,11 +1634,11 @@ export function recordWaste(
 
   return withTransaction(db, () => {
     const ingredient = requireIngredientRow(db, outletId, input.ingredientId);
-    const qtyBase = roundQty(input.qtyBase);
     const previousStock = ingredient.current_stock;
     const newStock = roundQty(previousStock - qtyBase);
-    const totalCostRp = Math.round(
-      (qtyBase * ingredient.wac_cost_micros) / 1000,
+    const totalCostRp = computeTotalCostMagnitudeRp(
+      qtyBase,
+      ingredient.wac_cost_micros,
     );
     const movementId = randomUUID();
 

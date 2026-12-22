@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth, type AppEnv } from '../middleware/auth';
 import {
   createIngredient,
+  getSubRecipeFormula,
   InventoryError,
   listIngredients,
   listStockMovements,
@@ -375,6 +376,21 @@ export function createInventoryRoutes(): Hono<AppEnv> {
         parsed.data,
       );
       return c.json({ stockIn }, 201);
+    } catch (err) {
+      return handleInventoryError(c, err);
+    }
+  });
+
+  router.get('/sub-recipes/:ingredientId', requireAuth(['OWNER']), (c) => {
+    try {
+      const user = c.get('user');
+      const subRecipeId = c.req.param('ingredientId').trim();
+      const formula = getSubRecipeFormula(
+        c.get('db'),
+        user.outletId,
+        subRecipeId,
+      );
+      return c.json(formula, 200);
     } catch (err) {
       return handleInventoryError(c, err);
     }

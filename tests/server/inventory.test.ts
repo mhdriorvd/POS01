@@ -271,6 +271,17 @@ describe('Inventory & Sub-Recipe Batch Production', () => {
     expect(afterOpname[0].balanceAfter).toBe(480);
     expect(afterOpname[0].movementType).toBe('OPNAME');
     expect(afterOpname[0].qtyDelta).toBe(-20);
+    expect(afterOpname[0].totalCostRp).toBe(800);
+
+    // Opname with zero diff keeps non-negative 0 (never -0)
+    recordStockOpname(db, outletId, ownerId, {
+      items: [{ ingredientId: gula.id, physicalStock: 480, note: 'Sesuai' }],
+    });
+    const afterZeroOpname = listStockMovements(db, outletId, {
+      ingredientId: gula.id,
+    });
+    expect(Object.is(afterZeroOpname[0].qtyDelta, 0)).toBe(true);
+    expect(Object.is(afterZeroOpname[0].totalCostRp, 0)).toBe(true);
 
     // Waste deducts 30g @ 40_000 micros/g -> Rp1.200
     const waste = recordWaste(db, outletId, ownerId, {
@@ -463,26 +474,50 @@ describe('Inventory & Sub-Recipe Batch Production', () => {
     expect(res2.products['prod-croissant'].isAvailable).toBe(true);
     expect(res2.products['prod-combo'].isAvailable).toBe(true);
 
-    // If is_available columns exist (future migration compatibility), recompute updates them
-    db.exec(
-      'ALTER TABLE products ADD COLUMN is_available INTEGER NOT NULL DEFAULT 1',
-    );
-    db.exec(
-      'ALTER TABLE variants ADD COLUMN is_available INTEGER NOT NULL DEFAULT 1',
-    );
-    recomputeProductAvailabilityForOutlet(db, outletId);
-    const varFc = db
-      .prepare('SELECT is_available FROM variants WHERE id = ?')
-      .get('var-fc') as { is_available: number };
-    const varOat = db
-      .prepare('SELECT is_available FROM variants WHERE id = ?')
-      .get('var-oat') as { is_available: number };
-    const prodLatte = db
-      .prepare('SELECT is_available FROM products WHERE id = ?')
-      .get('prod-latte') as { is_available: number };
-    expect(varFc.is_available).toBe(0);
-    expect(varOat.is_available).toBe(1);
-    expect(prodLatte.is_available).toBe(1);
+    // Multi-unit combo: Paket Berdua needs quantity = 2 Croissant while stock is 1
+    db.prepare(
+      `INSERT INTO products (id, outlet_id, sku, name, product_type, station, base_price, is_active, manual_available_override)
+       VALUES ('prod-combo-duo', ?, 'PRD-COMBO-DUO', 'Paket Berdua', 'COMBO', 'KITCHEN', 40000, 1, 0)`,
+    ).run(outletId);
+    db.prepare(
+      `INSERT INTO combo_items (id, outlet_id, combo_product_id, component_product_id, quantity)
+       VALUES ('ci-duo-1', ?, 'prod-combo-duo', 'prod-croissant', 2)`,
+    ).run(outletId);
+
+    // Multi-unit combo with variant alternatives: Paket Duo Latte needs quantity = 2 Latte (400ml milk)
+    db.prepare(
+      `INSERT INTO products (id, outlet_id, sku, name, product_type, station, base_price, is_active, manual_available_override)
+       VALUES ('prod-combo-latte', ?, 'PRD-COMBO-LATTE', 'Paket Duo Latte', 'COMBO', 'BAR', 52000, 1, 0)`,
+    ).run(outletId);
+    db.prepare(
+      `INSERT INTO combo_items (id, outlet_id, combo_product_id, component_product_id, quantity)
+       VALUES ('ci-latte-duo', ?, 'prod-combo-latte', 'prod-latte', 2)`,
+    ).run(outletId);
+
+    // Bring croissant stock to 1 (enough for 1 unit, NOT enough for quantity = 2)
+    recordStockOpname(db, outletId, ownerId, {
+      items: [{ ingredientId: roti.id, physicalStock: 1 }],
+    });
+    const res3 = recomputeProductAvailabilityForOutlet(db, outletId);
+    expect(res3.products['prod-croissant'].isAvailable).toBe(true);
+    expect(res3.products['prod-combo'].isAvailable).toBe(true);
+    expect(res3.products['prod-combo-duo'].isAvailable).toBe(false);
+    expect(res3.products['prod-combo-latte'].isAvailable).toBe(false);
+
+    // Restock croissant to 2 and Oat Milk to 400ml -> both multi-unit combos become available
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: roti.id,
+      qtyBase: 1,
+      totalCostRp: 10_000,
+    });
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: oatMilk.id,
+      qtyBase: 200,
+      totalCostRp: 10_000,
+    });
+    const res4 = recomputeProductAvailabilityForOutlet(db, outletId);
+    expect(res4.products['prod-combo-duo'].isAvailable).toBe(true);
+    expect(res4.products['prod-combo-latte'].isAvailable).toBe(true);
   });
 
   it('enforces RBAC, Zod validation, and INVALID_RECIPE_CYCLE HTTP 400 on /api/inventory routes', async () => {
@@ -602,6 +637,9 @@ describe('Inventory & Sub-Recipe Batch Production', () => {
         }),
       }),
       app.request(`/api/inventory/sub-recipes/${sub.id}`, {
+        headers: { Authorization: `Bearer ${cashierToken}` },
+      }),
+      app.request(`/api/inventory/sub-recipes/${sub.id}`, {
         method: 'PUT',
         headers: cashierHeaders,
         body: JSON.stringify({
@@ -665,6 +703,67 @@ describe('Inventory & Sub-Recipe Batch Production', () => {
     });
     expect(badStockIn.status).toBe(400);
 
+    // Reject sub-epsilon quantities (1e-9 rounds to 0 at 6 decimal places) cleanly with HTTP 400
+    const tinyStockIn = await app.request('/api/inventory/stock-in', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        ingredientId: raw.id,
+        qtyBase: 1e-9,
+        totalCostRp: 1000,
+      }),
+    });
+    expect(tinyStockIn.status).toBe(400);
+
+    const tinyFormulaYield = await app.request(
+      `/api/inventory/sub-recipes/${sub.id}`,
+      {
+        method: 'PUT',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          yieldQty: 1e-9,
+          lines: [{ ingredientId: raw.id, qty: 10 }],
+        }),
+      },
+    );
+    expect(tinyFormulaYield.status).toBe(400);
+
+    const tinyFormulaLine = await app.request(
+      `/api/inventory/sub-recipes/${sub.id}`,
+      {
+        method: 'PUT',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          yieldQty: 100,
+          lines: [{ ingredientId: raw.id, qty: 1e-9 }],
+        }),
+      },
+    );
+    expect(tinyFormulaLine.status).toBe(400);
+
+    const tinyWaste = await app.request('/api/inventory/waste', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        ingredientId: raw.id,
+        qtyBase: 1e-9,
+        reason: 'Uji pembulatan',
+      }),
+    });
+    expect(tinyWaste.status).toBe(400);
+
+    // Owner reads empty sub-recipe formula before saving
+    const emptyFormulaGet = await app.request(
+      `/api/inventory/sub-recipes/${sub.id}`,
+      { headers: { Authorization: `Bearer ${ownerToken}` } },
+    );
+    expect(emptyFormulaGet.status).toBe(200);
+    expect(await emptyFormulaGet.json()).toEqual({
+      ingredientId: sub.id,
+      yieldQty: null,
+      lines: [],
+    });
+
     const stockInRes = await app.request('/api/inventory/stock-in', {
       method: 'POST',
       headers: ownerHeaders,
@@ -688,6 +787,36 @@ describe('Inventory & Sub-Recipe Batch Production', () => {
       },
     );
     expect(saveFormulaRes.status).toBe(200);
+
+    const populatedFormulaGet = await app.request(
+      `/api/inventory/sub-recipes/${sub.id}`,
+      { headers: { Authorization: `Bearer ${ownerToken}` } },
+    );
+    expect(populatedFormulaGet.status).toBe(200);
+    expect(await populatedFormulaGet.json()).toEqual({
+      ingredientId: sub.id,
+      yieldQty: 1000,
+      lines: [
+        {
+          ingredientId: raw.id,
+          ingredientName: 'Gula Pasir',
+          ingredientSku: 'RAW-SUG',
+          baseUnit: 'g',
+          qty: 500,
+        },
+      ],
+    });
+
+    const tinyBatchYield = await app.request('/api/inventory/batches', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        subRecipeId: sub.id,
+        batchMultiplier: 1,
+        actualYieldQty: 1e-9,
+      }),
+    });
+    expect(tinyBatchYield.status).toBe(400);
 
     const batchRes = await app.request('/api/inventory/batches', {
       method: 'POST',

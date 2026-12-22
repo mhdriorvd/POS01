@@ -1,0 +1,647 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  ArrowsClockwise,
+  CheckCircle,
+  DownloadSimple,
+  PencilSimple,
+  Plus,
+  Printer,
+  QrCode,
+  WarningCircle,
+} from '@phosphor-icons/react';
+import { Button } from '../../components/ui/Button';
+import { LabeledInput } from '../../components/ui/LabeledInput';
+import { Modal } from '../../components/ui/Modal';
+import { StateView } from '../../components/ui/StateView';
+import { ApiError, catalogApi, type TableDto } from '../../lib/api';
+import type { TableStatus } from '../../../shared/types';
+
+interface TableFormState {
+  id: string | null;
+  area: string;
+  code: string;
+  label: string;
+  capacity: string;
+  status: TableStatus;
+  isActive: boolean;
+}
+
+const EMPTY_TABLE_FORM: TableFormState = {
+  id: null,
+  area: 'Indoor',
+  code: '',
+  label: '',
+  capacity: '4',
+  status: 'AVAILABLE',
+  isActive: true,
+};
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? err.message : fallback;
+}
+
+export function TableQrPage() {
+  const [tables, setTables] = useState<TableDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [areaFilter, setAreaFilter] = useState('ALL');
+  const [banner, setBanner] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+
+  // Create/edit modal
+  const [formOpen, setFormOpen] = useState(false);
+  const [formState, setFormState] = useState<TableFormState>(EMPTY_TABLE_FORM);
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // QR preview modal
+  const [qrTable, setQrTable] = useState<TableDto | null>(null);
+  const [qrSvgText, setQrSvgText] = useState('');
+  const [qrBlobUrl, setQrBlobUrl] = useState('');
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrError, setQrError] = useState('');
+
+  // Regenerate confirmation
+  const [regenTarget, setRegenTarget] = useState<TableDto | null>(null);
+  const [regenerating, setRegenerating] = useState(false);
+
+  useEffect(() => {
+    document.title = 'Meja & QR | POS01';
+  }, []);
+
+  const loadTables = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await catalogApi.listTables(true);
+      setTables(res.tables);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Daftar meja gagal dimuat dari server.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTables();
+  }, [loadTables]);
+
+  // Clean up blob URL when changed or unmounted
+  useEffect(() => {
+    if (!qrSvgText) {
+      setQrBlobUrl('');
+      return;
+    }
+    const blob = new Blob([qrSvgText], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    setQrBlobUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [qrSvgText]);
+
+  const areas = useMemo(() => {
+    const unique = new Set<string>();
+    for (const table of tables) {
+      if (table.area.trim()) {
+        unique.add(table.area.trim());
+      }
+    }
+    return Array.from(unique).sort((a, b) => a.localeCompare(b, 'id-ID'));
+  }, [tables]);
+
+  const filteredTables = useMemo(() => {
+    if (areaFilter === 'ALL') return tables;
+    return tables.filter((table) => table.area.trim() === areaFilter);
+  }, [tables, areaFilter]);
+
+  function openCreateModal() {
+    setFormState(EMPTY_TABLE_FORM);
+    setFormError('');
+    setFormOpen(true);
+  }
+
+  function openEditModal(table: TableDto) {
+    setFormState({
+      id: table.id,
+      area: table.area,
+      code: table.code,
+      label: table.label,
+      capacity: String(table.capacity),
+      status: table.status,
+      isActive: table.isActive,
+    });
+    setFormError('');
+    setFormOpen(true);
+  }
+
+  async function handleSaveTable(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError('');
+
+    const code = formState.code.trim();
+    const label = formState.label.trim();
+    const area = formState.area.trim();
+    const capacity = Number(formState.capacity);
+
+    if (!code) return setFormError('Kode meja wajib diisi.');
+    if (!label) return setFormError('Label meja wajib diisi.');
+    if (!Number.isInteger(capacity) || capacity <= 0) {
+      return setFormError('Kapasitas meja harus berupa bilangan bulat lebih dari 0.');
+    }
+
+    setSaving(true);
+    try {
+      if (formState.id) {
+        await catalogApi.updateTable(formState.id, {
+          area: area || undefined,
+          code,
+          label,
+          capacity,
+          status: formState.status,
+          isActive: formState.isActive,
+        });
+        setBanner({ kind: 'success', text: `Meja "${label}" berhasil diperbarui.` });
+      } else {
+        await catalogApi.createTable({
+          area: area || 'Indoor',
+          code,
+          label,
+          capacity,
+          isActive: formState.isActive,
+        });
+        setBanner({ kind: 'success', text: `Meja "${label}" berhasil ditambahkan.` });
+      }
+      setFormOpen(false);
+      await loadTables();
+    } catch (err) {
+      setFormError(getErrorMessage(err, 'Gagal menyimpan data meja.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const openQrPreview = useCallback(async (table: TableDto) => {
+    setQrTable(table);
+    setQrSvgText('');
+    setQrError('');
+    setQrLoading(true);
+    try {
+      const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+      const svg = await catalogApi.fetchTableQrSvg(table.id, origin);
+      setQrSvgText(svg);
+    } catch (err) {
+      setQrError(getErrorMessage(err, 'Gambar QR gagal dibuat dari server.'));
+    } finally {
+      setQrLoading(false);
+    }
+  }, []);
+
+  function handleDownloadSvg() {
+    if (!qrTable || !qrBlobUrl) return;
+    const anchor = document.createElement('a');
+    anchor.href = qrBlobUrl;
+    anchor.download = `qr-${qrTable.code}.svg`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }
+
+  function handlePrintSticker() {
+    if (!qrTable || !qrSvgText) return;
+    const popup = window.open('', '_blank', 'width=480,height=640');
+    if (!popup) {
+      setBanner({
+        kind: 'error',
+        text: 'Jendela cetak diblokir browser. Izinkan pop-up atau gunakan tombol Unduh SVG.',
+      });
+      return;
+    }
+
+    const svgDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvgText)}`;
+    const html = `<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Stiker QR ${escapeHtml(qrTable.label)}</title>
+  <style>
+    body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; margin: 0; padding: 32px; display: flex; justify-content: center; color: #1C1917; }
+    .sticker { border: 2px solid #1C1917; border-radius: 16px; padding: 28px; text-align: center; width: 320px; }
+    .label { font-size: 28px; font-weight: 800; margin: 0 0 4px; }
+    .meta { font-size: 14px; color: #57534E; margin: 0 0 18px; }
+    img { width: 240px; height: 240px; display: block; margin: 0 auto 16px; }
+    .hint { font-size: 14px; font-weight: 600; margin: 0; }
+    .code { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #57534E; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="sticker">
+    <p class="label">${escapeHtml(qrTable.label)}</p>
+    <p class="meta">Area: ${escapeHtml(qrTable.area || 'Utama')}</p>
+    <img src="${svgDataUri}" alt="Kode QR ${escapeHtml(qrTable.label)}" />
+    <p class="hint">Pindai untuk melihat menu dan memesan</p>
+    <p class="code">${escapeHtml(qrTable.code)}</p>
+  </div>
+  <script>window.onload = function() { window.print(); };</script>
+</body>
+</html>`;
+    popup.document.open();
+    popup.document.write(html);
+    popup.document.close();
+  }
+
+  async function handleConfirmRegenerate() {
+    if (!regenTarget) return;
+    setRegenerating(true);
+    setBanner(null);
+    try {
+      const res = await catalogApi.regenerateTableQr(regenTarget.id);
+      setBanner({
+        kind: 'success',
+        text: `Token QR untuk ${res.table.label} berhasil diperbarui. Cetak ulang stiker lama.`,
+      });
+      const updated = res.table;
+      setRegenTarget(null);
+      await loadTables();
+      if (qrTable && qrTable.id === updated.id) {
+        await openQrPreview(updated);
+      }
+    } catch (err) {
+      setBanner({ kind: 'error', text: getErrorMessage(err, 'Gagal memperbarui token QR.') });
+    } finally {
+      setRegenerating(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
+        <div className="space-y-1">
+          <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+            Meja & QR
+          </h1>
+          <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+            Atur area dan kapasitas meja, pratinjau kode QR meja, unduh SVG, cetak stiker, dan rotasi token QR jika diperlukan.
+          </p>
+        </div>
+        <Button variant="primary" onClick={openCreateModal}>
+          <Plus size={18} weight="bold" aria-hidden="true" />
+          <span>Tambah meja</span>
+        </Button>
+      </header>
+
+      {banner ? (
+        <div
+          role={banner.kind === 'error' ? 'alert' : 'status'}
+          className={[
+            'flex items-start gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.875rem] font-medium',
+            banner.kind === 'error'
+              ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
+              : 'border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
+          ].join(' ')}
+        >
+          {banner.kind === 'error' ? (
+            <WarningCircle size={20} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+          ) : (
+            <CheckCircle size={20} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+          )}
+          <span className="flex-1">{banner.text}</span>
+          <button
+            type="button"
+            onClick={() => setBanner(null)}
+            className="text-[0.8125rem] font-semibold underline"
+          >
+            Tutup
+          </button>
+        </div>
+      ) : null}
+
+      {loading ? (
+        <StateView status="loading" title="Memuat daftar meja..." />
+      ) : error ? (
+        <StateView
+          status="error"
+          title="Daftar meja gagal dimuat dari server."
+          description={error}
+          actionLabel="Coba lagi"
+          onAction={() => void loadTables()}
+        />
+      ) : tables.length === 0 ? (
+        <StateView
+          status="empty"
+          title="Belum ada meja terdaftar."
+          description="Tambahkan meja pertama agar sistem dapat membuat stiker QR pemesanan pelanggan."
+          actionLabel="Tambah meja"
+          onAction={openCreateModal}
+        />
+      ) : (
+        <>
+          {areas.length > 0 ? (
+            <div role="tablist" aria-label="Filter area meja" className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={areaFilter === 'ALL'}
+                onClick={() => setAreaFilter('ALL')}
+                className={[
+                  'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
+                  areaFilter === 'ALL'
+                    ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
+                    : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+                ].join(' ')}
+              >
+                Semua area
+              </button>
+              {areas.map((area) => (
+                <button
+                  key={area}
+                  type="button"
+                  role="tab"
+                  aria-selected={areaFilter === area}
+                  onClick={() => setAreaFilter(area)}
+                  className={[
+                    'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
+                    areaFilter === area
+                      ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
+                      : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+                  ].join(' ')}
+                >
+                  {area}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)]">
+            <table className="w-full min-w-[720px] border-collapse text-left text-[0.875rem]">
+              <thead>
+                <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                  <th className="px-4 py-3">Meja</th>
+                  <th className="px-4 py-3">Area</th>
+                  <th className="px-4 py-3 text-right">Kapasitas</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Token QR</th>
+                  <th className="px-4 py-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-border-divider)]">
+                {filteredTables.map((table) => (
+                  <tr key={table.id}>
+                    <td className="px-4 py-3">
+                      <p className="font-semibold">{table.label}</p>
+                      <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        {table.code}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 text-[var(--color-text-secondary)]">
+                      {table.area || 'Utama'}
+                    </td>
+                    <td className="px-4 py-3 text-right tabular-nums">{table.capacity} kursi</td>
+                    <td className="px-4 py-3">
+                      {!table.isActive ? (
+                        <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                          Nonaktif
+                        </span>
+                      ) : table.status === 'OCCUPIED' ? (
+                        <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
+                          Terisi
+                        </span>
+                      ) : (
+                        <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-status-online-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
+                          Kosong
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                      {table.qrToken.slice(0, 8)}...
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button variant="secondary" onClick={() => void openQrPreview(table)}>
+                          <QrCode size={16} weight="regular" aria-hidden="true" />
+                          <span>Lihat QR</span>
+                        </Button>
+                        <Button variant="secondary" onClick={() => setRegenTarget(table)}>
+                          <ArrowsClockwise size={16} weight="regular" aria-hidden="true" />
+                          <span>Buat ulang token QR</span>
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          aria-label={`Ubah ${table.label}`}
+                          onClick={() => openEditModal(table)}
+                        >
+                          <PencilSimple size={16} weight="regular" aria-hidden="true" />
+                          <span>Ubah</span>
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {/* Modal Add/Edit Table */}
+      <Modal
+        open={formOpen}
+        title={formState.id ? 'Ubah Data Meja' : 'Tambah Meja Baru'}
+        onClose={() => setFormOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setFormOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" form="table-form" variant="primary" disabled={saving}>
+              <span>{saving ? 'Menyimpan...' : 'Simpan meja'}</span>
+            </Button>
+          </>
+        }
+      >
+        <form id="table-form" onSubmit={handleSaveTable} className="space-y-4">
+          {formError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+            >
+              <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <LabeledInput
+              id="table-code"
+              label="Kode meja"
+              placeholder="Misal: T01"
+              value={formState.code}
+              onChange={(event) => setFormState((prev) => ({ ...prev, code: event.target.value }))}
+            />
+            <LabeledInput
+              id="table-label"
+              label="Label meja"
+              placeholder="Misal: Meja 01"
+              value={formState.label}
+              onChange={(event) => setFormState((prev) => ({ ...prev, label: event.target.value }))}
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <LabeledInput
+              id="table-area"
+              label="Area"
+              placeholder="Indoor, Outdoor, Lantai 2"
+              value={formState.area}
+              onChange={(event) => setFormState((prev) => ({ ...prev, area: event.target.value }))}
+            />
+            <LabeledInput
+              id="table-capacity"
+              label="Kapasitas kursi"
+              type="number"
+              step="1"
+              min="1"
+              value={formState.capacity}
+              onChange={(event) =>
+                setFormState((prev) => ({ ...prev, capacity: event.target.value }))
+              }
+            />
+          </div>
+
+          {formState.id ? (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="table-status" className="text-[0.875rem] font-semibold">
+                Status meja
+              </label>
+              <select
+                id="table-status"
+                value={formState.status}
+                onChange={(event) =>
+                  setFormState((prev) => ({
+                    ...prev,
+                    status: event.target.value as TableStatus,
+                  }))
+                }
+                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem]"
+              >
+                <option value="AVAILABLE">Kosong</option>
+                <option value="OCCUPIED">Terisi</option>
+              </select>
+            </div>
+          ) : null}
+
+          <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
+            <input
+              type="checkbox"
+              checked={formState.isActive}
+              onChange={(event) =>
+                setFormState((prev) => ({ ...prev, isActive: event.target.checked }))
+              }
+              className="h-5 w-5 accent-[var(--color-nav-active)]"
+            />
+            <span className="text-[0.875rem] font-medium">Aktif untuk pemesanan di kasir dan QR</span>
+          </label>
+        </form>
+      </Modal>
+
+      {/* Modal QR Preview */}
+      <Modal
+        open={Boolean(qrTable)}
+        title={qrTable ? `QR ${qrTable.label}` : 'Pratinjau QR'}
+        onClose={() => {
+          setQrTable(null);
+          setQrSvgText('');
+        }}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={!qrBlobUrl}
+              onClick={handleDownloadSvg}
+            >
+              <DownloadSimple size={18} weight="regular" aria-hidden="true" />
+              <span>Unduh SVG</span>
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!qrSvgText}
+              onClick={handlePrintSticker}
+            >
+              <Printer size={18} weight="regular" aria-hidden="true" />
+              <span>Cetak stiker</span>
+            </Button>
+          </>
+        }
+      >
+        {qrLoading ? (
+          <StateView status="loading" title="Membuat gambar kode QR..." />
+        ) : qrError ? (
+          <StateView
+            status="error"
+            title="Kode QR gagal dimuat."
+            description={qrError}
+            actionLabel="Coba lagi"
+            onAction={() => qrTable && void openQrPreview(qrTable)}
+          />
+        ) : qrTable && qrBlobUrl ? (
+          <div className="flex flex-col items-center space-y-4 text-center">
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-white p-4">
+              <img
+                src={qrBlobUrl}
+                alt={`Kode QR ${qrTable.label}`}
+                width={260}
+                height={260}
+                className="h-[260px] w-[260px] object-contain"
+              />
+            </div>
+            <div className="space-y-1">
+              <p className="text-[1.125rem] font-bold">{qrTable.label}</p>
+              <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+                Area: {qrTable.area || 'Utama'} | Kode:{' '}
+                <span className="font-mono-code">{qrTable.code}</span>
+              </p>
+              <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                Token: {qrTable.qrToken}
+              </p>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      {/* Modal Confirm Regenerate QR */}
+      <Modal
+        open={Boolean(regenTarget)}
+        title="Buat ulang token QR?"
+        onClose={() => setRegenTarget(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRegenTarget(null)}>
+              Batal
+            </Button>
+            <Button
+              variant="danger"
+              disabled={regenerating}
+              onClick={() => void handleConfirmRegenerate()}
+            >
+              <span>{regenerating ? 'Memperbarui...' : 'Ya, buat ulang token'}</span>
+            </Button>
+          </>
+        }
+      >
+        <p className="text-[0.875rem] leading-relaxed text-[var(--color-text-primary)]">
+          Token QR lama untuk{' '}
+          <strong>{regenTarget?.label}</strong> akan langsung tidak berlaku setelah diperbarui.
+          Pastikan Anda mencetak dan menempelkan stiker QR yang baru pada meja terkait.
+        </p>
+      </Modal>
+    </div>
+  );
+}

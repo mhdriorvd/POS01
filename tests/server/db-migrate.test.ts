@@ -83,6 +83,14 @@ describe('Database migrations and seed', () => {
       db.prepare('PRAGMA table_info(ingredients)').all() as { name: string }[]
     ).map((c) => c.name);
     expect(ingredientCols).toContain('wac_cost_micros');
+    expect(ingredientCols).toContain('sub_recipe_yield_qty');
+
+    const formulaCols = (
+      db.prepare('PRAGMA table_info(sub_recipe_formulas)').all() as {
+        name: string;
+      }[]
+    ).map((c) => c.name);
+    expect(formulaCols).not.toContain('batch_yield_qty');
 
     const migrationCount = (
       db.prepare('SELECT COUNT(*) as c FROM _migrations').get() as { c: number }
@@ -165,6 +173,25 @@ describe('Database migrations and seed', () => {
         )
         .run('ing-bad', outletId, 'SKU-BAD', 'Bad', 'UNKNOWN', 'g', 'kg'),
     ).toThrow();
+
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO ingredients (id, outlet_id, sku, name, ingredient_type, base_unit, purchase_unit, sub_recipe_yield_qty)
+           VALUES (?, ?, ?, ?, 'SUB_RECIPE', 'ml', 'ml', 0)`,
+        )
+        .run('ing-bad-yield', outletId, 'SKU-BAD-YIELD', 'Sirup Invalid'),
+    ).toThrow();
+
+    // Valid sub_recipe_yield_qty (> 0) and NULL for RAW ingredients are accepted.
+    db.prepare(
+      `INSERT INTO ingredients (id, outlet_id, sku, name, ingredient_type, base_unit, purchase_unit, sub_recipe_yield_qty)
+       VALUES (?, ?, ?, ?, 'RAW', 'g', 'kg', NULL)`,
+    ).run('ing-raw-ok', outletId, 'SKU-RAW-OK', 'Biji Kopi');
+    db.prepare(
+      `INSERT INTO ingredients (id, outlet_id, sku, name, ingredient_type, base_unit, purchase_unit, sub_recipe_yield_qty)
+       VALUES (?, ?, ?, ?, 'SUB_RECIPE', 'ml', 'ml', 1000)`,
+    ).run('ing-sub-ok', outletId, 'SKU-SUB-OK', 'Sirup Gula');
 
     db.close();
   });
@@ -252,6 +279,68 @@ describe('Database migrations and seed', () => {
     expect(orderCount).toBe(0);
 
     db.close();
+  });
+
+  it('requires explicit owner password and PIN in production when no owner exists yet', () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevPassword = process.env.SEED_OWNER_PASSWORD;
+    const prevPin = process.env.SEED_OWNER_PIN;
+    const db = openDb(':memory:');
+    runMigrations(db);
+
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.SEED_OWNER_PASSWORD;
+      delete process.env.SEED_OWNER_PIN;
+
+      expect(() => seedDefaultOutlet(db)).toThrow(/SEED_OWNER_PASSWORD|SEED_OWNER_PIN/);
+
+      // Missing only PIN or only password must also fail in production.
+      process.env.SEED_OWNER_PASSWORD = 'prod-only-password';
+      expect(() => seedDefaultOutlet(db)).toThrow(/SEED_OWNER_PIN/);
+      delete process.env.SEED_OWNER_PASSWORD;
+
+      process.env.SEED_OWNER_PIN = '654321';
+      expect(() => seedDefaultOutlet(db)).toThrow(/SEED_OWNER_PASSWORD/);
+      delete process.env.SEED_OWNER_PIN;
+
+      const outletCount = (
+        db.prepare('SELECT COUNT(*) as c FROM outlets').get() as { c: number }
+      ).c;
+      const userCount = (
+        db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }
+      ).c;
+      expect(outletCount).toBe(0);
+      expect(userCount).toBe(0);
+
+      // Env vars in production allow seeding, and subsequent restarts stay idempotent without env vars.
+      process.env.SEED_OWNER_PASSWORD = 'prod-strong-password';
+      process.env.SEED_OWNER_PIN = '987654';
+      const seeded = seedDefaultOutlet(db);
+      delete process.env.SEED_OWNER_PASSWORD;
+      delete process.env.SEED_OWNER_PIN;
+
+      const restarted = seedDefaultOutlet(db);
+      expect(restarted.outletId).toBe(seeded.outletId);
+      expect(restarted.ownerId).toBe(seeded.ownerId);
+    } finally {
+      if (prevNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = prevNodeEnv;
+      }
+      if (prevPassword === undefined) {
+        delete process.env.SEED_OWNER_PASSWORD;
+      } else {
+        process.env.SEED_OWNER_PASSWORD = prevPassword;
+      }
+      if (prevPin === undefined) {
+        delete process.env.SEED_OWNER_PIN;
+      } else {
+        process.env.SEED_OWNER_PIN = prevPin;
+      }
+      db.close();
+    }
   });
 
   it('hashes and verifies secrets cleanly with unique salts', () => {

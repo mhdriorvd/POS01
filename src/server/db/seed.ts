@@ -72,16 +72,48 @@ const DEFAULT_DELIVERY_CHANNELS: ReadonlyArray<{
   },
 ];
 
+function resolveOwnerCredentials(opts: SeedOptions): {
+  ownerEmail: string;
+  ownerPassword: string;
+  ownerPin: string;
+} {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const ownerEmail =
+    opts.ownerEmail ?? process.env.SEED_OWNER_EMAIL ?? 'owner@pos01.local';
+  const rawPassword = opts.ownerPassword ?? process.env.SEED_OWNER_PASSWORD;
+  const rawPin = opts.ownerPin ?? process.env.SEED_OWNER_PIN;
+
+  if (isProduction) {
+    const missing: string[] = [];
+    if (!rawPassword || rawPassword.trim().length === 0) {
+      missing.push('SEED_OWNER_PASSWORD');
+    }
+    if (!rawPin || rawPin.trim().length === 0) {
+      missing.push('SEED_OWNER_PIN');
+    }
+    if (missing.length > 0) {
+      throw new Error(
+        `Production startup requires explicit owner credentials when no owner exists: missing ${missing.join(' and ')} (or opts.ownerPassword / opts.ownerPin).`,
+      );
+    }
+    return {
+      ownerEmail,
+      ownerPassword: rawPassword as string,
+      ownerPin: rawPin as string,
+    };
+  }
+
+  return {
+    ownerEmail,
+    ownerPassword: rawPassword ?? 'admin123',
+    ownerPin: rawPin ?? '123456',
+  };
+}
+
 export function seedDefaultOutlet(
   db: DatabaseSync,
   opts: SeedOptions = {},
 ): { outletId: string; ownerId: string } {
-  const ownerEmail =
-    opts.ownerEmail ?? process.env.SEED_OWNER_EMAIL ?? 'owner@pos01.local';
-  const ownerPassword =
-    opts.ownerPassword ?? process.env.SEED_OWNER_PASSWORD ?? 'admin123';
-  const ownerPin = opts.ownerPin ?? process.env.SEED_OWNER_PIN ?? '123456';
-
   return withTransaction(db, () => {
     const existingOutlet = db
       .prepare('SELECT id FROM outlets WHERE id = ?')
@@ -103,6 +135,8 @@ export function seedDefaultOutlet(
 
     const ownerId = existingOwner?.id ?? DEFAULT_OWNER_ID;
     if (!existingOwner) {
+      const { ownerEmail, ownerPassword, ownerPin } =
+        resolveOwnerCredentials(opts);
       db.prepare(
         `INSERT INTO users (id, outlet_id, name, email, password_hash, pin_hash, role, is_active)
          VALUES (?, ?, ?, ?, ?, ?, 'OWNER', 1)`,

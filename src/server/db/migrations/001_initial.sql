@@ -210,6 +210,7 @@ CREATE TABLE ingredients (
   current_stock REAL NOT NULL DEFAULT 0,
   min_stock REAL NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
   wac_cost_micros INTEGER NOT NULL DEFAULT 0 CHECK (wac_cost_micros >= 0),
+  sub_recipe_yield_qty REAL CHECK (sub_recipe_yield_qty IS NULL OR sub_recipe_yield_qty > 0),
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -224,7 +225,6 @@ CREATE TABLE sub_recipe_formulas (
   sub_recipe_ingredient_id TEXT NOT NULL REFERENCES ingredients(id) ON DELETE CASCADE,
   component_ingredient_id TEXT NOT NULL REFERENCES ingredients(id),
   qty REAL NOT NULL CHECK (qty > 0),
-  batch_yield_qty REAL NOT NULL DEFAULT 1 CHECK (batch_yield_qty > 0),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   CHECK (sub_recipe_ingredient_id <> component_ingredient_id),
   UNIQUE (sub_recipe_ingredient_id, component_ingredient_id)

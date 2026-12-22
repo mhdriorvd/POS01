@@ -65,6 +65,7 @@ export interface Ingredient {
   min_stock: number;
   /** Integer micro-Rupiah (Rupiah * 1000) per base unit to prevent rounding drift. */
   wac_cost_micros: number;
+  sub_recipe_yield_qty?: number | null;
   is_active: boolean;
 }
 

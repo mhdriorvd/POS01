@@ -1,18 +1,24 @@
+import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { KdsGuard } from '../../src/client/App';
 import { KdsPage } from '../../src/client/features/kds/KdsPage';
 import { KdsTicketCard } from '../../src/client/features/kds/KdsTicketCard';
+import { PosPage } from '../../src/client/features/pos/PosPage';
 import { QrQueueDrawer } from '../../src/client/features/pos/QrQueueDrawer';
 import {
   ApiError,
+  catalogApi,
   kdsApi,
   posQrApi,
+  shiftsApi,
+  type KdsTicketViewDto,
   type OccupiedTableSummaryDto,
   type PublicUserDto,
   type QrQueuePendingOrderDto,
 } from '../../src/client/lib/api';
+import { clearOfflineDb } from '../../src/client/lib/offlineDb';
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
@@ -182,7 +188,8 @@ const sampleOccupiedTable: OccupiedTableSummaryDto = {
   ],
 };
 
-beforeEach(() => {
+beforeEach(async () => {
+  await clearOfflineDb();
   FakeEventSource.instances = [];
   window.localStorage.clear();
   vi.stubGlobal('EventSource', FakeEventSource);
@@ -228,6 +235,10 @@ describe('KdsTicketCard SLA and Combo tag', () => {
     expect(screen.getByText('Less Ice')).toBeInTheDocument();
     const startBtn = screen.getByRole('button', { name: 'Mulai buat' });
     expect(startBtn.className).toContain('min-h-[56px]');
+    expect(startBtn.className).toContain('bg-[var(--color-nav-active)]');
+    expect(startBtn.className).toContain('text-[var(--color-on-nav-active)]');
+    expect(startBtn.className).not.toContain('bg-[var(--color-surface)]');
+    expect(startBtn.className).not.toContain('text-[var(--color-text-primary)]');
     fireEvent.click(startBtn);
     expect(onAdvance).toHaveBeenCalledWith('t1', 'PREPARING');
   });
@@ -514,6 +525,57 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
     expect(screen.getByRole('button', { name: 'Konfirmasi lunas' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Tolak pesanan' })).toBeDisabled();
   });
+
+  it('validates empty Alasan lainnya inline and surfaces reject API errors inside the open Tolak pesanan QR modal', async () => {
+    const onRejectOrder = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiError(409, 'ORDER_EXPIRED', 'Waktu pembayaran pesanan telah habis (15 menit).'),
+      );
+
+    render(
+      <QrQueueDrawer
+        open
+        onClose={vi.fn()}
+        pendingOrders={[makePendingOrder()]}
+        occupiedTables={[]}
+        isOnline
+        chimeMuted
+        onToggleChime={vi.fn()}
+        onRefresh={vi.fn()}
+        onConfirmOrder={vi.fn()}
+        onRejectOrder={onRejectOrder}
+        onReleaseTable={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tolak pesanan' }));
+    const rejectDialog = await screen.findByRole('dialog', { name: 'Tolak pesanan QR' });
+
+    fireEvent.click(within(rejectDialog).getByRole('radio', { name: 'Alasan lainnya' }));
+    fireEvent.click(
+      within(rejectDialog).getByRole('button', { name: 'Konfirmasi tolak pesanan' }),
+    );
+
+    expect(within(rejectDialog).getByRole('alert')).toHaveTextContent(
+      /Pilih alasan penolakan atau isi alasan khusus/i,
+    );
+    expect(onRejectOrder).not.toHaveBeenCalled();
+
+    fireEvent.change(within(rejectDialog).getByLabelText(/Catatan alasan khusus/i), {
+      target: { value: 'Bukti transfer buram' },
+    });
+    expect(within(rejectDialog).queryByRole('alert')).not.toBeInTheDocument();
+
+    fireEvent.click(
+      within(rejectDialog).getByRole('button', { name: 'Konfirmasi tolak pesanan' }),
+    );
+
+    const apiAlert = await within(rejectDialog).findByRole('alert');
+    expect(apiAlert).toHaveTextContent(/Waktu pembayaran pesanan telah habis/i);
+    expect(onRejectOrder).toHaveBeenCalledWith('ord-qr-42', 'Bukti transfer buram');
+    expect(screen.getByRole('dialog', { name: 'Tolak pesanan QR' })).toBeInTheDocument();
+  });
 });
 
 describe('KdsPage station filtering, SSE reload, chime mute, and KdsGuard RBAC', () => {
@@ -696,6 +758,155 @@ describe('KdsPage station filtering, SSE reload, chime mute, and KdsGuard RBAC',
           },
         ],
       },
+    });
+  });
+
+  it('does not overwrite newly selected station tab when an in-flight Mulai buat mutation resolves', async () => {
+    const barTicket: KdsTicketViewDto = {
+      id: 'kt-bar-1',
+      outletId: 'outlet-1',
+      orderId: 'o1',
+      orderNumber: '#QR-101',
+      source: 'QR',
+      orderType: 'DINE_IN',
+      deliveryChannel: null,
+      externalOrderRef: null,
+      locationLabel: 'Meja 01',
+      station: 'BAR',
+      status: 'QUEUED',
+      orderStatus: 'PAID',
+      createdAt: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
+      startedAt: null,
+      readyAt: null,
+      updatedAt: new Date().toISOString(),
+      items: [
+        {
+          orderItemId: 'oi-1',
+          name: 'Americano',
+          qty: 1,
+          comboTag: null,
+          variants: [],
+          variantsText: '',
+          note: '',
+        },
+      ],
+    };
+    const kitchenTicket: KdsTicketViewDto = {
+      ...barTicket,
+      id: 'kt-kit-1',
+      orderNumber: '#QR-202',
+      locationLabel: 'Meja 02',
+      station: 'KITCHEN',
+      items: [
+        {
+          orderItemId: 'oi-2',
+          name: 'Croissant Butter',
+          qty: 1,
+          comboTag: null,
+          variants: [],
+          variantsText: '',
+          note: '',
+        },
+      ],
+    };
+
+    let resolveMutation!: (value: { ticket: KdsTicketViewDto }) => void;
+    vi.spyOn(kdsApi, 'updateTicketStatus').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveMutation = resolve;
+        }),
+    );
+
+    const listSpy = vi.spyOn(kdsApi, 'listTickets').mockImplementation(async (params) => ({
+      tickets: params?.station === 'KITCHEN' ? [kitchenTicket] : [barTicket],
+      slaWarnMinutes: 10,
+      slaCriticalMinutes: 15,
+    }));
+
+    render(
+      <MemoryRouter initialEntries={['/kds']}>
+        <KdsPage currentUser={makeUser('BARISTA', 'Bima')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('#QR-101')).toBeInTheDocument();
+
+    // Trigger mutation on BAR, then switch immediately to KITCHEN before it resolves
+    fireEvent.click(screen.getByRole('button', { name: 'Mulai buat' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Dapur Makanan' }));
+    expect(await screen.findByText('#QR-202')).toBeInTheDocument();
+
+    const callsBeforeResolve = listSpy.mock.calls.length;
+    await act(async () => {
+      resolveMutation({ ticket: { ...barTicket, status: 'PREPARING' } });
+    });
+
+    await waitFor(() => {
+      expect(listSpy.mock.calls.length).toBeGreaterThan(callsBeforeResolve);
+    });
+    expect(listSpy).toHaveBeenLastCalledWith({ station: 'KITCHEN', status: 'ACTIVE' });
+    expect(screen.getByText('#QR-202')).toBeInTheDocument();
+    expect(screen.queryByText('#QR-101')).not.toBeInTheDocument();
+  });
+});
+
+describe('PosPage SSE wiring for QR queue badge, notice, and catalog refresh', () => {
+  it('updates QR Masuk badge and shows notice on qr.order.pending, and refreshes catalog on catalog.availability.updated', async () => {
+    const getCatalogSpy = vi.spyOn(catalogApi, 'getCatalog').mockResolvedValue({
+      categories: [],
+      products: [],
+      deliveryChannels: [],
+      taxRules: [],
+    });
+    vi.spyOn(shiftsApi, 'getActive').mockResolvedValue({
+      shift: null,
+      summary: null,
+      cashMovements: [],
+    });
+    vi.spyOn(catalogApi, 'listTables').mockResolvedValue({ tables: [] });
+    vi.spyOn(catalogApi, 'listCoupons').mockResolvedValue({ coupons: [] });
+
+    const pendingOrder = makePendingOrder();
+    const getQueueSpy = vi
+      .spyOn(posQrApi, 'getQueue')
+      .mockResolvedValueOnce({ pendingOrders: [], occupiedTables: [] })
+      .mockResolvedValue({ pendingOrders: [pendingOrder], occupiedTables: [] });
+
+    render(
+      <MemoryRouter initialEntries={['/pos']}>
+        <PosPage
+          currentUser={makeUser('CASHIER', 'Sari')}
+          outletName="Kopi Nusantara"
+          onLogout={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(FakeEventSource.instances).toHaveLength(1);
+    });
+    const es = FakeEventSource.instances[0];
+    expect(es.url).toBe('/api/events?channels=pos,catalog');
+    expect(screen.getByRole('button', { name: 'QR Masuk' })).toBeInTheDocument();
+
+    const queueCallsBefore = getQueueSpy.mock.calls.length;
+    act(() => {
+      es.emitMessage('qr.order.pending', { tableLabel: 'Meja 04' });
+    });
+
+    await waitFor(() => {
+      expect(getQueueSpy.mock.calls.length).toBeGreaterThan(queueCallsBefore);
+      expect(screen.getByRole('button', { name: 'QR Masuk (1)' })).toBeInTheDocument();
+    });
+    expect(screen.getByText('Pesanan QR baru masuk dari Meja 04!')).toBeInTheDocument();
+
+    const catalogCallsBefore = getCatalogSpy.mock.calls.length;
+    act(() => {
+      es.emitMessage('catalog.availability.updated', { reason: 'STOCK_IN' });
+    });
+    await waitFor(() => {
+      expect(getCatalogSpy.mock.calls.length).toBeGreaterThan(catalogCallsBefore);
     });
   });
 });

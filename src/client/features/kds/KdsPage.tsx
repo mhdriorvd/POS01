@@ -123,6 +123,9 @@ export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps
     void loadTickets();
   }, [loadTickets]);
 
+  const loadTicketsRef = useRef(loadTickets);
+  loadTicketsRef.current = loadTickets;
+
   const { connected } = useRealtime('/api/events?channel=kds', {
     'kds.ticket.created': () => {
       chimePlayRef.current();
@@ -167,7 +170,7 @@ export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps
       setBusyTicketId(ticketId);
       try {
         await kdsApi.updateTicketStatus(ticketId, nextStatus);
-        await loadTickets({ silent: true });
+        await loadTicketsRef.current({ silent: true });
       } catch (err) {
         if (isMountedRef.current) {
           setActionError(
@@ -182,7 +185,7 @@ export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps
         }
       }
     },
-    [busyTicketId, loadTickets],
+    [busyTicketId],
   );
 
   const handleUndo = useCallback(
@@ -192,7 +195,7 @@ export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps
       setBusyTicketId(ticketId);
       try {
         await kdsApi.undoTicket(ticketId);
-        await loadTickets({ silent: true });
+        await loadTicketsRef.current({ silent: true });
       } catch (err) {
         if (isMountedRef.current) {
           setActionError(
@@ -207,7 +210,7 @@ export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps
         }
       }
     },
-    [busyTicketId, loadTickets],
+    [busyTicketId],
   );
 
   const canOpenPos = currentUser.role === 'OWNER' || currentUser.role === 'CASHIER';

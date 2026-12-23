@@ -170,16 +170,14 @@ export function KdsTicketCard({
 
       <div className="border-t border-[var(--color-border-divider)] p-3">
         {ticket.status === 'QUEUED' ? (
-          <Button
-            variant="secondary"
-            size="lg"
-            fullWidth
+          <button
+            type="button"
             disabled={busy}
             onClick={() => onAdvance(ticket.id, 'PREPARING')}
-            className="border-2 border-[var(--color-nav-active)] bg-[var(--color-nav-active)] text-[var(--color-on-nav-active)] hover:bg-[#44403C]"
+            className="pressable inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 border-[var(--color-nav-active)] bg-[var(--color-nav-active)] px-5 py-3 text-[1.125rem] font-bold leading-tight text-[var(--color-on-nav-active)] hover:bg-[#44403C] active:bg-[#44403C] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy ? 'Memperbarui...' : 'Mulai buat'}
-          </Button>
+          </button>
         ) : ticket.status === 'PREPARING' ? (
           <Button
             variant="primary"

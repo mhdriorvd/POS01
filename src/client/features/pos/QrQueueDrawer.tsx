@@ -179,7 +179,7 @@ export function QrQueueDrawer({
   const [rejectTarget, setRejectTarget] = useState<RejectTargetState | null>(null);
   const [selectedPreset, setSelectedPreset] = useState<string>(REJECT_PRESETS[0]);
   const [customReason, setCustomReason] = useState('');
-  const [rejectValidationError, setRejectValidationError] = useState('');
+  const [rejectError, setRejectError] = useState('');
   const [proofPreview, setProofPreview] = useState<ProofPreviewState | null>(null);
   const [internalNowMs, setInternalNowMs] = useState<number>(() => Date.now());
   const subDialogOpenRef = useRef(false);
@@ -209,7 +209,7 @@ export function QrQueueDrawer({
     setRejectTarget({ orderId, orderNumber });
     setSelectedPreset(preset ?? REJECT_PRESETS[0]);
     setCustomReason('');
-    setRejectValidationError('');
+    setRejectError('');
     setActionError(null);
   };
 
@@ -255,11 +255,11 @@ export function QrQueueDrawer({
     const finalReason =
       selectedPreset === 'OTHER' ? trimmedCustom : trimmedCustom || selectedPreset;
     if (!finalReason) {
-      setRejectValidationError('Pilih alasan penolakan atau isi alasan khusus terlebih dahulu.');
+      setRejectError('Pilih alasan penolakan atau isi alasan khusus terlebih dahulu.');
       return;
     }
 
-    setRejectValidationError('');
+    setRejectError('');
     setActionError(null);
     setBusyOrderId(rejectTarget.orderId);
     try {
@@ -267,7 +267,7 @@ export function QrQueueDrawer({
       setRejectTarget(null);
       setCustomReason('');
     } catch (err) {
-      setActionError(
+      setRejectError(
         err instanceof Error
           ? err.message
           : 'Gagal menolak pesanan QR. Silakan coba lagi.',
@@ -754,7 +754,7 @@ export function QrQueueDrawer({
         title="Tolak pesanan QR"
         onClose={() => {
           setRejectTarget(null);
-          setRejectValidationError('');
+          setRejectError('');
         }}
         maxWidthClass="max-w-md"
       >
@@ -784,7 +784,7 @@ export function QrQueueDrawer({
                     checked={selectedPreset === preset}
                     onChange={() => {
                       setSelectedPreset(preset);
-                      setRejectValidationError('');
+                      setRejectError('');
                     }}
                     className="h-4 w-4 accent-[var(--color-accent-pay)]"
                   />
@@ -799,7 +799,7 @@ export function QrQueueDrawer({
                   checked={selectedPreset === 'OTHER'}
                   onChange={() => {
                     setSelectedPreset('OTHER');
-                    setRejectValidationError('');
+                    setRejectError('');
                   }}
                   className="h-4 w-4 accent-[var(--color-accent-pay)]"
                 />
@@ -821,20 +821,26 @@ export function QrQueueDrawer({
                 value={customReason}
                 onChange={(e) => {
                   setCustomReason(e.target.value);
-                  setRejectValidationError('');
+                  setRejectError('');
                 }}
                 placeholder="Contoh: Transfer masuk belum terkonfirmasi oleh bank."
                 className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 py-2 text-[0.875rem] text-[var(--color-text-primary)]"
               />
             </div>
 
-            {rejectValidationError ? (
-              <p
+            {rejectError ? (
+              <div
                 role="alert"
-                className="text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-3 py-2.5 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
               >
-                {rejectValidationError}
-              </p>
+                <WarningCircle
+                  size={18}
+                  weight="fill"
+                  aria-hidden="true"
+                  className="mt-0.5 shrink-0"
+                />
+                <p>{rejectError}</p>
+              </div>
             ) : null}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -843,7 +849,7 @@ export function QrQueueDrawer({
                 fullWidth
                 onClick={() => {
                   setRejectTarget(null);
-                  setRejectValidationError('');
+                  setRejectError('');
                 }}
               >
                 Batal

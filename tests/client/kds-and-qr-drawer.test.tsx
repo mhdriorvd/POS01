@@ -231,7 +231,9 @@ describe('KdsTicketCard SLA and Combo tag', () => {
       />,
     );
     expect(screen.getByText('[Paket Hemat]')).toBeInTheDocument();
+    expect(screen.getByText('[Paket Hemat]').className).toContain('text-[0.8125rem]');
     expect(screen.getByText(/Lewat batas/i)).toBeInTheDocument();
+    expect(screen.getByText('Bar Minuman').className).toContain('text-[0.8125rem]');
     expect(screen.getByText('Less Ice')).toBeInTheDocument();
     const startBtn = screen.getByRole('button', { name: 'Mulai buat' });
     expect(startBtn.className).toContain('min-h-[56px]');
@@ -575,6 +577,65 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
     expect(apiAlert).toHaveTextContent(/Waktu pembayaran pesanan telah habis/i);
     expect(onRejectOrder).toHaveBeenCalledWith('ord-qr-42', 'Bukti transfer buram');
     expect(screen.getByRole('dialog', { name: 'Tolak pesanan QR' })).toBeInTheDocument();
+  });
+
+  it('loads proof photo on demand when hasPaymentProof is true and handles errors and unsafe URLs safely', async () => {
+    const safeDataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const onLoadProof = vi
+      .fn()
+      .mockResolvedValueOnce(safeDataUrl)
+      .mockResolvedValueOnce('javascript:alert(1)')
+      .mockRejectedValueOnce(new Error('Koneksi terputus saat memuat bukti.'));
+
+    render(
+      <QrQueueDrawer
+        open
+        onClose={vi.fn()}
+        pendingOrders={[
+          makePendingOrder({
+            paymentProofUrl: null,
+            hasPaymentProof: true,
+          }),
+        ]}
+        occupiedTables={[]}
+        isOnline
+        chimeMuted
+        onToggleChime={vi.fn()}
+        onRefresh={vi.fn()}
+        onLoadProof={onLoadProof}
+        onConfirmOrder={vi.fn()}
+        onRejectOrder={vi.fn()}
+        onReleaseTable={vi.fn()}
+      />,
+    );
+
+    // 1. Valid on-demand fetch
+    fireEvent.click(screen.getByRole('button', { name: 'Lihat bukti bayar' }));
+    const proofDialog = await screen.findByRole('dialog', { name: 'Bukti pembayaran' });
+    await waitFor(() => {
+      expect(within(proofDialog).getByRole('img', { name: /Bukti pembayaran #QR-042/i })).toHaveAttribute(
+        'src',
+        safeDataUrl,
+      );
+    });
+    expect(onLoadProof).toHaveBeenCalledWith('ord-qr-42');
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    // 2. Unsafe URL rejected
+    fireEvent.click(screen.getByRole('button', { name: 'Lihat bukti bayar' }));
+    const unsafeDialog = await screen.findByRole('dialog', { name: 'Bukti pembayaran' });
+    expect(await within(unsafeDialog).findByRole('alert')).toHaveTextContent(
+      /format gambar tidak valid/i,
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    // 3. Network error displayed honestly
+    fireEvent.click(screen.getByRole('button', { name: 'Lihat bukti bayar' }));
+    const errorDialog = await screen.findByRole('dialog', { name: 'Bukti pembayaran' });
+    expect(await within(errorDialog).findByRole('alert')).toHaveTextContent(
+      /Koneksi terputus saat memuat bukti/i,
+    );
   });
 });
 

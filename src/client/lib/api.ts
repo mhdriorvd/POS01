@@ -1653,8 +1653,15 @@ export interface QrQueuePendingOrderDto extends OrderRecordDto {
   tableCode: string | null;
   tableArea: string | null;
   paymentProofUrl: string | null;
+  hasPaymentProof?: boolean;
   rejectionReason: string | null;
   expiresAt: string | null;
+}
+
+export interface QrOrderPaymentProofDto {
+  orderId: string;
+  orderNumber: string;
+  paymentProofUrl: string | null;
 }
 
 export interface OccupiedTableOrderSummaryDto {
@@ -1699,6 +1706,11 @@ export interface ReleasedTableDto {
 export const posQrApi = {
   getQueue(): Promise<QrVerificationQueueDto> {
     return apiRequest<QrVerificationQueueDto>('/api/pos/qr-queue');
+  },
+  getOrderProof(orderId: string): Promise<QrOrderPaymentProofDto> {
+    return apiRequest<QrOrderPaymentProofDto>(
+      `/api/pos/qr-queue/${encodeURIComponent(orderId)}/proof`,
+    );
   },
   confirmOrder(
     orderId: string,

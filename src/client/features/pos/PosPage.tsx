@@ -187,6 +187,7 @@ export interface PosWorkspaceProps {
   qrChimeMuted?: boolean;
   onToggleQrChime?: () => void;
   onRefreshQrQueue?: () => void;
+  onLoadQrProof?: (orderId: string) => Promise<string | null>;
   onConfirmQrOrder?: (
     orderId: string,
     opts?: { allowNegativeStock?: boolean },
@@ -298,6 +299,7 @@ export function PosWorkspace({
   qrChimeMuted = false,
   onToggleQrChime,
   onRefreshQrQueue,
+  onLoadQrProof,
   onConfirmQrOrder,
   onRejectQrOrder,
   onReleaseTable,
@@ -1517,6 +1519,7 @@ export function PosWorkspace({
         chimeMuted={qrChimeMuted}
         onToggleChime={() => onToggleQrChime?.()}
         onRefresh={() => onRefreshQrQueue?.()}
+        onLoadProof={onLoadQrProof}
         onConfirmOrder={
           onConfirmQrOrder ??
           (async () => {
@@ -2115,6 +2118,10 @@ export function PosPage({
       qrChimeMuted={qrChime.muted}
       onToggleQrChime={qrChime.toggleMuted}
       onRefreshQrQueue={() => void refreshQrQueue()}
+      onLoadQrProof={async (orderId) => {
+        const res = await posQrApi.getOrderProof(orderId);
+        return res.paymentProofUrl;
+      }}
       onConfirmQrOrder={async (orderId, opts) => {
         const result = await posQrApi.confirmOrder(orderId, opts);
         await Promise.all([

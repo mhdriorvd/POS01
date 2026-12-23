@@ -6,6 +6,7 @@ import { openDb } from '../../src/server/db/client';
 import { runMigrations } from '../../src/server/db/migrate';
 import { seedDefaultOutlet } from '../../src/server/db/seed';
 import { hashSecret } from '../../src/server/lib/crypto';
+import { createFailedAttemptLimiter } from '../../src/server/lib/rateLimit';
 import type { AppEnv } from '../../src/server/middleware/auth';
 import { createRealtimeHub, type RealtimeEvent } from '../../src/server/realtime/hub';
 import { createQrRoutes, createSlidingWindowLimiter } from '../../src/server/routes/qr';
@@ -1456,5 +1457,178 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     );
     expect(resSubmitted.order.status).toBe('AWAITING_VERIFICATION');
     expect(resSubmitted.demoSettled).toBeUndefined();
+  });
+
+  it('Final Review fixes: bounds createFailedAttemptLimiter, partitions QR probe buckets per target scope, and loads payment proof on demand', async () => {
+    // 1. Bounded createFailedAttemptLimiter with expired-key sweep and maxKeys eviction
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-23T12:00:00.000Z'));
+      const limiter = createFailedAttemptLimiter(2, 1000, 3);
+      limiter.recordFailure('k1');
+      limiter.recordFailure('k2');
+      limiter.recordFailure('k3');
+      expect(limiter.size()).toBe(3);
+
+      limiter.recordFailure('k4');
+      expect(limiter.size()).toBe(3);
+      expect(limiter.isBlocked('k1')).toBe(false);
+
+      vi.setSystemTime(new Date('2026-12-23T12:00:02.000Z'));
+      limiter.recordFailure('k5');
+      expect(limiter.size()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // 2. Partitioned invalid-token buckets behind shared NAT IP
+    const env = setupEnv();
+    const { otherCashierToken } = setupOtherOutlet(env.db);
+    openShift(env.db, env.outletId, env.ownerId, 100_000);
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const coffee = createProduct(env.db, env.outletId, {
+      categoryId: cat.id,
+      name: 'Cappuccino',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 25000,
+      baseRecipe: [],
+    });
+    const tableA = createTable(env.db, env.outletId, {
+      area: 'Indoor',
+      code: 'meja-11',
+      label: 'Meja 11',
+    });
+    const tableB = createTable(env.db, env.outletId, {
+      area: 'Indoor',
+      code: 'meja-12',
+      label: 'Meja 12',
+    });
+    const hub = createRealtimeHub();
+    const scopedApp = new Hono<AppEnv>();
+    scopedApp.use('*', async (c, next) => {
+      c.set('db', env.db);
+      c.set('realtimeHub', hub);
+      await next();
+    });
+    scopedApp.route(
+      '/api/qr',
+      createQrRoutes({
+        invalidTokenMaxFailures: 2,
+        invalidTokenWindowMs: 60_000,
+      }),
+    );
+
+    const natHeaders = { 'x-forwarded-for': '198.51.100.77' };
+    expect(
+      (await scopedApp.request('/api/qr/meja-11?t=stale', { headers: natHeaders })).status,
+    ).toBe(403);
+    expect(
+      (await scopedApp.request('/api/qr/meja-11?t=stale', { headers: natHeaders })).status,
+    ).toBe(403);
+    expect(
+      (await scopedApp.request(`/api/qr/meja-11?t=${tableA.qrToken}`, { headers: natHeaders }))
+        .status,
+    ).toBe(429);
+
+    // Different table behind the same NAT IP is NOT locked out
+    expect(
+      (await scopedApp.request(`/api/qr/meja-12?t=${tableB.qrToken}`, { headers: natHeaders }))
+        .status,
+    ).toBe(200);
+
+    // Track probe bucket is scoped per orderId
+    const o1 = await createQrOrder(env.db, hub, {
+      tableCode: 'meja-12',
+      qrToken: tableB.qrToken,
+      items: [{ productId: coffee.id, qty: 1 }],
+    });
+    const o2 = await createQrOrder(env.db, hub, {
+      tableCode: 'meja-12',
+      qrToken: tableB.qrToken,
+      items: [{ productId: coffee.id, qty: 1 }],
+    });
+    expect(
+      (
+        await scopedApp.request(`/api/qr/orders/${o1.order.id}/track?token=bad`, {
+          headers: natHeaders,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await scopedApp.request(`/api/qr/orders/${o1.order.id}/track?token=bad`, {
+          headers: natHeaders,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await scopedApp.request(
+          `/api/qr/orders/${o1.order.id}/track?token=${encodeURIComponent(o1.trackingToken)}`,
+          { headers: natHeaders },
+        )
+      ).status,
+    ).toBe(429);
+    expect(
+      (
+        await scopedApp.request(
+          `/api/qr/orders/${o2.order.id}/track?token=${encodeURIComponent(o2.trackingToken)}`,
+          { headers: natHeaders },
+        )
+      ).status,
+    ).toBe(200);
+
+    // 3. Proof photo omitted from SSE payload and queue list; served via /api/pos/qr-queue/:id/proof
+    const posEvents: RealtimeEvent[] = [];
+    hub.subscribe(env.outletId, 'pos', (e) => posEvents.push(e));
+    const sampleProof = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    markQrOrderSubmitted(env.db, hub, o2.order.id, o2.trackingToken, {
+      paymentProofUrl: sampleProof,
+    });
+
+    const pendingEvt = posEvents.find((e) => e.event === 'qr.order.pending');
+    expect(pendingEvt).toBeDefined();
+    const pendingEvtData = pendingEvt!.data as Record<string, unknown>;
+    expect(pendingEvtData.hasPaymentProof).toBe(true);
+    expect('paymentProofUrl' in pendingEvtData).toBe(false);
+
+    const app = createApp(env.db, hub);
+    const queueRes = await app.request('/api/pos/qr-queue', {
+      headers: { authorization: `Bearer ${env.cashierToken}` },
+    });
+    expect(queueRes.status).toBe(200);
+    const queueBody = (await queueRes.json()) as {
+      pendingOrders: Array<{ id: string; hasPaymentProof: boolean; paymentProofUrl: string | null }>;
+    };
+    const queuedOrder = queueBody.pendingOrders.find((p) => p.id === o2.order.id)!;
+    expect(queuedOrder.hasPaymentProof).toBe(true);
+    expect(queuedOrder.paymentProofUrl).toBeNull();
+
+    // Proof endpoint RBAC and outlet isolation
+    expect(
+      (
+        await app.request(`/api/pos/qr-queue/${o2.order.id}/proof`, {
+          headers: { authorization: `Bearer ${env.baristaToken}` },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request(`/api/pos/qr-queue/${o2.order.id}/proof`, {
+          headers: { authorization: `Bearer ${otherCashierToken}` },
+        })
+      ).status,
+    ).toBe(404);
+
+    const proofRes = await app.request(`/api/pos/qr-queue/${o2.order.id}/proof`, {
+      headers: { authorization: `Bearer ${env.cashierToken}` },
+    });
+    expect(proofRes.status).toBe(200);
+    expect(await proofRes.json()).toEqual({
+      orderId: o2.order.id,
+      orderNumber: o2.order.orderNumber,
+      paymentProofUrl: sampleProof,
+    });
   });
 });

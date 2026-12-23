@@ -13,6 +13,7 @@ import {
   createQrOrder,
   getPublicQrMenu,
   getPublicQrOrderTracking,
+  getQrOrderPaymentProof,
   getQrVerificationQueue,
   markQrOrderSubmitted,
   rejectQrOrderByCashier,
@@ -258,7 +259,8 @@ export function createQrRoutes(options?: QrRoutesOptions): Hono<AppEnv> {
   // Order tracking (registered before /:tableCode for clarity)
   router.get('/orders/:id/track', (c) => {
     const clientIp = getClientKey(c);
-    const probeKey = `qr-token-probe:${clientIp}`;
+    const orderId = c.req.param('id').trim();
+    const probeKey = `qr-track-probe:${clientIp}:${orderId}`;
     if (invalidTokenLimiter.isBlocked(probeKey)) {
       return c.json(
         { error: RATE_LIMIT_PUBLIC_MESSAGE, code: 'RATE_LIMITED' },
@@ -266,7 +268,6 @@ export function createQrRoutes(options?: QrRoutesOptions): Hono<AppEnv> {
       );
     }
 
-    const orderId = c.req.param('id').trim();
     const token = c.req.query('token') ?? '';
     try {
       const result = getPublicQrOrderTracking(
@@ -294,7 +295,7 @@ export function createQrRoutes(options?: QrRoutesOptions): Hono<AppEnv> {
       );
     }
 
-    const probeKey = `qr-token-probe:${clientIp}`;
+    const probeKey = `qr-track-probe:${clientIp}:${orderId}`;
     if (invalidTokenLimiter.isBlocked(probeKey)) {
       return c.json(
         { error: RATE_LIMIT_PUBLIC_MESSAGE, code: 'RATE_LIMITED' },
@@ -350,7 +351,7 @@ export function createQrRoutes(options?: QrRoutesOptions): Hono<AppEnv> {
       );
     }
 
-    const probeKey = `qr-token-probe:${clientIp}`;
+    const probeKey = `qr-table-probe:${clientIp}:${tableCode}`;
     if (invalidTokenLimiter.isBlocked(probeKey)) {
       return c.json(
         { error: RATE_LIMIT_PUBLIC_MESSAGE, code: 'RATE_LIMITED' },
@@ -405,7 +406,7 @@ export function createQrRoutes(options?: QrRoutesOptions): Hono<AppEnv> {
       );
     }
 
-    const probeKey = `qr-token-probe:${clientIp}`;
+    const probeKey = `qr-table-probe:${clientIp}:${tableCode}`;
     if (invalidTokenLimiter.isBlocked(probeKey)) {
       return c.json(
         { error: RATE_LIMIT_PUBLIC_MESSAGE, code: 'RATE_LIMITED' },
@@ -454,7 +455,8 @@ export function createQrRoutes(options?: QrRoutesOptions): Hono<AppEnv> {
 
   router.get('/:tableCode', (c) => {
     const clientIp = getClientKey(c);
-    const probeKey = `qr-token-probe:${clientIp}`;
+    const tableCode = c.req.param('tableCode').trim().toLowerCase();
+    const probeKey = `qr-table-probe:${clientIp}:${tableCode}`;
     if (invalidTokenLimiter.isBlocked(probeKey)) {
       return c.json(
         { error: RATE_LIMIT_PUBLIC_MESSAGE, code: 'RATE_LIMITED' },
@@ -462,7 +464,6 @@ export function createQrRoutes(options?: QrRoutesOptions): Hono<AppEnv> {
       );
     }
 
-    const tableCode = c.req.param('tableCode').trim().toLowerCase();
     const qrToken = c.req.query('t') ?? '';
     try {
       const result = getPublicQrMenu(c.get('db'), tableCode, qrToken);
@@ -498,6 +499,17 @@ export function createPosQrRoutes(): Hono<AppEnv> {
         },
         200,
       );
+    } catch (err) {
+      return handleQrError(c, err);
+    }
+  });
+
+  router.get('/qr-queue/:id/proof', requireAuth(['OWNER', 'CASHIER']), (c) => {
+    try {
+      const user = c.get('user');
+      const orderId = c.req.param('id').trim();
+      const proof = getQrOrderPaymentProof(c.get('db'), user.outletId, orderId);
+      return c.json(proof, 200);
     } catch (err) {
       return handleQrError(c, err);
     }

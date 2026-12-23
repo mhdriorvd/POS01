@@ -317,8 +317,15 @@ export interface QrQueuePendingOrder extends OrderRecord {
   tableCode: string | null;
   tableArea: string | null;
   paymentProofUrl: string | null;
+  hasPaymentProof: boolean;
   rejectionReason: string | null;
   expiresAt: string | null;
+}
+
+export interface QrOrderPaymentProofResult {
+  orderId: string;
+  orderNumber: string;
+  paymentProofUrl: string | null;
 }
 
 export interface OccupiedTableOrderSummary {
@@ -1984,7 +1991,7 @@ export function markQrOrderSubmitted(
       tableLabel: orderSummary.tableLabel,
       customerName: orderSummary.customerName,
       totalRp: orderSummary.totalRp,
-      paymentProofUrl: orderSummary.paymentProofUrl,
+      hasPaymentProof: Boolean(orderSummary.paymentProofUrl),
       status: orderSummary.status,
       expiresAt: orderSummary.expiresAt,
       createdAt: orderSummary.createdAt,
@@ -2179,7 +2186,9 @@ export function getQrVerificationQueue(
 
   const pendingMetaRows = db
     .prepare(
-      `SELECT o.id, o.payment_proof_url, o.reject_reason, o.expires_at,
+      `SELECT o.id,
+              CASE WHEN o.payment_proof_url IS NOT NULL AND TRIM(o.payment_proof_url) != '' THEN 1 ELSE 0 END AS has_payment_proof,
+              o.reject_reason, o.expires_at,
               t.label AS table_label, t.code AS table_code, t.area AS table_area
        FROM orders o
        LEFT JOIN tables t ON t.id = o.table_id
@@ -2188,7 +2197,7 @@ export function getQrVerificationQueue(
     )
     .all(outletId) as Array<{
     id: string;
-    payment_proof_url: string | null;
+    has_payment_proof: number;
     reject_reason: string | null;
     expires_at: string | null;
     table_label: string | null;
@@ -2203,7 +2212,8 @@ export function getQrVerificationQueue(
       tableLabel: meta.table_label,
       tableCode: meta.table_code,
       tableArea: meta.table_area,
-      paymentProofUrl: meta.payment_proof_url,
+      paymentProofUrl: null,
+      hasPaymentProof: meta.has_payment_proof === 1,
       rejectionReason: meta.reject_reason,
       expiresAt: meta.expires_at,
     };
@@ -2299,6 +2309,36 @@ export function getQrVerificationQueue(
   }
 
   return { pendingOrders, occupiedTables };
+}
+
+export function getQrOrderPaymentProof(
+  db: DatabaseSync,
+  outletId: string,
+  orderId: string,
+): QrOrderPaymentProofResult {
+  const row = db
+    .prepare(
+      `SELECT id, order_number, payment_proof_url
+       FROM orders
+       WHERE id = ? AND outlet_id = ? AND source = 'QR'`,
+    )
+    .get(orderId, outletId) as
+    | {
+        id: string;
+        order_number: string;
+        payment_proof_url: string | null;
+      }
+    | undefined;
+
+  if (!row) {
+    throw new QrOrderError(404, 'ORDER_NOT_FOUND', 'Pesanan QR tidak ditemukan.');
+  }
+
+  return {
+    orderId: row.id,
+    orderNumber: row.order_number,
+    paymentProofUrl: row.payment_proof_url,
+  };
 }
 
 export function confirmQrOrderByCashier(

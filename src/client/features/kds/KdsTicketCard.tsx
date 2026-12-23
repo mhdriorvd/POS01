@@ -95,7 +95,7 @@ export function KdsTicketCard({
           <p className="font-mono-code text-[1.25rem] font-extrabold leading-tight tracking-tight text-[var(--color-text-primary)] tabular-nums">
             {ticket.orderNumber}
           </p>
-          <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.75rem] font-bold text-[var(--color-text-primary)]">
+          <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-text-primary)]">
             {stationText}
           </span>
         </div>
@@ -106,22 +106,22 @@ export function KdsTicketCard({
           </p>
 
           {isReady ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] px-2.5 py-0.5 text-[0.75rem] font-bold text-[var(--color-status-online-text)] tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-status-online-text)] tabular-nums">
               <CheckCircle size={14} weight="fill" aria-hidden="true" />
               <span>Selesai • {elapsedMinutes} mnt</span>
             </span>
           ) : isCritical ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-destructive)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.75rem] font-bold text-[var(--color-destructive-text)] tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-destructive)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-destructive-text)] tabular-nums">
               <Warning size={14} weight="fill" aria-hidden="true" />
               <span>Lewat batas • {elapsedMinutes} mnt</span>
             </span>
           ) : isWarning ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-warning-border)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.75rem] font-bold text-[var(--color-warning-text)] tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-warning-border)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-warning-text)] tabular-nums">
               <Clock size={14} weight="fill" aria-hidden="true" />
               <span>Perlu perhatian • {elapsedMinutes} mnt</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.75rem] font-semibold text-[var(--color-text-secondary)] tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)] tabular-nums">
               <Clock size={14} weight="regular" aria-hidden="true" />
               <span>{elapsedMinutes} mnt</span>
             </span>
@@ -147,7 +147,7 @@ export function KdsTicketCard({
                     {item.name}
                   </p>
                   {comboBadge ? (
-                    <span className="inline-block rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.75rem] font-bold text-[var(--color-text-primary)]">
+                    <span className="inline-block rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-text-primary)]">
                       {comboBadge}
                     </span>
                   ) : null}

@@ -310,7 +310,7 @@ function VariantGroupBlock({
                     className="shrink-0 text-[var(--color-accent-pay)]"
                   />
                 ) : null}
-                <span className="truncate text-[0.9375rem] font-semibold">
+                <span className="text-[0.9375rem] font-semibold leading-snug">
                   {variant.name}
                 </span>
               </span>
@@ -376,6 +376,7 @@ export function QrMenuPage() {
   const [receiptOpen, setReceiptOpen] = useState(false);
 
   const loadRequestRef = useRef(0);
+  const trackSeqRef = useRef(0);
   const viewRef = useRef<ActivePageView>(view);
   viewRef.current = view;
   const activeOrderRefLatest = useRef<PersistedActiveOrder | null>(activeOrderRef);
@@ -418,8 +419,14 @@ export function QrMenuPage() {
   const refreshTracking = useCallback(
     async (ref: PersistedActiveOrder | null, autoSwitchView = false) => {
       if (!ref) return;
+      const seq = ++trackSeqRef.current;
+      const isStale = () =>
+        seq !== trackSeqRef.current ||
+        activeOrderRefLatest.current?.orderId !== ref.orderId ||
+        activeOrderRefLatest.current?.trackingToken !== ref.trackingToken;
       try {
         const result = await qrPublicApi.trackOrder(ref.orderId, ref.trackingToken);
+        if (isStale()) return;
         setTracking(result);
         if (autoSwitchView) {
           setView(result.order.status === 'AWAITING_PAYMENT' ? 'payment' : 'tracker');
@@ -430,11 +437,13 @@ export function QrMenuPage() {
           setView('tracker');
         }
       } catch (err) {
+        if (isStale()) return;
         if (
           err instanceof ApiError &&
           (err.status === 401 || err.status === 403 || err.status === 404)
         ) {
           clearPersistedOrder(ref.tableCode);
+          activeOrderRefLatest.current = null;
           setActiveOrderRef(null);
           setTracking(null);
           if (autoSwitchView || viewRef.current === 'payment') {
@@ -460,10 +469,13 @@ export function QrMenuPage() {
     if (!cleanCode) return;
     const saved = readPersistedOrder(cleanCode);
     if (!saved) {
+      trackSeqRef.current += 1;
+      activeOrderRefLatest.current = null;
       setActiveOrderRef(null);
       setTracking(null);
       return;
     }
+    activeOrderRefLatest.current = saved;
     setActiveOrderRef(saved);
     void refreshTracking(saved, true);
   }, [tableCode, refreshTracking]);
@@ -803,6 +815,8 @@ export function QrMenuPage() {
         trackingToken: result.trackingToken,
         tableCode: tableCode.trim().toLowerCase(),
       };
+      trackSeqRef.current += 1;
+      activeOrderRefLatest.current = persisted;
       savePersistedOrder(persisted);
       setActiveOrderRef(persisted);
 
@@ -863,6 +877,7 @@ export function QrMenuPage() {
         trackingToken: activeOrderRef.trackingToken,
         paymentProofUrl: proofDataUrl,
       });
+      trackSeqRef.current += 1;
       setTracking((prev) =>
         prev
           ? {
@@ -870,6 +885,13 @@ export function QrMenuPage() {
               order: {
                 ...prev.order,
                 ...result.order,
+              },
+              receipt: {
+                ...prev.receipt,
+                ...(result.order.paidAt ? { paidAt: result.order.paidAt } : {}),
+                ...(result.order.paymentMethod
+                  ? { paymentMethod: result.order.paymentMethod }
+                  : {}),
               },
             }
           : prev,
@@ -896,6 +918,7 @@ export function QrMenuPage() {
         trackingToken: activeOrderRef.trackingToken,
         simulateDemoPay: true,
       });
+      trackSeqRef.current += 1;
       setTracking((prev) =>
         prev
           ? {
@@ -903,6 +926,13 @@ export function QrMenuPage() {
               order: {
                 ...prev.order,
                 ...result.order,
+              },
+              receipt: {
+                ...prev.receipt,
+                ...(result.order.paidAt ? { paidAt: result.order.paidAt } : {}),
+                ...(result.order.paymentMethod
+                  ? { paymentMethod: result.order.paymentMethod }
+                  : {}),
               },
             }
           : prev,
@@ -920,10 +950,17 @@ export function QrMenuPage() {
     }
   };
 
+  const handleOrderMore = () => {
+    trackSeqRef.current += 1;
+    setView('menu');
+  };
+
   const handleReorder = () => {
+    trackSeqRef.current += 1;
     if (activeOrderRef) {
       clearPersistedOrder(activeOrderRef.tableCode);
     }
+    activeOrderRefLatest.current = null;
     setActiveOrderRef(null);
     setTracking(null);
     setView('menu');
@@ -993,7 +1030,7 @@ export function QrMenuPage() {
               })),
             }}
             connected={connected}
-            onOrderMore={() => setView('menu')}
+            onOrderMore={handleOrderMore}
             onReorder={handleReorder}
             onBackToPayment={() => setView('payment')}
             onOpenReceipt={() => setReceiptOpen(true)}
@@ -1175,7 +1212,7 @@ export function QrMenuPage() {
               </div>
             )}
             <div className="min-w-0">
-              <h1 className="truncate text-[1.125rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+              <h1 className="text-[1.125rem] font-extrabold leading-tight tracking-tight text-[var(--color-text-primary)]">
                 {menu?.outlet.name ?? 'Menu Meja'}
               </h1>
               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[0.8125rem]">
@@ -1310,43 +1347,49 @@ export function QrMenuPage() {
             </div>
 
             {menu.categories.length > 0 ? (
-              <div
-                role="tablist"
-                aria-label="Kategori menu"
-                className="flex items-center gap-2 overflow-x-auto pb-1"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={selectedCategoryId === 'ALL'}
-                  onClick={() => setSelectedCategoryId('ALL')}
-                  className={`pressable inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[0.875rem] ${
-                    selectedCategoryId === 'ALL'
-                      ? 'bg-[var(--color-nav-active)] font-semibold text-[var(--color-on-nav-active)]'
-                      : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
-                  }`}
+              <div className="relative">
+                <div
+                  role="tablist"
+                  aria-label="Kategori menu"
+                  className="flex items-center gap-2 overflow-x-auto pb-1 pr-6"
                 >
-                  Semua
-                </button>
-                {menu.categories.map((cat) => {
-                  const active = selectedCategoryId === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setSelectedCategoryId(cat.id)}
-                      className={`pressable inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[0.875rem] ${
-                        active
-                          ? 'bg-[var(--color-nav-active)] font-semibold text-[var(--color-on-nav-active)]'
-                          : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
-                      }`}
-                    >
-                      {cat.name}
-                    </button>
-                  );
-                })}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={selectedCategoryId === 'ALL'}
+                    onClick={() => setSelectedCategoryId('ALL')}
+                    className={`pressable inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[0.875rem] ${
+                      selectedCategoryId === 'ALL'
+                        ? 'bg-[var(--color-nav-active)] font-semibold text-[var(--color-on-nav-active)]'
+                        : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                    }`}
+                  >
+                    Semua
+                  </button>
+                  {menu.categories.map((cat) => {
+                    const active = selectedCategoryId === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setSelectedCategoryId(cat.id)}
+                        className={`pressable inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[0.875rem] ${
+                          active
+                            ? 'bg-[var(--color-nav-active)] font-semibold text-[var(--color-on-nav-active)]'
+                            : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                        }`}
+                      >
+                        {cat.name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[var(--color-canvas)] to-transparent"
+                />
               </div>
             ) : null}
 
@@ -1428,7 +1471,7 @@ export function QrMenuPage() {
                             {product.name}
                           </span>
                           {product.productType === 'COMBO' ? (
-                            <span className="rounded-[var(--radius-xs)] bg-[var(--color-nav-active)] px-1.5 py-0.5 text-[0.75rem] font-bold text-[var(--color-on-nav-active)]">
+                            <span className="rounded-[var(--radius-xs)] bg-[var(--color-nav-active)] px-1.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-nav-active)]">
                               Paket
                             </span>
                           ) : null}

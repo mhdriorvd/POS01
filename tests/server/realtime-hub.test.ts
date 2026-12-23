@@ -18,7 +18,9 @@ import {
   getRealtimeHub,
   type RealtimeHub,
 } from '../../src/server/realtime/hub';
-import { createEventRoutes } from '../../src/server/routes/events';
+import {
+  createEventRoutes,
+} from '../../src/server/routes/events';
 import { createSession } from '../../src/server/services/authService';
 import { createProduct } from '../../src/server/services/catalogService';
 import {
@@ -373,6 +375,7 @@ describe('GET /api/events SSE endpoint', () => {
       signal: controller.signal,
     });
     expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-cache, no-transform');
     const reader = res.body!.getReader();
     await readUntil(reader, (buf) => buf.includes(':connected'));
 
@@ -440,6 +443,7 @@ describe('GET /api/events SSE endpoint', () => {
       { signal: controller.signal },
     );
     expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store, no-transform');
     const reader = res.body!.getReader();
     await readUntil(reader, (buf) => buf.includes(':connected'));
 
@@ -501,6 +505,119 @@ describe('GET /api/events SSE endpoint', () => {
     controller.abort();
     await vi.waitFor(() => {
       expect(hub.listenerCount(outletId, 'kds')).toBe(0);
+    });
+
+    db.close();
+  });
+
+  it('rate-limits repeated invalid/missing public order tokens per IP+order and caps concurrent streams per order', async () => {
+    const db = openDb(':memory:');
+    runMigrations(db);
+    const { outletId } = seedDefaultOutlet(db, {
+      ownerEmail: 'o2@k.local',
+      ownerPassword: 'password123',
+      ownerPin: '1234',
+    });
+    const hub = createRealtimeHub();
+    attachRealtimeHub(db, hub);
+
+    const tokenA = generateOpaqueToken();
+    const tokenB = generateOpaqueToken();
+    db.prepare(
+      `INSERT INTO orders (id, outlet_id, order_number, source, order_type, status, tracking_token_hash)
+       VALUES (?, ?, 'QR-101', 'QR', 'DINE_IN', 'AWAITING_VERIFICATION', ?)`,
+    ).run('ord-a', outletId, hashOpaqueToken(tokenA));
+    db.prepare(
+      `INSERT INTO orders (id, outlet_id, order_number, source, order_type, status, tracking_token_hash)
+       VALUES (?, ?, 'QR-102', 'QR', 'DINE_IN', 'AWAITING_VERIFICATION', ?)`,
+    ).run('ord-b', outletId, hashOpaqueToken(tokenB));
+
+    const app = new Hono<AppEnv>();
+    app.use('*', async (c, next) => {
+      c.set('db', db);
+      c.set('realtimeHub', hub);
+      await next();
+    });
+    app.route(
+      '/api/events',
+      createEventRoutes({
+        invalidTokenMaxFailures: 2,
+        invalidTokenWindowMs: 60_000,
+        maxPublicOrderStreams: 2,
+      }),
+    );
+
+    const ipHeaders = { 'x-forwarded-for': '203.0.113.55' };
+
+    // Two invalid/missing attempts on ord-a block only (ip, ord-a)
+    expect(
+      (
+        await app.request('/api/events?channel=order:ord-a', {
+          headers: ipHeaders,
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await app.request('/api/events?channel=order:ord-a&token=wrong', {
+          headers: ipHeaders,
+        })
+      ).status,
+    ).toBe(403);
+    const blocked = await app.request(
+      `/api/events?channel=order:ord-a&token=${encodeURIComponent(tokenA)}`,
+      { headers: ipHeaders },
+    );
+    expect(blocked.status).toBe(429);
+    expect(((await blocked.json()) as { code: string }).code).toBe(
+      'RATE_LIMITED',
+    );
+
+    // Same IP can still open ord-b up to maxPublicOrderStreams (2)
+    const c1 = new AbortController();
+    const c2 = new AbortController();
+    const r1 = await app.request(
+      `/api/events?channel=order:ord-b&token=${encodeURIComponent(tokenB)}`,
+      { headers: ipHeaders, signal: c1.signal },
+    );
+    const r2 = await app.request(
+      `/api/events?channel=order:ord-b&token=${encodeURIComponent(tokenB)}`,
+      { headers: ipHeaders, signal: c2.signal },
+    );
+    expect(r1.status).toBe(200);
+    expect(r1.headers.get('cache-control')).toBe('no-store, no-transform');
+    expect(r2.status).toBe(200);
+
+    const reader1 = r1.body!.getReader();
+    const reader2 = r2.body!.getReader();
+    await readUntil(reader1, (buf) => buf.includes(':connected'));
+    await readUntil(reader2, (buf) => buf.includes(':connected'));
+
+    const capped = await app.request(
+      `/api/events?channel=order:ord-b&token=${encodeURIComponent(tokenB)}`,
+      { headers: { 'x-forwarded-for': '203.0.113.56' } },
+    );
+    expect(capped.status).toBe(429);
+    const cappedBody = (await capped.json()) as { code: string; error: string };
+    expect(cappedBody.code).toBe('TOO_MANY_CONNECTIONS');
+    expect(cappedBody.error).toMatch(/Terlalu banyak koneksi/i);
+
+    c1.abort();
+    await vi.waitFor(() => {
+      expect(hub.listenerCount(outletId, 'order:ord-b')).toBe(1);
+    });
+
+    const c3 = new AbortController();
+    const r3 = await app.request(
+      `/api/events?channel=order:ord-b&token=${encodeURIComponent(tokenB)}`,
+      { headers: { 'x-forwarded-for': '203.0.113.56' }, signal: c3.signal },
+    );
+    expect(r3.status).toBe(200);
+
+    c2.abort();
+    c3.abort();
+    await vi.waitFor(() => {
+      expect(hub.listenerCount(outletId, 'order:ord-b')).toBe(0);
     });
 
     db.close();

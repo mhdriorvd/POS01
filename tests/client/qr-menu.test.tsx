@@ -286,7 +286,11 @@ describe('QrOrderTracker multi-station display', () => {
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent('Bukti transfer belum masuk mutasi.');
-    await user.click(screen.getByRole('button', { name: /Pesan ulang/i }));
+    expect(screen.queryByRole('button', { name: /Pesan tambahan/i })).not.toBeInTheDocument();
+    const reorderButtons = screen.getAllByRole('button', { name: /Pesan ulang/i });
+    expect(reorderButtons).toHaveLength(1);
+    expect(reorderButtons[0].className).toContain('bg-[var(--color-accent-pay)]');
+    await user.click(reorderButtons[0]);
     expect(onReorder).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: /Lihat rincian pesanan/i }));
@@ -475,6 +479,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
 
   it('persists active order in localStorage, restores tracker on reload, and refreshes on SSE order.updated', async () => {
     const user = userEvent.setup();
+    let submitted = false;
     let orderProgressed = false;
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -507,6 +512,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
         );
       }
       if (url === '/api/qr/orders/order-42/mark-paid') {
+        submitted = true;
         const tracking = makeTrackingResult();
         return new Response(JSON.stringify({ order: tracking.order }), {
           status: 200,
@@ -530,10 +536,17 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           );
         }
-        return new Response(JSON.stringify(makeTrackingResult()), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
+        return new Response(
+          JSON.stringify(
+            makeTrackingResult({
+              order: {
+                ...makeTrackingResult().order,
+                status: submitted ? 'AWAITING_VERIFICATION' : 'AWAITING_PAYMENT',
+              },
+            }),
+          ),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
       }
       return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
     });
@@ -561,6 +574,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     expect(screen.getByRole('heading', { level: 1, name: /Status pesanan/i })).toBeInTheDocument();
 
     firstRender.unmount();
+    submitted = true;
     orderProgressed = false;
     FakeEventSource.instances = [];
 
@@ -751,5 +765,173 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('ignores stale /track responses after demo pay/reorder and renders zoom-safe header, 13px badge, and category fade cue', async () => {
+    const user = userEvent.setup();
+    let resolveStaleTrack: ((res: Response) => void) | null = null;
+    let delayNextTrack = false;
+    let serverPaid = false;
+
+    localStorage.setItem(
+      'pos01_qr_active_order_meja-04',
+      JSON.stringify({
+        orderId: 'order-42',
+        trackingToken: 'trk-secret-1',
+        tableCode: 'meja-04',
+      }),
+    );
+
+    const demoPaidOrder = {
+      ...makeTrackingResult().order,
+      status: 'PAID' as const,
+      paidAt: '2026-12-23T12:05:00.000Z',
+      paymentMethod: 'QRIS_TABLE' as const,
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/qr/meja-04?')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify(
+                makeSampleMenu({
+                  outlet: {
+                    ...makeSampleMenu().outlet,
+                    demoPaymentEnabled: true,
+                  },
+                  products: [
+                    ...makeSampleMenu().products,
+                    {
+                      ...makeSampleMenu().products[0],
+                      id: 'prod-combo',
+                      name: 'Paket Pagi',
+                      productType: 'COMBO',
+                    },
+                  ],
+                }),
+              ),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }
+        if (url.startsWith('/api/qr/orders/order-42/track?')) {
+          if (delayNextTrack) {
+            delayNextTrack = false;
+            return new Promise<Response>((resolve) => {
+              resolveStaleTrack = resolve;
+            });
+          }
+          if (serverPaid) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify(
+                  makeTrackingResult({
+                    order: demoPaidOrder,
+                    receipt: {
+                      ...makeTrackingResult().receipt,
+                      paidAt: demoPaidOrder.paidAt,
+                      paymentMethod: demoPaidOrder.paymentMethod,
+                    },
+                  }),
+                ),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+            );
+          }
+          return Promise.resolve(
+            new Response(
+              JSON.stringify(
+                makeTrackingResult({
+                  order: {
+                    ...makeTrackingResult().order,
+                    status: 'AWAITING_PAYMENT',
+                    demoPaymentEnabled: true,
+                  },
+                }),
+              ),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }
+        if (url === '/api/qr/orders/order-42/mark-paid') {
+          serverPaid = true;
+          return Promise.resolve(
+            new Response(JSON.stringify({ order: demoPaidOrder, demoSettled: true }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'Not found' }), { status: 404 }),
+        );
+      }),
+    );
+
+    renderQrRoute();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Pembayaran pesanan/i }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(FakeEventSource.instances.length).toBeGreaterThan(0);
+    });
+
+    // Kick off a delayed in-flight /track via visibilitychange
+    delayNextTrack = true;
+    Object.defineProperty(document, 'visibilityState', {
+      value: 'visible',
+      configurable: true,
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => {
+      expect(resolveStaleTrack).not.toBeNull();
+    });
+
+    // Complete demo payment while the delayed /track is still in flight
+    await user.click(screen.getByRole('button', { name: /Simulasi bayar \(Demo\)/i }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Status pesanan/i }),
+    ).toBeInTheDocument();
+
+    // Resolve stale /track with AWAITING_PAYMENT -> must be ignored
+    resolveStaleTrack!(
+      new Response(
+        JSON.stringify(
+          makeTrackingResult({
+            order: { ...makeTrackingResult().order, status: 'AWAITING_PAYMENT' },
+          }),
+        ),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/Pesanan diterima/i);
+    });
+    expect(
+      screen.getByRole('heading', { level: 1, name: /Status pesanan/i }),
+    ).toBeInTheDocument();
+
+    // Receipt metadata updates synchronously on demo pay
+    await user.click(screen.getByRole('button', { name: /Lihat e-struk/i }));
+    const receiptDialog = await screen.findByRole('dialog');
+    expect(within(receiptDialog).getByText('QRIS Meja')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('Waktu lunas')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    // Navigate to menu and verify zoom-safe header, 13px badge, and right-edge fade cue
+    await user.click(screen.getByRole('button', { name: /Pesan tambahan/i }));
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: /Kopi Senja Kemang/i,
+    });
+    expect(heading.className).not.toContain('truncate');
+    expect(screen.getByText('Paket').className).toContain('text-[0.8125rem]');
+    const tablistParent = screen.getByRole('tablist', { name: 'Kategori menu' }).parentElement;
+    expect(tablistParent?.innerHTML).toContain('bg-gradient-to-l');
+    expect(tablistParent?.innerHTML).toContain('w-6');
   });
 });

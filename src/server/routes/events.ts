@@ -2,10 +2,22 @@ import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { Role } from '../../shared/types';
 import { verifyOpaqueToken } from '../lib/crypto';
+import {
+  createFailedAttemptLimiter,
+  getClientKey,
+  type FailedAttemptLimiter,
+} from '../lib/rateLimit';
 import { extractTokenFromRequest, type AppEnv } from '../middleware/auth';
 import { getSessionUser } from '../services/authService';
 
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 25_000;
+const DEFAULT_INVALID_TOKEN_MAX_FAILURES = 20;
+const DEFAULT_INVALID_TOKEN_WINDOW_MS = 60_000;
+const DEFAULT_MAX_PUBLIC_ORDER_STREAMS = 10;
+const RATE_LIMIT_MESSAGE_ID =
+  'Terlalu banyak permintaan. Silakan coba lagi sebentar lagi.';
+const TOO_MANY_CONNECTIONS_MESSAGE_ID =
+  'Terlalu banyak koneksi pemantauan aktif untuk pesanan ini. Coba lagi sebentar lagi.';
 const STAFF_CHANNELS = new Set(['pos', 'kds', 'catalog']);
 const PUBLIC_ORDER_CHANNEL_RE = /^order:([A-Za-z0-9_-]{1,128})$/;
 
@@ -17,6 +29,10 @@ const CHANNEL_ALLOWED_ROLES: Record<string, ReadonlyArray<Role>> = {
 
 export interface EventRoutesOptions {
   heartbeatIntervalMs?: number;
+  invalidTokenMaxFailures?: number;
+  invalidTokenWindowMs?: number;
+  invalidTokenLimiter?: FailedAttemptLimiter;
+  maxPublicOrderStreams?: number;
 }
 
 function parseChannels(
@@ -77,6 +93,14 @@ export function createEventRoutes(
   const router = new Hono<AppEnv>();
   const heartbeatIntervalMs =
     options?.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
+  const invalidTokenLimiter =
+    options?.invalidTokenLimiter ??
+    createFailedAttemptLimiter(
+      options?.invalidTokenMaxFailures ?? DEFAULT_INVALID_TOKEN_MAX_FAILURES,
+      options?.invalidTokenWindowMs ?? DEFAULT_INVALID_TOKEN_WINDOW_MS,
+    );
+  const maxPublicOrderStreams =
+    options?.maxPublicOrderStreams ?? DEFAULT_MAX_PUBLIC_ORDER_STREAMS;
 
   router.get('/', (c) => {
     const db = c.get('db');
@@ -143,8 +167,22 @@ export function createEventRoutes(
         );
       }
 
+      const target = orderChannels[0];
+      const clientIp = getClientKey(c);
+      const probeKey = `events-order-probe:${clientIp}:${target.orderId}`;
+      if (invalidTokenLimiter.isBlocked(probeKey)) {
+        return c.json(
+          {
+            error: RATE_LIMIT_MESSAGE_ID,
+            code: 'RATE_LIMITED',
+          },
+          429,
+        );
+      }
+
       const trackingToken = c.req.query('token')?.trim() ?? '';
       if (!trackingToken) {
+        invalidTokenLimiter.recordFailure(probeKey);
         return c.json(
           {
             error: 'Token pelacakan pesanan wajib disertakan.',
@@ -154,7 +192,6 @@ export function createEventRoutes(
         );
       }
 
-      const target = orderChannels[0];
       const orderRow = db
         .prepare(
           `SELECT id, outlet_id, tracking_token_hash
@@ -169,12 +206,26 @@ export function createEventRoutes(
         !orderRow ||
         !verifyOpaqueToken(trackingToken, orderRow.tracking_token_hash)
       ) {
+        invalidTokenLimiter.recordFailure(probeKey);
         return c.json(
           {
             error: 'Token pelacakan pesanan tidak valid.',
             code: 'FORBIDDEN',
           },
           403,
+        );
+      }
+
+      if (
+        hub.listenerCount(orderRow.outlet_id, target.channel) >=
+        maxPublicOrderStreams
+      ) {
+        return c.json(
+          {
+            error: TOO_MANY_CONNECTIONS_MESSAGE_ID,
+            code: 'TOO_MANY_CONNECTIONS',
+          },
+          429,
         );
       }
 
@@ -262,6 +313,14 @@ export function createEventRoutes(
       stream.onAbort(cleanup);
 
       try {
+        if (
+          orderChannels.length > 0 &&
+          hub.listenerCount(outletId, subscribeChannels[0]) >=
+            maxPublicOrderStreams
+        ) {
+          cleanup();
+          return;
+        }
         for (const ch of subscribeChannels) {
           const unsubscribe = hub.subscribe(outletId, ch, (message) => {
             if (closed) {
@@ -310,7 +369,12 @@ export function createEventRoutes(
       }
     });
 
-    res.headers.set('Cache-Control', 'no-cache, no-transform');
+    res.headers.set(
+      'Cache-Control',
+      orderChannels.length > 0
+        ? 'no-store, no-transform'
+        : 'no-cache, no-transform',
+    );
     res.headers.set('X-Accel-Buffering', 'no');
     return res;
   });

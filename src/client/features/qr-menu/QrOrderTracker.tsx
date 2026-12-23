@@ -253,14 +253,16 @@ export function QrOrderTracker({
                 </p>
               </div>
             </div>
-            <Button
-              variant="secondary"
-              fullWidth
-              onClick={onReorder ?? onOrderMore}
-            >
-              <ArrowCounterClockwise size={18} weight="bold" aria-hidden="true" />
-              <span>Pesan ulang</span>
-            </Button>
+            {!isCancelled ? (
+              <Button
+                variant="secondary"
+                fullWidth
+                onClick={onReorder ?? onOrderMore}
+              >
+                <ArrowCounterClockwise size={18} weight="bold" aria-hidden="true" />
+                <span>Pesan ulang</span>
+              </Button>
+            ) : null}
           </div>
         ) : (
           <ol aria-label="Tahapan pesanan" className="mt-4 space-y-2.5">
@@ -347,20 +349,34 @@ export function QrOrderTracker({
       </div>
 
       <div className="flex flex-col gap-2.5 pb-[max(20px,env(safe-area-inset-bottom))]">
-        {order.status === 'AWAITING_PAYMENT' && onBackToPayment ? (
-          <Button variant="primary" size="lg" fullWidth onClick={onBackToPayment}>
-            <span>Lanjutkan pembayaran</span>
+        {isCancelled ? (
+          <Button
+            variant="primary"
+            size="lg"
+            fullWidth
+            onClick={onReorder ?? onOrderMore}
+          >
+            <ArrowCounterClockwise size={20} weight="bold" aria-hidden="true" />
+            <span>Pesan ulang</span>
           </Button>
-        ) : null}
-        <Button
-          variant={order.status === 'AWAITING_PAYMENT' && onBackToPayment ? 'secondary' : 'primary'}
-          size="lg"
-          fullWidth
-          onClick={onOrderMore}
-        >
-          <Plus size={20} weight="bold" aria-hidden="true" />
-          <span>Pesan tambahan</span>
-        </Button>
+        ) : (
+          <>
+            {order.status === 'AWAITING_PAYMENT' && onBackToPayment ? (
+              <Button variant="primary" size="lg" fullWidth onClick={onBackToPayment}>
+                <span>Lanjutkan pembayaran</span>
+              </Button>
+            ) : null}
+            <Button
+              variant={order.status === 'AWAITING_PAYMENT' && onBackToPayment ? 'secondary' : 'primary'}
+              size="lg"
+              fullWidth
+              onClick={onOrderMore}
+            >
+              <Plus size={20} weight="bold" aria-hidden="true" />
+              <span>Pesan tambahan</span>
+            </Button>
+          </>
+        )}
         <Button variant="secondary" fullWidth onClick={onOpenReceipt}>
           <Receipt size={18} weight="regular" aria-hidden="true" />
           <span>

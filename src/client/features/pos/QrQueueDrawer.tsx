@@ -128,8 +128,11 @@ interface RejectTargetState {
 }
 
 interface ProofPreviewState {
+  orderId: string;
   orderNumber: string;
-  url: string;
+  url: string | null;
+  loading: boolean;
+  error: string | null;
 }
 
 export interface QrQueueDrawerProps {
@@ -144,6 +147,7 @@ export interface QrQueueDrawerProps {
   chimeMuted: boolean;
   onToggleChime: () => void;
   onRefresh: () => void;
+  onLoadProof?: (orderId: string) => Promise<string | null>;
   onConfirmOrder: (
     orderId: string,
     opts?: { allowNegativeStock?: boolean },
@@ -165,6 +169,7 @@ export function QrQueueDrawer({
   chimeMuted,
   onToggleChime,
   onRefresh,
+  onLoadProof,
   onConfirmOrder,
   onRejectOrder,
   onReleaseTable,
@@ -183,6 +188,7 @@ export function QrQueueDrawer({
   const [proofPreview, setProofPreview] = useState<ProofPreviewState | null>(null);
   const [internalNowMs, setInternalNowMs] = useState<number>(() => Date.now());
   const subDialogOpenRef = useRef(false);
+  const proofRequestSeqRef = useRef(0);
 
   const subDialogOpen =
     stockDepleted !== null || rejectTarget !== null || proofPreview !== null;
@@ -274,6 +280,89 @@ export function QrQueueDrawer({
       );
     } finally {
       setBusyOrderId(null);
+    }
+  };
+
+  const handleCloseProofPreview = () => {
+    proofRequestSeqRef.current += 1;
+    setProofPreview(null);
+  };
+
+  const handleOpenProof = async (order: QrQueuePendingOrderDto) => {
+    const inlineProofUrl = getSafeProofUrl(order.paymentProofUrl);
+    if (inlineProofUrl) {
+      proofRequestSeqRef.current += 1;
+      setProofPreview({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        url: inlineProofUrl,
+        loading: false,
+        error: null,
+      });
+      return;
+    }
+    if (!onLoadProof) {
+      setProofPreview({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        url: null,
+        loading: false,
+        error: 'Bukti pembayaran belum tersedia untuk ditampilkan.',
+      });
+      return;
+    }
+    if (!isOnline) {
+      setProofPreview({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        url: null,
+        loading: false,
+        error: 'Memuat bukti pembayaran memerlukan koneksi online.',
+      });
+      return;
+    }
+
+    const reqSeq = ++proofRequestSeqRef.current;
+    setProofPreview({
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      url: null,
+      loading: true,
+      error: null,
+    });
+    try {
+      const rawUrl = await onLoadProof(order.id);
+      if (reqSeq !== proofRequestSeqRef.current) return;
+      const safeUrl = getSafeProofUrl(rawUrl);
+      if (!safeUrl) {
+        setProofPreview({
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          url: null,
+          loading: false,
+          error: 'Bukti pembayaran tidak ditemukan atau format gambar tidak valid.',
+        });
+        return;
+      }
+      setProofPreview({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        url: safeUrl,
+        loading: false,
+        error: null,
+      });
+    } catch (err) {
+      if (reqSeq !== proofRequestSeqRef.current) return;
+      setProofPreview({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        url: null,
+        loading: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Gagal memuat bukti pembayaran. Silakan coba lagi.',
+      });
     }
   };
 
@@ -436,6 +525,7 @@ export function QrQueueDrawer({
                   const isExpiringSoon = remainingMs !== null && remainingMs <= 3 * 60 * 1000;
                   const isExpired = remainingMs !== null && remainingMs <= 0;
                   const proofUrl = getSafeProofUrl(order.paymentProofUrl);
+                  const hasProof = Boolean(order.hasPaymentProof || proofUrl);
                   const isBusy = busyOrderId === order.id;
 
                   return (
@@ -465,13 +555,13 @@ export function QrQueueDrawer({
                         </div>
 
                         <div className="flex flex-col items-end gap-1.5 text-right">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--color-text-primary)] tabular-nums">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-[0.8125rem] font-semibold text-[var(--color-text-primary)] tabular-nums">
                             <Clock size={14} weight="regular" aria-hidden="true" />
                             <span>Menunggu {elapsedMin} mnt</span>
                           </span>
                           {remainingMs !== null ? (
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.75rem] font-semibold tabular-nums ${
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.8125rem] font-semibold tabular-nums ${
                                 isExpired
                                   ? 'border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
                                   : isExpiringSoon
@@ -522,7 +612,7 @@ export function QrQueueDrawer({
                                 </p>
                               ) : null}
                               {item.notes ? (
-                                <p className="mt-1 inline-block rounded-[var(--radius-xs)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.75rem] font-semibold text-[var(--color-warning-text)]">
+                                <p className="mt-1 inline-block rounded-[var(--radius-xs)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
                                   Catatan: {item.notes}
                                 </p>
                               ) : null}
@@ -546,13 +636,12 @@ export function QrQueueDrawer({
                         </span>
                       </div>
 
-                      {proofUrl ? (
+                      {hasProof ? (
                         <Button
                           variant="secondary"
                           fullWidth
-                          onClick={() =>
-                            setProofPreview({ orderNumber: order.orderNumber, url: proofUrl })
-                          }
+                          disabled={!proofUrl && !isOnline}
+                          onClick={() => void handleOpenProof(order)}
                         >
                           <ImageIcon size={18} weight="regular" aria-hidden="true" />
                           <span>Lihat bukti bayar</span>
@@ -607,7 +696,7 @@ export function QrQueueDrawer({
                           {table.area} • Kapasitas {table.capacity} orang
                         </p>
                       </div>
-                      <span className="rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--color-text-primary)]">
+                      <span className="rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
                         Terisi
                       </span>
                     </div>
@@ -628,7 +717,7 @@ export function QrQueueDrawer({
                                 <span className="font-mono-code text-[0.875rem] font-bold text-[var(--color-text-primary)]">
                                   {order.orderNumber}
                                 </span>
-                                <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.75rem] font-semibold text-[var(--color-text-primary)]">
+                                <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
                                   {order.source === 'QR' ? 'QR' : 'Kasir'}
                                 </span>
                               </div>
@@ -642,7 +731,7 @@ export function QrQueueDrawer({
                                 {order.stations.map((st) => (
                                   <span
                                     key={st.station}
-                                    className={`inline-flex items-center gap-1 rounded-[var(--radius-xs)] px-2 py-0.5 text-[0.75rem] font-semibold ${
+                                    className={`inline-flex items-center gap-1 rounded-[var(--radius-xs)] px-2 py-0.5 text-[0.8125rem] font-semibold ${
                                       st.status === 'READY'
                                         ? 'border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
                                         : st.status === 'PREPARING'
@@ -870,7 +959,7 @@ export function QrQueueDrawer({
       <Modal
         open={proofPreview !== null}
         title="Bukti pembayaran"
-        onClose={() => setProofPreview(null)}
+        onClose={handleCloseProofPreview}
         maxWidthClass="max-w-lg"
       >
         {proofPreview ? (
@@ -882,13 +971,35 @@ export function QrQueueDrawer({
               </span>
               .
             </p>
-            <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)]">
-              <img
-                src={proofPreview.url}
-                alt={`Bukti pembayaran ${proofPreview.orderNumber}`}
-                className="max-h-[70vh] w-full object-contain"
-              />
-            </div>
+            {proofPreview.loading ? (
+              <div
+                role="status"
+                className="flex min-h-[160px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 text-[0.875rem] font-medium text-[var(--color-text-secondary)]"
+              >
+                Memuat bukti pembayaran...
+              </div>
+            ) : proofPreview.error ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-3.5 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+              >
+                <WarningCircle
+                  size={18}
+                  weight="fill"
+                  aria-hidden="true"
+                  className="mt-0.5 shrink-0"
+                />
+                <p>{proofPreview.error}</p>
+              </div>
+            ) : proofPreview.url ? (
+              <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)]">
+                <img
+                  src={proofPreview.url}
+                  alt={`Bukti pembayaran ${proofPreview.orderNumber}`}
+                  className="max-h-[70vh] w-full object-contain"
+                />
+              </div>
+            ) : null}
           </div>
         ) : null}
       </Modal>

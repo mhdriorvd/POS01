@@ -68,6 +68,20 @@ export interface KdsPageProps {
   printerConfig?: PrinterConfig;
 }
 
+function isStationRelayEnabled(
+  config: PrinterConfig,
+  station: 'BAR' | 'KITCHEN',
+): boolean {
+  const endpoint = station === 'BAR' ? config.bar : config.kitchen;
+  return (
+    endpoint.enabled &&
+    endpoint.relayMode === 'KDS' &&
+    endpoint.macAddress.trim().length > 0
+  );
+}
+
+const MAX_PENDING_RELAY_TICKETS = 200;
+
 export function KdsPage({
   currentUser,
   outletName = '',
@@ -89,14 +103,17 @@ export function KdsPage({
   const [loadedPrinterConfig, setLoadedPrinterConfig] = useState<PrinterConfig>(() =>
     printerConfig ?? loadDevicePrinterConfig(),
   );
-  useEffect(() => {
-    if (printerConfig) {
-      setLoadedPrinterConfig(printerConfig);
-    }
-  }, [printerConfig]);
   const activePrinterConfig = printerConfig ?? loadedPrinterConfig;
   const activePrinterConfigRef = useRef<PrinterConfig>(activePrinterConfig);
   activePrinterConfigRef.current = activePrinterConfig;
+  const printerConfigLoadedRef = useRef<boolean>(Boolean(printerConfig));
+  useEffect(() => {
+    if (printerConfig) {
+      setLoadedPrinterConfig(printerConfig);
+      activePrinterConfigRef.current = printerConfig;
+      printerConfigLoadedRef.current = true;
+    }
+  }, [printerConfig]);
 
   const printQueue = useMemo(() => createPrintQueue(activeBridge), [activeBridge]);
   const [failedPrintJobs, setFailedPrintJobs] = useState<PrintJobFailure[]>([]);
@@ -108,8 +125,11 @@ export function KdsPage({
   }, [printQueue]);
 
   const printedRelayTicketIdsRef = useRef<Set<string>>(new Set());
-  const initializedRelayRef = useRef(false);
-  const pendingRelayPrintRef = useRef(false);
+  const pendingRelayTicketIdsRef = useRef<Map<string, 'BAR' | 'KITCHEN' | null>>(
+    new Map(),
+  );
+  const relayFetchInFlightRef = useRef(false);
+  const relayFetchQueuedRef = useRef(false);
 
   const chime = useChimePreference();
   const chimePlayRef = useRef(chime.play);
@@ -120,21 +140,139 @@ export function KdsPage({
   const prevConnectedRef = useRef(false);
 
   const tabConfig = KDS_TABS.find((t) => t.id === activeTab) ?? KDS_TABS[0];
+  const tabConfigRef = useRef(tabConfig);
+  tabConfigRef.current = tabConfig;
+
+  const pruneDisabledPendingRelay = useCallback(() => {
+    if (!printerConfigLoadedRef.current) return;
+    const config = activePrinterConfigRef.current;
+    for (const [ticketId, station] of pendingRelayTicketIdsRef.current.entries()) {
+      if (station !== null && !isStationRelayEnabled(config, station)) {
+        pendingRelayTicketIdsRef.current.delete(ticketId);
+      }
+    }
+  }, []);
+
+  const drainPendingRelayFromTickets = useCallback(
+    (ticketList: KdsTicketViewDto[], queriedStation?: 'ALL' | 'BAR' | 'KITCHEN') => {
+      if (
+        !activeBridge.isNativeAndroid() ||
+        !printerConfigLoadedRef.current ||
+        pendingRelayTicketIdsRef.current.size === 0
+      ) {
+        return;
+      }
+
+      pruneDisabledPendingRelay();
+      const config = activePrinterConfigRef.current;
+      for (const ticket of ticketList) {
+        if (!pendingRelayTicketIdsRef.current.has(ticket.id)) continue;
+        pendingRelayTicketIdsRef.current.delete(ticket.id);
+        if (ticket.status === 'READY') continue;
+        void enqueueKdsRelayTicketPrint(
+          printQueue,
+          config,
+          kdsTicketViewToPrintData(ticket),
+          printedRelayTicketIdsRef.current,
+        );
+      }
+
+      if (queriedStation) {
+        for (const [ticketId, station] of pendingRelayTicketIdsRef.current.entries()) {
+          if (queriedStation === 'ALL' || station === queriedStation) {
+            pendingRelayTicketIdsRef.current.delete(ticketId);
+          }
+        }
+      }
+    },
+    [activeBridge, printQueue, pruneDisabledPendingRelay],
+  );
+
+  const fetchAndDrainRelayTickets = useCallback(
+    async (stationHint?: 'ALL' | 'BAR' | 'KITCHEN') => {
+      if (
+        !activeBridge.isNativeAndroid() ||
+        !printerConfigLoadedRef.current ||
+        pendingRelayTicketIdsRef.current.size === 0
+      ) {
+        return;
+      }
+
+      pruneDisabledPendingRelay();
+      if (pendingRelayTicketIdsRef.current.size === 0) return;
+
+      if (relayFetchInFlightRef.current) {
+        relayFetchQueuedRef.current = true;
+        return;
+      }
+
+      let queryStation: 'ALL' | 'BAR' | 'KITCHEN' = stationHint ?? 'ALL';
+      if (!stationHint) {
+        const stations = new Set(pendingRelayTicketIdsRef.current.values());
+        if (stations.size === 1) {
+          const only = stations.values().next().value;
+          queryStation = only === 'BAR' || only === 'KITCHEN' ? only : 'ALL';
+        }
+      }
+
+      relayFetchInFlightRef.current = true;
+      try {
+        const res = await kdsApi.listTickets({
+          station: queryStation,
+          status: 'ACTIVE',
+        });
+        if (!isMountedRef.current) return;
+        drainPendingRelayFromTickets(res.tickets, queryStation);
+      } catch {
+        // Biarkan pendingRelayTicketIdsRef tetap ada untuk dicoba saat penyegaran berikutnya
+      } finally {
+        relayFetchInFlightRef.current = false;
+        if (
+          relayFetchQueuedRef.current &&
+          isMountedRef.current &&
+          pendingRelayTicketIdsRef.current.size > 0
+        ) {
+          relayFetchQueuedRef.current = false;
+          void fetchAndDrainRelayTickets();
+        } else {
+          relayFetchQueuedRef.current = false;
+        }
+      }
+    },
+    [activeBridge, drainPendingRelayFromTickets, pruneDisabledPendingRelay],
+  );
+
+  const fetchAndDrainRelayTicketsRef = useRef(fetchAndDrainRelayTickets);
+  fetchAndDrainRelayTicketsRef.current = fetchAndDrainRelayTickets;
 
   useEffect(() => {
     isMountedRef.current = true;
     document.title = 'Layar Dapur dan Bar | POS01';
+    let active = true;
     if (!printerConfig) {
+      printerConfigLoadedRef.current = false;
       void settingsApi
         .getSettings()
         .then((res) => {
-          if (isMountedRef.current) {
-            setLoadedPrinterConfig(loadDevicePrinterConfig(res.outlet.printerConfig));
+          if (!active || !isMountedRef.current) return;
+          const resolved = loadDevicePrinterConfig(res.outlet.printerConfig);
+          activePrinterConfigRef.current = resolved;
+          printerConfigLoadedRef.current = true;
+          setLoadedPrinterConfig(resolved);
+          if (pendingRelayTicketIdsRef.current.size > 0) {
+            void fetchAndDrainRelayTicketsRef.current();
           }
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!active || !isMountedRef.current) return;
+          printerConfigLoadedRef.current = true;
+          if (pendingRelayTicketIdsRef.current.size > 0) {
+            void fetchAndDrainRelayTicketsRef.current();
+          }
+        });
     }
     return () => {
+      active = false;
       isMountedRef.current = false;
     };
   }, [printerConfig]);
@@ -164,24 +302,16 @@ export function KdsPage({
         setSlaWarnMinutes(res.slaWarnMinutes);
         setSlaCriticalMinutes(res.slaCriticalMinutes);
 
-        if (activeBridge.isNativeAndroid() && tabConfig.status === 'ACTIVE') {
-          if (pendingRelayPrintRef.current) {
-            pendingRelayPrintRef.current = false;
-            initializedRelayRef.current = true;
-            for (const ticket of res.tickets) {
-              if (ticket.status === 'READY') continue;
-              void enqueueKdsRelayTicketPrint(
-                printQueue,
-                activePrinterConfigRef.current,
-                kdsTicketViewToPrintData(ticket),
-                printedRelayTicketIdsRef.current,
-              );
-            }
-          } else if (!initializedRelayRef.current) {
-            initializedRelayRef.current = true;
-            for (const ticket of res.tickets) {
-              printedRelayTicketIdsRef.current.add(ticket.id);
-            }
+        if (
+          activeBridge.isNativeAndroid() &&
+          printerConfigLoadedRef.current &&
+          pendingRelayTicketIdsRef.current.size > 0
+        ) {
+          if (tabConfig.status === 'ACTIVE') {
+            drainPendingRelayFromTickets(res.tickets);
+          }
+          if (pendingRelayTicketIdsRef.current.size > 0) {
+            void fetchAndDrainRelayTicketsRef.current();
           }
         }
       } catch {
@@ -195,7 +325,7 @@ export function KdsPage({
         }
       }
     },
-    [activeBridge, printQueue, tabConfig.station, tabConfig.status],
+    [activeBridge, drainPendingRelayFromTickets, tabConfig.station, tabConfig.status],
   );
 
   useEffect(() => {
@@ -206,9 +336,50 @@ export function KdsPage({
   loadTicketsRef.current = loadTickets;
 
   const { connected } = useRealtime('/api/events?channel=kds', {
-    'kds.ticket.created': () => {
+    'kds.ticket.created': (data) => {
       chimePlayRef.current();
-      pendingRelayPrintRef.current = true;
+      const payload =
+        typeof data === 'object' && data !== null
+          ? (data as Record<string, unknown>)
+          : null;
+      const ticketId =
+        payload && typeof payload.ticketId === 'string' && payload.ticketId.trim()
+          ? payload.ticketId.trim()
+          : null;
+      const station =
+        payload?.station === 'BAR' || payload?.station === 'KITCHEN'
+          ? payload.station
+          : null;
+
+      if (
+        activeBridge.isNativeAndroid() &&
+        ticketId &&
+        !printedRelayTicketIdsRef.current.has(ticketId)
+      ) {
+        const shouldQueue =
+          !printerConfigLoadedRef.current ||
+          station === null ||
+          isStationRelayEnabled(activePrinterConfigRef.current, station);
+        if (shouldQueue) {
+          pendingRelayTicketIdsRef.current.set(ticketId, station);
+          while (pendingRelayTicketIdsRef.current.size > MAX_PENDING_RELAY_TICKETS) {
+            const oldestKey = pendingRelayTicketIdsRef.current.keys().next().value;
+            if (typeof oldestKey === 'string') {
+              pendingRelayTicketIdsRef.current.delete(oldestKey);
+            } else {
+              break;
+            }
+          }
+          const currentTab = tabConfigRef.current;
+          const matchesVisibleTab =
+            currentTab.status === 'ACTIVE' &&
+            (currentTab.station === 'ALL' ||
+              (station !== null && currentTab.station === station));
+          if (printerConfigLoadedRef.current && !matchesVisibleTab) {
+            void fetchAndDrainRelayTicketsRef.current(station ?? 'ALL');
+          }
+        }
+      }
       void loadTickets({ silent: true });
     },
     'kds.ticket.updated': () => {

@@ -1418,11 +1418,17 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     // Also test honest Cetak ulang struk copy while receipt modal is open!
     expect(await screen.findByText('#099')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Cetak ulang struk/i }));
-    expect(
-      screen.getByText(/memerlukan jembatan printer Bluetooth Android/i),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/dikirim ke antrean printer/i)).not.toBeInTheDocument();
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: /Cetak ulang struk/i }));
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByText(/memerlukan jembatan printer Bluetooth Android/i),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/dikirim ke antrean printer/i)).not.toBeInTheDocument();
+    } finally {
+      openSpy.mockRestore();
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Pesanan baru' }));
 
     // Offline checkout with dropped-below-min coupon also omits couponCode

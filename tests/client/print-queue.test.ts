@@ -905,4 +905,418 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
       'AA:BB:CC:DD:EE:02',
     ]);
   });
+
+  it('prints only the ticketId from kds.ticket.created without reprinting boot or tab-switch backlog', async () => {
+    const bootBarTicket: KdsTicketViewDto = {
+      id: 'kds-bar-backlog',
+      outletId: 'outlet-1',
+      orderId: 'ord-1',
+      orderNumber: 'POS-001',
+      source: 'POS',
+      orderType: 'DINE_IN',
+      deliveryChannel: null,
+      externalOrderRef: null,
+      locationLabel: 'Meja 01',
+      station: 'BAR',
+      status: 'QUEUED',
+      orderStatus: 'PAID',
+      createdAt: '2026-12-23T02:00:00.000Z',
+      startedAt: null,
+      readyAt: null,
+      updatedAt: '2026-12-23T02:00:00.000Z',
+      items: [
+        {
+          orderItemId: 'oi-1',
+          name: 'Americano Lama',
+          qty: 1,
+          comboTag: null,
+          variants: [],
+          variantsText: '',
+          note: '',
+        },
+      ],
+    };
+    const kitchenBacklogTicket: KdsTicketViewDto = {
+      ...bootBarTicket,
+      id: 'kds-kit-backlog',
+      orderId: 'ord-2',
+      orderNumber: 'POS-002',
+      station: 'KITCHEN',
+      items: [
+        {
+          orderItemId: 'oi-2',
+          name: 'Roti Bakar Lama',
+          qty: 1,
+          comboTag: null,
+          variants: [],
+          variantsText: '',
+          note: '',
+        },
+      ],
+    };
+    const kitchenNewTicket: KdsTicketViewDto = {
+      ...kitchenBacklogTicket,
+      id: 'kds-kit-new',
+      orderId: 'ord-3',
+      orderNumber: 'POS-003',
+      items: [
+        {
+          orderItemId: 'oi-3',
+          name: 'Nasi Goreng Baru',
+          qty: 1,
+          comboTag: null,
+          variants: [],
+          variantsText: '',
+          note: '',
+        },
+      ],
+    };
+
+    const initialListDeferred = makeDeferred<{
+      tickets: KdsTicketViewDto[];
+      slaWarnMinutes: number;
+      slaCriticalMinutes: number;
+    }>();
+    let kitchenCalls = 0;
+
+    vi.spyOn(kdsApi, 'listTickets').mockImplementation((params) => {
+      if (params?.station === 'BAR') {
+        return initialListDeferred.promise;
+      }
+      kitchenCalls += 1;
+      return Promise.resolve({
+        tickets:
+          kitchenCalls === 1
+            ? [kitchenBacklogTicket]
+            : [kitchenBacklogTicket, kitchenNewTicket],
+        slaWarnMinutes: 10,
+        slaCriticalMinutes: 15,
+      });
+    });
+
+    const printRaw = vi.fn().mockResolvedValue(undefined);
+    const bridge = makeFakeNativeBridge(printRaw);
+    const barista: PublicUserDto = {
+      id: 'u-bar',
+      outlet_id: 'outlet-1',
+      name: 'Raka',
+      email: null,
+      role: 'BARISTA',
+      is_active: true,
+      has_pin: true,
+      created_at: '2026-12-23T00:00:00.000Z',
+      updated_at: '2026-12-23T00:00:00.000Z',
+    };
+
+    render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(KdsPage, {
+          currentUser: barista,
+          outletName: 'Kopi Nusantara',
+          onLogout: () => undefined,
+          hardwareBridge: bridge,
+          printerConfig: makeSamplePrinterConfig({
+            bar: {
+              enabled: true,
+              macAddress: 'AA:BB:CC:DD:EE:02',
+              name: 'Bar 58',
+              relayMode: 'KDS',
+            },
+            kitchen: {
+              enabled: true,
+              macAddress: 'AA:BB:CC:DD:EE:03',
+              name: 'Dapur 58',
+              relayMode: 'KDS',
+            },
+          }),
+        }),
+      ),
+    );
+
+    const es = FakeEventSource.instances[0];
+    // New kitchen ticket arrives before initial BAR list finishes
+    act(() => {
+      es.emitOpen();
+      es.emitMessage('kds.ticket.created', {
+        ticketId: 'kds-kit-new',
+        station: 'KITCHEN',
+      });
+    });
+
+    // Resolve boot BAR list with backlog ticket: backlog MUST NOT be printed
+    await act(async () => {
+      initialListDeferred.resolve({
+        tickets: [bootBarTicket],
+        slaWarnMinutes: 10,
+        slaCriticalMinutes: 15,
+      });
+    });
+
+    // Switch tab BAR -> KITCHEN (kitchenBacklogTicket is unseen on tab switch)
+    fireEvent.click(screen.getByRole('tab', { name: 'Dapur Makanan' }));
+    expect(await screen.findByText('Roti Bakar Lama')).toBeInTheDocument();
+
+    // Emit kds.ticket.created for ONLY kds-kit-new
+    kitchenCalls = 2;
+    act(() => {
+      es.emitMessage('kds.ticket.created', {
+        ticketId: 'kds-kit-new',
+        station: 'KITCHEN',
+      });
+    });
+
+    expect(await screen.findByText('Nasi Goreng Baru')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(printRaw).toHaveBeenCalledTimes(1);
+    });
+    expect(printRaw.mock.calls[0][0]).toBe('AA:BB:CC:DD:EE:03');
+  });
+
+  it('prints cross-station KDS relay tickets without clobbering the active BAR tab view', async () => {
+    const barTicket: KdsTicketViewDto = {
+      id: 'kds-bar-1',
+      outletId: 'outlet-1',
+      orderId: 'ord-1',
+      orderNumber: 'POS-010',
+      source: 'POS',
+      orderType: 'DINE_IN',
+      deliveryChannel: null,
+      externalOrderRef: null,
+      locationLabel: 'Meja 01',
+      station: 'BAR',
+      status: 'QUEUED',
+      orderStatus: 'PAID',
+      createdAt: '2026-12-23T03:00:00.000Z',
+      startedAt: null,
+      readyAt: null,
+      updatedAt: '2026-12-23T03:00:00.000Z',
+      items: [
+        {
+          orderItemId: 'oi-1',
+          name: 'Cappuccino Bar',
+          qty: 1,
+          comboTag: null,
+          variants: [],
+          variantsText: '',
+          note: '',
+        },
+      ],
+    };
+    const kitchenTicket: KdsTicketViewDto = {
+      ...barTicket,
+      id: 'kds-kit-cross',
+      orderId: 'ord-2',
+      orderNumber: 'POS-011',
+      station: 'KITCHEN',
+      items: [
+        {
+          orderItemId: 'oi-2',
+          name: 'Croissant Dapur',
+          qty: 2,
+          comboTag: null,
+          variants: [],
+          variantsText: '',
+          note: '',
+        },
+      ],
+    };
+
+    vi.spyOn(kdsApi, 'listTickets').mockImplementation((params) => {
+      if (params?.station === 'BAR') {
+        return Promise.resolve({
+          tickets: [barTicket],
+          slaWarnMinutes: 10,
+          slaCriticalMinutes: 15,
+        });
+      }
+      return Promise.resolve({
+        tickets: [kitchenTicket],
+        slaWarnMinutes: 10,
+        slaCriticalMinutes: 15,
+      });
+    });
+
+    const printRaw = vi.fn().mockResolvedValue(undefined);
+    const bridge = makeFakeNativeBridge(printRaw);
+    const barista: PublicUserDto = {
+      id: 'u-bar',
+      outlet_id: 'outlet-1',
+      name: 'Raka',
+      email: null,
+      role: 'BARISTA',
+      is_active: true,
+      has_pin: true,
+      created_at: '2026-12-23T00:00:00.000Z',
+      updated_at: '2026-12-23T00:00:00.000Z',
+    };
+
+    render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(KdsPage, {
+          currentUser: barista,
+          outletName: 'Kopi Nusantara',
+          onLogout: () => undefined,
+          hardwareBridge: bridge,
+          printerConfig: makeSamplePrinterConfig({
+            bar: {
+              enabled: true,
+              macAddress: 'AA:BB:CC:DD:EE:02',
+              name: 'Bar 58',
+              relayMode: 'KDS',
+            },
+            kitchen: {
+              enabled: true,
+              macAddress: 'AA:BB:CC:DD:EE:03',
+              name: 'Dapur 58',
+              relayMode: 'KDS',
+            },
+          }),
+        }),
+      ),
+    );
+
+    expect(await screen.findByText('Cappuccino Bar')).toBeInTheDocument();
+
+    const es = FakeEventSource.instances[0];
+    act(() => {
+      es.emitOpen();
+      es.emitMessage('kds.ticket.created', {
+        ticketId: 'kds-kit-cross',
+        station: 'KITCHEN',
+      });
+    });
+
+    await waitFor(() => {
+      expect(printRaw).toHaveBeenCalledTimes(1);
+    });
+    expect(printRaw.mock.calls[0][0]).toBe('AA:BB:CC:DD:EE:03');
+    // Visible BAR tab must remain intact without rendering KITCHEN ticket
+    expect(screen.getByText('Cappuccino Bar')).toBeInTheDocument();
+    expect(screen.queryByText('Croissant Dapur')).not.toBeInTheDocument();
+  });
+
+  it('prints kds.ticket.created arriving before settingsApi.getSettings resolves', async () => {
+    const settingsDeferred = makeDeferred<Awaited<ReturnType<typeof settingsApi.getSettings>>>();
+    vi.spyOn(settingsApi, 'getSettings').mockReturnValue(settingsDeferred.promise);
+
+    const lateTicket: KdsTicketViewDto = {
+      id: 'kds-bar-late',
+      outletId: 'outlet-1',
+      orderId: 'ord-55',
+      orderNumber: 'POS-055',
+      source: 'POS',
+      orderType: 'DINE_IN',
+      deliveryChannel: null,
+      externalOrderRef: null,
+      locationLabel: 'Meja 07',
+      station: 'BAR',
+      status: 'QUEUED',
+      orderStatus: 'PAID',
+      createdAt: '2026-12-23T03:00:00.000Z',
+      startedAt: null,
+      readyAt: null,
+      updatedAt: '2026-12-23T03:00:00.000Z',
+      items: [
+        {
+          orderItemId: 'oi-55',
+          name: 'Espresso Tonic',
+          qty: 1,
+          comboTag: null,
+          variants: [],
+          variantsText: '',
+          note: '',
+        },
+      ],
+    };
+
+    vi.spyOn(kdsApi, 'listTickets').mockResolvedValue({
+      tickets: [lateTicket],
+      slaWarnMinutes: 10,
+      slaCriticalMinutes: 15,
+    });
+
+    const printRaw = vi.fn().mockResolvedValue(undefined);
+    const bridge = makeFakeNativeBridge(printRaw);
+    const barista: PublicUserDto = {
+      id: 'u-bar',
+      outlet_id: 'outlet-1',
+      name: 'Raka',
+      email: null,
+      role: 'BARISTA',
+      is_active: true,
+      has_pin: true,
+      created_at: '2026-12-23T00:00:00.000Z',
+      updated_at: '2026-12-23T00:00:00.000Z',
+    };
+
+    render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(KdsPage, {
+          currentUser: barista,
+          outletName: 'Kopi Nusantara',
+          onLogout: () => undefined,
+          hardwareBridge: bridge,
+        }),
+      ),
+    );
+
+    expect(await screen.findByText('Espresso Tonic')).toBeInTheDocument();
+
+    const es = FakeEventSource.instances[0];
+    act(() => {
+      es.emitOpen();
+      es.emitMessage('kds.ticket.created', {
+        ticketId: 'kds-bar-late',
+        station: 'BAR',
+      });
+    });
+
+    // Settings still pending: print must wait
+    await new Promise((r) => setTimeout(r, 20));
+    expect(printRaw).not.toHaveBeenCalled();
+
+    // Now settings resolves with BAR relayMode KDS
+    await act(async () => {
+      settingsDeferred.resolve({
+        outlet: {
+          id: 'outlet-1',
+          name: 'Kopi Nusantara',
+          address: '',
+          phone: '',
+          logoUrl: null,
+          staticQrisUrl: null,
+          demoPaymentEnabled: false,
+          kdsSlaWarnMin: 10,
+          kdsSlaCriticalMin: 15,
+          printerConfig: {
+            paperWidth: 58,
+            receipt: { enabled: true, macAddress: '', name: '' },
+            bar: {
+              enabled: true,
+              macAddress: 'AA:BB:CC:DD:EE:02',
+              name: 'Bar 58',
+              relayMode: 'KDS',
+            },
+            kitchen: { enabled: true, macAddress: '', name: '', relayMode: 'POS' },
+          },
+          language: 'id',
+          createdAt: '2026-12-23T00:00:00.000Z',
+          updatedAt: '2026-12-23T00:00:00.000Z',
+        },
+        taxRules: [],
+        deliveryChannels: [],
+      });
+    });
+
+    await waitFor(() => {
+      expect(printRaw).toHaveBeenCalledTimes(1);
+    });
+    expect(printRaw.mock.calls[0][0]).toBe('AA:BB:CC:DD:EE:02');
+  });
 });

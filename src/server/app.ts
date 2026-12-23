@@ -4,6 +4,7 @@ import type { AppEnv } from './middleware/auth';
 import { createAuthRoutes } from './routes/auth';
 import { createCatalogRoutes } from './routes/catalog';
 import { createInventoryRoutes } from './routes/inventory';
+import { createOrderRoutes } from './routes/orders';
 import { createSettingsRoutes } from './routes/settings';
 import { createShiftRoutes } from './routes/shifts';
 
@@ -29,6 +30,7 @@ export function createApp(db: DatabaseSync): Hono<AppEnv> {
   app.route('/api/catalog', createCatalogRoutes());
   app.route('/api/settings', createSettingsRoutes());
   app.route('/api/shifts', createShiftRoutes());
+  app.route('/api/orders', createOrderRoutes());
 
   return app;
 }

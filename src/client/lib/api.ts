@@ -1818,3 +1818,285 @@ export const kdsApi = {
     );
   },
 };
+
+// Reports DTOs & API
+export type ReportExportType =
+  | 'orders'
+  | 'products'
+  | 'inventory'
+  | 'waste'
+  | 'shifts';
+
+export interface ReportDateRangeParams {
+  from?: string;
+  to?: string;
+}
+
+export interface ChannelBreakdownEntryDto {
+  orderCount: number;
+  subtotalRp: number;
+  totalRp: number;
+}
+
+export interface HourlyOrderBucketDto {
+  hour: number;
+  label: string;
+  count: number;
+  totalRp: number;
+}
+
+export interface FinancialSummaryDto {
+  fromIso: string;
+  toIso: string;
+  orderCount: number;
+  refundCount: number;
+  grossSalesRp: number;
+  discountRp: number;
+  refundsRp: number;
+  refundedNetSubtotalRp: number;
+  ojolCommissionRp: number;
+  netSalesRp: number;
+  serviceChargeRp: number;
+  taxRp: number;
+  totalCogsRp: number;
+  grossProfitRp: number;
+  grossMarginPct: number;
+  byPaymentMethod: Record<PaymentMethod, number>;
+  byOrderType: Record<OrderType, ChannelBreakdownEntryDto>;
+  bySource: Record<'POS' | 'QR', ChannelBreakdownEntryDto>;
+  hourlyOrderCounts: HourlyOrderBucketDto[];
+}
+
+export interface ProductPerformanceItemDto {
+  productId: string | null;
+  productName: string;
+  productType: ProductType | 'CUSTOM';
+  qtySold: number;
+  grossSalesRp: number;
+  totalCogsRp: number;
+  grossProfitRp: number;
+  marginPct: number;
+}
+
+export interface ProductPerformanceReportDto {
+  fromIso: string;
+  toIso: string;
+  items: ProductPerformanceItemDto[];
+}
+
+export interface LowStockItemDto {
+  id: string;
+  sku: string;
+  name: string;
+  ingredientType: IngredientType;
+  baseUnit: string;
+  currentStock: number;
+  minStock: number;
+  deficitQty: number;
+  wacCostMicros: number;
+}
+
+export interface IngredientValuationItemDto {
+  id: string;
+  sku: string;
+  name: string;
+  ingredientType: IngredientType;
+  baseUnit: string;
+  currentStock: number;
+  minStock: number;
+  wacCostMicros: number;
+  valuationRp: number;
+}
+
+export interface WasteReportItemDto {
+  id: string;
+  ingredientId: string;
+  ingredientName: string;
+  baseUnit: string;
+  qtyLost: number;
+  unitCostMicros: number;
+  totalCostRp: number;
+  notes: string;
+  userName: string | null;
+  createdAt: string;
+}
+
+export interface OpnameReportItemDto {
+  id: string;
+  ingredientId: string;
+  ingredientName: string;
+  baseUnit: string;
+  systemQty: number;
+  actualQty: number;
+  diffQty: number;
+  reason: string;
+  userName: string | null;
+  createdAt: string;
+}
+
+export interface BatchProductionReportItemDto {
+  id: string;
+  subRecipeIngredientId: string;
+  subRecipeName: string;
+  baseUnit: string;
+  batchMultiplier: number;
+  theoreticalYield: number;
+  actualYield: number;
+  totalCostRp: number;
+  unitCostMicros: number;
+  notes: string;
+  userName: string | null;
+  createdAt: string;
+}
+
+export interface InventoryReportDto {
+  fromIso: string;
+  toIso: string;
+  lowStockItems: LowStockItemDto[];
+  totalInventoryValuationRp: number;
+  ingredientsValuation: IngredientValuationItemDto[];
+  wasteSummary: {
+    totalEvents: number;
+    totalCostRp: number;
+    items: WasteReportItemDto[];
+  };
+  opnameSummary: {
+    totalEvents: number;
+    totalAbsDiffQty: number;
+    items: OpnameReportItemDto[];
+  };
+  batchProductions: BatchProductionReportItemDto[];
+}
+
+export interface ShiftReportDto {
+  fromIso: string;
+  toIso: string;
+  activeShift: ShiftSummaryDto | null;
+  shifts: ShiftSummaryDto[];
+}
+
+function parseCsvFilename(
+  contentDisposition: string | null,
+  fallbackType: ReportExportType,
+): string {
+  const fallback = `laporan-${fallbackType}.csv`;
+  if (!contentDisposition) return fallback;
+  const utf8Match = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(contentDisposition);
+  if (utf8Match?.[1]) {
+    try {
+      const decoded = decodeURIComponent(utf8Match[1].trim()).replace(/[/\\]/g, '_');
+      if (decoded.length > 0) return decoded;
+    } catch {
+      return fallback;
+    }
+  }
+  const plainMatch = /filename\s*=\s*"?([^";]+)"?/i.exec(contentDisposition);
+  if (plainMatch?.[1]) {
+    const cleaned = plainMatch[1].trim().replace(/[/\\]/g, '_');
+    if (cleaned.length > 0) return cleaned;
+  }
+  return fallback;
+}
+
+export const reportsApi = {
+  getSummary(
+    params?: ReportDateRangeParams,
+    signal?: AbortSignal,
+  ): Promise<FinancialSummaryDto> {
+    const query = buildQuery({ from: params?.from, to: params?.to });
+    return apiRequest<FinancialSummaryDto>(`/api/reports/summary${query}`, { signal });
+  },
+  getProducts(
+    params?: ReportDateRangeParams,
+    signal?: AbortSignal,
+  ): Promise<ProductPerformanceReportDto> {
+    const query = buildQuery({ from: params?.from, to: params?.to });
+    return apiRequest<ProductPerformanceReportDto>(`/api/reports/products${query}`, {
+      signal,
+    });
+  },
+  getInventory(
+    params?: ReportDateRangeParams,
+    signal?: AbortSignal,
+  ): Promise<InventoryReportDto> {
+    const query = buildQuery({ from: params?.from, to: params?.to });
+    return apiRequest<InventoryReportDto>(`/api/reports/inventory${query}`, { signal });
+  },
+  getShifts(
+    params?: ReportDateRangeParams,
+    signal?: AbortSignal,
+  ): Promise<ShiftReportDto> {
+    const query = buildQuery({ from: params?.from, to: params?.to });
+    return apiRequest<ShiftReportDto>(`/api/reports/shifts${query}`, { signal });
+  },
+  getExportCsvUrl(type: ReportExportType, params?: ReportDateRangeParams): string {
+    const query = buildQuery({
+      type,
+      from: params?.from,
+      to: params?.to,
+    });
+    return `/api/reports/export.csv${query}`;
+  },
+  async downloadCsv(
+    type: ReportExportType,
+    params?: ReportDateRangeParams,
+  ): Promise<{ filename: string }> {
+    const url = reportsApi.getExportCsvUrl(type, params);
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'GET',
+        credentials: 'include',
+      });
+    } catch {
+      throw new ApiError(
+        0,
+        'NETWORK_ERROR',
+        'Tidak dapat terhubung ke server saat mengunduh CSV. Periksa koneksi jaringan lalu coba lagi.',
+      );
+    }
+
+    if (!response.ok) {
+      let message = defaultErrorMessage(response.status);
+      let code = 'REQUEST_FAILED';
+      try {
+        const payload = (await response.json()) as {
+          error?: unknown;
+          code?: unknown;
+        };
+        if (typeof payload.error === 'string' && payload.error.trim().length > 0) {
+          message = payload.error;
+        }
+        if (typeof payload.code === 'string' && payload.code.trim().length > 0) {
+          code = payload.code;
+        }
+      } catch {
+        // Gunakan pesan default berbahasa Indonesia
+      }
+      if (
+        response.status === 401 &&
+        (code === 'UNAUTHORIZED' || code === 'SESSION_EXPIRED')
+      ) {
+        unauthorizedHandler?.();
+      }
+      throw new ApiError(response.status, code, message);
+    }
+
+    const filename = parseCsvFilename(response.headers.get('Content-Disposition'), type);
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      anchor.rel = 'noopener';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+
+    return { filename };
+  },
+};

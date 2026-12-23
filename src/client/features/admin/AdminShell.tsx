@@ -9,6 +9,7 @@ import {
   QrCode,
   SidebarSimple,
   SignOut,
+  SquaresFour,
   X,
 } from '@phosphor-icons/react';
 
@@ -41,9 +42,13 @@ const NAV_GROUPS: NavGroup[] = [
     heading: 'Laporan',
     items: [
       {
+        to: '/admin',
+        label: 'Ringkasan Harian',
+        icon: SquaresFour,
+      },
+      {
         to: '/admin/reports',
         label: 'Ringkasan Laporan',
-        badge: 'Segera tersedia',
         icon: ChartBar,
       },
     ],
@@ -62,6 +67,9 @@ export interface AdminShellProps {
 }
 
 function isRouteActive(pathname: string, target: string): boolean {
+  if (target === '/admin') {
+    return pathname === '/admin' || pathname === '/admin/';
+  }
   return pathname === target || pathname.startsWith(`${target}/`);
 }
 

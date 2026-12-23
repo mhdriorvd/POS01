@@ -12,8 +12,10 @@ import {
 import { StateView } from './components/ui/StateView';
 import { AdminShell } from './features/admin/AdminShell';
 import { CouponSettingsPage } from './features/admin/CouponSettingsPage';
+import { DailyDecisionDashboard } from './features/admin/DailyDecisionDashboard';
 import { InventoryBatchPage } from './features/admin/InventoryBatchPage';
 import { MenuRecipePage } from './features/admin/MenuRecipePage';
+import { ReportsPage } from './features/admin/ReportsPage';
 import { TableQrPage } from './features/admin/TableQrPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { KdsPage } from './features/kds/KdsPage';
@@ -65,38 +67,6 @@ function RoutePlaceholder({
           </div>
         ) : null}
       </main>
-    </div>
-  );
-}
-
-function ReportsPlaceholder() {
-  useEffect(() => {
-    document.title = 'Laporan | POS01';
-  }, []);
-
-  return (
-    <div className="space-y-6">
-      <header className="border-b border-[var(--color-border-divider)] pb-4">
-        <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-          Ringkasan Laporan
-        </h1>
-        <p className="mt-1 text-[0.875rem] text-[var(--color-text-secondary)]">
-          Segera tersedia: Laporan omzet bersih, komisi ojol, HPP, dan selisih shift kasir.
-        </p>
-      </header>
-      <StateView
-        status="empty"
-        title="Modul laporan belum diaktifkan."
-        description="Gunakan menu Stok & Bahan atau Menu & Resep untuk menyiapkan data HPP sambil menunggu modul laporan tersedia."
-      />
-      <div>
-        <Link
-          to="/admin/inventory"
-          className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
-        >
-          Kembali ke Stok & Bahan
-        </Link>
-      </div>
     </div>
   );
 }
@@ -511,7 +481,7 @@ function AppRoutes() {
           />
         }
       >
-        <Route index element={<Navigate to="/admin/inventory" replace />} />
+        <Route index element={<DailyDecisionDashboard />} />
         <Route path="inventory" element={<InventoryBatchPage />} />
         <Route path="menu" element={<MenuRecipePage />} />
         <Route path="tables" element={<TableQrPage />} />
@@ -519,7 +489,7 @@ function AppRoutes() {
           path="settings"
           element={<CouponSettingsPage onOutletNameChange={setOutletName} />}
         />
-        <Route path="reports" element={<ReportsPlaceholder />} />
+        <Route path="reports" element={<ReportsPage />} />
       </Route>
       <Route
         path="*"

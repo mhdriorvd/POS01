@@ -8,6 +8,7 @@ import { hashSecret } from '../../src/server/lib/crypto';
 import { createSession } from '../../src/server/services/authService';
 import {
   createCategory,
+  createCoupon,
   createProduct,
 } from '../../src/server/services/catalogService';
 import {
@@ -339,6 +340,8 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
     expect(day1.refundCount).toBe(0);
     expect(day1.grossSalesRp).toBe(40_000);
     expect(day1.refundsRp).toBe(0);
+    expect(day1.refundedNetSubtotalRp).toBe(0);
+    expect(day1.taxRp).toBe(4_000);
     expect(day1.netSalesRp).toBe(40_000);
     expect(day1.totalCogsRp).toBe(8_000);
     expect(day1.byPaymentMethod.CASH).toBe(22_000);
@@ -356,21 +359,177 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
     expect(day2.refundCount).toBe(2);
     expect(day2.grossSalesRp).toBe(0);
     expect(day2.refundsRp).toBe(44_000);
-    expect(day2.netSalesRp).toBe(-44_000);
+    expect(day2.refundedNetSubtotalRp).toBe(40_000);
+    expect(day2.taxRp).toBe(-4_000);
+    expect(day2.netSalesRp).toBe(-40_000);
     // Only o1 (RESTOCK, Rp4.000) reverses COGS; o2 (WASTE) keeps COGS
     expect(day2.totalCogsRp).toBe(-4_000);
     expect(day2.byPaymentMethod.CASH).toBe(-44_000);
     expect(day2.byPaymentMethod.QRIS_TABLE).toBe(0);
     expect(day2.hourlyOrderCounts).toEqual([]);
 
-    // Both days combined: RESTOCK order COGS cancels to 0, WASTE order COGS stays 4.000
+    // Both days combined: tax cancels to 0, netSales cancels to 0, RESTOCK COGS cancels, WASTE COGS stays 4.000
     const combined = getFinancialSummary(db, outletId, {
       fromIso: '2026-12-01T00:00:00.000+07:00',
       toIso: '2026-12-02T23:59:59.999+07:00',
     });
+    expect(combined.taxRp).toBe(0);
+    expect(combined.netSalesRp).toBe(0);
     expect(combined.totalCogsRp).toBe(4_000);
     expect(combined.byPaymentMethod.CASH).toBe(-22_000);
     expect(combined.byPaymentMethod.QRIS_TABLE).toBe(22_000);
+  });
+
+  it('reconciles same-day and cross-day full refunds of taxed+service DINE_IN, Ojol, and Rp0 RESTOCK voided orders to zero', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    openShift(db, outletId, ownerId, 100_000);
+
+    const coffee = createIngredient(db, outletId, {
+      name: 'Kopi',
+      sku: 'K-REF',
+      ingredientType: 'RAW',
+      baseUnit: 'g',
+      minStock: 10,
+    });
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: coffee.id,
+      qtyBase: 500,
+      totalCostRp: 100_000, // Rp200/g
+    });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const menu = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Cappuccino',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20_000,
+      channelPrices: [{ channelCode: 'GOFOOD', overridePriceRp: 26_000 }],
+      baseRecipe: [{ ingredientId: coffee.id, qty: 20 }], // COGS = Rp4.000
+    });
+    createCoupon(db, outletId, {
+      code: 'GRATIS100',
+      name: 'Gratis 100%',
+      discountType: 'FIXED',
+      discountValue: 20_000,
+    });
+
+    // 1. Same-day DINE_IN refund (subtotal 20.000 + service 1.000 + PB1 2.100 = 23.100)
+    const dineIn = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'DINE_IN',
+      items: [{ productId: menu.id, qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 23_100 }],
+    });
+    db.prepare(`UPDATE orders SET paid_at = '2026-12-05 03:00:00' WHERE id = ?`).run(
+      dineIn.order.id,
+    );
+    voidAndRefundOrder(db, outletId, ownerId, dineIn.order.id, {
+      ownerPin: '1234',
+      reason: 'Batal hari sama',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'CASH',
+    });
+    db.prepare(
+      `UPDATE refunds SET refunded_at = '2026-12-05 04:00:00' WHERE order_id = ?`,
+    ).run(dineIn.order.id);
+
+    const sameDay = getFinancialSummary(db, outletId, {
+      fromIso: '2026-12-05T00:00:00.000+07:00',
+      toIso: '2026-12-05T23:59:59.999+07:00',
+    });
+    expect(sameDay.refundsRp).toBe(23_100);
+    expect(sameDay.refundedNetSubtotalRp).toBe(20_000);
+    expect(sameDay.serviceChargeRp).toBe(0);
+    expect(sameDay.taxRp).toBe(0);
+    expect(sameDay.netSalesRp).toBe(0);
+    expect(sameDay.totalCogsRp).toBe(0);
+    expect(sameDay.grossProfitRp).toBe(0);
+    expect(sameDay.byPaymentMethod.CASH).toBe(0);
+
+    // 2. Cross-day DINE_IN + GoFood + Rp0 FREE coupon VOIDED (all RESTOCK)
+    const d1DineIn = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'DINE_IN',
+      items: [{ productId: menu.id, qty: 1 }],
+      payments: [{ method: 'QRIS_POS', amountRp: 23_100 }],
+    });
+    const d1Gofood = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'DELIVERY',
+      deliveryChannel: 'GOFOOD',
+      externalOrderRef: 'GF-REF-1',
+      items: [{ productId: menu.id, qty: 1 }],
+      payments: [{ method: 'GOFOOD_SETTLEMENT', amountRp: 26_000 }],
+    });
+    const d1Free = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      couponCode: 'GRATIS100',
+      items: [{ productId: menu.id, qty: 1 }],
+      payments: [],
+    });
+    expect(d1Free.order.totalRp).toBe(0);
+
+    for (const id of [d1DineIn.order.id, d1Gofood.order.id, d1Free.order.id]) {
+      db.prepare(`UPDATE orders SET paid_at = '2026-12-06 03:00:00' WHERE id = ?`).run(
+        id,
+      );
+    }
+
+    voidAndRefundOrder(db, outletId, ownerId, d1DineIn.order.id, {
+      ownerPin: '1234',
+      reason: 'Refund lintas hari',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'QRIS_POS',
+    });
+    voidAndRefundOrder(db, outletId, ownerId, d1Gofood.order.id, {
+      ownerPin: '1234',
+      reason: 'Batal GoFood',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'GOFOOD_SETTLEMENT',
+    });
+    voidAndRefundOrder(db, outletId, ownerId, d1Free.order.id, {
+      ownerPin: '1234',
+      reason: 'Void order gratis',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'CASH',
+    });
+
+    db.prepare(
+      `UPDATE refunds SET refunded_at = '2026-12-07 04:00:00' WHERE order_id IN (?, ?)`,
+    ).run(d1DineIn.order.id, d1Gofood.order.id);
+    db.prepare(
+      `UPDATE stock_movements SET created_at = '2026-12-07 04:00:00'
+       WHERE reference_type = 'ORDER_REFUND' AND movement_type = 'VOID_RESTOCK' AND reference_id = ?`,
+    ).run(d1Free.order.id);
+
+    const day1 = getFinancialSummary(db, outletId, {
+      fromIso: '2026-12-06T00:00:00.000+07:00',
+      toIso: '2026-12-06T23:59:59.999+07:00',
+    });
+    const day2 = getFinancialSummary(db, outletId, {
+      fromIso: '2026-12-07T00:00:00.000+07:00',
+      toIso: '2026-12-07T23:59:59.999+07:00',
+    });
+
+    // Day 1 stays 100% immutable
+    expect(day1.orderCount).toBe(3);
+    expect(day1.refundCount).toBe(0);
+    expect(day1.refundsRp).toBe(0);
+    expect(day1.serviceChargeRp).toBe(1_000);
+    expect(day1.taxRp).toBe(2_100);
+    expect(day1.ojolCommissionRp).toBe(5_200);
+    expect(day1.netSalesRp).toBe(40_800); // 20.000 + (26.000 - 5.200) + 0
+    expect(day1.totalCogsRp).toBe(12_000); // 3 * 4.000
+
+    // Day 1 + Day 2 reconciles to exact 0 across every financial metric
+    expect(day1.netSalesRp + day2.netSalesRp).toBe(0);
+    expect(day1.serviceChargeRp + day2.serviceChargeRp).toBe(0);
+    expect(day1.taxRp + day2.taxRp).toBe(0);
+    expect(day1.ojolCommissionRp + day2.ojolCommissionRp).toBe(0);
+    expect(day1.totalCogsRp + day2.totalCogsRp).toBe(0);
+    expect(day1.grossProfitRp + day2.grossProfitRp).toBe(0);
+    const totalPaymentDelta =
+      Object.values(day1.byPaymentMethod).reduce((a, b) => a + b, 0) +
+      Object.values(day2.byPaymentMethod).reduce((a, b) => a + b, 0);
+    expect(totalPaymentDelta).toBe(0);
+    expect(day2.refundsRp).toBe(49_100); // 23.100 + 26.000
   });
 
   it('returns honest zeros and empty hourlyOrderCounts on a fresh outlet', () => {

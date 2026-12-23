@@ -91,6 +91,7 @@ export interface FinancialSummary {
   grossSalesRp: number;
   discountRp: number;
   refundsRp: number;
+  refundedNetSubtotalRp: number;
   ojolCommissionRp: number;
   netSalesRp: number;
   serviceChargeRp: number;
@@ -237,6 +238,17 @@ interface RefundRow {
   amount: number;
   restock_decision: 'RESTOCK' | 'WASTE';
   refunded_at: string;
+  subtotal: number;
+  discount_amount: number;
+  manual_discount_amount: number;
+  service_charge_amount: number;
+  tax_amount: number;
+  platform_commission_amount: number;
+}
+
+interface ZeroOrderRestockRow {
+  order_id: string;
+  created_at: string;
 }
 
 interface PaymentAmountRow {
@@ -519,9 +531,9 @@ export function getFinancialSummary(
 
   let grossSalesRp = 0;
   let discountRp = 0;
-  let ojolCommissionRp = 0;
-  let serviceChargeRp = 0;
-  let taxRp = 0;
+  let paidOjolCommissionRp = 0;
+  let paidServiceChargeRp = 0;
+  let paidTaxRp = 0;
 
   const byOrderType: Record<OrderType, ChannelBreakdownEntry> = {
     DINE_IN: emptyBreakdownEntry(),
@@ -537,9 +549,9 @@ export function getFinancialSummary(
   for (const order of paidOrders) {
     grossSalesRp += order.subtotal;
     discountRp += order.discount_amount + order.manual_discount_amount;
-    ojolCommissionRp += order.platform_commission_amount;
-    serviceChargeRp += order.service_charge_amount;
-    taxRp += order.tax_amount;
+    paidOjolCommissionRp += order.platform_commission_amount;
+    paidServiceChargeRp += order.service_charge_amount;
+    paidTaxRp += order.tax_amount;
 
     byOrderType[order.order_type].orderCount += 1;
     byOrderType[order.order_type].subtotalRp += order.subtotal;
@@ -579,11 +591,25 @@ export function getFinancialSummary(
   }
 
   // Refunds are attributed to their refunded_at window so closed prior days stay immutable (PRD §8.2 #8).
+  // Decompose each full-order refund back into its order components so tax/service/commission reverse cleanly
+  // while refundsRp and byPaymentMethod reflect the exact total cash/funds returned.
   const allRefunds = db
     .prepare(
-      `SELECT order_id, refund_method, amount, restock_decision, refunded_at
-       FROM refunds
-       WHERE outlet_id = ?`,
+      `SELECT
+         r.order_id,
+         r.refund_method,
+         r.amount,
+         r.restock_decision,
+         r.refunded_at,
+         o.subtotal,
+         o.discount_amount,
+         o.manual_discount_amount,
+         o.service_charge_amount,
+         o.tax_amount,
+         o.platform_commission_amount
+       FROM refunds r
+       INNER JOIN orders o ON o.id = r.order_id AND o.outlet_id = r.outlet_id
+       WHERE r.outlet_id = ?`,
     )
     .all(outletId) as unknown as RefundRow[];
   const refundsInRange = allRefunds.filter((r) =>
@@ -591,14 +617,44 @@ export function getFinancialSummary(
   );
 
   let refundsRp = 0;
-  const restockedRefundOrderIds: string[] = [];
+  let refundedNetSubtotalRp = 0;
+  let refundedServiceChargeRp = 0;
+  let refundedTaxRp = 0;
+  let refundedOjolCommissionRp = 0;
+  const restockedOrderIds = new Set<string>();
   for (const refund of refundsInRange) {
     refundsRp += refund.amount;
+    refundedNetSubtotalRp += Math.max(
+      0,
+      refund.subtotal - refund.discount_amount - refund.manual_discount_amount,
+    );
+    refundedServiceChargeRp += refund.service_charge_amount;
+    refundedTaxRp += refund.tax_amount;
+    refundedOjolCommissionRp += refund.platform_commission_amount;
     if (ALL_PAYMENT_METHODS.includes(refund.refund_method)) {
       byPaymentMethod[refund.refund_method] -= refund.amount;
     }
     if (refund.restock_decision === 'RESTOCK') {
-      restockedRefundOrderIds.push(refund.order_id);
+      restockedOrderIds.add(refund.order_id);
+    }
+  }
+
+  // Rp0 VOIDED orders have no row in `refunds` (CHECK amount > 0); detect RESTOCK voids via VOID_RESTOCK movements.
+  const zeroOrderRestocks = db
+    .prepare(
+      `SELECT DISTINCT sm.reference_id AS order_id, sm.created_at
+       FROM stock_movements sm
+       INNER JOIN orders o ON o.id = sm.reference_id AND o.outlet_id = sm.outlet_id
+       WHERE sm.outlet_id = ?
+         AND sm.movement_type = 'VOID_RESTOCK'
+         AND sm.reference_type = 'ORDER_REFUND'
+         AND o.status = 'VOIDED'
+         AND o.total_amount = 0`,
+    )
+    .all(outletId) as unknown as ZeroOrderRestockRow[];
+  for (const row of zeroOrderRestocks) {
+    if (isInRange(row.created_at, resolved.fromMs, resolved.toMs)) {
+      restockedOrderIds.add(row.order_id);
     }
   }
 
@@ -607,12 +663,15 @@ export function getFinancialSummary(
   for (const order of paidOrders) {
     totalCogsRp += cogsByOrder.get(order.id) ?? 0;
   }
-  // WASTE refunds retain COGS because ingredients were consumed/wasted; RESTOCK refunds reverse COGS.
-  for (const refundedOrderId of restockedRefundOrderIds) {
-    totalCogsRp -= cogsByOrder.get(refundedOrderId) ?? 0;
+  // WASTE refunds retain COGS because ingredients were consumed/wasted; RESTOCK refunds/voids reverse COGS.
+  for (const restockedOrderId of restockedOrderIds) {
+    totalCogsRp -= cogsByOrder.get(restockedOrderId) ?? 0;
   }
 
-  const netSalesRp = grossSalesRp - discountRp - refundsRp - ojolCommissionRp;
+  const serviceChargeRp = paidServiceChargeRp - refundedServiceChargeRp;
+  const taxRp = paidTaxRp - refundedTaxRp;
+  const ojolCommissionRp = paidOjolCommissionRp - refundedOjolCommissionRp;
+  const netSalesRp = grossSalesRp - discountRp - refundedNetSubtotalRp - ojolCommissionRp;
   const grossProfitRp = netSalesRp - totalCogsRp;
   const grossMarginPct =
     netSalesRp > 0 ? Math.round((grossProfitRp / netSalesRp) * 1000) / 10 : 0;
@@ -637,6 +696,7 @@ export function getFinancialSummary(
     grossSalesRp,
     discountRp,
     refundsRp,
+    refundedNetSubtotalRp,
     ojolCommissionRp,
     netSalesRp,
     serviceChargeRp,

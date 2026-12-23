@@ -338,4 +338,62 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
     const largeB64 = uint8ToBase64(large);
     expect(new Uint8Array(Buffer.from(largeB64, 'base64'))).toEqual(large);
   });
+
+  it('preserves every character when hard-splitting long unspaced tokens inside item.note and orderNote on 58mm', () => {
+    const itemNoteToken = 'ITEMTOKEN_0123456789_ABCDEFGHIJ_KLMNOPQRSTUVWXYZ_END';
+    const orderNoteToken = 'ORDERTOKEN_0123456789_ABCDEFGHIJ_KLMNOPQRSTUVWXYZ_DONE';
+
+    const bytes = buildStationTicketEscPos(
+      {
+        station: 'BAR',
+        orderNumber: '#099',
+        locationLabel: 'Meja 09',
+        timestampLabel: '15:00',
+        orderNote: orderNoteToken,
+        items: [
+          {
+            name: 'Matcha Latte',
+            qty: 1,
+            note: itemNoteToken,
+          },
+        ],
+      },
+      58,
+    );
+
+    const stripped = stripControlBytesKeepNewlines(bytes);
+    const lines = stripped.split('\n');
+    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(32);
+
+    // Reconstruct wrapped note lines (excluding prefix labels and whitespace) and verify zero characters dropped
+    const joinedNoSpaces = stripped.replace(/\s+/g, '');
+    expect(joinedNoSpaces).toContain(itemNoteToken);
+    expect(joinedNoSpaces).toContain(orderNoteToken);
+  });
+
+  it('always starts with ESC @ and falls back to POS01 when outletName is whitespace-only or control-only', () => {
+    for (const badName of ['   ', '\t\n\x07\x1b']) {
+      const bytes = buildCustomerReceiptEscPos(
+        {
+          outletName: badName,
+          outletAddress: 'Jl. Melati No. 1',
+          orderNumber: '#100',
+          timestampLabel: '23/12/2026 17:00',
+          items: [{ name: 'Teh Tarik', qty: 1, lineTotalRp: 18000 }],
+          subtotalRp: 18000,
+          totalRp: 18000,
+          payments: [{ label: 'Tunai', amountRp: 18000 }],
+        },
+        58,
+      );
+
+      expect(bytes[0]).toBe(0x1b);
+      expect(bytes[1]).toBe(0x40);
+      const stripped = stripControlBytesKeepNewlines(bytes);
+      expect(stripped).toContain('POS01');
+      expect(stripped).toContain('Jl. Melati No. 1');
+      const lines = stripped.split('\n');
+      expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(32);
+    }
+  });
 });

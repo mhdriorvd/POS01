@@ -214,9 +214,12 @@ function wrapPrefixed(
 
     if (word.length > maxTextWidth) {
       flush();
-      for (let i = 0; i < word.length; i += maxTextWidth) {
-        const chunk = word.slice(i, i + maxTextWidth);
-        if (chunk.length === maxTextWidth) {
+      let offset = 0;
+      while (offset < word.length) {
+        const step = maxTextWidth;
+        const chunk = word.slice(offset, offset + step);
+        offset += chunk.length;
+        if (chunk.length === step) {
           lines.push(`${activePrefix}${chunk}`);
           activePrefix = nextPrefix;
           maxTextWidth = width - activePrefix.length;
@@ -355,11 +358,13 @@ export function buildCustomerReceiptEscPos(
   const cols = getPaperColumns(paperWidth);
   const divider = '-'.repeat(cols);
   const writer = new EscPosByteWriter();
+  writer.pushCmd(CMD_INIT);
 
   // Header lines reserve 5 bytes for inline ESC/POS control identifiers (@, a, E, E, a)
   // so that even after stripping control characters, every line stays <= cols.
   const headerWrapCols = Math.max(1, cols - 5);
-  const outletLines = wrapText(data.outletName || 'POS01', headerWrapCols);
+  const safeOutletName = sanitizeAscii(data.outletName) || 'POS01';
+  const outletLines = wrapText(safeOutletName, headerWrapCols);
   const addressLines = data.outletAddress
     ? splitAndSanitizeLines(data.outletAddress).flatMap((l) => wrapText(l, headerWrapCols))
     : [];
@@ -369,7 +374,7 @@ export function buildCustomerReceiptEscPos(
   writeWrappedBlockWithCmds(
     writer,
     outletLines,
-    [CMD_INIT, CMD_ALIGN_CENTER, CMD_BOLD_ON],
+    [CMD_ALIGN_CENTER, CMD_BOLD_ON],
     hasSubHeader ? [CMD_BOLD_OFF] : [CMD_BOLD_OFF, CMD_ALIGN_LEFT],
   );
 
@@ -509,19 +514,20 @@ export function buildStationTicketEscPos(
   const cols = getPaperColumns(paperWidth);
   const divider = '-'.repeat(cols);
   const writer = new EscPosByteWriter();
+  writer.pushCmd(CMD_INIT);
 
   const stationHeader =
     data.station === 'BAR'
       ? 'BAR MINUMAN'
       : data.station === 'KITCHEN'
         ? 'DAPUR MAKANAN'
-        : sanitizeAscii(String(data.station)).toUpperCase();
+        : sanitizeAscii(String(data.station)).toUpperCase() || 'STASIUN';
 
   // Reserve 5 chars for init/align/bold identifiers
   writeWrappedBlockWithCmds(
     writer,
     wrapText(stationHeader, Math.max(1, cols - 5)),
-    [CMD_INIT, CMD_ALIGN_CENTER, CMD_BOLD_ON],
+    [CMD_ALIGN_CENTER, CMD_BOLD_ON],
     [CMD_BOLD_OFF, CMD_ALIGN_LEFT],
   );
 

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import { createApp } from '../../src/server/app';
 import { openDb } from '../../src/server/db/client';
@@ -8,7 +8,7 @@ import { seedDefaultOutlet } from '../../src/server/db/seed';
 import { hashSecret } from '../../src/server/lib/crypto';
 import type { AppEnv } from '../../src/server/middleware/auth';
 import { createRealtimeHub, type RealtimeEvent } from '../../src/server/realtime/hub';
-import { createQrRoutes } from '../../src/server/routes/qr';
+import { createQrRoutes, createSlidingWindowLimiter } from '../../src/server/routes/qr';
 import { createSession } from '../../src/server/services/authService';
 import {
   createCategory,
@@ -1321,5 +1321,140 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       headers: { 'x-forwarded-for': '203.0.113.12' },
     });
     expect(blockedProbe.status).toBe(429);
+  });
+
+  it('Fix Round 1 regressions: bounds proof URL length, classifies rejected orders properly, emits only table.updated on release, evicts limiter keys, and keeps demo settlement exclusively in settleQrOrderDemo', async () => {
+    const env = setupEnv();
+    openShift(env.db, env.outletId, env.ownerId, 100_000);
+    updateOutletProfile(env.db, env.outletId, { demoPaymentEnabled: true });
+
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const coffee = createProduct(env.db, env.outletId, {
+      categoryId: cat.id,
+      name: 'Americano',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20000,
+      baseRecipe: [],
+    });
+    const table = createTable(env.db, env.outletId, {
+      area: 'Indoor',
+      code: 'meja-08',
+      label: 'Meja 08',
+    });
+    const hub = createRealtimeHub();
+    const app = createApp(env.db, hub);
+
+    // 1. Bounded paymentProofUrl for http(s), relative /, and oversized schema bound
+    const created = await createQrOrder(env.db, hub, {
+      tableCode: 'meja-08',
+      qrToken: table.qrToken,
+      items: [{ productId: coffee.id, qty: 1 }],
+    });
+    const overLongHttps = `https://example.com/${'a'.repeat(2040)}.png`;
+    const overLongRelative = `/${'b'.repeat(2050)}.png`;
+    const overLongData = `data:image/png;base64,${'A'.repeat(2_000_001)}`;
+    for (const badProof of [overLongHttps, overLongRelative, overLongData]) {
+      const res = await app.request(`/api/qr/orders/${created.order.id}/mark-paid`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          trackingToken: created.trackingToken,
+          paymentProofUrl: badProof,
+        }),
+      });
+      expect(res.status).toBe(400);
+    }
+
+    // 2. Cashier-rejected order past its original 15-min window returns INVALID_ORDER_STATUS, not ORDER_EXPIRED
+    const rejectRes = await app.request(`/api/pos/qr-queue/${created.order.id}/reject`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${env.cashierToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ reason: 'Nominal kurang' }),
+    });
+    expect(rejectRes.status).toBe(200);
+    env.db
+      .prepare(`UPDATE orders SET expires_at = ? WHERE id = ?`)
+      .run('2020-01-01T00:00:00.000Z', created.order.id);
+
+    const markRejected = await app.request(`/api/qr/orders/${created.order.id}/mark-paid`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ trackingToken: created.trackingToken }),
+    });
+    expect(markRejected.status).toBe(409);
+    expect(((await markRejected.json()) as { code: string }).code).toBe(
+      'INVALID_ORDER_STATUS',
+    );
+
+    const confirmRejected = await app.request(
+      `/api/pos/qr-queue/${created.order.id}/confirm`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${env.cashierToken}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(confirmRejected.status).toBe(409);
+    expect(((await confirmRejected.json()) as { code: string }).code).toBe(
+      'INVALID_ORDER_STATUS',
+    );
+
+    // 3. releaseTable emits ONLY table.updated (no malformed order.updated)
+    env.db
+      .prepare(`UPDATE tables SET status = 'OCCUPIED' WHERE id = ?`)
+      .run(table.id);
+    const posEvents: RealtimeEvent[] = [];
+    hub.subscribe(env.outletId, 'pos', (e) => posEvents.push(e));
+    const relRes = await app.request(`/api/pos/tables/${table.id}/release`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.cashierToken}` },
+    });
+    expect(relRes.status).toBe(200);
+    expect(posEvents.map((e) => e.event)).toEqual(['table.updated']);
+
+    // 4. createSlidingWindowLimiter evicts expired idle keys and enforces maxKeys bound
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-23T12:00:00.000Z'));
+      const limiter = createSlidingWindowLimiter(2, 1000, 3);
+      expect(limiter.consume('ip-1')).toBe(true);
+      expect(limiter.consume('ip-2')).toBe(true);
+      expect(limiter.consume('ip-3')).toBe(true);
+      expect(limiter.size()).toBe(3);
+
+      // Exceeding maxKeys within same window evicts oldest key so size stays bounded
+      expect(limiter.consume('ip-4')).toBe(true);
+      expect(limiter.size()).toBe(3);
+
+      // After window elapses, sweep evicts expired keys
+      vi.setSystemTime(new Date('2026-12-23T12:00:02.000Z'));
+      expect(limiter.consume('ip-5')).toBe(true);
+      expect(limiter.size()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // 5. markQrOrderSubmitted no longer accepts simulateDemoPay shortcut; only transitions to AWAITING_VERIFICATION
+    const demoCheckOrder = await createQrOrder(env.db, hub, {
+      tableCode: 'meja-08',
+      qrToken: table.qrToken,
+      items: [{ productId: coffee.id, qty: 1 }],
+    });
+    const resSubmitted = markQrOrderSubmitted(
+      env.db,
+      hub,
+      demoCheckOrder.order.id,
+      demoCheckOrder.trackingToken,
+      { simulateDemoPay: true } as never,
+    );
+    expect(resSubmitted.order.status).toBe('AWAITING_VERIFICATION');
+    expect(resSubmitted.demoSettled).toBeUndefined();
   });
 });

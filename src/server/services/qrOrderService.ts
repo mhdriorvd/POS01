@@ -47,13 +47,14 @@ import {
   MockPaymentProvider,
   expireStaleQrOrders,
   getPaymentProvider,
-  parseUtcTimestampMs,
   type PaymentInstruction,
 } from './paymentProvider';
 import { getActiveShift } from './shiftService';
 
 const STOCK_EPSILON = 1e-9;
-const MAX_PROOF_DATA_URL_LENGTH = 2_000_000;
+const QR_EXPIRY_REASON = 'Waktu pembayaran habis (15 menit).';
+export const MAX_PROOF_DATA_URL_LENGTH = 2_000_000;
+export const MAX_PROOF_URL_LENGTH = 2048;
 const PROOF_DATA_IMAGE_RE =
   /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i;
 const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
@@ -111,7 +112,6 @@ export interface ValidateQrCouponInput {
 
 export interface MarkQrOrderSubmittedOptions {
   paymentProofUrl?: string | null;
-  simulateDemoPay?: boolean;
 }
 
 export interface ConfirmQrOrderOptions {
@@ -606,6 +606,13 @@ function validatePaymentProofUrl(
     );
   }
   if (trimmed.startsWith('/')) {
+    if (trimmed.length > MAX_PROOF_URL_LENGTH) {
+      throw new QrOrderError(
+        400,
+        'INVALID_PAYMENT_PROOF',
+        `URL bukti pembayaran terlalu panjang (maksimal ${MAX_PROOF_URL_LENGTH} karakter).`,
+      );
+    }
     if (trimmed.startsWith('//') || trimmed.startsWith('/\\') || trimmed.includes('\\')) {
       throw new QrOrderError(
         400,
@@ -627,6 +634,13 @@ function validatePaymentProofUrl(
       );
     }
     return trimmed;
+  }
+  if (trimmed.length > MAX_PROOF_URL_LENGTH) {
+    throw new QrOrderError(
+      400,
+      'INVALID_PAYMENT_PROOF',
+      `URL bukti pembayaran terlalu panjang (maksimal ${MAX_PROOF_URL_LENGTH} karakter).`,
+    );
   }
   try {
     const parsed = new URL(trimmed);
@@ -1478,18 +1492,14 @@ function verifyQrOrderTrackingToken(
 }
 
 function isOrderExpiredRow(
-  row: { status: OrderStatus; expires_at: string | null },
+  row: { status: OrderStatus; reject_reason: string | null },
   orderId: string,
   expiredIds: ReadonlyArray<string>,
 ): boolean {
   if (expiredIds.includes(orderId)) {
     return true;
   }
-  if (row.status === 'CANCELLED' && row.expires_at) {
-    const expiresAtMs = parseUtcTimestampMs(row.expires_at);
-    return expiresAtMs !== null && expiresAtMs <= Date.now();
-  }
-  return false;
+  return row.status === 'CANCELLED' && row.reject_reason === QR_EXPIRY_REASON;
 }
 
 function publishFinalizeEventsToExplicitHub(
@@ -1923,18 +1933,6 @@ export function markQrOrderSubmitted(
       'ORDER_EXPIRED',
       'Waktu pembayaran pesanan telah habis (15 menit). Silakan buat pesanan baru.',
       'ORDER_EXPIRED: Waktu pembayaran telah habis.',
-    );
-  }
-
-  if (opts?.simulateDemoPay === true) {
-    const refNo = `DEMO-${randomUUID().slice(0, 8).toUpperCase()}`;
-    return settleDemoOrderAtomically(
-      db,
-      hub,
-      refreshed,
-      refNo,
-      validatedProof,
-      hasProofProvided,
     );
   }
 
@@ -2563,12 +2561,6 @@ export function releaseTable(
         tableId: record.id,
         code: record.code,
         label: record.label,
-        status: record.status,
-        updatedAt: record.updatedAt,
-      });
-      targetHub.publish(outletId, 'pos', 'order.updated', {
-        type: 'TABLE_RELEASED',
-        tableId: record.id,
         status: record.status,
         updatedAt: record.updatedAt,
       });

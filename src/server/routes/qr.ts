@@ -7,6 +7,7 @@ import {
 import { requireAuth, type AppEnv } from '../middleware/auth';
 import { OrderError } from '../services/orderService';
 import {
+  MAX_PROOF_DATA_URL_LENGTH,
   QrOrderError,
   confirmQrOrderByCashier,
   createQrOrder,
@@ -33,28 +34,67 @@ const DEFAULT_INVALID_TOKEN_WINDOW_MS = 60_000;
 const RATE_LIMIT_PUBLIC_MESSAGE =
   'Terlalu banyak permintaan. Silakan coba lagi sebentar lagi.';
 
+const DEFAULT_LIMITER_MAX_KEYS = 10_000;
+
 export interface SlidingWindowLimiter {
   consume(key: string): boolean;
+  size(): number;
 }
 
 export function createSlidingWindowLimiter(
   maxRequests: number,
   windowMs: number,
+  maxKeys: number = DEFAULT_LIMITER_MAX_KEYS,
 ): SlidingWindowLimiter {
   const hits = new Map<string, number[]>();
+  let lastSweepAt = Date.now();
+
+  function pruneAll(cutoff: number): void {
+    for (const [k, timestamps] of hits) {
+      const recent = timestamps.filter((ts) => ts > cutoff);
+      if (recent.length === 0) {
+        hits.delete(k);
+      } else {
+        hits.set(k, recent);
+      }
+    }
+  }
 
   return {
     consume(key: string): boolean {
       const now = Date.now();
       const cutoff = now - windowMs;
-      const recent = (hits.get(key) ?? []).filter((ts) => ts > cutoff);
+      if (now - lastSweepAt >= windowMs && hits.size > 0) {
+        pruneAll(cutoff);
+        lastSweepAt = now;
+      }
+
+      const existing = hits.get(key);
+      const recent = existing ? existing.filter((ts) => ts > cutoff) : [];
+      if (recent.length === 0) {
+        hits.delete(key);
+      }
       if (recent.length >= maxRequests) {
         hits.set(key, recent);
         return false;
       }
+
+      if (!hits.has(key) && hits.size >= maxKeys) {
+        pruneAll(cutoff);
+        lastSweepAt = now;
+        while (hits.size >= maxKeys) {
+          const oldestKey = hits.keys().next().value;
+          if (oldestKey === undefined) break;
+          hits.delete(oldestKey);
+        }
+      }
+
       recent.push(now);
       hits.set(key, recent);
       return true;
+    },
+    size(): number {
+      return hits.size;
     },
   };
 }
@@ -115,7 +155,11 @@ const validateCouponSchema = z.object({
 
 const markPaidSchema = z.object({
   trackingToken: z.string().optional(),
-  paymentProofUrl: z.string().nullable().optional(),
+  paymentProofUrl: z
+    .string()
+    .max(MAX_PROOF_DATA_URL_LENGTH, 'Ukuran bukti pembayaran terlalu besar.')
+    .nullable()
+    .optional(),
   simulateDemoPay: z.boolean().optional(),
 });
 

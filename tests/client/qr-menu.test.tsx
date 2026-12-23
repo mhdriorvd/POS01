@@ -1,0 +1,564 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QrOrderTracker } from '../../src/client/features/qr-menu/QrOrderTracker';
+import { QrPaymentView } from '../../src/client/features/qr-menu/QrPaymentView';
+import { QrMenuPage } from '../../src/client/features/qr-menu/QrMenuPage';
+import type { PublicQrMenuDto, PublicQrOrderTrackingDto } from '../../src/client/lib/api';
+
+class FakeEventSource {
+  static instances: FakeEventSource[] = [];
+  url: string;
+  listeners = new Map<string, Set<(evt: MessageEvent) => void>>();
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  closed = false;
+
+  constructor(url: string) {
+    this.url = url;
+    FakeEventSource.instances.push(this);
+    queueMicrotask(() => {
+      if (!this.closed) {
+        this.onopen?.();
+      }
+    });
+  }
+
+  addEventListener(type: string, listener: EventListener) {
+    if (!this.listeners.has(type)) {
+      this.listeners.set(type, new Set());
+    }
+    this.listeners.get(type)!.add(listener as (evt: MessageEvent) => void);
+  }
+
+  removeEventListener(type: string, listener: EventListener) {
+    this.listeners.get(type)?.delete(listener as (evt: MessageEvent) => void);
+  }
+
+  emit(type: string, data: unknown) {
+    const evt = new MessageEvent(type, { data: JSON.stringify(data) });
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(evt);
+    }
+  }
+
+  close() {
+    this.closed = true;
+  }
+}
+
+function makeSampleMenu(overrides: Partial<PublicQrMenuDto> = {}): PublicQrMenuDto {
+  return {
+    outlet: {
+      name: 'Kopi Senja Kemang',
+      address: 'Jl. Kemang Raya No. 12',
+      phone: '08123456789',
+      logoUrl: null,
+      staticQrisUrl: 'https://example.test/qris.png',
+      demoPaymentEnabled: false,
+    },
+    table: {
+      id: 'tbl-4',
+      code: 'meja-04',
+      label: 'Meja 04',
+      area: 'Indoor',
+    },
+    isOpen: true,
+    taxRule: {
+      orderType: 'DINE_IN',
+      serviceChargePct: 5,
+      taxPct: 10,
+      taxIncludesService: true,
+    },
+    categories: [
+      { id: 'cat-coffee', name: 'Kopi', sortOrder: 1 },
+      { id: 'cat-food', name: 'Makanan', sortOrder: 2 },
+    ],
+    products: [
+      {
+        id: 'prod-oat',
+        categoryId: 'cat-coffee',
+        sku: 'KPI-01',
+        name: 'Oat Latte',
+        description: 'Espresso dengan susu oat creamy.',
+        imageUrl: 'https://example.test/oat-latte.jpg',
+        productType: 'REGULAR',
+        station: 'BAR',
+        priceRp: 32000,
+        sortOrder: 1,
+        isAvailable: true,
+        unavailableVariantIds: [],
+        variantGroups: [
+          {
+            id: 'vg-temp',
+            name: 'Suhu',
+            isRequired: true,
+            isMultiSelect: false,
+            sortOrder: 1,
+            variants: [
+              { id: 'v-ice', name: 'Dingin', priceDeltaRp: 0, isDefault: true, sortOrder: 1, isAvailable: true },
+              { id: 'v-hot', name: 'Panas', priceDeltaRp: 0, isDefault: false, sortOrder: 2, isAvailable: true },
+            ],
+          },
+          {
+            id: 'vg-milk',
+            name: 'Tambahan',
+            isRequired: false,
+            isMultiSelect: false,
+            sortOrder: 2,
+            variants: [
+              { id: 'v-shot', name: 'Extra Shot', priceDeltaRp: 6000, isDefault: false, sortOrder: 1, isAvailable: true },
+              { id: 'v-almond', name: 'Susu Almond', priceDeltaRp: 8000, isDefault: false, sortOrder: 2, isAvailable: false },
+            ],
+          },
+        ],
+        comboItems: [],
+      },
+      {
+        id: 'prod-soldout',
+        categoryId: 'cat-food',
+        sku: 'MKN-01',
+        name: 'Croissant Butter',
+        description: 'Croissant mentega panggang.',
+        imageUrl: 'https://example.test/croissant.jpg',
+        productType: 'REGULAR',
+        station: 'KITCHEN',
+        priceRp: 25000,
+        sortOrder: 2,
+        isAvailable: false,
+        unavailableVariantIds: [],
+        variantGroups: [],
+        comboItems: [],
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function makeTrackingResult(
+  overrides: Partial<PublicQrOrderTrackingDto> = {},
+): PublicQrOrderTrackingDto {
+  return {
+    order: {
+      id: 'order-42',
+      orderNumber: '#QR-042',
+      source: 'QR',
+      orderType: 'DINE_IN',
+      status: 'AWAITING_VERIFICATION',
+      tableId: 'tbl-4',
+      tableLabel: 'Meja 04',
+      customerName: 'Raka',
+      queueNumber: null,
+      subtotalRp: 32000,
+      discountRp: 0,
+      serviceChargePct: 5,
+      serviceChargeRp: 1600,
+      taxPct: 10,
+      taxRp: 3360,
+      totalRp: 36960,
+      paymentProofUrl: null,
+      rejectionReason: null,
+      expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      notes: '',
+      paidAt: null,
+      completedAt: null,
+      createdAt: '2026-12-23T12:00:00.000Z',
+      updatedAt: '2026-12-23T12:01:00.000Z',
+      paymentMethod: 'QRIS_TABLE',
+      paymentStatus: 'PENDING',
+      paymentProvider: 'MANUAL_QRIS',
+      paymentReferenceNo: null,
+      staticQrisUrl: 'https://example.test/qris.png',
+      demoPaymentEnabled: false,
+      items: [
+        {
+          id: 'oi-1',
+          productId: 'prod-oat',
+          comboParentItemId: null,
+          productName: 'Oat Latte',
+          station: 'BAR',
+          qty: 1,
+          unitPriceRp: 32000,
+          variantTotalDeltaRp: 0,
+          lineTotalRp: 32000,
+          notes: 'Less Sugar',
+          variants: [
+            {
+              id: 'oiv-1',
+              variantId: 'v-ice',
+              groupName: 'Suhu',
+              name: 'Dingin',
+              priceDeltaRp: 0,
+            },
+          ],
+        },
+      ],
+    },
+    stations: [],
+    receipt: {
+      outletName: 'Kopi Senja Kemang',
+      outletAddress: 'Jl. Kemang Raya No. 12',
+      outletPhone: '08123456789',
+      orderNumber: '#QR-042',
+      tableLabel: 'Meja 04',
+      subtotalRp: 32000,
+      discountRp: 0,
+      serviceChargePct: 5,
+      serviceChargeRp: 1600,
+      taxPct: 10,
+      taxRp: 3360,
+      totalRp: 36960,
+      paidAt: null,
+      paymentMethod: 'QRIS_TABLE',
+    },
+    ...overrides,
+  };
+}
+
+function renderQrRoute(initialEntry = '/m/meja-04?t=tok-abc') {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <Routes>
+        <Route path="/m/:tableCode" element={<QrMenuPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  FakeEventSource.instances = [];
+  vi.stubGlobal('EventSource', FakeEventSource);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('QrOrderTracker multi-station display', () => {
+  it('shows separate Bar and Dapur station statuses, rejection recovery, and Pesan tambahan CTA', () => {
+    render(
+      <QrOrderTracker
+        order={{
+          id: 'o1',
+          orderNumber: '#QR-042',
+          tableLabel: 'Meja 04',
+          status: 'IN_PROGRESS',
+          totalRp: 46200,
+          rejectionReason: null,
+          stations: [
+            { station: 'BAR', status: 'READY' },
+            { station: 'KITCHEN', status: 'PREPARING' },
+          ],
+        }}
+        onOrderMore={vi.fn()}
+        onOpenReceipt={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('#QR-042')).toBeInTheDocument();
+    expect(screen.getByText(/Bar Minuman: Siap/i)).toBeInTheDocument();
+    expect(screen.getByText(/Dapur Makanan: Sedang dibuat/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Pesan tambahan/i })).toBeInTheDocument();
+  });
+
+  it('displays rejection reason banner with Pesan ulang recovery action and E-Struk button', async () => {
+    const user = userEvent.setup();
+    const onReorder = vi.fn();
+    const onOpenReceipt = vi.fn();
+
+    render(
+      <QrOrderTracker
+        order={{
+          id: 'o2',
+          orderNumber: '#QR-043',
+          tableLabel: 'Meja 04',
+          status: 'CANCELLED',
+          totalRp: 36960,
+          rejectionReason: 'Bukti transfer belum masuk mutasi.',
+          stations: [],
+        }}
+        onOrderMore={vi.fn()}
+        onReorder={onReorder}
+        onOpenReceipt={onOpenReceipt}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Bukti transfer belum masuk mutasi.');
+    await user.click(screen.getByRole('button', { name: /Pesan ulang/i }));
+    expect(onReorder).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /Lihat e-struk/i }));
+    expect(onOpenReceipt).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('QrPaymentView', () => {
+  it('copies exact nominal, triggers mark-paid, and toggles demo pay button by flag', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const onMarkPaid = vi.fn();
+    const onSimulateDemoPay = vi.fn();
+
+    const { rerender } = render(
+      <QrPaymentView
+        orderNumber="#QR-042"
+        tableLabel="Meja 04"
+        totalRp={46200}
+        expiresAt={new Date(Date.now() + 14 * 60_000).toISOString()}
+        staticQrisUrl="https://example.test/qris.png"
+        demoPaymentEnabled={false}
+        submitting={false}
+        errorMessage=""
+        onMarkPaid={onMarkPaid}
+        onSimulateDemoPay={onSimulateDemoPay}
+        onBackToMenu={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('#QR-042')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Simpan gambar QR/i })).toHaveAttribute(
+      'href',
+      'https://example.test/qris.png',
+    );
+    expect(screen.queryByRole('button', { name: /Simulasi bayar/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Salin nominal/i }));
+    expect(writeText).toHaveBeenCalledWith('46200');
+    expect(await screen.findByText(/Nominal tersalin/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Saya sudah bayar/i }));
+    expect(onMarkPaid).toHaveBeenCalledWith(null);
+
+    rerender(
+      <QrPaymentView
+        orderNumber="#QR-042"
+        tableLabel="Meja 04"
+        totalRp={46200}
+        expiresAt={new Date(Date.now() + 14 * 60_000).toISOString()}
+        staticQrisUrl="https://example.test/qris.png"
+        demoPaymentEnabled
+        submitting={false}
+        errorMessage=""
+        onMarkPaid={onMarkPaid}
+        onSimulateDemoPay={onSimulateDemoPay}
+        onBackToMenu={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Simulasi bayar \(Demo\)/i }));
+    expect(onSimulateDemoPay).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker persistence', () => {
+  it('shows read-only banner when cafe is closed and disables ordering', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(makeSampleMenu({ isOpen: false })), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+
+    renderQrRoute();
+
+    expect(
+      await screen.findByText(/Kafe belum buka\. Anda tetap bisa melihat daftar menu di bawah\./i),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.title).toBe('Meja 04 | POS01');
+    });
+    expect(screen.getByRole('heading', { level: 1, name: /Kopi Senja Kemang/i })).toBeInTheDocument();
+    expect(screen.getByText('Meja 04')).toBeInTheDocument();
+
+    const oatCard = screen.getByRole('button', { name: /Oat Latte/i });
+    expect(oatCard).toBeDisabled();
+
+    const soldOutCard = screen.getByRole('button', { name: /Croissant Butter/i });
+    expect(soldOutCard).toBeDisabled();
+    expect(within(soldOutCard).getByText('Habis')).toBeInTheDocument();
+  });
+
+  it('preserves cart and names short ingredient when checkout returns 409 INSUFFICIENT_STOCK', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/qr/meja-04?')) {
+        return new Response(JSON.stringify(makeSampleMenu()), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/qr/meja-04/orders') {
+        return new Response(
+          JSON.stringify({
+            error: 'Stok bahan tidak mencukupi: Susu Oat (butuh 360 ml, sisa 250 ml).',
+            code: 'INSUFFICIENT_STOCK',
+            details: {
+              shortages: [
+                {
+                  ingredientId: 'ing-oat',
+                  name: 'Susu Oat',
+                  neededQty: 360,
+                  availableQty: 250,
+                  baseUnit: 'ml',
+                },
+              ],
+            },
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderQrRoute();
+
+    const oatCard = await screen.findByRole('button', { name: /Oat Latte/i });
+    await user.click(oatCard);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: /Susu Almond/i })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Less Sugar' }));
+    await user.click(within(dialog).getByRole('button', { name: /Tambah ke keranjang/i }));
+
+    await user.click(screen.getByRole('button', { name: /Lihat keranjang/i }));
+    const cartDialog = await screen.findByRole('dialog');
+    await user.click(within(cartDialog).getByRole('button', { name: /Lanjut bayar/i }));
+
+    const alert = await within(cartDialog).findByRole('alert');
+    expect(alert).toHaveTextContent(/Susu Oat/i);
+    expect(alert).toHaveTextContent(/360 ml/i);
+    expect(alert).toHaveTextContent(/250 ml/i);
+    // Cart must never be wiped on pre-pay validation failure
+    expect(within(cartDialog).getByText('Oat Latte')).toBeInTheDocument();
+  });
+
+  it('persists active order in localStorage, restores tracker on reload, and refreshes on SSE order.updated', async () => {
+    const user = userEvent.setup();
+    let trackCallCount = 0;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/qr/meja-04?')) {
+        return new Response(JSON.stringify(makeSampleMenu()), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/qr/meja-04/orders') {
+        const tracking = makeTrackingResult();
+        return new Response(
+          JSON.stringify({
+            order: { ...tracking.order, status: 'AWAITING_PAYMENT' },
+            trackingToken: 'trk-secret-1',
+            paymentInstruction: {
+              providerCode: 'MANUAL_QRIS',
+              paymentId: 'pay-1',
+              orderId: 'order-42',
+              orderNumber: '#QR-042',
+              totalRp: 36960,
+              staticQrisUrl: 'https://example.test/qris.png',
+              expiresAtMs: Date.now() + 900_000,
+              expiresAtIso: new Date(Date.now() + 900_000).toISOString(),
+              isDemo: false,
+            },
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url === '/api/qr/orders/order-42/mark-paid') {
+        const tracking = makeTrackingResult();
+        return new Response(JSON.stringify({ order: tracking.order }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/qr/orders/order-42/track?')) {
+        trackCallCount += 1;
+        if (trackCallCount >= 2) {
+          return new Response(
+            JSON.stringify(
+              makeTrackingResult({
+                order: {
+                  ...makeTrackingResult().order,
+                  status: 'IN_PROGRESS',
+                },
+                stations: [
+                  { station: 'BAR', status: 'READY', startedAt: null, readyAt: null },
+                ],
+              }),
+            ),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify(makeTrackingResult()), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const firstRender = renderQrRoute();
+    await user.click(await screen.findByRole('button', { name: /Oat Latte/i }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: /Tambah ke keranjang/i,
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: /Lihat keranjang/i }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: /Lanjut bayar/i,
+      }),
+    );
+
+    expect(await screen.findByRole('heading', { level: 1, name: /Pembayaran pesanan/i })).toBeInTheDocument();
+    expect(localStorage.getItem('pos01_qr_active_order_meja-04')).toContain('order-42');
+
+    await user.click(screen.getByRole('button', { name: /Saya sudah bayar/i }));
+    expect(await screen.findByText('#QR-042')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /Status pesanan/i })).toBeInTheDocument();
+
+    firstRender.unmount();
+    trackCallCount = 0;
+    FakeEventSource.instances = [];
+
+    // Simulate reload on same table URL
+    renderQrRoute();
+    expect(await screen.findByText('#QR-042')).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent(/Menunggu verifikasi bayar/i);
+
+    await waitFor(() => {
+      expect(FakeEventSource.instances.length).toBeGreaterThan(0);
+    });
+    expect(FakeEventSource.instances[0].url).toContain('channel=order:order-42');
+    expect(FakeEventSource.instances[0].url).toContain('token=trk-secret-1');
+
+    // Server sends order.updated over SSE
+    FakeEventSource.instances[0].emit('order.updated', {
+      orderId: 'order-42',
+      status: 'IN_PROGRESS',
+    });
+
+    expect(await screen.findByText(/Bar Minuman: Siap/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Lihat e-struk/i }));
+    const receiptDialog = await screen.findByRole('dialog');
+    expect(within(receiptDialog).getByText('E-Struk #QR-042')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('QRIS Meja')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('Layanan (5%)')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('Pajak PB1 (10%)')).toBeInTheDocument();
+  });
+});

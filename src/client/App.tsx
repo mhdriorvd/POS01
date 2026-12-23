@@ -17,6 +17,7 @@ import { MenuRecipePage } from './features/admin/MenuRecipePage';
 import { TableQrPage } from './features/admin/TableQrPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { PosPage } from './features/pos/PosPage';
+import { QrMenuPage } from './features/qr-menu/QrMenuPage';
 import {
   ApiError,
   authApi,
@@ -383,16 +384,7 @@ function AppRoutes() {
           />
         }
       />
-      <Route
-        path="/m/:tableCode"
-        element={
-          <RoutePlaceholder
-            docTitle="Menu Meja | POS01"
-            title="Menu Meja"
-            description="Segera tersedia: Modul pemesanan QR meja belum diaktifkan pada tahap ini."
-          />
-        }
-      />
+      <Route path="/m/:tableCode" element={<QrMenuPage />} />
       <Route
         path="/kds"
         element={

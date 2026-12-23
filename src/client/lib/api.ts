@@ -16,12 +16,19 @@ import type {
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly details?: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -1286,6 +1293,344 @@ export const ordersApi = {
         method: 'POST',
         body: payload,
       },
+    );
+  },
+};
+
+// Public QR Menu DTOs & API (never redirects anonymous guests to /login)
+async function publicApiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = options.method ?? 'GET';
+  const hasBody = options.body !== undefined;
+
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers: buildHeaders(hasBody),
+      body: hasBody ? JSON.stringify(options.body) : undefined,
+      signal: options.signal,
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'NETWORK_ERROR',
+      'Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.',
+    );
+  }
+
+  if (!response.ok) {
+    let message = defaultErrorMessage(response.status);
+    let code = 'REQUEST_FAILED';
+    let details: Record<string, unknown> | undefined;
+    try {
+      const payload = (await response.json()) as {
+        error?: unknown;
+        code?: unknown;
+        details?: unknown;
+      };
+      if (typeof payload.error === 'string' && payload.error.trim().length > 0) {
+        message = payload.error;
+      }
+      if (typeof payload.code === 'string' && payload.code.trim().length > 0) {
+        code = payload.code;
+      }
+      if (
+        typeof payload.details === 'object' &&
+        payload.details !== null &&
+        !Array.isArray(payload.details)
+      ) {
+        details = payload.details as Record<string, unknown>;
+      }
+    } catch {
+      // Gunakan pesan default berbahasa Indonesia
+    }
+    throw new ApiError(response.status, code, message, details);
+  }
+
+  return (await response.json()) as T;
+}
+
+export interface PublicQrMenuCategoryDto {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+export interface PublicQrMenuVariantDto {
+  id: string;
+  name: string;
+  priceDeltaRp: number;
+  isDefault: boolean;
+  sortOrder: number;
+  isAvailable: boolean;
+}
+
+export interface PublicQrMenuVariantGroupDto {
+  id: string;
+  name: string;
+  isRequired: boolean;
+  isMultiSelect: boolean;
+  sortOrder: number;
+  variants: PublicQrMenuVariantDto[];
+}
+
+export interface PublicQrMenuComboItemDto {
+  productId: string;
+  componentName: string;
+  componentStation: Station;
+  qty: number;
+  allowVariantSelection: boolean;
+  sortOrder: number;
+}
+
+export interface PublicQrMenuProductDto {
+  id: string;
+  categoryId: string | null;
+  sku: string;
+  name: string;
+  description: string;
+  imageUrl: string | null;
+  productType: ProductType;
+  station: Station;
+  priceRp: number;
+  sortOrder: number;
+  isAvailable: boolean;
+  unavailableVariantIds: string[];
+  variantGroups: PublicQrMenuVariantGroupDto[];
+  comboItems: PublicQrMenuComboItemDto[];
+}
+
+export interface PublicQrMenuDto {
+  outlet: {
+    name: string;
+    address: string;
+    phone: string;
+    logoUrl: string | null;
+    staticQrisUrl: string | null;
+    demoPaymentEnabled: boolean;
+  };
+  table: {
+    id: string;
+    code: string;
+    label: string;
+    area: string;
+  };
+  isOpen: boolean;
+  taxRule: {
+    orderType: OrderType;
+    serviceChargePct: number;
+    taxPct: number;
+    taxIncludesService: boolean;
+  };
+  categories: PublicQrMenuCategoryDto[];
+  products: PublicQrMenuProductDto[];
+}
+
+export interface QrOrderComboSelectionInputDto {
+  componentProductId: string;
+  variantIds?: string[];
+}
+
+export interface QrOrderItemInputDto {
+  productId: string;
+  qty: number;
+  variantIds?: string[];
+  comboSelections?: QrOrderComboSelectionInputDto[];
+  notes?: string;
+}
+
+export interface PublicQrOrderItemDto {
+  id: string;
+  productId: string | null;
+  comboParentItemId: string | null;
+  productName: string;
+  station: Station;
+  qty: number;
+  unitPriceRp: number;
+  variantTotalDeltaRp: number;
+  lineTotalRp: number;
+  notes: string;
+  variants: OrderItemVariantDto[];
+}
+
+export interface PublicQrOrderSummaryDto {
+  id: string;
+  orderNumber: string;
+  source: 'QR';
+  orderType: OrderType;
+  status: OrderStatus;
+  tableId: string | null;
+  tableLabel: string | null;
+  customerName: string;
+  queueNumber: string | null;
+  subtotalRp: number;
+  discountRp: number;
+  serviceChargePct: number;
+  serviceChargeRp: number;
+  taxPct: number;
+  taxRp: number;
+  totalRp: number;
+  paymentProofUrl: string | null;
+  rejectionReason: string | null;
+  expiresAt: string | null;
+  notes: string;
+  paidAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  paymentMethod: PaymentMethod | null;
+  paymentStatus: PaymentRecordDto['status'] | null;
+  paymentProvider: string | null;
+  paymentReferenceNo: string | null;
+  items: PublicQrOrderItemDto[];
+}
+
+export interface QrPaymentInstructionDto {
+  providerCode: string;
+  paymentId: string;
+  orderId: string;
+  orderNumber: string;
+  totalRp: number;
+  staticQrisUrl: string | null;
+  expiresAtMs: number;
+  expiresAtIso: string;
+  isDemo: boolean;
+}
+
+export interface CreateQrOrderResultDto {
+  order: PublicQrOrderSummaryDto;
+  trackingToken: string;
+  paymentInstruction: QrPaymentInstructionDto;
+}
+
+export interface MarkQrOrderResultDto {
+  order: PublicQrOrderSummaryDto;
+  alreadySubmitted?: boolean;
+  demoSettled?: boolean;
+}
+
+export interface PublicQrOrderStationStatusDto {
+  station: 'BAR' | 'KITCHEN';
+  status: KdsStatus;
+  startedAt: string | null;
+  readyAt: string | null;
+}
+
+export interface PublicQrOrderReceiptDto {
+  outletName: string;
+  outletAddress: string;
+  outletPhone: string;
+  orderNumber: string;
+  tableLabel: string | null;
+  subtotalRp: number;
+  discountRp: number;
+  serviceChargePct: number;
+  serviceChargeRp: number;
+  taxPct: number;
+  taxRp: number;
+  totalRp: number;
+  paidAt: string | null;
+  paymentMethod: PaymentMethod | null;
+}
+
+export interface PublicQrOrderTrackingDto {
+  order: PublicQrOrderSummaryDto & {
+    staticQrisUrl: string | null;
+    demoPaymentEnabled: boolean;
+  };
+  stations: PublicQrOrderStationStatusDto[];
+  receipt: PublicQrOrderReceiptDto;
+}
+
+export interface ValidateQrCouponResultDto {
+  valid: true;
+  coupon: {
+    code: string;
+    name: string;
+    discountType: 'FIXED' | 'PERCENT';
+    discountValue: number;
+    maxDiscountAmount: number | null;
+    minOrderAmount: number;
+  };
+  subtotalRp: number;
+  discountRp: number;
+  serviceChargePct: number;
+  serviceChargeRp: number;
+  taxPct: number;
+  taxRp: number;
+  totalRp: number;
+}
+
+export interface StockShortageItemDto {
+  ingredientId: string;
+  name: string;
+  neededQty: number;
+  availableQty: number;
+  baseUnit: string;
+}
+
+export const qrPublicApi = {
+  getMenu(
+    tableCode: string,
+    qrToken: string,
+    signal?: AbortSignal,
+  ): Promise<PublicQrMenuDto> {
+    const query = buildQuery({ t: qrToken });
+    return publicApiRequest<PublicQrMenuDto>(
+      `/api/qr/${encodeURIComponent(tableCode)}${query}`,
+      { signal },
+    );
+  },
+  validateCoupon(
+    tableCode: string,
+    payload: {
+      qrToken: string;
+      couponCode: string;
+      items: QrOrderItemInputDto[];
+    },
+  ): Promise<ValidateQrCouponResultDto> {
+    return publicApiRequest<ValidateQrCouponResultDto>(
+      `/api/qr/${encodeURIComponent(tableCode)}/validate-coupon`,
+      { method: 'POST', body: payload },
+    );
+  },
+  createOrder(
+    tableCode: string,
+    payload: {
+      qrToken: string;
+      customerName?: string;
+      couponCode?: string | null;
+      notes?: string;
+      items: QrOrderItemInputDto[];
+    },
+  ): Promise<CreateQrOrderResultDto> {
+    return publicApiRequest<CreateQrOrderResultDto>(
+      `/api/qr/${encodeURIComponent(tableCode)}/orders`,
+      { method: 'POST', body: payload },
+    );
+  },
+  markPaid(
+    orderId: string,
+    payload: {
+      trackingToken: string;
+      paymentProofUrl?: string | null;
+      simulateDemoPay?: boolean;
+    },
+  ): Promise<MarkQrOrderResultDto> {
+    return publicApiRequest<MarkQrOrderResultDto>(
+      `/api/qr/orders/${encodeURIComponent(orderId)}/mark-paid`,
+      { method: 'POST', body: payload },
+    );
+  },
+  trackOrder(
+    orderId: string,
+    trackingToken: string,
+    signal?: AbortSignal,
+  ): Promise<PublicQrOrderTrackingDto> {
+    const query = buildQuery({ token: trackingToken });
+    return publicApiRequest<PublicQrOrderTrackingDto>(
+      `/api/qr/orders/${encodeURIComponent(orderId)}/track${query}`,
+      { signal },
     );
   },
 };

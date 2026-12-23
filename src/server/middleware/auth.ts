@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
 import type { Role } from '../../shared/types';
+import type { RealtimeHub } from '../realtime/hub';
 import {
   getSessionUser,
   SESSION_COOKIE_NAME,
@@ -11,6 +12,7 @@ import {
 export type AppEnv = {
   Variables: {
     db: DatabaseSync;
+    realtimeHub: RealtimeHub;
     user: AuthUser;
     sessionId: string;
     sessionToken: string;

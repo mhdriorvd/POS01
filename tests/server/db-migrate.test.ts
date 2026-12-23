@@ -92,10 +92,15 @@ describe('Database migrations and seed', () => {
     ).map((c) => c.name);
     expect(formulaCols).not.toContain('batch_yield_qty');
 
+    const orderCols = (
+      db.prepare('PRAGMA table_info(orders)').all() as { name: string }[]
+    ).map((c) => c.name);
+    expect(orderCols).toContain('tracking_token_hash');
+
     const migrationCount = (
       db.prepare('SELECT COUNT(*) as c FROM _migrations').get() as { c: number }
     ).c;
-    expect(migrationCount).toBe(1);
+    expect(migrationCount).toBe(2);
 
     db.close();
   });

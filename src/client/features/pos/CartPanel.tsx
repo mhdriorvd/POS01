@@ -189,7 +189,7 @@ export function CartPanel({
         <div
           role="tablist"
           aria-label="Tipe pesanan"
-          className="grid grid-cols-3 gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1"
+          className="grid grid-cols-3 gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1"
         >
           {ORDER_TYPE_TABS.map((tab) => {
             const isSelected = orderType === tab.value;
@@ -560,8 +560,8 @@ export function CartPanel({
         </dl>
       </div>
 
-      {/* 6. Unified Footer with safe-area bottom >= 20px (AUD-01, AUD-02, AUD-08) */}
-      <div className="space-y-2 border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-sticky)]">
+      {/* 6. Unified Footer with safe-area bottom >= 20px above safe-area-inset-bottom (AUD-01, AUD-02, AUD-08) */}
+      <div className="space-y-2 border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 pb-[calc(20px+env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-sticky)]">
         <div className="grid grid-cols-3 gap-2">
           <button
             type="button"

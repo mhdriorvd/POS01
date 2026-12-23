@@ -99,7 +99,7 @@ function ReportsPlaceholder() {
   );
 }
 
-function PosGuard({
+export function PosGuard({
   user,
   checking,
   authError,

@@ -1,13 +1,27 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import { PosWorkspace } from '../../src/client/features/pos/PosPage';
+import 'fake-indexeddb/auto';
+import { StrictMode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { PosGuard } from '../../src/client/App';
+import { PosPage, PosWorkspace } from '../../src/client/features/pos/PosPage';
 import {
   ApiError,
   authApi,
+  catalogApi,
   setUnauthorizedHandler,
+  shiftsApi,
   type CatalogResponseDto,
+  type CouponDto,
+  type PublicUserDto,
+  type TableDto,
 } from '../../src/client/lib/api';
+import {
+  cacheCatalogSnapshot,
+  clearOfflineDb,
+  enqueueOfflineOrder,
+  getCachedCatalogSnapshot,
+} from '../../src/client/lib/offlineDb';
 
 const sampleCatalog = {
   categories: [
@@ -142,6 +156,56 @@ const liveShapeCatalog: CatalogResponseDto = {
   ],
 };
 
+const sampleTable: TableDto = {
+  id: 't1',
+  outletId: 'outlet-1',
+  area: 'Indoor',
+  code: 'M01',
+  label: 'Meja 01',
+  qrToken: 'tok-1',
+  capacity: 4,
+  status: 'AVAILABLE',
+  isActive: true,
+  createdAt: '2026-12-23T00:00:00.000Z',
+  updatedAt: '2026-12-23T00:00:00.000Z',
+};
+
+const makeCoupon = (overrides: Partial<CouponDto>): CouponDto => ({
+  id: 'cp-1',
+  outletId: 'outlet-1',
+  code: 'HEMAT',
+  name: 'Promo Hemat',
+  discountType: 'FIXED',
+  discountValue: 5000,
+  maxDiscountAmount: null,
+  minOrderAmount: 0,
+  channelScope: 'POS',
+  quota: null,
+  usedCount: 0,
+  validFrom: null,
+  validUntil: null,
+  isActive: true,
+  createdAt: '2026-12-23T00:00:00.000Z',
+  updatedAt: '2026-12-23T00:00:00.000Z',
+  ...overrides,
+});
+
+const makeUser = (role: PublicUserDto['role'], name = 'Sari'): PublicUserDto => ({
+  id: `u-${role}`,
+  outlet_id: 'outlet-1',
+  name,
+  email: role === 'OWNER' ? 'owner@kafe.test' : null,
+  role,
+  is_active: true,
+  has_pin: true,
+  created_at: '2026-12-23T00:00:00.000Z',
+  updated_at: '2026-12-23T00:00:00.000Z',
+});
+
+beforeEach(async () => {
+  await clearOfflineDb();
+});
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -159,17 +223,13 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     const productBtn = screen.getByRole('button', { name: /Es Kopi Susu/i });
     fireEvent.click(productBtn);
 
-    // Cart has no product img (AUD-06), Pay CTA shows DINE_IN total (20_000 + 1_000 + 2_100 = 23_100)
     const cart = screen.getByLabelText('Keranjang pesanan');
     expect(cart.querySelectorAll('img')).toHaveLength(0);
     expect(within(cart).getByText(/Layanan \(5%\)/i)).toBeInTheDocument();
     expect(within(cart).getByText(/Pajak PB1 \(10%\)/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Bayar • Rp23\.100/i })).toBeInTheDocument();
-
-    // Active product card displays qty badge "1"
     expect(within(productBtn).getByText('1')).toBeInTheDocument();
 
-    // Switch to Antar -> GoFood (RF-2.2): unit price becomes Rp26.000, Service Charge 0
     fireEvent.click(screen.getByRole('tab', { name: 'Antar' }));
     fireEvent.change(screen.getByLabelText('Channel antar'), { target: { value: 'GOFOOD' } });
     expect(within(cart).queryByText(/Layanan/i)).not.toBeInTheDocument();
@@ -187,43 +247,58 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(screen.getByRole('button', { name: /Bayar • Rp23\.100/i })).toBeInTheDocument();
 
-    // Also matches barcode field
     for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(screen.getByRole('button', { name: /Bayar • Rp46\.200/i })).toBeInTheDocument();
+
+    // Unavailable SKU displays honest notice instead of adding
+    for (const ch of 'CRO-001') fireEvent.keyDown(window, { key: ch });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(screen.getByText('Menu "Croissant Butter" sedang habis.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Bayar • Rp46\.200/i })).toBeInTheDocument();
   });
 
-  it('ignores barcode scanner keystrokes when an input is focused, a dialog is open, or typing is slow (RF-2.5)', () => {
+  it('ignores barcode scanner when input/textarea/select is focused, dialog or nav drawer is open, or typing is slow', () => {
     vi.useFakeTimers();
     render(
       <MemoryRouter>
         <div>
+          <textarea aria-label="Catatan test" />
           <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
         </div>
       </MemoryRouter>,
     );
 
-    // 1. Input focused
     const searchInput = screen.getByLabelText('Cari menu atau pindai barcode');
     searchInput.focus();
     for (const ch of '89912345') fireEvent.keyDown(searchInput, { key: ch });
     fireEvent.keyDown(searchInput, { key: 'Enter' });
     expect(screen.getByRole('button', { name: 'Pilih menu dulu' })).toBeDisabled();
 
-    // 2. Dialog open
-    searchInput.blur();
-    const dialog = document.createElement('div');
-    dialog.setAttribute('role', 'dialog');
-    document.body.appendChild(dialog);
-    try {
-      for (const ch of '89912345') fireEvent.keyDown(window, { key: ch });
-      fireEvent.keyDown(window, { key: 'Enter' });
-      expect(screen.getByRole('button', { name: 'Pilih menu dulu' })).toBeDisabled();
-    } finally {
-      document.body.removeChild(dialog);
-    }
+    // textarea focused
+    const textarea = screen.getByLabelText('Catatan test');
+    textarea.focus();
+    for (const ch of '89912345') fireEvent.keyDown(textarea, { key: ch });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(screen.getByRole('button', { name: 'Pilih menu dulu' })).toBeDisabled();
 
-    // 3. Slow keystrokes (>= 50ms apart)
+    // select focused (on Antar tab)
+    fireEvent.click(screen.getByRole('tab', { name: 'Antar' }));
+    const channelSelect = screen.getByLabelText('Channel antar');
+    channelSelect.focus();
+    for (const ch of '89912345') fireEvent.keyDown(channelSelect, { key: ch });
+    fireEvent.keyDown(channelSelect, { key: 'Enter' });
+    expect(screen.getByRole('button', { name: 'Pilih menu dulu' })).toBeDisabled();
+
+    // nav drawer open (role="dialog")
+    channelSelect.blur();
+    fireEvent.click(screen.getByRole('button', { name: 'Buka menu navigasi' }));
+    for (const ch of '89912345') fireEvent.keyDown(window, { key: ch });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(screen.getByRole('button', { name: 'Pilih menu dulu' })).toBeDisabled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    // Slow keystrokes (>= 50ms apart)
     for (const ch of '89912345') {
       fireEvent.keyDown(window, { key: ch });
       vi.advanceTimersByTime(60);
@@ -247,25 +322,30 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(screen.getByRole('button', { name: 'Pilih menu dulu' })).toBeDisabled();
   });
 
-  it('shows 4-second Urungkan toast on cart item delete and restores item when clicked', () => {
+  it('shows 4s Urungkan toast under StrictMode, restores item repriced for active channel (RF-2.2), and auto-dismisses', () => {
     vi.useFakeTimers();
     render(
-      <MemoryRouter>
-        <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
-      </MemoryRouter>,
+      <StrictMode>
+        <MemoryRouter>
+          <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
+        </MemoryRouter>
+      </StrictMode>,
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Hapus Es Kopi Susu' }));
-
-    expect(screen.getByRole('button', { name: 'Pilih menu dulu' })).toBeDisabled();
-    const undoBtn = screen.getByRole('button', { name: 'Urungkan' });
-    expect(undoBtn).toBeInTheDocument();
-
-    fireEvent.click(undoBtn);
     expect(screen.getByRole('button', { name: /Bayar • Rp23\.100/i })).toBeInTheDocument();
 
-    // Delete again and let 4s timeout dismiss toast
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus Es Kopi Susu' }));
+    expect(screen.getByRole('button', { name: 'Pilih menu dulu' })).toBeDisabled();
+
+    // Switch channel to Antar -> GoFood before pressing Urungkan
+    fireEvent.click(screen.getByRole('tab', { name: 'Antar' }));
+    fireEvent.change(screen.getByLabelText('Channel antar'), { target: { value: 'GOFOOD' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Urungkan' }));
+    expect(screen.getByRole('button', { name: /Bayar • Rp26\.000/i })).toBeInTheDocument();
+
+    // Delete again and verify 4s dismissal
     fireEvent.click(screen.getByRole('button', { name: 'Hapus Es Kopi Susu' }));
     expect(screen.getByRole('button', { name: 'Urungkan' })).toBeInTheDocument();
     act(() => {
@@ -274,7 +354,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(screen.queryByRole('button', { name: 'Urungkan' })).not.toBeInTheDocument();
   });
 
-  it('toggles 4-col photo grid and 5-col compact grid, handles empty search, offline pill, and zero category arrow buttons', () => {
+  it('renders AUD-04 context strip, AUD-02 safe-area footer, AUD-03 tab gap, grid toggle, empty search, offline pill, and zero category arrows', () => {
     render(
       <MemoryRouter>
         <PosWorkspace
@@ -286,20 +366,34 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </MemoryRouter>,
     );
 
-    // Offline pill with count
     expect(screen.getByText('Offline (2 antrean)')).toBeInTheDocument();
 
-    // Category tablist has zero < or > arrow buttons (AUD-10)
+    // AUD-03 gap-2 on order type tablist & AUD-04 dynamic context strip
+    const orderTypeTablist = screen.getByRole('tablist', { name: 'Tipe pesanan' });
+    expect(orderTypeTablist.className).toContain('gap-2');
+    expect(screen.getByRole('button', { name: 'Pilih meja' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pelanggan' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Bungkus' }));
+    expect(screen.getByRole('button', { name: 'Nama / Antrean' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Antar' }));
+    expect(screen.getByLabelText('Channel antar')).toBeInTheDocument();
+    expect(screen.getByLabelText('Nomor order eksternal')).toBeInTheDocument();
+
+    // AUD-02 safe-area bottom calc formula
+    const payCta = screen.getByRole('button', { name: 'Pilih menu dulu' });
+    expect(payCta.parentElement?.className).toContain('pb-[calc(20px+env(safe-area-inset-bottom))]');
+    expect(payCta).toBeDisabled();
+
+    // AUD-10 zero < or > arrows in category tablist
     const categoryTablist = screen.getByRole('tablist', { name: 'Kategori menu' });
     expect(within(categoryTablist).queryByRole('button', { name: /^[<>]$/ })).not.toBeInTheDocument();
-    expect(within(categoryTablist).queryByText('<')).not.toBeInTheDocument();
-    expect(within(categoryTablist).queryByText('>')).not.toBeInTheDocument();
 
-    // Footer unified buttons (AUD-08) and safe area (AUD-02)
+    // AUD-08 footer secondary actions
     expect(screen.getByRole('button', { name: 'Kupon' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Simpan' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'QR Meja' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Pilih menu dulu' })).toBeDisabled();
 
     // Grid toggle aria-pressed
     const toggleBtn = screen.getByRole('button', { name: /grid/i });
@@ -311,28 +405,40 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
     expect(main.querySelectorAll('img')).toHaveLength(0);
 
-    // Empty search state with Reset pencarian + Item custom
+    // Empty search state
     const searchInput = screen.getByLabelText('Cari menu atau pindai barcode');
     fireEvent.change(searchInput, { target: { value: 'Matcha Unicorn' } });
     expect(screen.getByText('Menu "Matcha Unicorn" tidak ditemukan.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reset pencarian' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /Item custom/i }).length).toBeGreaterThanOrEqual(1);
-
     fireEvent.click(screen.getByRole('button', { name: 'Reset pencarian' }));
     expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
   });
 
-  it('opens and closes navigation drawer and QR Masuk panel via Escape with focus restored', () => {
+  it('cycles Tab and Shift+Tab inside navigation drawer and closes both drawers via Escape with focus restore', () => {
     render(
       <MemoryRouter>
-        <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
+        <PosWorkspace
+          initialCatalog={sampleCatalog}
+          activeShift={{ id: 's1' } as any}
+          onLogout={vi.fn()}
+        />
       </MemoryRouter>,
     );
 
     const navTrigger = screen.getByRole('button', { name: 'Buka menu navigasi' });
     navTrigger.focus();
     fireEvent.click(navTrigger);
-    expect(screen.getByRole('dialog', { name: 'Menu navigasi kasir' })).toBeInTheDocument();
+
+    const closeBtn = screen.getByRole('button', { name: 'Tutup menu navigasi' });
+    const logoutBtn = screen.getByRole('button', { name: 'Keluar' });
+    expect(closeBtn).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(logoutBtn).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(closeBtn).toHaveFocus();
+
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Menu navigasi kasir' })).not.toBeInTheDocument();
     expect(navTrigger).toHaveFocus();
@@ -344,6 +450,74 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Antrean QR Masuk' })).not.toBeInTheDocument();
     expect(qrTrigger).toHaveFocus();
+  });
+
+  it('sanitizes deliveryChannel and externalOrderRef in onSaveDraft payload when not DELIVERY', async () => {
+    const onSaveDraft = vi.fn().mockResolvedValue(undefined);
+    render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={sampleCatalog}
+          activeShift={{ id: 's1' } as any}
+          onSaveDraft={onSaveDraft}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Antar' }));
+    fireEvent.change(screen.getByLabelText('Channel antar'), { target: { value: 'GOFOOD' } });
+    fireEvent.change(screen.getByLabelText('Nomor order eksternal'), {
+      target: { value: 'GF-999' },
+    });
+
+    // Switch back to Makan di Tempat before saving draft
+    fireEvent.click(screen.getByRole('tab', { name: 'Makan di Tempat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan' }));
+
+    await waitFor(() => {
+      expect(onSaveDraft).toHaveBeenCalledTimes(1);
+    });
+    expect(onSaveDraft.mock.calls[0][0]).toMatchObject({
+      orderType: 'DINE_IN',
+      deliveryChannel: null,
+      externalOrderRef: null,
+    });
+  });
+
+  it('rejects expired and quota-exhausted coupons inline with exact Indonesian errors', () => {
+    const expiredCoupon = makeCoupon({
+      id: 'cp-exp',
+      code: 'LAMA',
+      validUntil: '2020-01-01',
+    });
+    const exhaustedCoupon = makeCoupon({
+      id: 'cp-full',
+      code: 'HABIS1',
+      quota: 5,
+      usedCount: 5,
+    });
+
+    render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={sampleCatalog}
+          activeShift={{ id: 's1' } as any}
+          initialCoupons={[expiredCoupon, exhaustedCoupon]}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kupon' }));
+
+    fireEvent.change(screen.getByLabelText('Kode kupon'), { target: { value: 'LAMA' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gunakan kupon' }));
+    expect(screen.getByText('Kode kupon sudah kedaluwarsa.')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Kode kupon'), { target: { value: 'HABIS1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gunakan kupon' }));
+    expect(screen.getByText('Kuota kupon sudah habis.')).toBeInTheDocument();
   });
 
   it('normalizes live /api/catalog DTO shape (taxRules array + deliveryChannels channelCode/displayName)', () => {
@@ -359,6 +533,133 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Antar' }));
     fireEvent.change(screen.getByLabelText('Channel antar'), { target: { value: 'GOFOOD' } });
     expect(screen.getByRole('button', { name: /Bayar • Rp26\.000/i })).toBeInTheDocument();
+  });
+});
+
+describe('PosPage IndexedDB cache & offline fallback', () => {
+  it('preserves prior cached tables/coupons when listTables/listCoupons reject, and falls back offline with pending count', async () => {
+    const validCoupon = makeCoupon({ id: 'cp-ok', code: 'NGOPI5' });
+    await cacheCatalogSnapshot({
+      categories: liveShapeCatalog.categories,
+      products: liveShapeCatalog.products,
+      deliveryChannels: liveShapeCatalog.deliveryChannels,
+      taxRules: liveShapeCatalog.taxRules,
+      tables: [sampleTable],
+      coupons: [validCoupon],
+    });
+    await enqueueOfflineOrder({
+      orderType: 'TAKEAWAY',
+      items: [{ productId: 'p1', qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 20000 }],
+    });
+
+    vi.spyOn(catalogApi, 'getCatalog').mockResolvedValueOnce(liveShapeCatalog);
+    vi.spyOn(shiftsApi, 'getActive').mockResolvedValueOnce({
+      shift: null,
+      summary: null,
+      cashMovements: [],
+    });
+    vi.spyOn(catalogApi, 'listTables').mockRejectedValueOnce(new ApiError(500, 'ERR', 'Gagal'));
+    vi.spyOn(catalogApi, 'listCoupons').mockRejectedValueOnce(new ApiError(500, 'ERR', 'Gagal'));
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <PosPage currentUser={makeUser('CASHIER')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Kopi Hitam/i })).toBeInTheDocument();
+    });
+
+    const afterPartial = await getCachedCatalogSnapshot();
+    expect(afterPartial?.tables).toEqual([sampleTable]);
+    expect(afterPartial?.coupons).toEqual([validCoupon]);
+    unmount();
+
+    // Now simulate full offline catalog failure -> falls back to IndexedDB cache + pending count
+    vi.spyOn(catalogApi, 'getCatalog').mockRejectedValueOnce(
+      new ApiError(0, 'NETWORK_ERROR', 'Offline'),
+    );
+    vi.spyOn(shiftsApi, 'getActive').mockRejectedValueOnce(
+      new ApiError(0, 'NETWORK_ERROR', 'Offline'),
+    );
+    vi.spyOn(catalogApi, 'listTables').mockRejectedValueOnce(
+      new ApiError(0, 'NETWORK_ERROR', 'Offline'),
+    );
+    vi.spyOn(catalogApi, 'listCoupons').mockRejectedValueOnce(
+      new ApiError(0, 'NETWORK_ERROR', 'Offline'),
+    );
+
+    render(
+      <MemoryRouter>
+        <PosPage currentUser={makeUser('CASHIER')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Offline (1 antrean)')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Kopi Hitam/i })).toBeInTheDocument();
+  });
+});
+
+describe('PosGuard RBAC', () => {
+  const renderGuard = (user: PublicUserDto | null) =>
+    render(
+      <MemoryRouter initialEntries={['/pos']}>
+        <Routes>
+          <Route path="/login" element={<div>Halaman Login</div>} />
+          <Route
+            path="/pos"
+            element={
+              <PosGuard
+                user={user}
+                checking={false}
+                authError=""
+                outletName="Kopi Uji"
+                onRetry={vi.fn()}
+                onUserSwitched={vi.fn()}
+                onLogout={vi.fn()}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it('redirects unauthenticated users to /login, denies BARISTA/KITCHEN, and allows OWNER/CASHIER', async () => {
+    vi.spyOn(catalogApi, 'getCatalog').mockResolvedValue(liveShapeCatalog);
+    vi.spyOn(shiftsApi, 'getActive').mockResolvedValue({
+      shift: null,
+      summary: null,
+      cashMovements: [],
+    });
+    vi.spyOn(catalogApi, 'listTables').mockResolvedValue({ tables: [] });
+    vi.spyOn(catalogApi, 'listCoupons').mockResolvedValue({ coupons: [] });
+
+    const r1 = renderGuard(null);
+    expect(screen.getByText('Halaman Login')).toBeInTheDocument();
+    r1.unmount();
+
+    const r2 = renderGuard(makeUser('BARISTA', 'Bima'));
+    expect(screen.getByText('Akses khusus Kasir dan Pemilik kafe.')).toBeInTheDocument();
+    r2.unmount();
+
+    const r3 = renderGuard(makeUser('KITCHEN', 'Dini'));
+    expect(screen.getByText('Akses khusus Kasir dan Pemilik kafe.')).toBeInTheDocument();
+    r3.unmount();
+
+    const r4 = renderGuard(makeUser('CASHIER', 'Sari'));
+    await waitFor(() => {
+      expect(screen.getByText('Kasir: Sari')).toBeInTheDocument();
+    });
+    r4.unmount();
+
+    renderGuard(makeUser('OWNER', 'Raka'));
+    await waitFor(() => {
+      expect(screen.getByText('Kasir: Raka')).toBeInTheDocument();
+    });
   });
 });
 

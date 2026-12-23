@@ -14,6 +14,7 @@ import { createInventoryRoutes } from './routes/inventory';
 import { createKdsRoutes } from './routes/kds';
 import { createOrderRoutes } from './routes/orders';
 import { createPosQrRoutes, createQrRoutes } from './routes/qr';
+import { createReportRoutes } from './routes/reports';
 import { createSettingsRoutes } from './routes/settings';
 import { createShiftRoutes } from './routes/shifts';
 
@@ -52,6 +53,7 @@ export function createApp(
   app.route('/api/kds', createKdsRoutes());
   app.route('/api/qr', createQrRoutes());
   app.route('/api/pos', createPosQrRoutes());
+  app.route('/api/reports', createReportRoutes());
 
   return app;
 }

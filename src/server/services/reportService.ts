@@ -1,0 +1,1153 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type {
+  IngredientType,
+  OrderStatus,
+  OrderType,
+  PaymentMethod,
+  ProductType,
+} from '../../shared/types';
+import { parseUtcTimestampMs } from './paymentProvider';
+import { getActiveShift, getShiftSummary, type ShiftSummary } from './shiftService';
+
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+const PAID_ORDER_STATUSES: ReadonlyArray<OrderStatus> = [
+  'PAID',
+  'IN_PROGRESS',
+  'READY',
+  'COMPLETED',
+  'VOIDED',
+  'REFUNDED',
+];
+
+const ALL_PAYMENT_METHODS: ReadonlyArray<PaymentMethod> = [
+  'CASH',
+  'QRIS_POS',
+  'QRIS_TABLE',
+  'CARD',
+  'TRANSFER',
+  'GOFOOD_SETTLEMENT',
+  'GRABFOOD_SETTLEMENT',
+  'SHOPEEFOOD_SETTLEMENT',
+];
+
+export type ReportExportType =
+  | 'orders'
+  | 'products'
+  | 'inventory'
+  | 'waste'
+  | 'shifts';
+
+export class ReportError extends Error {
+  readonly status: 400 | 403 | 404 | 409;
+  readonly code: string;
+  readonly userMessage: string;
+
+  constructor(
+    status: 400 | 403 | 404 | 409,
+    code: string,
+    userMessage: string,
+    technicalMessage?: string,
+  ) {
+    super(technicalMessage ?? userMessage);
+    this.name = 'ReportError';
+    this.status = status;
+    this.code = code;
+    this.userMessage = userMessage;
+  }
+}
+
+export interface ReportDateRangeInput {
+  fromIso?: string;
+  toIso?: string;
+}
+
+export interface ResolvedReportDateRange {
+  fromIso: string;
+  toIso: string;
+  fromMs: number;
+  toMs: number;
+  dateSlug: string;
+}
+
+export interface ChannelBreakdownEntry {
+  orderCount: number;
+  subtotalRp: number;
+  totalRp: number;
+}
+
+export interface HourlyOrderBucket {
+  hour: number;
+  label: string;
+  count: number;
+  totalRp: number;
+}
+
+export interface FinancialSummary {
+  fromIso: string;
+  toIso: string;
+  orderCount: number;
+  refundCount: number;
+  grossSalesRp: number;
+  discountRp: number;
+  refundsRp: number;
+  ojolCommissionRp: number;
+  netSalesRp: number;
+  serviceChargeRp: number;
+  taxRp: number;
+  totalCogsRp: number;
+  grossProfitRp: number;
+  grossMarginPct: number;
+  byPaymentMethod: Record<PaymentMethod, number>;
+  byOrderType: Record<OrderType, ChannelBreakdownEntry>;
+  bySource: Record<'POS' | 'QR', ChannelBreakdownEntry>;
+  hourlyOrderCounts: HourlyOrderBucket[];
+}
+
+export interface ProductPerformanceItem {
+  productId: string | null;
+  productName: string;
+  productType: ProductType | 'CUSTOM';
+  qtySold: number;
+  grossSalesRp: number;
+  totalCogsRp: number;
+  grossProfitRp: number;
+  marginPct: number;
+}
+
+export interface ProductPerformanceReport {
+  fromIso: string;
+  toIso: string;
+  items: ProductPerformanceItem[];
+}
+
+export interface LowStockItem {
+  id: string;
+  sku: string;
+  name: string;
+  ingredientType: IngredientType;
+  baseUnit: string;
+  currentStock: number;
+  minStock: number;
+  deficitQty: number;
+  wacCostMicros: number;
+}
+
+export interface IngredientValuationItem {
+  id: string;
+  sku: string;
+  name: string;
+  ingredientType: IngredientType;
+  baseUnit: string;
+  currentStock: number;
+  minStock: number;
+  wacCostMicros: number;
+  valuationRp: number;
+}
+
+export interface WasteReportItem {
+  id: string;
+  ingredientId: string;
+  ingredientName: string;
+  baseUnit: string;
+  qtyLost: number;
+  unitCostMicros: number;
+  totalCostRp: number;
+  notes: string;
+  userName: string | null;
+  createdAt: string;
+}
+
+export interface OpnameReportItem {
+  id: string;
+  ingredientId: string;
+  ingredientName: string;
+  baseUnit: string;
+  systemQty: number;
+  actualQty: number;
+  diffQty: number;
+  reason: string;
+  userName: string | null;
+  createdAt: string;
+}
+
+export interface BatchProductionReportItem {
+  id: string;
+  subRecipeIngredientId: string;
+  subRecipeName: string;
+  baseUnit: string;
+  batchMultiplier: number;
+  theoreticalYield: number;
+  actualYield: number;
+  totalCostRp: number;
+  unitCostMicros: number;
+  notes: string;
+  userName: string | null;
+  createdAt: string;
+}
+
+export interface InventoryReport {
+  fromIso: string;
+  toIso: string;
+  lowStockItems: LowStockItem[];
+  totalInventoryValuationRp: number;
+  ingredientsValuation: IngredientValuationItem[];
+  wasteSummary: {
+    totalEvents: number;
+    totalCostRp: number;
+    items: WasteReportItem[];
+  };
+  opnameSummary: {
+    totalEvents: number;
+    totalAbsDiffQty: number;
+    items: OpnameReportItem[];
+  };
+  batchProductions: BatchProductionReportItem[];
+}
+
+export interface ShiftReport {
+  fromIso: string;
+  toIso: string;
+  activeShift: ShiftSummary | null;
+  shifts: ShiftSummary[];
+}
+
+interface PaidOrderRow {
+  id: string;
+  order_number: string;
+  source: 'POS' | 'QR';
+  order_type: OrderType;
+  delivery_channel: string | null;
+  customer_name: string;
+  status: OrderStatus;
+  subtotal: number;
+  discount_amount: number;
+  manual_discount_amount: number;
+  service_charge_amount: number;
+  tax_amount: number;
+  total_amount: number;
+  platform_commission_amount: number;
+  notes: string;
+  paid_at: string;
+}
+
+interface RefundRow {
+  order_id: string;
+  refund_method: PaymentMethod;
+  amount: number;
+  restock_decision: 'RESTOCK' | 'WASTE';
+  refunded_at: string;
+}
+
+interface PaymentAmountRow {
+  order_id: string;
+  method: PaymentMethod;
+  amount: number;
+}
+
+interface TopLevelItemCogsRow {
+  order_id: string;
+  line_cogs: number;
+}
+
+interface ProductPerfItemRow {
+  order_id: string;
+  product_id: string | null;
+  product_name_snapshot: string;
+  is_custom: number;
+  product_type: ProductType | null;
+  quantity: number;
+  line_total: number;
+  unit_cogs_snapshot: number;
+}
+
+interface IngredientRow {
+  id: string;
+  sku: string;
+  name: string;
+  ingredient_type: IngredientType;
+  base_unit: string;
+  current_stock: number;
+  min_stock: number;
+  wac_cost_micros: number;
+}
+
+interface WasteRow {
+  id: string;
+  ingredient_id: string;
+  ingredient_name: string;
+  base_unit: string;
+  qty_delta: number;
+  unit_cost_micros: number;
+  total_cost: number;
+  notes: string;
+  user_name: string | null;
+  created_at: string;
+}
+
+interface OpnameRow {
+  id: string;
+  ingredient_id: string;
+  ingredient_name: string;
+  base_unit: string;
+  system_qty: number;
+  actual_qty: number;
+  diff_qty: number;
+  reason: string;
+  user_name: string | null;
+  created_at: string;
+}
+
+interface BatchRow {
+  id: string;
+  sub_recipe_ingredient_id: string;
+  sub_recipe_name: string;
+  base_unit: string;
+  batch_multiplier: number;
+  theoretical_yield: number;
+  actual_yield: number;
+  total_cost: number;
+  unit_cost_micros: number;
+  notes: string;
+  user_name: string | null;
+  created_at: string;
+}
+
+function roundQty(value: number): number {
+  return Math.round(value * 1_000_000) / 1_000_000;
+}
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return (
+    dt.getUTCFullYear() === year &&
+    dt.getUTCMonth() === month - 1 &&
+    dt.getUTCDate() === day
+  );
+}
+
+function getWibDateSlugFromMs(ms: number): string {
+  const shifted = new Date(ms + WIB_OFFSET_MS);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatWibDateTime(raw: string | null | undefined): string {
+  const ms = parseUtcTimestampMs(raw);
+  if (ms === null) {
+    return '';
+  }
+  const shifted = new Date(ms + WIB_OFFSET_MS);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(shifted.getUTCDate()).padStart(2, '0');
+  const hh = String(shifted.getUTCHours()).padStart(2, '0');
+  const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
+  const ss = String(shifted.getUTCSeconds()).padStart(2, '0');
+  return `${y}-${m}-${d} ${hh}:${mm}:${ss}`;
+}
+
+function parseReportBoundaryMs(
+  raw: string,
+  edge: 'start' | 'end',
+  label: string,
+): number {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    throw new ReportError(
+      400,
+      'VALIDATION_ERROR',
+      `Parameter tanggal ${label} tidak boleh kosong.`,
+    );
+  }
+
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    if (!isValidCalendarDate(year, month, day)) {
+      throw new ReportError(
+        400,
+        'VALIDATION_ERROR',
+        `Tanggal ${label} tidak valid.`,
+      );
+    }
+    const suffix = edge === 'start' ? '00:00:00.000+07:00' : '23:59:59.999+07:00';
+    return Date.parse(`${trimmed}T${suffix}`);
+  }
+
+  const datePrefixMatch = /^(\d{4})-(\d{2})-(\d{2})[T ]/.exec(trimmed);
+  if (!datePrefixMatch) {
+    throw new ReportError(
+      400,
+      'VALIDATION_ERROR',
+      `Format tanggal ${label} tidak valid.`,
+    );
+  }
+  const year = Number(datePrefixMatch[1]);
+  const month = Number(datePrefixMatch[2]);
+  const day = Number(datePrefixMatch[3]);
+  if (!isValidCalendarDate(year, month, day)) {
+    throw new ReportError(
+      400,
+      'VALIDATION_ERROR',
+      `Tanggal ${label} tidak valid.`,
+    );
+  }
+
+  const parsedMs = parseUtcTimestampMs(trimmed);
+  if (parsedMs === null) {
+    throw new ReportError(
+      400,
+      'VALIDATION_ERROR',
+      `Format tanggal ${label} tidak valid.`,
+    );
+  }
+  return parsedMs;
+}
+
+export function resolveReportDateRange(
+  input: ReportDateRangeInput = {},
+  nowMs = Date.now(),
+): ResolvedReportDateRange {
+  const todayWibSlug = getWibDateSlugFromMs(nowMs);
+  const fromMs =
+    input.fromIso !== undefined
+      ? parseReportBoundaryMs(input.fromIso, 'start', 'awal (from)')
+      : Date.parse(`${todayWibSlug}T00:00:00.000+07:00`);
+  const toMs =
+    input.toIso !== undefined
+      ? parseReportBoundaryMs(input.toIso, 'end', 'akhir (to)')
+      : Date.parse(`${todayWibSlug}T23:59:59.999+07:00`);
+
+  if (fromMs > toMs) {
+    throw new ReportError(
+      400,
+      'VALIDATION_ERROR',
+      'Tanggal awal tidak boleh lebih besar dari tanggal akhir.',
+    );
+  }
+
+  return {
+    fromIso: new Date(fromMs).toISOString(),
+    toIso: new Date(toMs).toISOString(),
+    fromMs,
+    toMs,
+    dateSlug: getWibDateSlugFromMs(fromMs),
+  };
+}
+
+function isInRange(rawTs: string | null | undefined, fromMs: number, toMs: number): boolean {
+  const ms = parseUtcTimestampMs(rawTs);
+  return ms !== null && ms >= fromMs && ms <= toMs;
+}
+
+function loadPaidOrdersInRange(
+  db: DatabaseSync,
+  outletId: string,
+  fromMs: number,
+  toMs: number,
+): PaidOrderRow[] {
+  const statusPlaceholders = PAID_ORDER_STATUSES.map(() => '?').join(', ');
+  const rows = db
+    .prepare(
+      `SELECT
+         id, order_number, source, order_type, delivery_channel, customer_name,
+         status, subtotal, discount_amount, manual_discount_amount,
+         service_charge_amount, tax_amount, total_amount,
+         platform_commission_amount, notes, paid_at
+       FROM orders
+       WHERE outlet_id = ?
+         AND paid_at IS NOT NULL
+         AND status IN (${statusPlaceholders})
+       ORDER BY paid_at ASC, rowid ASC`,
+    )
+    .all(outletId, ...PAID_ORDER_STATUSES) as unknown as PaidOrderRow[];
+
+  return rows.filter((row) => isInRange(row.paid_at, fromMs, toMs));
+}
+
+function loadTopLevelCogsByOrder(
+  db: DatabaseSync,
+  outletId: string,
+): Map<string, number> {
+  // Filter combo_parent_item_id IS NULL so combo child COGS (already rolled up onto the parent) are never double-counted.
+  const rows = db
+    .prepare(
+      `SELECT order_id, COALESCE(SUM(unit_cogs_snapshot * quantity), 0) AS line_cogs
+       FROM order_items
+       WHERE outlet_id = ?
+         AND combo_parent_item_id IS NULL
+       GROUP BY order_id`,
+    )
+    .all(outletId) as unknown as TopLevelItemCogsRow[];
+
+  return new Map(rows.map((row) => [row.order_id, row.line_cogs]));
+}
+
+function emptyPaymentMethodMap(): Record<PaymentMethod, number> {
+  return {
+    CASH: 0,
+    QRIS_POS: 0,
+    QRIS_TABLE: 0,
+    CARD: 0,
+    TRANSFER: 0,
+    GOFOOD_SETTLEMENT: 0,
+    GRABFOOD_SETTLEMENT: 0,
+    SHOPEEFOOD_SETTLEMENT: 0,
+  };
+}
+
+function emptyBreakdownEntry(): ChannelBreakdownEntry {
+  return { orderCount: 0, subtotalRp: 0, totalRp: 0 };
+}
+
+export function getFinancialSummary(
+  db: DatabaseSync,
+  outletId: string,
+  range?: ReportDateRangeInput,
+): FinancialSummary {
+  const resolved = resolveReportDateRange(range);
+  const paidOrders = loadPaidOrdersInRange(db, outletId, resolved.fromMs, resolved.toMs);
+  const paidOrderIds = new Set(paidOrders.map((o) => o.id));
+
+  let grossSalesRp = 0;
+  let discountRp = 0;
+  let ojolCommissionRp = 0;
+  let serviceChargeRp = 0;
+  let taxRp = 0;
+
+  const byOrderType: Record<OrderType, ChannelBreakdownEntry> = {
+    DINE_IN: emptyBreakdownEntry(),
+    TAKEAWAY: emptyBreakdownEntry(),
+    DELIVERY: emptyBreakdownEntry(),
+  };
+  const bySource: Record<'POS' | 'QR', ChannelBreakdownEntry> = {
+    POS: emptyBreakdownEntry(),
+    QR: emptyBreakdownEntry(),
+  };
+  const hourlyMap = new Map<number, { count: number; totalRp: number }>();
+
+  for (const order of paidOrders) {
+    grossSalesRp += order.subtotal;
+    discountRp += order.discount_amount + order.manual_discount_amount;
+    ojolCommissionRp += order.platform_commission_amount;
+    serviceChargeRp += order.service_charge_amount;
+    taxRp += order.tax_amount;
+
+    byOrderType[order.order_type].orderCount += 1;
+    byOrderType[order.order_type].subtotalRp += order.subtotal;
+    byOrderType[order.order_type].totalRp += order.total_amount;
+
+    bySource[order.source].orderCount += 1;
+    bySource[order.source].subtotalRp += order.subtotal;
+    bySource[order.source].totalRp += order.total_amount;
+
+    const paidMs = parseUtcTimestampMs(order.paid_at);
+    if (paidMs !== null) {
+      const wibHour = new Date(paidMs + WIB_OFFSET_MS).getUTCHours();
+      const bucket = hourlyMap.get(wibHour) ?? { count: 0, totalRp: 0 };
+      bucket.count += 1;
+      bucket.totalRp += order.total_amount;
+      hourlyMap.set(wibHour, bucket);
+    }
+  }
+
+  const byPaymentMethod = emptyPaymentMethodMap();
+  if (paidOrderIds.size > 0) {
+    const paymentRows = db
+      .prepare(
+        `SELECT order_id, method, amount
+         FROM payments
+         WHERE outlet_id = ? AND status = 'PAID'`,
+      )
+      .all(outletId) as unknown as PaymentAmountRow[];
+
+    for (const payment of paymentRows) {
+      if (paidOrderIds.has(payment.order_id)) {
+        if (ALL_PAYMENT_METHODS.includes(payment.method)) {
+          byPaymentMethod[payment.method] += payment.amount;
+        }
+      }
+    }
+  }
+
+  // Refunds are attributed to their refunded_at window so closed prior days stay immutable (PRD §8.2 #8).
+  const allRefunds = db
+    .prepare(
+      `SELECT order_id, refund_method, amount, restock_decision, refunded_at
+       FROM refunds
+       WHERE outlet_id = ?`,
+    )
+    .all(outletId) as unknown as RefundRow[];
+  const refundsInRange = allRefunds.filter((r) =>
+    isInRange(r.refunded_at, resolved.fromMs, resolved.toMs),
+  );
+
+  let refundsRp = 0;
+  const restockedRefundOrderIds: string[] = [];
+  for (const refund of refundsInRange) {
+    refundsRp += refund.amount;
+    if (ALL_PAYMENT_METHODS.includes(refund.refund_method)) {
+      byPaymentMethod[refund.refund_method] -= refund.amount;
+    }
+    if (refund.restock_decision === 'RESTOCK') {
+      restockedRefundOrderIds.push(refund.order_id);
+    }
+  }
+
+  const cogsByOrder = loadTopLevelCogsByOrder(db, outletId);
+  let totalCogsRp = 0;
+  for (const order of paidOrders) {
+    totalCogsRp += cogsByOrder.get(order.id) ?? 0;
+  }
+  // WASTE refunds retain COGS because ingredients were consumed/wasted; RESTOCK refunds reverse COGS.
+  for (const refundedOrderId of restockedRefundOrderIds) {
+    totalCogsRp -= cogsByOrder.get(refundedOrderId) ?? 0;
+  }
+
+  const netSalesRp = grossSalesRp - discountRp - refundsRp - ojolCommissionRp;
+  const grossProfitRp = netSalesRp - totalCogsRp;
+  const grossMarginPct =
+    netSalesRp > 0 ? Math.round((grossProfitRp / netSalesRp) * 1000) / 10 : 0;
+
+  const hourlyOrderCounts: HourlyOrderBucket[] =
+    paidOrders.length === 0
+      ? []
+      : Array.from(hourlyMap.entries())
+          .sort((a, b) => a[0] - b[0])
+          .map(([hour, data]) => ({
+            hour,
+            label: `${String(hour).padStart(2, '0')}:00`,
+            count: data.count,
+            totalRp: data.totalRp,
+          }));
+
+  return {
+    fromIso: resolved.fromIso,
+    toIso: resolved.toIso,
+    orderCount: paidOrders.length,
+    refundCount: refundsInRange.length,
+    grossSalesRp,
+    discountRp,
+    refundsRp,
+    ojolCommissionRp,
+    netSalesRp,
+    serviceChargeRp,
+    taxRp,
+    totalCogsRp,
+    grossProfitRp,
+    grossMarginPct,
+    byPaymentMethod,
+    byOrderType,
+    bySource,
+    hourlyOrderCounts,
+  };
+}
+
+export function getProductPerformance(
+  db: DatabaseSync,
+  outletId: string,
+  range?: ReportDateRangeInput,
+): ProductPerformanceReport {
+  const resolved = resolveReportDateRange(range);
+  const paidOrders = loadPaidOrdersInRange(db, outletId, resolved.fromMs, resolved.toMs);
+  const paidOrderIds = new Set(paidOrders.map((o) => o.id));
+
+  if (paidOrderIds.size === 0) {
+    return {
+      fromIso: resolved.fromIso,
+      toIso: resolved.toIso,
+      items: [],
+    };
+  }
+
+  const itemRows = db
+    .prepare(
+      `SELECT
+         oi.order_id,
+         oi.product_id,
+         oi.product_name_snapshot,
+         oi.is_custom,
+         p.product_type,
+         oi.quantity,
+         oi.line_total,
+         oi.unit_cogs_snapshot
+       FROM order_items oi
+       LEFT JOIN products p ON p.id = oi.product_id AND p.outlet_id = oi.outlet_id
+       WHERE oi.outlet_id = ?
+         AND oi.combo_parent_item_id IS NULL`,
+    )
+    .all(outletId) as unknown as ProductPerfItemRow[];
+
+  const grouped = new Map<
+    string,
+    {
+      productId: string | null;
+      productName: string;
+      productType: ProductType | 'CUSTOM';
+      qtySold: number;
+      grossSalesRp: number;
+      totalCogsRp: number;
+    }
+  >();
+
+  for (const row of itemRows) {
+    if (!paidOrderIds.has(row.order_id)) {
+      continue;
+    }
+    const key = row.product_id
+      ? `p:${row.product_id}`
+      : `c:${row.product_name_snapshot}`;
+    const existing = grouped.get(key) ?? {
+      productId: row.product_id,
+      productName: row.product_name_snapshot,
+      productType:
+        row.is_custom === 1
+          ? 'CUSTOM'
+          : (row.product_type ?? 'REGULAR'),
+      qtySold: 0,
+      grossSalesRp: 0,
+      totalCogsRp: 0,
+    };
+    existing.qtySold += row.quantity;
+    existing.grossSalesRp += row.line_total;
+    existing.totalCogsRp += row.unit_cogs_snapshot * row.quantity;
+    grouped.set(key, existing);
+  }
+
+  const items: ProductPerformanceItem[] = Array.from(grouped.values())
+    .map((entry) => {
+      const grossProfitRp = entry.grossSalesRp - entry.totalCogsRp;
+      const marginPct =
+        entry.grossSalesRp > 0
+          ? Math.round((grossProfitRp / entry.grossSalesRp) * 1000) / 10
+          : 0;
+      return {
+        ...entry,
+        grossProfitRp,
+        marginPct,
+      };
+    })
+    .sort((a, b) => {
+      if (b.qtySold !== a.qtySold) return b.qtySold - a.qtySold;
+      if (b.grossSalesRp !== a.grossSalesRp) return b.grossSalesRp - a.grossSalesRp;
+      return a.productName.localeCompare(b.productName, 'id');
+    });
+
+  return {
+    fromIso: resolved.fromIso,
+    toIso: resolved.toIso,
+    items,
+  };
+}
+
+export function getInventoryReport(
+  db: DatabaseSync,
+  outletId: string,
+  range?: ReportDateRangeInput,
+): InventoryReport {
+  const resolved = resolveReportDateRange(range);
+
+  const ingredientRows = db
+    .prepare(
+      `SELECT
+         id, sku, name, ingredient_type, base_unit,
+         current_stock, min_stock, wac_cost_micros
+       FROM ingredients
+       WHERE outlet_id = ? AND is_active = 1
+       ORDER BY name ASC`,
+    )
+    .all(outletId) as unknown as IngredientRow[];
+
+  const ingredientsValuation: IngredientValuationItem[] = ingredientRows.map((row) => ({
+    id: row.id,
+    sku: row.sku,
+    name: row.name,
+    ingredientType: row.ingredient_type,
+    baseUnit: row.base_unit,
+    currentStock: row.current_stock,
+    minStock: row.min_stock,
+    wacCostMicros: row.wac_cost_micros,
+    valuationRp: Math.round((Math.max(0, row.current_stock) * row.wac_cost_micros) / 1000),
+  }));
+
+  const totalInventoryValuationRp = ingredientsValuation.reduce(
+    (sum, item) => sum + item.valuationRp,
+    0,
+  );
+
+  const lowStockItems: LowStockItem[] = ingredientRows
+    .filter((row) => row.current_stock <= row.min_stock)
+    .map((row) => ({
+      id: row.id,
+      sku: row.sku,
+      name: row.name,
+      ingredientType: row.ingredient_type,
+      baseUnit: row.base_unit,
+      currentStock: row.current_stock,
+      minStock: row.min_stock,
+      deficitQty: Math.max(0, roundQty(row.min_stock - row.current_stock)),
+      wacCostMicros: row.wac_cost_micros,
+    }))
+    .sort((a, b) => {
+      if (b.deficitQty !== a.deficitQty) return b.deficitQty - a.deficitQty;
+      return a.name.localeCompare(b.name, 'id');
+    });
+
+  const wasteRows = db
+    .prepare(
+      `SELECT
+         sm.id, sm.ingredient_id, i.name AS ingredient_name, i.base_unit,
+         sm.qty_delta, sm.unit_cost_micros, sm.total_cost, sm.notes,
+         u.name AS user_name, sm.created_at
+       FROM stock_movements sm
+       INNER JOIN ingredients i ON i.id = sm.ingredient_id
+       LEFT JOIN users u ON u.id = sm.user_id
+       WHERE sm.outlet_id = ? AND sm.movement_type = 'WASTE'
+       ORDER BY sm.created_at DESC, sm.rowid DESC`,
+    )
+    .all(outletId) as unknown as WasteRow[];
+
+  const wasteItems: WasteReportItem[] = wasteRows
+    .filter((row) => isInRange(row.created_at, resolved.fromMs, resolved.toMs))
+    .map((row) => ({
+      id: row.id,
+      ingredientId: row.ingredient_id,
+      ingredientName: row.ingredient_name,
+      baseUnit: row.base_unit,
+      qtyLost: roundQty(Math.abs(row.qty_delta)),
+      unitCostMicros: row.unit_cost_micros,
+      totalCostRp: Math.abs(row.total_cost),
+      notes: row.notes,
+      userName: row.user_name,
+      createdAt: row.created_at,
+    }));
+
+  const opnameRows = db
+    .prepare(
+      `SELECT
+         so.id, so.ingredient_id, i.name AS ingredient_name, i.base_unit,
+         so.system_qty, so.actual_qty, so.diff_qty, so.reason,
+         u.name AS user_name, so.created_at
+       FROM stock_opnames so
+       INNER JOIN ingredients i ON i.id = so.ingredient_id
+       LEFT JOIN users u ON u.id = so.user_id
+       WHERE so.outlet_id = ?
+       ORDER BY so.created_at DESC, so.rowid DESC`,
+    )
+    .all(outletId) as unknown as OpnameRow[];
+
+  const opnameItems: OpnameReportItem[] = opnameRows
+    .filter((row) => isInRange(row.created_at, resolved.fromMs, resolved.toMs))
+    .map((row) => ({
+      id: row.id,
+      ingredientId: row.ingredient_id,
+      ingredientName: row.ingredient_name,
+      baseUnit: row.base_unit,
+      systemQty: row.system_qty,
+      actualQty: row.actual_qty,
+      diffQty: row.diff_qty,
+      reason: row.reason,
+      userName: row.user_name,
+      createdAt: row.created_at,
+    }));
+
+  const batchRows = db
+    .prepare(
+      `SELECT
+         bp.id, bp.sub_recipe_ingredient_id, i.name AS sub_recipe_name, i.base_unit,
+         bp.batch_multiplier, bp.theoretical_yield, bp.actual_yield,
+         bp.total_cost, bp.unit_cost_micros, bp.notes,
+         u.name AS user_name, bp.created_at
+       FROM batch_productions bp
+       INNER JOIN ingredients i ON i.id = bp.sub_recipe_ingredient_id
+       LEFT JOIN users u ON u.id = bp.user_id
+       WHERE bp.outlet_id = ?
+       ORDER BY bp.created_at DESC, bp.rowid DESC`,
+    )
+    .all(outletId) as unknown as BatchRow[];
+
+  const batchProductions: BatchProductionReportItem[] = batchRows
+    .filter((row) => isInRange(row.created_at, resolved.fromMs, resolved.toMs))
+    .map((row) => ({
+      id: row.id,
+      subRecipeIngredientId: row.sub_recipe_ingredient_id,
+      subRecipeName: row.sub_recipe_name,
+      baseUnit: row.base_unit,
+      batchMultiplier: row.batch_multiplier,
+      theoreticalYield: row.theoretical_yield,
+      actualYield: row.actual_yield,
+      totalCostRp: row.total_cost,
+      unitCostMicros: row.unit_cost_micros,
+      notes: row.notes,
+      userName: row.user_name,
+      createdAt: row.created_at,
+    }));
+
+  return {
+    fromIso: resolved.fromIso,
+    toIso: resolved.toIso,
+    lowStockItems,
+    totalInventoryValuationRp,
+    ingredientsValuation,
+    wasteSummary: {
+      totalEvents: wasteItems.length,
+      totalCostRp: wasteItems.reduce((sum, item) => sum + item.totalCostRp, 0),
+      items: wasteItems,
+    },
+    opnameSummary: {
+      totalEvents: opnameItems.length,
+      totalAbsDiffQty: roundQty(
+        opnameItems.reduce((sum, item) => sum + Math.abs(item.diffQty), 0),
+      ),
+      items: opnameItems,
+    },
+    batchProductions,
+  };
+}
+
+export function getShiftReport(
+  db: DatabaseSync,
+  outletId: string,
+  range?: ReportDateRangeInput,
+): ShiftReport {
+  const resolved = resolveReportDateRange(range);
+  const active = getActiveShift(db, outletId);
+  const activeShift = active ? getShiftSummary(db, outletId, active.id) : null;
+
+  const shiftRows = db
+    .prepare(
+      `SELECT id, opened_at
+       FROM shifts
+       WHERE outlet_id = ?
+       ORDER BY opened_at DESC, rowid DESC`,
+    )
+    .all(outletId) as Array<{ id: string; opened_at: string }>;
+
+  const shifts = shiftRows
+    .filter((row) => isInRange(row.opened_at, resolved.fromMs, resolved.toMs))
+    .map((row) => getShiftSummary(db, outletId, row.id));
+
+  return {
+    fromIso: resolved.fromIso,
+    toIso: resolved.toIso,
+    activeShift,
+    shifts,
+  };
+}
+
+function formatCsvCell(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) {
+    return '';
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : '';
+  }
+
+  // Neutralize spreadsheet formula triggers including optional leading whitespace/CR/LF.
+  const needsFormulaEscape =
+    /^[\t\r]/.test(value) || /^[ \t\r\n]*[=+\-@]/.test(value);
+  if (needsFormulaEscape) {
+    return `"'${value.replace(/"/g, '""')}"`;
+  }
+
+  if (/[",\r\n]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+
+  return value;
+}
+
+export function toSafeCsv(
+  headers: string[],
+  rows: (string | number | null | undefined)[][],
+): string {
+  const headerLine = headers.map((h) => formatCsvCell(h)).join(',');
+  const dataLines = rows.map((row) => row.map((cell) => formatCsvCell(cell)).join(','));
+  return [headerLine, ...dataLines].join('\r\n');
+}
+
+export function buildReportCsv(
+  db: DatabaseSync,
+  outletId: string,
+  type: ReportExportType,
+  range?: ReportDateRangeInput,
+): { filename: string; csv: string } {
+  const resolved = resolveReportDateRange(range);
+  const filename = `pos01-${type}-${resolved.dateSlug}.csv`;
+
+  if (type === 'orders') {
+    const paidOrders = loadPaidOrdersInRange(db, outletId, resolved.fromMs, resolved.toMs);
+    const cogsByOrder = loadTopLevelCogsByOrder(db, outletId);
+    const headers = [
+      'No Order',
+      'Waktu Bayar (WIB)',
+      'Sumber',
+      'Tipe Order',
+      'Channel',
+      'Status',
+      'Pelanggan',
+      'Subtotal (Rp)',
+      'Diskon (Rp)',
+      'Service (Rp)',
+      'Pajak (Rp)',
+      'Total (Rp)',
+      'Komisi Ojol (Rp)',
+      'HPP (Rp)',
+      'Laba Kotor (Rp)',
+      'Catatan',
+    ];
+    const rows = paidOrders.map((order) => {
+      const discountTotal = order.discount_amount + order.manual_discount_amount;
+      const cogsRp = cogsByOrder.get(order.id) ?? 0;
+      const grossProfitRp =
+        order.subtotal - discountTotal - order.platform_commission_amount - cogsRp;
+      return [
+        order.order_number,
+        formatWibDateTime(order.paid_at),
+        order.source,
+        order.order_type,
+        order.delivery_channel ?? '',
+        order.status,
+        order.customer_name,
+        order.subtotal,
+        discountTotal,
+        order.service_charge_amount,
+        order.tax_amount,
+        order.total_amount,
+        order.platform_commission_amount,
+        cogsRp,
+        grossProfitRp,
+        order.notes,
+      ];
+    });
+    return { filename, csv: toSafeCsv(headers, rows) };
+  }
+
+  if (type === 'products') {
+    const perf = getProductPerformance(db, outletId, {
+      fromIso: resolved.fromIso,
+      toIso: resolved.toIso,
+    });
+    const headers = [
+      'Nama Menu',
+      'Tipe',
+      'Qty Terjual',
+      'Omzet Kotor (Rp)',
+      'Total HPP (Rp)',
+      'Laba Kotor (Rp)',
+      'Margin (%)',
+    ];
+    const rows = perf.items.map((item) => [
+      item.productName,
+      item.productType,
+      item.qtySold,
+      item.grossSalesRp,
+      item.totalCogsRp,
+      item.grossProfitRp,
+      item.marginPct,
+    ]);
+    return { filename, csv: toSafeCsv(headers, rows) };
+  }
+
+  if (type === 'inventory') {
+    const inv = getInventoryReport(db, outletId, {
+      fromIso: resolved.fromIso,
+      toIso: resolved.toIso,
+    });
+    const headers = [
+      'SKU',
+      'Nama Bahan',
+      'Tipe',
+      'Satuan',
+      'Stok Saat Ini',
+      'Stok Minimum',
+      'WAC per Satuan (micros)',
+      'Valuasi (Rp)',
+      'Status Stok',
+    ];
+    const rows = inv.ingredientsValuation.map((item) => [
+      item.sku,
+      item.name,
+      item.ingredientType,
+      item.baseUnit,
+      item.currentStock,
+      item.minStock,
+      item.wacCostMicros,
+      item.valuationRp,
+      item.currentStock <= item.minStock ? 'Menipis' : 'Aman',
+    ]);
+    return { filename, csv: toSafeCsv(headers, rows) };
+  }
+
+  if (type === 'waste') {
+    const inv = getInventoryReport(db, outletId, {
+      fromIso: resolved.fromIso,
+      toIso: resolved.toIso,
+    });
+    const headers = [
+      'Waktu (WIB)',
+      'Nama Bahan',
+      'Qty Terbuang',
+      'Satuan',
+      'Nilai Kerugian (Rp)',
+      'Catatan',
+      'Oleh',
+    ];
+    const rows = inv.wasteSummary.items.map((item) => [
+      formatWibDateTime(item.createdAt),
+      item.ingredientName,
+      item.qtyLost,
+      item.baseUnit,
+      item.totalCostRp,
+      item.notes,
+      item.userName ?? '',
+    ]);
+    return { filename, csv: toSafeCsv(headers, rows) };
+  }
+
+  const shiftReport = getShiftReport(db, outletId, {
+    fromIso: resolved.fromIso,
+    toIso: resolved.toIso,
+  });
+  const headers = [
+    'Status',
+    'Dibuka (WIB)',
+    'Ditutup (WIB)',
+    'Kasir Buka',
+    'Kasir Tutup',
+    'Kas Awal (Rp)',
+    'Penjualan Tunai (Rp)',
+    'Kas Masuk (Rp)',
+    'Kas Keluar (Rp)',
+    'Refund Tunai (Rp)',
+    'Ekspektasi Kas (Rp)',
+    'Kas Fisik (Rp)',
+    'Selisih (Rp)',
+    'Catatan',
+  ];
+  const rows = shiftReport.shifts.map((s) => [
+    s.status,
+    formatWibDateTime(s.openedAt),
+    s.closedAt ? formatWibDateTime(s.closedAt) : '',
+    s.openedByName ?? '',
+    s.closedByName ?? '',
+    s.openingCashRp,
+    s.cashSalesRp,
+    s.cashInRp,
+    s.cashOutRp,
+    s.cashRefundsRp,
+    s.expectedCashRp,
+    s.actualCashRp,
+    s.varianceRp,
+    s.notes,
+  ]);
+  return { filename, csv: toSafeCsv(headers, rows) };
+}

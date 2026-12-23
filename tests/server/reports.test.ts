@@ -1,0 +1,709 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../../src/server/app';
+import { openDb } from '../../src/server/db/client';
+import { runMigrations } from '../../src/server/db/migrate';
+import { seedDefaultOutlet } from '../../src/server/db/seed';
+import { hashSecret } from '../../src/server/lib/crypto';
+import { createSession } from '../../src/server/services/authService';
+import {
+  createCategory,
+  createProduct,
+} from '../../src/server/services/catalogService';
+import {
+  createIngredient,
+  produceBatch,
+  recordStockIn,
+  recordStockOpname,
+  recordWaste,
+  saveSubRecipeFormula,
+} from '../../src/server/services/inventoryService';
+import {
+  checkoutPosOrder,
+  saveHoldDraft,
+  voidAndRefundOrder,
+} from '../../src/server/services/orderService';
+import {
+  getFinancialSummary,
+  getInventoryReport,
+  getProductPerformance,
+  getShiftReport,
+  toSafeCsv,
+} from '../../src/server/services/reportService';
+import {
+  closeShift,
+  openShift,
+  recordCashMovement,
+} from '../../src/server/services/shiftService';
+
+function setupEnv(): {
+  db: DatabaseSync;
+  outletId: string;
+  ownerId: string;
+  cashierId: string;
+  baristaId: string;
+  kitchenId: string;
+  ownerToken: string;
+  cashierToken: string;
+  baristaToken: string;
+  kitchenToken: string;
+} {
+  const db = openDb(':memory:');
+  runMigrations(db);
+  const { outletId, ownerId } = seedDefaultOutlet(db, {
+    ownerEmail: 'owner@kafe.local',
+    ownerPassword: 'password123',
+    ownerPin: '1234',
+  });
+
+  const cashierId = 'user-cashier-1';
+  const baristaId = 'user-barista-1';
+  const kitchenId = 'user-kitchen-1';
+
+  const insertUser = db.prepare(
+    `INSERT INTO users (id, outlet_id, name, email, password_hash, pin_hash, role, is_active)
+     VALUES (?, ?, ?, NULL, NULL, ?, ?, 1)`,
+  );
+  insertUser.run(cashierId, outletId, 'Kasir Satu', hashSecret('5678'), 'CASHIER');
+  insertUser.run(baristaId, outletId, 'Barista Satu', hashSecret('9012'), 'BARISTA');
+  insertUser.run(kitchenId, outletId, 'Dapur Satu', hashSecret('3456'), 'KITCHEN');
+
+  return {
+    db,
+    outletId,
+    ownerId,
+    cashierId,
+    baristaId,
+    kitchenId,
+    ownerToken: createSession(db, ownerId, outletId).token,
+    cashierToken: createSession(db, cashierId, outletId).token,
+    baristaToken: createSession(db, baristaId, outletId).token,
+    kitchenToken: createSession(db, kitchenId, outletId).token,
+  };
+}
+
+function getTodayWibDateSlug(): string {
+  const shifted = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV safety (RF-4.4)', () => {
+  it('keeps historical HPP immutable after later WAC hikes, separates GoFood settlement + commission, and avoids Combo double-counting', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    openShift(db, outletId, ownerId, 100_000);
+
+    const coffee = createIngredient(db, outletId, {
+      name: 'Kopi',
+      sku: 'K1',
+      ingredientType: 'RAW',
+      baseUnit: 'g',
+      minStock: 100,
+    });
+    const roti = createIngredient(db, outletId, {
+      name: 'Roti',
+      sku: 'R1',
+      ingredientType: 'RAW',
+      baseUnit: 'pcs',
+      minStock: 5,
+    });
+    // Kopi: Rp200/g => 20g = Rp4.000; Roti: Rp5.000/pcs => 1pcs = Rp5.000
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: coffee.id,
+      qtyBase: 1000,
+      totalCostRp: 200_000,
+    });
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: roti.id,
+      qtyBase: 20,
+      totalCostRp: 100_000,
+    });
+
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const americano = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Americano',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20_000,
+      channelPrices: [{ channelCode: 'GOFOOD', overridePriceRp: 26_000 }],
+      baseRecipe: [{ ingredientId: coffee.id, qty: 20 }],
+    });
+    const croissant = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Croissant',
+      productType: 'REGULAR',
+      station: 'KITCHEN',
+      priceRp: 18_000,
+      baseRecipe: [{ ingredientId: roti.id, qty: 1 }],
+    });
+    const combo = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Paket Pagi',
+      productType: 'COMBO',
+      station: 'NONE',
+      priceRp: 35_000,
+      comboItems: [
+        { productId: americano.id, qty: 1 },
+        { productId: croissant.id, qty: 1 },
+      ],
+    });
+
+    // GoFood order: subtotal 26.000, 20% commission = 5.200, COGS = 4.000
+    checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'DELIVERY',
+      deliveryChannel: 'GOFOOD',
+      externalOrderRef: 'GF-100',
+      items: [{ productId: americano.id, qty: 1 }],
+      payments: [{ method: 'GOFOOD_SETTLEMENT', amountRp: 26_000 }],
+    });
+
+    // Combo takeaway order: subtotal 35.000, PB1 10% = 3.500, total = 38.500, COGS = 4.000 + 5.000 = 9.000
+    const comboResult = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      items: [{ productId: combo.id, qty: 1 }],
+      payments: [{ method: 'QRIS_POS', amountRp: 38_500 }],
+    });
+    expect(comboResult.order.totalCogsSnapshot).toBe(9_000);
+
+    // Draft order must NOT be included in financial reports
+    saveHoldDraft(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      items: [{ productId: americano.id, qty: 2 }],
+    });
+
+    // RF-4.1: Later purchase doubles coffee price to ~Rp202+/g (let's make sure WAC hikes substantially)
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: coffee.id,
+      qtyBase: 2000,
+      totalCostRp: 1_000_000,
+    });
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: roti.id,
+      qtyBase: 50,
+      totalCostRp: 500_000,
+    });
+
+    const summary = getFinancialSummary(db, outletId, {
+      fromIso: '2020-01-01T00:00:00.000Z',
+      toIso: '2030-01-01T00:00:00.000Z',
+    });
+
+    expect(summary.orderCount).toBe(2);
+    expect(summary.refundCount).toBe(0);
+    expect(summary.grossSalesRp).toBe(61_000);
+    expect(summary.discountRp).toBe(0);
+    expect(summary.refundsRp).toBe(0);
+    expect(summary.ojolCommissionRp).toBe(5_200);
+    expect(summary.serviceChargeRp).toBe(0);
+    expect(summary.taxRp).toBe(3_500);
+    expect(summary.netSalesRp).toBe(55_800); // 61.000 - 5.200
+    expect(summary.totalCogsRp).toBe(13_000); // 4.000 + 9.000 (no combo double count, immutable snapshot)
+    expect(summary.grossProfitRp).toBe(42_800); // 55.800 - 13.000
+    expect(summary.grossMarginPct).toBe(76.7); // round(42800/55800 * 1000) / 10
+    expect(summary.byPaymentMethod.GOFOOD_SETTLEMENT).toBe(26_000);
+    expect(summary.byPaymentMethod.QRIS_POS).toBe(38_500);
+    expect(summary.byPaymentMethod.CASH).toBe(0);
+    expect(summary.byPaymentMethod.GRABFOOD_SETTLEMENT).toBe(0);
+    expect(summary.byPaymentMethod.SHOPEEFOOD_SETTLEMENT).toBe(0);
+    expect(summary.byOrderType.DELIVERY).toEqual({
+      orderCount: 1,
+      subtotalRp: 26_000,
+      totalRp: 26_000,
+    });
+    expect(summary.byOrderType.TAKEAWAY).toEqual({
+      orderCount: 1,
+      subtotalRp: 35_000,
+      totalRp: 38_500,
+    });
+    expect(summary.byOrderType.DINE_IN).toEqual({
+      orderCount: 0,
+      subtotalRp: 0,
+      totalRp: 0,
+    });
+    expect(summary.bySource.POS).toEqual({
+      orderCount: 2,
+      subtotalRp: 61_000,
+      totalRp: 64_500,
+    });
+    expect(summary.bySource.QR).toEqual({
+      orderCount: 0,
+      subtotalRp: 0,
+      totalRp: 0,
+    });
+
+    // Product performance must NOT double-count combo child rows
+    const perf = getProductPerformance(db, outletId, {
+      fromIso: '2020-01-01T00:00:00.000Z',
+      toIso: '2030-01-01T00:00:00.000Z',
+    });
+    expect(perf.items).toHaveLength(2);
+    const comboPerf = perf.items.find((i) => i.productId === combo.id);
+    const americanoPerf = perf.items.find((i) => i.productId === americano.id);
+    expect(comboPerf).toMatchObject({
+      productName: 'Paket Pagi',
+      productType: 'COMBO',
+      qtySold: 1,
+      grossSalesRp: 35_000,
+      totalCogsRp: 9_000,
+      grossProfitRp: 26_000,
+      marginPct: 74.3,
+    });
+    expect(americanoPerf).toMatchObject({
+      productName: 'Americano',
+      productType: 'REGULAR',
+      qtySold: 1,
+      grossSalesRp: 26_000,
+      totalCogsRp: 4_000,
+      grossProfitRp: 22_000,
+      marginPct: 84.6,
+    });
+  });
+
+  it('keeps prior-day reports immutable on cross-day refunds and differentiates RESTOCK vs WASTE COGS', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    openShift(db, outletId, ownerId, 100_000);
+
+    const coffee = createIngredient(db, outletId, {
+      name: 'Kopi',
+      sku: 'K1',
+      ingredientType: 'RAW',
+      baseUnit: 'g',
+      minStock: 10,
+    });
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: coffee.id,
+      qtyBase: 500,
+      totalCostRp: 100_000, // Rp200/g
+    });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const menu = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Latte',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20_000,
+      baseRecipe: [{ ingredientId: coffee.id, qty: 20 }], // COGS = Rp4.000
+    });
+
+    // Order 1 paid Day 1 with CASH (takeaway: 20.000 + 2.000 PB1 = 22.000)
+    const o1 = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      items: [{ productId: menu.id, qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 22_000 }],
+    });
+    // Backdate Order 1 to Day 1: 2026-12-01 03:15:00 UTC (= 10:15 WIB)
+    db.prepare(`UPDATE orders SET paid_at = '2026-12-01 03:15:00' WHERE id = ?`).run(
+      o1.order.id,
+    );
+
+    // Order 2 paid Day 1 with QRIS_TABLE (subtotal 20.000, total 22.000)
+    const o2 = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      items: [{ productId: menu.id, qty: 1 }],
+      payments: [{ method: 'QRIS_TABLE', amountRp: 22_000 }],
+    });
+    db.prepare(`UPDATE orders SET paid_at = '2026-12-01 03:45:00' WHERE id = ?`).run(
+      o2.order.id,
+    );
+
+    // Refund Order 1 on Day 2 with RESTOCK (reverses COGS on Day 2)
+    voidAndRefundOrder(db, outletId, ownerId, o1.order.id, {
+      ownerPin: '1234',
+      reason: 'Pelanggan batal esok hari',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'CASH',
+    });
+    db.prepare(
+      `UPDATE refunds SET refunded_at = '2026-12-02 04:00:00' WHERE order_id = ?`,
+    ).run(o1.order.id);
+
+    // Refund Order 2 on Day 2 with WASTE via CASH (retains COGS, reduces CASH on Day 2)
+    voidAndRefundOrder(db, outletId, ownerId, o2.order.id, {
+      ownerPin: '1234',
+      reason: 'Minuman tumpah',
+      restockDecision: 'WASTE',
+      refundMethod: 'CASH',
+    });
+    db.prepare(
+      `UPDATE refunds SET refunded_at = '2026-12-02 05:00:00' WHERE order_id = ?`,
+    ).run(o2.order.id);
+
+    const day1 = getFinancialSummary(db, outletId, {
+      fromIso: '2026-12-01T00:00:00.000+07:00',
+      toIso: '2026-12-01T23:59:59.999+07:00',
+    });
+    expect(day1.orderCount).toBe(2);
+    expect(day1.refundCount).toBe(0);
+    expect(day1.grossSalesRp).toBe(40_000);
+    expect(day1.refundsRp).toBe(0);
+    expect(day1.netSalesRp).toBe(40_000);
+    expect(day1.totalCogsRp).toBe(8_000);
+    expect(day1.byPaymentMethod.CASH).toBe(22_000);
+    expect(day1.byPaymentMethod.QRIS_TABLE).toBe(22_000);
+    // 03:15 and 03:45 UTC = 10:xx WIB
+    expect(day1.hourlyOrderCounts).toEqual([
+      { hour: 10, label: '10:00', count: 2, totalRp: 44_000 },
+    ]);
+
+    const day2 = getFinancialSummary(db, outletId, {
+      fromIso: '2026-12-02T00:00:00.000+07:00',
+      toIso: '2026-12-02T23:59:59.999+07:00',
+    });
+    expect(day2.orderCount).toBe(0);
+    expect(day2.refundCount).toBe(2);
+    expect(day2.grossSalesRp).toBe(0);
+    expect(day2.refundsRp).toBe(44_000);
+    expect(day2.netSalesRp).toBe(-44_000);
+    // Only o1 (RESTOCK, Rp4.000) reverses COGS; o2 (WASTE) keeps COGS
+    expect(day2.totalCogsRp).toBe(-4_000);
+    expect(day2.byPaymentMethod.CASH).toBe(-44_000);
+    expect(day2.byPaymentMethod.QRIS_TABLE).toBe(0);
+    expect(day2.hourlyOrderCounts).toEqual([]);
+
+    // Both days combined: RESTOCK order COGS cancels to 0, WASTE order COGS stays 4.000
+    const combined = getFinancialSummary(db, outletId, {
+      fromIso: '2026-12-01T00:00:00.000+07:00',
+      toIso: '2026-12-02T23:59:59.999+07:00',
+    });
+    expect(combined.totalCogsRp).toBe(4_000);
+    expect(combined.byPaymentMethod.CASH).toBe(-22_000);
+    expect(combined.byPaymentMethod.QRIS_TABLE).toBe(22_000);
+  });
+
+  it('returns honest zeros and empty hourlyOrderCounts on a fresh outlet', () => {
+    const { db, outletId } = setupEnv();
+    const summary = getFinancialSummary(db, outletId, {
+      fromIso: '2026-12-01T00:00:00.000+07:00',
+      toIso: '2026-12-01T23:59:59.999+07:00',
+    });
+    expect(summary.orderCount).toBe(0);
+    expect(summary.grossSalesRp).toBe(0);
+    expect(summary.netSalesRp).toBe(0);
+    expect(summary.totalCogsRp).toBe(0);
+    expect(summary.grossProfitRp).toBe(0);
+    expect(summary.grossMarginPct).toBe(0);
+    expect(summary.hourlyOrderCounts).toEqual([]);
+    expect(Object.values(summary.byPaymentMethod).every((v) => v === 0)).toBe(
+      true,
+    );
+  });
+
+  it('excludes DRAFT, AWAITING_PAYMENT, AWAITING_VERIFICATION, and CANCELLED orders', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    const cat = createCategory(db, outletId, { name: 'Teh', sortOrder: 1 });
+    const tea = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Teh',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 10_000,
+    });
+
+    saveHoldDraft(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      items: [{ productId: tea.id, qty: 1 }],
+    });
+    for (const status of [
+      'AWAITING_PAYMENT',
+      'AWAITING_VERIFICATION',
+      'CANCELLED',
+    ]) {
+      db.prepare(
+        `INSERT INTO orders (id, outlet_id, order_number, source, order_type, status, subtotal, total_amount, paid_at)
+         VALUES (?, ?, ?, 'QR', 'DINE_IN', ?, 10000, 10000, NULL)`,
+      ).run(`ord-${status}`, outletId, `QR-${status}`, status);
+    }
+
+    const summary = getFinancialSummary(db, outletId, {
+      fromIso: '2020-01-01T00:00:00.000Z',
+      toIso: '2030-01-01T00:00:00.000Z',
+    });
+    expect(summary.orderCount).toBe(0);
+    expect(summary.grossSalesRp).toBe(0);
+  });
+
+  it('computes inventory valuation, low-stock items, waste, opname, and batch production reports', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    const sugar = createIngredient(db, outletId, {
+      name: 'Gula Pasir',
+      sku: 'G1',
+      ingredientType: 'RAW',
+      baseUnit: 'g',
+      minStock: 200,
+    });
+    const inactive = createIngredient(db, outletId, {
+      name: 'Sirup Lama',
+      sku: 'OLD1',
+      ingredientType: 'RAW',
+      baseUnit: 'ml',
+      minStock: 500,
+      isActive: false,
+    });
+    const syrup = createIngredient(db, outletId, {
+      name: 'Simple Syrup',
+      sku: 'SR1',
+      ingredientType: 'SUB_RECIPE',
+      baseUnit: 'ml',
+      minStock: 500,
+      subRecipeYieldQty: 1000,
+    });
+
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: sugar.id,
+      qtyBase: 1000,
+      totalCostRp: 20_000, // Rp20/g
+    });
+    saveSubRecipeFormula(db, outletId, syrup.id, {
+      yieldQty: 1000,
+      lines: [{ ingredientId: sugar.id, qty: 500 }],
+    });
+    produceBatch(db, outletId, ownerId, {
+      subRecipeId: syrup.id,
+      batchMultiplier: 1,
+      actualYieldQty: 1000,
+      note: 'Batch pagi',
+    });
+    // Now sugar = 500g (Rp10.000), syrup = 1000ml (Rp10.000)
+    recordWaste(db, outletId, ownerId, {
+      ingredientId: sugar.id,
+      qtyBase: 100,
+      reason: 'Tumpah',
+      note: '+cek formula',
+    });
+    // Sugar = 400g; opname drops it to 150g (low stock <= 200!)
+    recordStockOpname(db, outletId, ownerId, {
+      items: [{ ingredientId: sugar.id, physicalStock: 150, note: 'Selisih timbangan' }],
+    });
+
+    const report = getInventoryReport(db, outletId, {
+      fromIso: '2020-01-01T00:00:00.000Z',
+      toIso: '2030-01-01T00:00:00.000Z',
+    });
+
+    expect(inactive.isActive).toBe(false);
+    expect(report.lowStockItems).toHaveLength(1);
+    expect(report.lowStockItems[0]).toMatchObject({
+      id: sugar.id,
+      currentStock: 150,
+      minStock: 200,
+      deficitQty: 50,
+    });
+    // 150g * Rp20 = 3.000 + 1000ml * Rp10 = 10.000 => 13.000
+    expect(report.totalInventoryValuationRp).toBe(13_000);
+    expect(report.wasteSummary.totalEvents).toBe(1);
+    expect(report.wasteSummary.totalCostRp).toBe(2_000);
+    expect(report.opnameSummary.totalEvents).toBe(1);
+    expect(report.opnameSummary.items[0].diffQty).toBe(-250);
+    expect(report.batchProductions).toHaveLength(1);
+    expect(report.batchProductions[0]).toMatchObject({
+      subRecipeIngredientId: syrup.id,
+      subRecipeName: 'Simple Syrup',
+      actualYield: 1000,
+      totalCostRp: 10_000,
+      notes: 'Batch pagi',
+    });
+  });
+
+  it('reports active shift live summary and immutable closed shift variance in range', () => {
+    const { db, outletId, ownerId, cashierId } = setupEnv();
+    const s1 = openShift(db, outletId, cashierId, 100_000);
+    recordCashMovement(db, outletId, cashierId, {
+      type: 'CASH_IN',
+      amountRp: 50_000,
+      note: 'Modal tambahan',
+    });
+    closeShift(db, outletId, cashierId, 145_000, 'Kurang Rp5.000');
+
+    const s2 = openShift(db, outletId, ownerId, 200_000);
+
+    const report = getShiftReport(db, outletId, {
+      fromIso: '2020-01-01T00:00:00.000Z',
+      toIso: '2030-01-01T00:00:00.000Z',
+    });
+    expect(report.activeShift?.id).toBe(s2.id);
+    expect(report.activeShift?.openingCashRp).toBe(200_000);
+    expect(report.shifts).toHaveLength(2);
+    const closed = report.shifts.find((s) => s.id === s1.id);
+    expect(closed).toMatchObject({
+      status: 'CLOSED',
+      expectedCashRp: 150_000,
+      actualCashRp: 145_000,
+      varianceRp: -5_000,
+      openedByName: 'Kasir Satu',
+      closedByName: 'Kasir Satu',
+    });
+  });
+
+  it('neutralizes spreadsheet formula prefixes and quotes RFC-4180 cells in CSV (RF-4.4)', () => {
+    const csv = toSafeCsv(
+      ['Catatan', 'Total', 'Info'],
+      [
+        ['=SUM(A1:A2)', 26_000, 'normal'],
+        ['+1234', -500, null],
+        ['-50', 0, undefined],
+        ['@cmd', 100, '  =CMD("x")'],
+        ['\t=1+1', 200, '\r=2+2'],
+        ['Halo, "Dunia"\nBaris 2', 300, 'Biasa'],
+      ],
+    );
+
+    const lines = csv.split('\r\n');
+    expect(lines[0]).toBe('Catatan,Total,Info');
+    expect(lines[1]).toBe("\"'=SUM(A1:A2)\",26000,normal");
+    expect(lines[2]).toBe("\"'+1234\",-500,");
+    expect(lines[3]).toBe("\"'-50\",0,");
+    expect(lines[4]).toBe("\"'@cmd\",100,\"'  =CMD(\"\"x\"\")\"");
+    expect(lines[5]).toBe("\"'\t=1+1\",200,\"'\r=2+2\"");
+    expect(csv).toContain('"Halo, ""Dunia""\nBaris 2",300,Biasa');
+  });
+});
+
+describe('Reports HTTP API RBAC, outlet isolation, validation, and CSV download', () => {
+  it('enforces OWNER-only RBAC and returns 401/403 appropriately', async () => {
+    const { db, cashierToken, baristaToken, kitchenToken, ownerToken } =
+      setupEnv();
+    const app = createApp(db);
+
+    const endpoints = [
+      '/api/reports/summary',
+      '/api/reports/products',
+      '/api/reports/inventory',
+      '/api/reports/shifts',
+      '/api/reports/export.csv?type=orders',
+    ];
+
+    for (const url of endpoints) {
+      const unauth = await app.request(url);
+      expect(unauth.status).toBe(401);
+
+      for (const token of [cashierToken, baristaToken, kitchenToken]) {
+        const denied = await app.request(url, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        expect(denied.status).toBe(403);
+      }
+
+      const ok = await app.request(url, {
+        headers: { Authorization: `Bearer ${ownerToken}` },
+      });
+      expect(ok.status).toBe(200);
+    }
+  });
+
+  it('isolates report data by outlet and validates date range + CSV export type', async () => {
+    const { db, outletId, ownerId, ownerToken } = setupEnv();
+    const app = createApp(db);
+    openShift(db, outletId, ownerId, 50_000);
+
+    // Secondary outlet with order & note
+    db.prepare(
+      `INSERT INTO outlets (id, name, address, phone, language)
+       VALUES ('outlet-b', 'Kafe Cabang B', '', '', 'id')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO orders (id, outlet_id, order_number, source, order_type, status, subtotal, total_amount, paid_at)
+       VALUES ('ord-b-1', 'outlet-b', 'POS-B1', 'POS', 'TAKEAWAY', 'PAID', 99000, 99000, datetime('now'))`,
+    ).run();
+
+    // Primary outlet order with formula-injection customer note
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const menu = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Espresso',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 15_000,
+    });
+    checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      customerName: '@tamu',
+      notes: '=CMD("calc")',
+      items: [{ productId: menu.id, qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 16_500 }],
+    });
+
+    const summaryRes = await app.request('/api/reports/summary', {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    expect(summaryRes.status).toBe(200);
+    const summaryJson = (await summaryRes.json()) as {
+      orderCount: number;
+      grossSalesRp: number;
+    };
+    expect(summaryJson.orderCount).toBe(1);
+    expect(summaryJson.grossSalesRp).toBe(15_000);
+
+    // Export CSV orders: verify headers + formula neutralization (RF-4.4)
+    const csvRes = await app.request('/api/reports/export.csv?type=orders', {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    expect(csvRes.headers.get('cache-control')).toBe('no-store');
+    expect(csvRes.headers.get('content-disposition')).toBe(
+      `attachment; filename="pos01-orders-${getTodayWibDateSlug()}.csv"`,
+    );
+    const csvText = await csvRes.text();
+    expect(csvText).toContain('"\'@tamu"');
+    expect(csvText).toContain('"\'=CMD(""calc"")"');
+    expect(csvText).not.toContain('POS-B1');
+
+    // Other valid export types (including RF-4.4 waste formula sanitization)
+    const sugar = createIngredient(db, outletId, {
+      name: 'Gula',
+      sku: 'G-CSV',
+      ingredientType: 'RAW',
+      baseUnit: 'g',
+      minStock: 10,
+    });
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: sugar.id,
+      qtyBase: 100,
+      totalCostRp: 5_000,
+    });
+    recordWaste(db, outletId, ownerId, {
+      ingredientId: sugar.id,
+      qtyBase: 10,
+      reason: '+123',
+      note: 'Tumpah =1+1',
+    });
+
+    const wasteCsvRes = await app.request('/api/reports/export.csv?type=waste', {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    expect(wasteCsvRes.status).toBe(200);
+    const wasteCsvText = await wasteCsvRes.text();
+    expect(wasteCsvText).toContain('"\'+123');
+
+    for (const type of ['products', 'inventory', 'shifts']) {
+      const res = await app.request(`/api/reports/export.csv?type=${type}`, {
+        headers: { Authorization: `Bearer ${ownerToken}` },
+      });
+      expect(res.status).toBe(200);
+    }
+
+    // Invalid export type
+    const badType = await app.request('/api/reports/export.csv?type=unknown', {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    expect(badType.status).toBe(400);
+
+    // Invalid date strings / impossible date / inverted range
+    for (const qs of [
+      'from=bukan-tanggal',
+      'to=2026-02-30',
+      'from=2026-12-10&to=2026-12-01',
+    ]) {
+      const badDate = await app.request(`/api/reports/summary?${qs}`, {
+        headers: { Authorization: `Bearer ${ownerToken}` },
+      });
+      expect(badDate.status).toBe(400);
+      const body = (await badDate.json()) as { code: string; error: string };
+      expect(body.code).toBe('VALIDATION_ERROR');
+      expect(body.error.length).toBeGreaterThan(0);
+    }
+  });
+});

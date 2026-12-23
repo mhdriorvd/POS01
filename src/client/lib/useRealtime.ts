@@ -40,12 +40,13 @@ export function useRealtime(
         if (!handler) {
           return;
         }
+        let parsed: unknown;
         try {
-          const parsed: unknown = JSON.parse(evt.data);
-          handler(parsed);
+          parsed = JSON.parse(evt.data);
         } catch {
-          // Ignore malformed JSON payloads so the stream stays alive.
+          return; // Ignore malformed JSON payloads so the stream stays alive.
         }
+        handler(parsed);
       };
       source.addEventListener(name, listener as EventListener);
       current.set(name, listener);

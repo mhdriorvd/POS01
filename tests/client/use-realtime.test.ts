@@ -183,4 +183,28 @@ describe('useRealtime hook', () => {
     expect(FakeEventSource.instances).toHaveLength(4);
     expect(FakeEventSource.instances[3].closed).toBe(true);
   });
+
+  it('ignores malformed JSON without swallowing errors thrown by consumer handlers', () => {
+    const boom = new Error('handler failure');
+    const handler = vi.fn(() => {
+      throw boom;
+    });
+
+    renderHook(() =>
+      useRealtime('/api/events?channel=pos', {
+        'order.updated': handler,
+      }),
+    );
+
+    const es = FakeEventSource.instances[0];
+    act(() => es.emitOpen());
+
+    expect(() => es.emitMessage('order.updated', '{bad-json')).not.toThrow();
+    expect(handler).not.toHaveBeenCalled();
+
+    expect(() =>
+      es.emitMessage('order.updated', JSON.stringify({ orderId: 'o2' })),
+    ).toThrow(boom);
+    expect(handler).toHaveBeenCalledWith({ orderId: 'o2' });
+  });
 });

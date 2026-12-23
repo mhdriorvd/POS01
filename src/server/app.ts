@@ -12,6 +12,7 @@ import { createCatalogRoutes } from './routes/catalog';
 import { createEventRoutes } from './routes/events';
 import { createInventoryRoutes } from './routes/inventory';
 import { createOrderRoutes } from './routes/orders';
+import { createPosQrRoutes, createQrRoutes } from './routes/qr';
 import { createSettingsRoutes } from './routes/settings';
 import { createShiftRoutes } from './routes/shifts';
 
@@ -47,6 +48,8 @@ export function createApp(
   app.route('/api/settings', createSettingsRoutes());
   app.route('/api/shifts', createShiftRoutes());
   app.route('/api/orders', createOrderRoutes(sharedLimiter));
+  app.route('/api/qr', createQrRoutes());
+  app.route('/api/pos', createPosQrRoutes());
 
   return app;
 }

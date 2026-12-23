@@ -1,0 +1,945 @@
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { CheckoutModal } from '../../src/client/features/pos/CheckoutModal';
+import { CustomItemModal } from '../../src/client/features/pos/CustomItemModal';
+import { DraftsModal } from '../../src/client/features/pos/DraftsModal';
+import { PosWorkspace, syncOfflineOutboxBatched } from '../../src/client/features/pos/PosPage';
+import { ShiftModal } from '../../src/client/features/pos/ShiftModal';
+import { SwitchPinModal } from '../../src/client/features/pos/SwitchPinModal';
+import { TablePickerModal } from '../../src/client/features/pos/TablePickerModal';
+import { VariantComboModal } from '../../src/client/features/pos/VariantComboModal';
+import { VoidRefundModal } from '../../src/client/features/pos/VoidRefundModal';
+import type { NormalizedPosProduct } from '../../src/client/features/pos/CatalogPanel';
+import {
+  ApiError,
+  authApi,
+  ordersApi,
+  type OrderRecordDto,
+  type ShiftDto,
+  type ShiftSummaryDto,
+  type TableDto,
+} from '../../src/client/lib/api';
+import {
+  clearOfflineDb,
+  enqueueOfflineOrder,
+  getPendingOfflineOrders,
+} from '../../src/client/lib/offlineDb';
+
+const sampleTables: TableDto[] = [
+  {
+    id: 't1',
+    outletId: 'outlet-1',
+    area: 'Indoor',
+    code: 'M01',
+    label: 'Meja 01',
+    qrToken: 'tok-1',
+    capacity: 4,
+    status: 'AVAILABLE',
+    isActive: true,
+    createdAt: '2026-12-23T00:00:00.000Z',
+    updatedAt: '2026-12-23T00:00:00.000Z',
+  },
+  {
+    id: 't2',
+    outletId: 'outlet-1',
+    area: 'Indoor',
+    code: 'M02',
+    label: 'Meja 02',
+    qrToken: 'tok-2',
+    capacity: 2,
+    status: 'OCCUPIED',
+    isActive: true,
+    createdAt: '2026-12-23T00:00:00.000Z',
+    updatedAt: '2026-12-23T00:00:00.000Z',
+  },
+  {
+    id: 't3',
+    outletId: 'outlet-1',
+    area: 'Outdoor',
+    code: 'T01',
+    label: 'Teras 01',
+    qrToken: 'tok-3',
+    capacity: 4,
+    status: 'AVAILABLE',
+    isActive: true,
+    createdAt: '2026-12-23T00:00:00.000Z',
+    updatedAt: '2026-12-23T00:00:00.000Z',
+  },
+];
+
+const sampleDrinkProduct: NormalizedPosProduct = {
+  id: 'p-latte',
+  categoryId: 'c1',
+  sku: 'LAT-01',
+  barcode: null,
+  name: 'Caffe Latte',
+  description: 'Espresso dan susu',
+  imageUrl: null,
+  productType: 'REGULAR',
+  station: 'BAR',
+  priceRp: 28000,
+  isAvailable: true,
+  manualAvailableOverride: false,
+  unavailableVariantIds: ['v-oat'],
+  channelPrices: { GOFOOD: 34000 },
+  channelOverrides: {},
+  variantGroups: [
+    {
+      id: 'vg-milk',
+      name: 'Pilihan Susu',
+      isRequired: true,
+      isMultiSelect: false,
+      sortOrder: 1,
+      variants: [
+        {
+          id: 'v-fresh',
+          name: 'Fresh Milk',
+          priceDeltaRp: 0,
+          isDefault: true,
+          sortOrder: 1,
+          isActive: true,
+          isAvailable: true,
+          rules: [],
+        },
+        {
+          id: 'v-oat',
+          name: 'Oat Milk',
+          priceDeltaRp: 6000,
+          isDefault: false,
+          sortOrder: 2,
+          isActive: true,
+          isAvailable: false,
+          rules: [],
+        },
+        {
+          id: 'v-soy',
+          name: 'Soy Milk',
+          priceDeltaRp: 4000,
+          isDefault: false,
+          sortOrder: 3,
+          isActive: true,
+          isAvailable: true,
+          rules: [],
+        },
+      ],
+    },
+    {
+      id: 'vg-top',
+      name: 'Topping',
+      isRequired: false,
+      isMultiSelect: true,
+      sortOrder: 2,
+      variants: [
+        {
+          id: 'v-shot',
+          name: 'Extra Shot',
+          priceDeltaRp: 5000,
+          isDefault: false,
+          sortOrder: 1,
+          isActive: true,
+          isAvailable: true,
+          rules: [],
+        },
+      ],
+    },
+  ],
+  comboItems: [],
+  sortOrder: 1,
+};
+
+const sampleSnackProduct: NormalizedPosProduct = {
+  id: 'p-roti',
+  categoryId: 'c2',
+  sku: 'ROT-01',
+  barcode: null,
+  name: 'Roti Bakar',
+  description: 'Roti panggang',
+  imageUrl: null,
+  productType: 'REGULAR',
+  station: 'KITCHEN',
+  priceRp: 18000,
+  isAvailable: true,
+  manualAvailableOverride: false,
+  unavailableVariantIds: [],
+  channelPrices: {},
+  channelOverrides: {},
+  variantGroups: [],
+  comboItems: [],
+  sortOrder: 2,
+};
+
+const sampleComboProduct: NormalizedPosProduct = {
+  id: 'p-combo',
+  categoryId: 'c1',
+  sku: 'CMB-01',
+  barcode: null,
+  name: 'Paket Pagi',
+  description: '2 Latte + 1 Roti Bakar',
+  imageUrl: null,
+  productType: 'COMBO',
+  station: 'NONE',
+  priceRp: 60000,
+  isAvailable: true,
+  manualAvailableOverride: false,
+  unavailableVariantIds: [],
+  channelPrices: {},
+  channelOverrides: {},
+  variantGroups: [],
+  comboItems: [
+    {
+      productId: 'p-latte',
+      componentName: 'Caffe Latte',
+      componentStation: 'BAR',
+      qty: 2,
+      allowVariantSelection: true,
+      sortOrder: 1,
+    },
+    {
+      productId: 'p-roti',
+      componentName: 'Roti Bakar',
+      componentStation: 'KITCHEN',
+      qty: 1,
+      allowVariantSelection: false,
+      sortOrder: 2,
+    },
+  ],
+  sortOrder: 3,
+};
+
+const sampleActiveShift: ShiftDto = {
+  id: 'shift-1',
+  outletId: 'outlet-1',
+  openedByUserId: 'u1',
+  closedByUserId: null,
+  openingCashRp: 300000,
+  expectedCashRp: null,
+  actualCashRp: null,
+  varianceRp: null,
+  notes: '',
+  status: 'OPEN',
+  openedAt: '2026-12-23T01:00:00.000Z',
+  closedAt: null,
+};
+
+const sampleShiftSummary: ShiftSummaryDto = {
+  ...sampleActiveShift,
+  cashSalesRp: 150000,
+  cashInRp: 50000,
+  cashOutRp: 20000,
+  cashRefundsRp: 10000,
+  expectedCashRp: 470000,
+  openedByName: 'Budi',
+  closedByName: null,
+};
+
+const sampleDraft: OrderRecordDto = {
+  id: 'draft-1',
+  outletId: 'outlet-1',
+  orderNumber: '#D-001',
+  offlineClientId: null,
+  source: 'POS',
+  orderType: 'DINE_IN',
+  deliveryChannel: null,
+  externalOrderRef: null,
+  tableId: 't1',
+  shiftId: null,
+  cashierId: 'u1',
+  customerName: 'Rina',
+  queueNumber: null,
+  status: 'DRAFT',
+  subtotalRp: 28000,
+  discountRp: 0,
+  couponId: null,
+  serviceChargePct: 5,
+  serviceChargeRp: 1400,
+  taxPct: 10,
+  taxRp: 2940,
+  totalRp: 32340,
+  platformCommissionPct: 0,
+  platformCommissionRp: 0,
+  notes: 'Jangan lupa tisu',
+  paidAt: null,
+  completedAt: null,
+  createdAt: '2026-12-23T02:00:00.000Z',
+  updatedAt: '2026-12-23T02:05:00.000Z',
+  items: [
+    {
+      id: 'di-1',
+      orderId: 'draft-1',
+      productId: 'p-latte',
+      comboParentItemId: null,
+      isCustom: false,
+      productName: 'Caffe Latte',
+      station: 'BAR',
+      qty: 1,
+      unitPriceRp: 28000,
+      variantTotalDeltaRp: 0,
+      lineTotalRp: 28000,
+      notes: 'Less Sugar',
+      variants: [
+        {
+          id: 'div-1',
+          variantId: 'v-fresh',
+          groupName: 'Pilihan Susu',
+          name: 'Fresh Milk',
+          priceDeltaRp: 0,
+        },
+      ],
+    },
+  ],
+  payments: [],
+  refund: null,
+};
+
+describe('POS CheckoutModal & VoidRefundModal', () => {
+  it('computes Uang pas + quick cash tender buttons and displays exact change', () => {
+    const onConfirm = vi.fn();
+    render(
+      <CheckoutModal
+        open
+        totalRp={124950}
+        orderType="DINE_IN"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Uang pas/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rp130.000' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rp200.000' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rp150.000' }));
+    expect(screen.getByText('Rp25.050')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    expect(onConfirm).toHaveBeenCalledWith([
+      { method: 'CASH', amountRp: 124950, tenderRp: 150000 },
+    ]);
+  });
+
+  it('supports split payment up to 2 tenders and rejects mismatched total', () => {
+    const onConfirm = vi.fn();
+    render(
+      <CheckoutModal
+        open
+        totalRp={100000}
+        orderType="DINE_IN"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Bayar terpisah/i }));
+
+    fireEvent.change(screen.getByLabelText('Nominal metode 1 (Rp)'), {
+      target: { value: '60000' },
+    });
+    fireEvent.change(screen.getByLabelText('Nominal metode 2 (Rp)'), {
+      target: { value: '30000' },
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/harus sama dengan/i);
+    expect(screen.getByRole('button', { name: /Selesaikan pembayaran/i })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Nominal metode 2 (Rp)'), {
+      target: { value: '40000' },
+    });
+    fireEvent.change(screen.getByLabelText('Metode pembayaran 2'), {
+      target: { value: 'CARD' },
+    });
+    fireEvent.change(screen.getByLabelText('No. referensi EDC metode 2'), {
+      target: { value: 'EDC-99' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    expect(onConfirm).toHaveBeenCalledWith([
+      { method: 'CASH', amountRp: 60000, tenderRp: 60000 },
+      { method: 'CARD', amountRp: 40000, referenceNo: 'EDC-99' },
+    ]);
+  });
+
+  it('disables QRIS_POS and TRANSFER when offline while keeping CASH, CARD, and ojol settlement enabled', () => {
+    render(
+      <CheckoutModal
+        open
+        totalRp={50000}
+        orderType="DINE_IN"
+        isOnline={false}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /QRIS Statis/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Transfer Bank/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Tunai$/i })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /Kartu Debit\/Kredit/i })).not.toBeDisabled();
+    expect(screen.getByText(/Mode offline aktif/i)).toBeInTheDocument();
+  });
+
+  it('auto-selects GOFOOD_SETTLEMENT for GoFood delivery orders', () => {
+    const onConfirm = vi.fn();
+    render(
+      <CheckoutModal
+        open
+        totalRp={65000}
+        orderType="DELIVERY"
+        deliveryChannel="GOFOOD"
+        isOnline={false}
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /Settlement GoFood/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    expect(onConfirm).toHaveBeenCalledWith([
+      { method: 'GOFOOD_SETTLEMENT', amountRp: 65000 },
+    ]);
+  });
+
+  it('handles Rp0 coupon-discounted orders by submitting an empty payments array', () => {
+    const onConfirm = vi.fn();
+    render(
+      <CheckoutModal
+        open
+        totalRp={0}
+        orderType="TAKEAWAY"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    expect(screen.getByText(/Total tagihan Rp0/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pesanan Rp0/i }));
+    expect(onConfirm).toHaveBeenCalledWith([]);
+  });
+
+  it('requires Owner PIN and explicit Restock vs Waste choice on VoidRefundModal', () => {
+    const onSubmit = vi.fn();
+    render(
+      <VoidRefundModal
+        open
+        orderNumber="#001"
+        totalRp={46200}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('PIN Owner / Supervisor'), {
+      target: { value: '1234' },
+    });
+    fireEvent.change(screen.getByLabelText('Alasan pembatalan'), {
+      target: { value: 'Salah input' },
+    });
+    fireEvent.click(screen.getByLabelText(/Sudah dibuat \(catat sebagai Waste\)/i));
+    fireEvent.click(screen.getByRole('button', { name: /Konfirmasi batal & refund/i }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ ownerPin: '1234', restockDecision: 'WASTE' }),
+    );
+  });
+
+  it('disables VoidRefundModal offline and blocks CASH refund without an active shift', () => {
+    const { rerender } = render(
+      <VoidRefundModal
+        open
+        orderNumber="#002"
+        totalRp={30000}
+        isOnline={false}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText(/Pembatalan dan refund memerlukan koneksi internet/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Konfirmasi batal & refund/i })).toBeDisabled();
+
+    rerender(
+      <VoidRefundModal
+        open
+        orderNumber="#002"
+        totalRp={30000}
+        isOnline
+        hasActiveShift={false}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Shift kasir belum dibuka/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Konfirmasi batal & refund/i })).toBeDisabled();
+  });
+});
+
+describe('POS ShiftModal', () => {
+  it('disables Buka/Tutup shift and Kas Masuk/Keluar when offline with clear Indonesian reason', () => {
+    render(
+      <ShiftModal
+        open
+        isOnline={false}
+        activeShift={sampleActiveShift}
+        shiftSummary={sampleShiftSummary}
+        cashMovements={[]}
+        onClose={vi.fn()}
+        onOpenShift={vi.fn()}
+        onRecordCashMovement={vi.fn()}
+        onCloseShift={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Buka\/Tutup shift dan kas masuk\/keluar memerlukan koneksi internet/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Kas masuk \/ keluar/i }));
+    expect(screen.getByRole('button', { name: /Catat kas/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Tutup shift/i }));
+    expect(screen.getByRole('button', { name: /Tutup shift dan cetak/i })).toBeDisabled();
+  });
+
+  it('displays cash summary, records CASH_IN, and previews live variance on close shift', async () => {
+    const onRecordCashMovement = vi.fn().mockResolvedValue(undefined);
+    const onCloseShift = vi.fn().mockResolvedValue({
+      ...sampleActiveShift,
+      status: 'CLOSED',
+      expectedCashRp: 470000,
+      actualCashRp: 465000,
+      varianceRp: -5000,
+    });
+
+    render(
+      <ShiftModal
+        open
+        isOnline
+        activeShift={sampleActiveShift}
+        shiftSummary={sampleShiftSummary}
+        cashMovements={[]}
+        onClose={vi.fn()}
+        onOpenShift={vi.fn()}
+        onRecordCashMovement={onRecordCashMovement}
+        onCloseShift={onCloseShift}
+      />,
+    );
+
+    expect(screen.getByText('Rp300.000')).toBeInTheDocument();
+    expect(screen.getByText('Rp470.000')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Kas masuk \/ keluar/i }));
+    fireEvent.change(screen.getByLabelText('Nominal (Rp)'), { target: { value: '25000' } });
+    fireEvent.change(screen.getByLabelText('Catatan'), { target: { value: 'Tukar receh' } });
+    fireEvent.click(screen.getByRole('button', { name: /Catat kas masuk/i }));
+    await waitFor(() => {
+      expect(onRecordCashMovement).toHaveBeenCalledWith({
+        type: 'CASH_IN',
+        amountRp: 25000,
+        note: 'Tukar receh',
+      });
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Tutup shift/i }));
+    fireEvent.change(screen.getByLabelText('Kas fisik di laci (Rp)'), {
+      target: { value: '465000' },
+    });
+    expect(screen.getByText(/Kurang Rp5\.000/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Tutup shift dan cetak/i }));
+    await waitFor(() => {
+      expect(onCloseShift).toHaveBeenCalledWith(465000, '');
+    });
+  });
+});
+
+describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, DraftsModal', () => {
+  it('disables unavailable variants and supports 1-tap preset notes and combo component deltas', () => {
+    const productsById = new Map<string, NormalizedPosProduct>([
+      [sampleDrinkProduct.id, sampleDrinkProduct],
+      [sampleSnackProduct.id, sampleSnackProduct],
+      [sampleComboProduct.id, sampleComboProduct],
+    ]);
+    const onSave = vi.fn();
+
+    const { rerender } = render(
+      <VariantComboModal
+        open
+        product={sampleDrinkProduct}
+        productsById={productsById}
+        orderType="DINE_IN"
+        deliveryChannel={null}
+        channelMarkupPct={0}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+
+    const oatBtn = screen.getByRole('button', { name: /Oat Milk/i });
+    expect(oatBtn).toBeDisabled();
+    expect(within(oatBtn).getByText('Habis')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Soy Milk/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Less Sugar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pisah saus' }));
+    fireEvent.click(screen.getByRole('button', { name: /Tambah ke keranjang/i }));
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variantsDeltaRp: 4000,
+        notes: 'Less Sugar, Pisah saus',
+        qty: 1,
+      }),
+    );
+
+    onSave.mockClear();
+    rerender(
+      <VariantComboModal
+        open
+        product={sampleComboProduct}
+        productsById={productsById}
+        orderType="DINE_IN"
+        deliveryChannel={null}
+        channelMarkupPct={0}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+
+    expect(screen.getByText('Bar')).toBeInTheDocument();
+    expect(screen.getByText('Dapur')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Oat Milk/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Soy Milk/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Tambah ke keranjang/i }));
+
+    // Combo qty of Caffe Latte is 2, so +Rp4.000 * 2 = +Rp8.000
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variantsDeltaRp: 8000,
+        comboSelections: expect.arrayContaining([
+          expect.objectContaining({
+            componentProductId: 'p-latte',
+            variantIds: ['v-soy'],
+          }),
+        ]),
+      }),
+    );
+  });
+
+  it('groups tables by area, renders Kosong/Terisi/Dipilih, and allows clearing selection', () => {
+    const onSelect = vi.fn();
+    render(
+      <TablePickerModal
+        open
+        tables={sampleTables}
+        selectedTable={sampleTables[0]}
+        onSelect={onSelect}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Indoor')).toBeInTheDocument();
+    expect(screen.getByText('Outdoor')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: /Meja 01/i })).getByText('Dipilih')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: /Meja 02/i })).getByText('Terisi')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: /Teras 01/i })).getByText('Kosong')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lepas meja' }));
+    expect(onSelect).toHaveBeenCalledWith(null);
+  });
+
+  it('adds custom items with station and price from CustomItemModal', () => {
+    const onAdd = vi.fn();
+    render(<CustomItemModal open onClose={vi.fn()} onAdd={onAdd} />);
+
+    fireEvent.change(screen.getByLabelText('Nama item custom'), {
+      target: { value: 'Sirup Ekstra' },
+    });
+    fireEvent.change(screen.getByLabelText('Harga satuan (Rp)'), {
+      target: { value: '7000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Dapur' }));
+    fireEvent.change(screen.getByLabelText('Catatan item (opsional)'), {
+      target: { value: 'Tanpa botol' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Tambah ke keranjang/i }));
+
+    expect(onAdd).toHaveBeenCalledWith({
+      name: 'Sirup Ekstra',
+      unitPriceRp: 7000,
+      station: 'KITCHEN',
+      notes: 'Tanpa botol',
+    });
+  });
+
+  it('switches cashier via SwitchPinModal and handles error + offline state', async () => {
+    const onSwitched = vi.fn();
+    const switchSpy = vi.spyOn(authApi, 'switchPin');
+    switchSpy.mockRejectedValueOnce(new ApiError(401, 'INVALID_PIN', 'PIN kasir tidak sesuai.'));
+    switchSpy.mockResolvedValueOnce({
+      token: 'tok-2',
+      expiresAt: '2026-12-24T00:00:00.000Z',
+      user: {
+        id: 'u2',
+        outlet_id: 'outlet-1',
+        name: 'Sari',
+        email: null,
+        role: 'CASHIER',
+        is_active: true,
+        has_pin: true,
+        created_at: '2026-12-23T00:00:00.000Z',
+        updated_at: '2026-12-23T00:00:00.000Z',
+      },
+    });
+
+    const { rerender } = render(
+      <SwitchPinModal
+        open
+        activeCashierName="Budi"
+        isOnline={false}
+        onClose={vi.fn()}
+        onSwitched={onSwitched}
+      />,
+    );
+    expect(screen.getByText(/memerlukan koneksi internet/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ganti kasir' })).toBeDisabled();
+
+    rerender(
+      <SwitchPinModal
+        open
+        activeCashierName="Budi"
+        isOnline
+        onClose={vi.fn()}
+        onSwitched={onSwitched}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '1' }));
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: '3' }));
+    fireEvent.click(screen.getByRole('button', { name: '4' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ganti kasir' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('PIN kasir tidak sesuai.');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '5' }));
+    fireEvent.click(screen.getByRole('button', { name: '6' }));
+    fireEvent.click(screen.getByRole('button', { name: '7' }));
+    fireEvent.click(screen.getByRole('button', { name: '8' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ganti kasir' }));
+
+    await waitFor(() => {
+      expect(onSwitched).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sari' }));
+    });
+  });
+
+  it('resumes and deletes drafts with inline confirmation and offline guard in DraftsModal', async () => {
+    const fetchDrafts = vi.fn().mockResolvedValue({ drafts: [sampleDraft] });
+    const deleteDraft = vi.fn().mockResolvedValue({ ok: true, id: 'draft-1' });
+    const onResumeDraft = vi.fn();
+
+    const { rerender } = render(
+      <DraftsModal
+        open
+        isOnline={false}
+        onClose={vi.fn()}
+        onResumeDraft={onResumeDraft}
+        fetchDrafts={fetchDrafts}
+        deleteDraft={deleteDraft}
+      />,
+    );
+    expect(screen.getByText(/memerlukan koneksi internet/i)).toBeInTheDocument();
+    expect(fetchDrafts).not.toHaveBeenCalled();
+
+    rerender(
+      <DraftsModal
+        open
+        isOnline
+        onClose={vi.fn()}
+        onResumeDraft={onResumeDraft}
+        fetchDrafts={fetchDrafts}
+        deleteDraft={deleteDraft}
+      />,
+    );
+
+    expect(await screen.findByText('#D-001')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Lanjutkan' }));
+    expect(onResumeDraft).toHaveBeenCalledWith(sampleDraft);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus draf' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, hapus' }));
+    await waitFor(() => {
+      expect(deleteDraft).toHaveBeenCalledWith('draft-1');
+    });
+  });
+});
+
+describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
+  beforeEach(async () => {
+    await clearOfflineDb();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('opens VariantComboModal for variant/combo products, opens CheckoutModal on Bayar, and enqueues #OFF-001 offline', async () => {
+    render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={{
+            categories: [{ id: 'c1', name: 'Kopi', sortOrder: 1 }],
+            products: [sampleDrinkProduct, sampleSnackProduct, sampleComboProduct],
+            deliveryChannels: [
+              { code: 'GOFOOD', name: 'GoFood', defaultMarkupPct: 25, commissionPct: 20 },
+            ],
+            taxRules: {
+              DINE_IN: { serviceChargePct: 5, taxPct: 10, taxIncludesService: true },
+              TAKEAWAY: { serviceChargePct: 0, taxPct: 10, taxIncludesService: true },
+              DELIVERY: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+            },
+          }}
+          activeShift={sampleActiveShift}
+          shiftSummary={sampleShiftSummary}
+          initialTables={sampleTables}
+          isOnlineOverride={false}
+          outletName="Kopi Nusantara"
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
+    const variantDialog = screen.getByRole('dialog');
+    expect(within(variantDialog).getByRole('button', { name: /Oat Milk/i })).toBeDisabled();
+    fireEvent.click(within(variantDialog).getByRole('button', { name: /Tambah ke keranjang/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp32\.340/i }));
+    const checkoutDialog = screen.getByRole('dialog');
+    expect(within(checkoutDialog).getByRole('button', { name: /QRIS Statis/i })).toBeDisabled();
+
+    fireEvent.click(within(checkoutDialog).getByRole('button', { name: 'Rp50.000' }));
+    expect(within(checkoutDialog).getByText('Rp17.660')).toBeInTheDocument();
+    fireEvent.click(within(checkoutDialog).getByRole('button', { name: /Selesaikan pembayaran/i }));
+
+    expect(await screen.findByText('#OFF-001')).toBeInTheDocument();
+    expect(screen.getByText('Rp17.660')).toBeInTheDocument();
+
+    const pending = await getPendingOfflineOrders();
+    expect(pending).toHaveLength(1);
+    expect(pending[0].localOrderNumber).toBe('#OFF-001');
+    expect(pending[0].payments).toEqual([
+      { method: 'CASH', amountRp: 32340, tenderRp: 50000, cashReceivedRp: 50000 },
+    ]);
+  });
+
+  it('opens VariantComboModal for combo product and completes online checkout with receipt modal', async () => {
+    const checkoutSpy = vi.spyOn(ordersApi, 'checkout').mockResolvedValueOnce({
+      order: {
+        ...sampleDraft,
+        id: 'ord-1',
+        orderNumber: '#001',
+        status: 'PAID',
+        subtotalRp: 68000,
+        serviceChargeRp: 3400,
+        taxRp: 7140,
+        totalRp: 78540,
+        payments: [
+          {
+            id: 'pay-1',
+            orderId: 'ord-1',
+            method: 'CASH',
+            amountRp: 78540,
+            cashReceivedRp: 100000,
+            cashChangeRp: 21460,
+            referenceNo: null,
+            provider: 'MANUAL',
+            providerRef: null,
+            status: 'PAID',
+            confirmedByUserId: 'u1',
+            paidAt: '2026-12-23T02:10:00.000Z',
+          },
+        ],
+      },
+      kdsTickets: [],
+      printJobs: [],
+      hasStockAnomaly: false,
+      negativeStockIngredients: [],
+    });
+
+    render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={{
+            categories: [{ id: 'c1', name: 'Kopi', sortOrder: 1 }],
+            products: [sampleDrinkProduct, sampleSnackProduct, sampleComboProduct],
+            deliveryChannels: [],
+            taxRules: {
+              DINE_IN: { serviceChargePct: 5, taxPct: 10, taxIncludesService: true },
+              TAKEAWAY: { serviceChargePct: 0, taxPct: 10, taxIncludesService: true },
+              DELIVERY: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+            },
+          }}
+          activeShift={sampleActiveShift}
+          shiftSummary={sampleShiftSummary}
+          initialTables={sampleTables}
+          isOnlineOverride
+          outletName="Kopi Nusantara"
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Paket Pagi/i }));
+    const comboDialog = screen.getByRole('dialog');
+    fireEvent.click(within(comboDialog).getByRole('button', { name: /Soy Milk/i }));
+    fireEvent.click(within(comboDialog).getByRole('button', { name: /Tambah ke keranjang/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp78\.540/i }));
+    const checkoutDialog = screen.getByRole('dialog');
+    fireEvent.click(within(checkoutDialog).getByRole('button', { name: 'Rp100.000' }));
+    fireEvent.click(within(checkoutDialog).getByRole('button', { name: /Selesaikan pembayaran/i }));
+
+    expect(await screen.findByText('#001')).toBeInTheDocument();
+    expect(screen.getByText('Rp21.460')).toBeInTheDocument();
+    expect(checkoutSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderType: 'DINE_IN',
+        payments: [
+          { method: 'CASH', amountRp: 78540, tenderRp: 100000, cashReceivedRp: 100000 },
+        ],
+      }),
+    );
+    expect(screen.getByRole('button', { name: 'Pilih menu dulu' })).toBeDisabled();
+  });
+
+  it('chunks offline outbox sync requests to at most 100 orders per call', async () => {
+    for (let i = 0; i < 105; i += 1) {
+      await enqueueOfflineOrder({
+        orderType: 'TAKEAWAY',
+        items: [{ productId: 'p-roti', qty: 1 }],
+        payments: [{ method: 'CASH', amountRp: 19800, tenderRp: 20000, cashReceivedRp: 20000 }],
+      });
+    }
+
+    const batchSizes: number[] = [];
+    const syncSpy = vi.spyOn(ordersApi, 'syncOffline').mockImplementation(async (batch) => {
+      batchSizes.push(batch.length);
+      return {
+        results: batch.map((order) => ({
+          offlineClientId: order.offlineClientId,
+          localOrderNumber: order.localOrderNumber,
+          ok: true,
+          duplicate: false,
+          hasStockAnomaly: false,
+        })),
+      };
+    });
+
+    const result = await syncOfflineOutboxBatched();
+    expect(syncSpy).toHaveBeenCalledTimes(2);
+    expect(batchSizes).toEqual([100, 5]);
+    expect(result).toEqual({ syncedCount: 105, failedCount: 0 });
+    expect(await getPendingOfflineOrders()).toHaveLength(0);
+  });
+});

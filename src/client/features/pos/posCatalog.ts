@@ -5,11 +5,19 @@ import type {
   ComboItemDto,
   CouponDto,
   DeliveryChannelDto,
+  OrderItemDto,
+  OrderItemInputDto,
+  OrderRecordDto,
   TaxRuleDto,
   VariantGroupDto,
 } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
-import type { NormalizedDeliveryChannel, PosCartItem, SelectedCartVariant } from './CartPanel';
+import type {
+  NormalizedDeliveryChannel,
+  PosCartItem,
+  SelectedCartVariant,
+  SelectedComboComponent,
+} from './CartPanel';
 import type { NormalizedPosCategory, NormalizedPosProduct } from './CatalogPanel';
 
 export interface PosFixtureDeliveryChannel {
@@ -310,4 +318,96 @@ export function validateCouponForPos(
       minSubtotalRp: coupon.minOrderAmount,
     },
   };
+}
+
+export function toOrderItemInputs(items: PosCartItem[]): OrderItemInputDto[] {
+  return items.map((item) => ({
+    productId: item.productId,
+    isCustom: item.isCustom,
+    name: item.isCustom ? item.name : undefined,
+    unitPriceRp: item.isCustom ? item.unitPriceRp : undefined,
+    station: item.isCustom ? item.station : undefined,
+    qty: item.qty,
+    variantIds: item.selectedVariants.map((v) => v.variantId),
+    comboSelections:
+      item.comboSelections.length > 0
+        ? item.comboSelections.map((c) => ({
+            componentProductId: c.componentProductId,
+            variantIds: c.variantIds,
+          }))
+        : undefined,
+    notes: item.notes.trim() || undefined,
+  }));
+}
+
+export function orderRecordToCartItems(
+  draft: OrderRecordDto,
+  productsById: Map<string, NormalizedPosProduct>,
+): PosCartItem[] {
+  const childrenByParent = new Map<string, OrderItemDto[]>();
+  const topLevel: OrderItemDto[] = [];
+
+  for (const item of draft.items) {
+    if (item.comboParentItemId) {
+      const list = childrenByParent.get(item.comboParentItemId) ?? [];
+      list.push(item);
+      childrenByParent.set(item.comboParentItemId, list);
+    } else {
+      topLevel.push(item);
+    }
+  }
+
+  return topLevel.map((item) => {
+    const product = item.productId ? productsById.get(item.productId) : undefined;
+    const variantGroupByVariantId = new Map<string, string>();
+    if (product) {
+      for (const group of product.variantGroups) {
+        for (const variant of group.variants) {
+          variantGroupByVariantId.set(variant.id, group.id);
+        }
+      }
+    }
+
+    const selectedVariants: SelectedCartVariant[] = item.variants
+      .filter((v): v is typeof v & { variantId: string } => Boolean(v.variantId))
+      .map((v) => ({
+        groupId: variantGroupByVariantId.get(v.variantId) ?? '',
+        groupName: v.groupName,
+        variantId: v.variantId,
+        name: v.name,
+        priceDeltaRp: v.priceDeltaRp,
+      }));
+
+    const children = childrenByParent.get(item.id) ?? [];
+    const comboSelections: SelectedComboComponent[] = children.map((child) => {
+      const compQtyPerParent = item.qty > 0 ? Math.max(1, Math.round(child.qty / item.qty)) : 1;
+      const compDelta =
+        child.variants.reduce((sum, v) => sum + v.priceDeltaRp, 0) * compQtyPerParent;
+      return {
+        componentProductId: child.productId ?? '',
+        componentName: child.productName,
+        variantIds: child.variants
+          .map((v) => v.variantId)
+          .filter((id): id is string => Boolean(id)),
+        variantLabels: child.variants.map((v) => v.name),
+        priceDeltaRp: compDelta,
+      };
+    });
+
+    return {
+      lineId: createLineId(),
+      productId: item.productId,
+      isCustom: item.isCustom,
+      name: item.productName,
+      sku: product?.sku ?? null,
+      station: item.station,
+      baseUnitPriceRp: product?.priceRp ?? item.unitPriceRp,
+      unitPriceRp: item.unitPriceRp,
+      qty: item.qty,
+      selectedVariants,
+      comboSelections,
+      variantsDeltaRp: item.variantTotalDeltaRp,
+      notes: item.notes,
+    };
+  });
 }

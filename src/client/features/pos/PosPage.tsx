@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  ArrowsClockwise,
   CashRegister,
   ClockCounterClockwise,
   FloppyDisk,
@@ -14,15 +15,20 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 import { calculateOrderTotals, resolveUnitPriceRp } from '../../../shared/pricing';
-import type { DeliveryChannelCode, OrderType } from '../../../shared/types';
+import type { DeliveryChannelCode, OrderType, PaymentMethod } from '../../../shared/types';
 import {
   ApiError,
   catalogApi,
   ordersApi,
   shiftsApi,
+  type CashMovementDto,
+  type CashMovementType,
   type CatalogResponseDto,
   type CouponDto,
+  type OfflineOrderSyncItemDto,
+  type OrderPaymentInputDto,
   type OrderRecordDto,
+  type PaidOrderResultDto,
   type PublicUserDto,
   type ShiftDto,
   type ShiftSummaryDto,
@@ -31,18 +37,31 @@ import {
 import { formatRupiah } from '../../lib/format';
 import {
   cacheCatalogSnapshot,
+  enqueueOfflineOrder,
+  flushOfflineOutbox,
   getCachedCatalogSnapshot,
   getPendingOfflineOrders,
+  type FlushOfflineOutboxResult,
+  type SyncAck,
 } from '../../lib/offlineDb';
 import { CartPanel, type PosCartItem, type SelectedCartVariant } from './CartPanel';
 import { CatalogPanel, type NormalizedPosProduct } from './CatalogPanel';
+import {
+  CheckoutModal,
+  PAYMENT_METHOD_LABELS,
+  type CheckoutPaymentSubmission,
+} from './CheckoutModal';
+import { CustomItemModal, type CustomItemSubmission } from './CustomItemModal';
+import { DraftsModal } from './DraftsModal';
 import { PosDrawer } from './PosDrawer';
-import { PosInlineModals } from './PosInlineModals';
+import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
 import {
   createLineId,
   normalizeCatalog,
+  orderRecordToCartItems,
   pickDefaultVariants,
   repriceCartItems,
+  toOrderItemInputs,
   validateCouponForPos,
   type AppliedPosCoupon,
   type NormalizedPosCatalog,
@@ -51,7 +70,15 @@ import {
   type PosFixtureDeliveryChannel,
   type PosFixtureProduct,
 } from './posCatalog';
+import { ShiftModal } from './ShiftModal';
+import { SwitchPinModal } from './SwitchPinModal';
+import { TablePickerModal } from './TablePickerModal';
 import { useBarcodeScanner } from './useBarcodeScanner';
+import {
+  VariantComboModal,
+  type VariantComboSelectionResult,
+} from './VariantComboModal';
+import { VoidRefundModal, type VoidRefundSubmission } from './VoidRefundModal';
 
 export {
   normalizeCatalog,
@@ -62,6 +89,47 @@ export {
   type PosFixtureDeliveryChannel,
   type PosFixtureProduct,
 };
+
+export const OFFLINE_SYNC_BATCH_LIMIT = 100;
+
+/**
+ * Flushes pending offline orders in FIFO order, chunking requests to at most
+ * 100 orders per `/api/orders/sync-offline` call to satisfy server schema limits.
+ */
+export function syncOfflineOutboxBatched(): Promise<FlushOfflineOutboxResult> {
+  return flushOfflineOutbox(async (orders) => {
+    const collectedAcks: SyncAck[] = [];
+    for (let i = 0; i < orders.length; i += OFFLINE_SYNC_BATCH_LIMIT) {
+      const chunk: OfflineOrderSyncItemDto[] = orders
+        .slice(i, i + OFFLINE_SYNC_BATCH_LIMIT)
+        .map((item) => ({
+          offlineClientId: item.offlineClientId,
+          localOrderNumber: item.localOrderNumber,
+          createdAt: item.createdAt,
+          orderType: item.orderType,
+          deliveryChannel: item.deliveryChannel ?? null,
+          externalOrderRef: item.externalOrderRef ?? null,
+          tableId: item.tableId ?? null,
+          customerName: item.customerName,
+          couponCode: item.couponCode ?? null,
+          notes: item.notes,
+          items: item.items,
+          payments: item.payments,
+        }));
+      try {
+        const response = await ordersApi.syncOffline(chunk);
+        collectedAcks.push(...response.results);
+      } catch (err) {
+        if (collectedAcks.length > 0) {
+          // Return prior acknowledged chunks so already-committed orders are cleared safely.
+          return collectedAcks;
+        }
+        throw err;
+      }
+    }
+    return collectedAcks;
+  });
+}
 
 export interface PosSaveDraftPayload {
   draftId?: string;
@@ -82,11 +150,13 @@ export interface PosWorkspaceProps {
   onRetryCatalog?: () => void;
   activeShift?: ShiftDto | null;
   shiftSummary?: ShiftSummaryDto | null;
+  cashMovements?: CashMovementDto[];
   currentUser?: PublicUserDto | null;
   outletName?: string;
   isOnlineOverride?: boolean;
   pendingOfflineCount?: number;
   qrQueueCount?: number;
+  syncingOutbox?: boolean;
   initialTables?: TableDto[];
   initialCoupons?: CouponDto[];
   onUserSwitched?: (user: PublicUserDto) => void;
@@ -112,6 +182,17 @@ export interface PosWorkspaceProps {
   onSaveDraft?: (
     draftPayload: PosSaveDraftPayload,
   ) => Promise<OrderRecordDto | void> | OrderRecordDto | void;
+  onOrderCompleted?: (result: PaidOrderResultDto) => void;
+  onOfflineEnqueued?: () => void;
+  onSyncOutbox?: () => void;
+  onShiftChanged?: () => void;
+  onOpenShiftSubmit?: (openingCashRp: number) => Promise<void>;
+  onCashMovementSubmit?: (payload: {
+    type: CashMovementType;
+    amountRp: number;
+    note: string;
+  }) => Promise<void>;
+  onCloseShiftSubmit?: (actualCashRp: number, notes?: string) => Promise<ShiftDto>;
 }
 
 interface UndoToastState {
@@ -122,19 +203,59 @@ interface UndoToastState {
 const DRAWER_ITEM_CLASS =
   'flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-md)] px-3 text-left text-[0.875rem] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]';
 
+function buildPaymentInputs(payments: CheckoutPaymentSubmission[]): OrderPaymentInputDto[] {
+  return payments.map((payment) => {
+    const entry: OrderPaymentInputDto = {
+      method: payment.method,
+      amountRp: payment.amountRp,
+    };
+    if (payment.method === 'CASH') {
+      const tender = payment.tenderRp ?? payment.amountRp;
+      entry.tenderRp = tender;
+      entry.cashReceivedRp = tender;
+    }
+    if (payment.referenceNo) {
+      entry.referenceNo = payment.referenceNo;
+    }
+    return entry;
+  });
+}
+
+function summarizePayments(payments: CheckoutPaymentSubmission[]): {
+  paymentSummary: string;
+  changeRp: number;
+} {
+  if (payments.length === 0) {
+    return { paymentSummary: 'Rp0 (Kupon)', changeRp: 0 };
+  }
+  const paymentSummary = payments
+    .map((p) => PAYMENT_METHOD_LABELS[p.method] ?? p.method)
+    .join(' + ');
+  const changeRp = payments.reduce((sum, p) => {
+    if (p.method !== 'CASH') return sum;
+    const tender = p.tenderRp ?? p.amountRp;
+    return sum + Math.max(0, tender - p.amountRp);
+  }, 0);
+  return { paymentSummary, changeRp };
+}
+
 export function PosWorkspace({
   initialCatalog = null,
   catalogLoading = false,
   catalogError = null,
   onRetryCatalog,
   activeShift = null,
+  shiftSummary = null,
+  cashMovements = [],
   currentUser = null,
   outletName = '',
   isOnlineOverride,
   pendingOfflineCount = 0,
   qrQueueCount = 0,
+  syncingOutbox = false,
   initialTables = [],
   initialCoupons = [],
+  onUserSwitched,
   onLogout,
   onOpenCustomItem,
   onOpenVariantCombo,
@@ -145,6 +266,13 @@ export function PosWorkspace({
   onOpenHistory,
   onRequestSwitchPin,
   onSaveDraft,
+  onOrderCompleted,
+  onOfflineEnqueued,
+  onSyncOutbox,
+  onShiftChanged,
+  onOpenShiftSubmit,
+  onCashMovementSubmit,
+  onCloseShiftSubmit,
 }: PosWorkspaceProps) {
   const navigate = useNavigate();
 
@@ -152,6 +280,11 @@ export function PosWorkspace({
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const isOnline = isOnlineOverride !== undefined ? isOnlineOverride : browserOnline;
+
+  const [displayPendingCount, setDisplayPendingCount] = useState(pendingOfflineCount);
+  useEffect(() => {
+    setDisplayPendingCount(pendingOfflineCount);
+  }, [pendingOfflineCount]);
 
   useEffect(() => {
     document.title = 'Layar Kasir | POS01';
@@ -217,7 +350,27 @@ export function PosWorkspace({
   const [couponCodeDraft, setCouponCodeDraft] = useState('');
   const [couponError, setCouponError] = useState('');
   const [qrTableModalOpen, setQrTableModalOpen] = useState(false);
-  const [infoModal, setInfoModal] = useState<{ title: string; message: string } | null>(null);
+
+  // Interactive Task 6 modal states
+  const [variantComboState, setVariantComboState] = useState<{
+    product: NormalizedPosProduct;
+    existingItem?: PosCartItem;
+  } | null>(null);
+  const [customItemModalState, setCustomItemModalState] = useState<{
+    existingItem?: PosCartItem;
+  } | null>(null);
+  const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
+  const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+  const [shiftModalOpen, setShiftModalOpen] = useState(false);
+  const [switchPinOpen, setSwitchPinOpen] = useState(false);
+  const [draftsModalOpen, setDraftsModalOpen] = useState(false);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [historyRefreshToken, setHistoryRefreshToken] = useState(0);
+  const [voidRefundOrder, setVoidRefundOrder] = useState<OrderRecordDto | null>(null);
+  const [voidSubmitting, setVoidSubmitting] = useState(false);
+  const [voidError, setVoidError] = useState('');
+  const [receiptModal, setReceiptModal] = useState<ReceiptModalState | null>(null);
 
   const navTriggerRef = useRef<HTMLButtonElement>(null);
   const qrTriggerRef = useRef<HTMLButtonElement>(null);
@@ -230,7 +383,7 @@ export function PosWorkspace({
     noticeTimerRef.current = window.setTimeout(() => {
       setNoticeMessage(null);
       noticeTimerRef.current = null;
-    }, 3500);
+    }, 4000);
   }, []);
 
   useEffect(() => {
@@ -238,6 +391,16 @@ export function PosWorkspace({
       if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
       if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
     };
+  }, []);
+
+  const resetCartState = useCallback(() => {
+    setCartItems([]);
+    setAppliedCoupon(null);
+    setOrderNotes('');
+    setActiveDraftId(undefined);
+    setSelectedTable(null);
+    setCustomerName('');
+    setExternalOrderRef('');
   }, []);
 
   const activeChannelConfig = useMemo(() => {
@@ -343,14 +506,112 @@ export function PosWorkspace({
     (product: NormalizedPosProduct) => {
       if (!product.isAvailable) return;
       const needsModal = product.variantGroups.length > 0 || product.productType === 'COMBO';
-      if (needsModal && onOpenVariantCombo) {
-        onOpenVariantCombo(product);
+      if (needsModal) {
+        if (onOpenVariantCombo) {
+          onOpenVariantCombo(product);
+        } else {
+          setVariantComboState({ product });
+        }
         return;
       }
       const defaultVariants = product.variantGroups.length > 0 ? pickDefaultVariants(product) : [];
       addProductDirect(product, defaultVariants);
     },
     [addProductDirect, onOpenVariantCombo],
+  );
+
+  const handleSaveVariantCombo = useCallback(
+    (result: VariantComboSelectionResult) => {
+      if (!variantComboState) return;
+      const { product, existingItem } = variantComboState;
+      const unitPriceRp = resolveUnitPriceRp(
+        product,
+        orderType,
+        deliveryChannel ?? undefined,
+        activeChannelConfig?.defaultMarkupPct,
+      );
+
+      if (existingItem) {
+        setCartItems((prev) =>
+          prev.map((item) =>
+            item.lineId === existingItem.lineId
+              ? {
+                  ...item,
+                  unitPriceRp,
+                  selectedVariants: result.selectedVariants,
+                  comboSelections: result.comboSelections,
+                  variantsDeltaRp: result.variantsDeltaRp,
+                  notes: result.notes,
+                  qty: result.qty,
+                }
+              : item,
+          ),
+        );
+      } else {
+        setCartItems((prev) => [
+          ...prev,
+          {
+            lineId: createLineId(),
+            productId: product.id,
+            isCustom: false,
+            name: product.name,
+            sku: product.sku,
+            station: product.station,
+            baseUnitPriceRp: product.priceRp,
+            unitPriceRp,
+            qty: result.qty,
+            selectedVariants: result.selectedVariants,
+            comboSelections: result.comboSelections,
+            variantsDeltaRp: result.variantsDeltaRp,
+            notes: result.notes,
+          },
+        ]);
+      }
+      setVariantComboState(null);
+    },
+    [activeChannelConfig?.defaultMarkupPct, deliveryChannel, orderType, variantComboState],
+  );
+
+  const handleSaveCustomItem = useCallback(
+    (submission: CustomItemSubmission) => {
+      const existing = customItemModalState?.existingItem;
+      if (existing) {
+        setCartItems((prev) =>
+          prev.map((item) =>
+            item.lineId === existing.lineId
+              ? {
+                  ...item,
+                  name: submission.name,
+                  baseUnitPriceRp: submission.unitPriceRp,
+                  unitPriceRp: submission.unitPriceRp,
+                  station: submission.station,
+                  notes: submission.notes,
+                }
+              : item,
+          ),
+        );
+        return;
+      }
+      setCartItems((prev) => [
+        ...prev,
+        {
+          lineId: createLineId(),
+          productId: null,
+          isCustom: true,
+          name: submission.name,
+          sku: null,
+          station: submission.station,
+          baseUnitPriceRp: submission.unitPriceRp,
+          unitPriceRp: submission.unitPriceRp,
+          qty: 1,
+          selectedVariants: [],
+          comboSelections: [],
+          variantsDeltaRp: 0,
+          notes: submission.notes,
+        },
+      ]);
+    },
+    [customItemModalState],
   );
 
   useBarcodeScanner({
@@ -530,23 +791,7 @@ export function PosWorkspace({
         customerName: payload.customerName,
         couponCode: payload.couponCode,
         notes: payload.notes,
-        items: payload.items.map((item) => ({
-          productId: item.productId,
-          isCustom: item.isCustom,
-          name: item.isCustom ? item.name : undefined,
-          unitPriceRp: item.isCustom ? item.unitPriceRp : undefined,
-          station: item.isCustom ? item.station : undefined,
-          qty: item.qty,
-          variantIds: item.selectedVariants.map((v) => v.variantId),
-          comboSelections:
-            item.comboSelections.length > 0
-              ? item.comboSelections.map((c) => ({
-                  componentProductId: c.componentProductId,
-                  variantIds: c.variantIds,
-                }))
-              : undefined,
-          notes: item.notes.trim() || undefined,
-        })),
+        items: toOrderItemInputs(payload.items),
       });
       setActiveDraftId(response.draft.id);
       showNotice(`Draf ${response.draft.orderNumber} tersimpan.`);
@@ -571,6 +816,36 @@ export function PosWorkspace({
     showNotice,
   ]);
 
+  const handleResumeDraft = useCallback(
+    (draft: OrderRecordDto) => {
+      setActiveDraftId(draft.id);
+      setOrderType(draft.orderType);
+      setDeliveryChannel(draft.orderType === 'DELIVERY' ? draft.deliveryChannel : null);
+      setExternalOrderRef(draft.externalOrderRef ?? '');
+      setCustomerName(draft.customerName ?? '');
+      setOrderNotes(draft.notes ?? '');
+      setSelectedTable(
+        draft.tableId ? (initialTables.find((t) => t.id === draft.tableId) ?? null) : null,
+      );
+      const restoredItems = orderRecordToCartItems(draft, productsById);
+      setCartItems(restoredItems);
+      if (draft.couponId) {
+        const coupon = initialCoupons.find((c) => c.id === draft.couponId);
+        if (coupon) {
+          const check = validateCouponForPos(coupon, draft.subtotalRp);
+          setAppliedCoupon(check.ok ? check.applied : null);
+        } else {
+          setAppliedCoupon(null);
+        }
+      } else {
+        setAppliedCoupon(null);
+      }
+      setDraftsModalOpen(false);
+      showNotice(`Draf ${draft.orderNumber} dilanjutkan ke keranjang.`);
+    },
+    [initialCoupons, initialTables, productsById, showNotice],
+  );
+
   const handleApplyCouponCode = useCallback(
     (rawCode: string) => {
       const normalized = rawCode.trim().toUpperCase();
@@ -594,18 +869,130 @@ export function PosWorkspace({
     [initialCoupons, showNotice, totals.subtotalRp],
   );
 
-  const openStubOrCallback = (
-    cb: (() => void) | undefined,
-    title: string,
-    message: string,
-  ) => {
-    setNavOpen(false);
-    if (cb) {
-      cb();
-    } else {
-      setInfoModal({ title, message });
-    }
-  };
+  const handleConfirmCheckout = useCallback(
+    async (payments: CheckoutPaymentSubmission[]) => {
+      if (checkoutSubmitting) return;
+      if (!activeShift) {
+        setCheckoutError(
+          'Shift kasir belum dibuka. Buka shift terlebih dahulu sebelum memproses pembayaran.',
+        );
+        return;
+      }
+
+      const paymentInputs = buildPaymentInputs(payments);
+      const { paymentSummary, changeRp } = summarizePayments(payments);
+      const itemInputs = toOrderItemInputs(cartItems);
+
+      setCheckoutSubmitting(true);
+      setCheckoutError('');
+      try {
+        if (!isOnline) {
+          const enqueued = await enqueueOfflineOrder({
+            orderType,
+            deliveryChannel: orderType === 'DELIVERY' ? deliveryChannel : null,
+            externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
+            tableId: orderType === 'DINE_IN' ? (selectedTable?.id ?? null) : null,
+            customerName: customerName.trim(),
+            couponCode: appliedCoupon?.code ?? null,
+            notes: orderNotes.trim(),
+            items: itemInputs,
+            payments: paymentInputs,
+          });
+          resetCartState();
+          setCheckoutModalOpen(false);
+          if (onOfflineEnqueued) {
+            onOfflineEnqueued();
+          } else {
+            setDisplayPendingCount((prev) => prev + 1);
+          }
+          setReceiptModal({
+            mode: 'offline',
+            orderNumber: enqueued.localOrderNumber,
+            totalRp: totals.totalRp,
+            changeRp,
+            paymentSummary,
+          });
+          return;
+        }
+
+        const result = await ordersApi.checkout({
+          draftId: activeDraftId,
+          orderType,
+          deliveryChannel: orderType === 'DELIVERY' ? deliveryChannel : null,
+          externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
+          tableId: orderType === 'DINE_IN' ? (selectedTable?.id ?? null) : null,
+          customerName: customerName.trim(),
+          couponCode: appliedCoupon?.code ?? null,
+          notes: orderNotes.trim(),
+          items: itemInputs,
+          payments: paymentInputs,
+        });
+        resetCartState();
+        setCheckoutModalOpen(false);
+        setReceiptModal({
+          mode: 'online',
+          orderNumber: result.order.orderNumber,
+          totalRp: result.order.totalRp,
+          changeRp,
+          paymentSummary,
+          hasStockAnomaly: result.hasStockAnomaly,
+          negativeStockIngredients: result.negativeStockIngredients,
+        });
+        onOrderCompleted?.(result);
+      } catch (err) {
+        setCheckoutError(
+          err instanceof Error
+            ? err.message
+            : 'Pembayaran gagal diproses. Coba periksa koneksi lalu ulangi.',
+        );
+      } finally {
+        setCheckoutSubmitting(false);
+      }
+    },
+    [
+      activeDraftId,
+      activeShift,
+      appliedCoupon?.code,
+      cartItems,
+      checkoutSubmitting,
+      customerName,
+      deliveryChannel,
+      externalOrderRef,
+      isOnline,
+      onOfflineEnqueued,
+      onOrderCompleted,
+      orderNotes,
+      orderType,
+      resetCartState,
+      selectedTable?.id,
+      totals.totalRp,
+    ],
+  );
+
+  const handleConfirmVoidRefund = useCallback(
+    async (input: VoidRefundSubmission) => {
+      if (!voidRefundOrder || voidSubmitting) return;
+      setVoidSubmitting(true);
+      setVoidError('');
+      try {
+        await ordersApi.voidRefund(voidRefundOrder.id, input);
+        const orderNumber = voidRefundOrder.orderNumber;
+        setVoidRefundOrder(null);
+        setHistoryRefreshToken((prev) => prev + 1);
+        onShiftChanged?.();
+        showNotice(`Pesanan ${orderNumber} berhasil dibatalkan dan di-refund.`);
+      } catch (err) {
+        setVoidError(
+          err instanceof ApiError
+            ? err.message
+            : 'Pembatalan dan refund gagal diproses.',
+        );
+      } finally {
+        setVoidSubmitting(false);
+      }
+    },
+    [onShiftChanged, showNotice, voidRefundOrder, voidSubmitting],
+  );
 
   const displayOutlet = outletName.trim().length > 0 ? outletName.trim() : '[LOGO KAFE]';
   const displayCashier = currentUser?.name ?? 'Kasir';
@@ -652,13 +1039,14 @@ export function PosWorkspace({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() =>
-                openStubOrCallback(
-                  onRequestSwitchPin,
-                  'Ganti kasir',
-                  'Fitur ganti kasir dengan PIN akan terhubung pada modal PIN kasir.',
-                )
-              }
+              onClick={() => {
+                setNavOpen(false);
+                if (onRequestSwitchPin) {
+                  onRequestSwitchPin();
+                } else {
+                  setSwitchPinOpen(true);
+                }
+              }}
               className="pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
             >
               <UserSwitch size={18} weight="regular" aria-hidden="true" />
@@ -685,10 +1073,26 @@ export function PosWorkspace({
               ) : (
                 <>
                   <Warning size={16} weight="fill" aria-hidden="true" />
-                  <span className="tabular-nums">Offline ({pendingOfflineCount} antrean)</span>
+                  <span className="tabular-nums">Offline ({displayPendingCount} antrean)</span>
                 </>
               )}
             </div>
+
+            {displayPendingCount > 0 && isOnline ? (
+              <button
+                type="button"
+                disabled={syncingOutbox}
+                onClick={() => onSyncOutbox?.()}
+                className="pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3 text-[0.875rem] font-semibold text-[var(--color-warning-text)] disabled:opacity-60"
+              >
+                <ArrowsClockwise size={18} weight="bold" aria-hidden="true" />
+                <span>
+                  {syncingOutbox
+                    ? 'Menyinkronkan...'
+                    : `Sinkronkan antrean (${displayPendingCount})`}
+                </span>
+              </button>
+            ) : null}
 
             <button
               ref={qrTriggerRef}
@@ -722,13 +1126,13 @@ export function PosWorkspace({
           onRetry={() => onRetryCatalog?.()}
           isOwner={isOwner}
           onOpenAdmin={() => navigate('/admin/menu')}
-          onOpenCustomItem={() =>
-            openStubOrCallback(
-              onOpenCustomItem,
-              'Item custom',
-              'Input item custom manual akan dibuka melalui modal item custom.',
-            )
-          }
+          onOpenCustomItem={() => {
+            if (onOpenCustomItem) {
+              onOpenCustomItem();
+            } else {
+              setCustomItemModalState({});
+            }
+          }}
           onSelectProduct={handleSelectProduct}
         />
       </div>
@@ -761,13 +1165,13 @@ export function PosWorkspace({
           setOrderNotesDraft(orderNotes);
           setOrderNotesModalOpen(true);
         }}
-        onOpenDrafts={() =>
-          openStubOrCallback(
-            onOpenDrafts,
-            'Draf tersimpan',
-            'Daftar draf pesanan yang ditahan akan tampil pada modal draf tersimpan.',
-          )
-        }
+        onOpenDrafts={() => {
+          if (onOpenDrafts) {
+            onOpenDrafts();
+          } else {
+            setDraftsModalOpen(true);
+          }
+        }}
         onRequestClearCart={() => setClearConfirmOpen(true)}
         items={cartItems}
         onDecrementQty={handleDecrementQty}
@@ -777,10 +1181,18 @@ export function PosWorkspace({
           setQtyInputValue(String(item.qty));
         }}
         onEditItem={(item) => {
-          if (item.productId && onOpenVariantCombo) {
+          if (item.isCustom) {
+            setCustomItemModalState({ existingItem: item });
+            return;
+          }
+          if (item.productId) {
             const product = productsById.get(item.productId);
             if (product && (product.variantGroups.length > 0 || product.productType === 'COMBO')) {
-              onOpenVariantCombo(product, item);
+              if (onOpenVariantCombo) {
+                onOpenVariantCombo(product, item);
+              } else {
+                setVariantComboState({ product, existingItem: item });
+              }
               return;
             }
           }
@@ -813,14 +1225,17 @@ export function PosWorkspace({
               appliedCoupon,
               totals,
             });
-          } else {
-            setInfoModal({
-              title: 'Pembayaran pesanan',
-              message: activeShift
-                ? `Total tagihan sebesar ${formatRupiah(totals.totalRp)}. Modal pembayaran siap dihubungkan.`
-                : 'Shift kasir belum dibuka. Buka shift terlebih dahulu sebelum memproses pembayaran.',
-            });
+            return;
           }
+          if (!activeShift) {
+            showNotice(
+              'Shift kasir belum dibuka. Buka shift terlebih dahulu sebelum memproses pembayaran.',
+            );
+            setShiftModalOpen(true);
+            return;
+          }
+          setCheckoutError('');
+          setCheckoutModalOpen(true);
         }}
       />
 
@@ -897,13 +1312,14 @@ export function PosWorkspace({
             </button>
             <button
               type="button"
-              onClick={() =>
-                openStubOrCallback(
-                  onOpenDrafts,
-                  'Draf tersimpan',
-                  'Daftar draf pesanan yang ditahan akan tampil pada modal draf tersimpan.',
-                )
-              }
+              onClick={() => {
+                setNavOpen(false);
+                if (onOpenDrafts) {
+                  onOpenDrafts();
+                } else {
+                  setDraftsModalOpen(true);
+                }
+              }}
               className={DRAWER_ITEM_CLASS}
             >
               <FloppyDisk size={20} weight="regular" aria-hidden="true" />
@@ -911,13 +1327,14 @@ export function PosWorkspace({
             </button>
             <button
               type="button"
-              onClick={() =>
-                openStubOrCallback(
-                  onOpenHistory,
-                  'Riwayat transaksi',
-                  'Riwayat transaksi dan aksi void atau refund akan tampil pada modal riwayat.',
-                )
-              }
+              onClick={() => {
+                setNavOpen(false);
+                if (onOpenHistory) {
+                  onOpenHistory();
+                } else {
+                  setHistoryModalOpen(true);
+                }
+              }}
               className={DRAWER_ITEM_CLASS}
             >
               <ClockCounterClockwise size={20} weight="regular" aria-hidden="true" />
@@ -925,15 +1342,14 @@ export function PosWorkspace({
             </button>
             <button
               type="button"
-              onClick={() =>
-                openStubOrCallback(
-                  onOpenShift,
-                  'Shift kasir',
-                  activeShift
-                    ? 'Shift sedang terbuka. Pengelolaan kas masuk, kas keluar, dan tutup shift siap dihubungkan.'
-                    : 'Belum ada shift aktif. Buka shift untuk mulai menerima pembayaran.',
-                )
-              }
+              onClick={() => {
+                setNavOpen(false);
+                if (onOpenShift) {
+                  onOpenShift();
+                } else {
+                  setShiftModalOpen(true);
+                }
+              }}
               className={DRAWER_ITEM_CLASS}
             >
               <ShieldCheck size={20} weight="regular" aria-hidden="true" />
@@ -967,13 +1383,12 @@ export function PosWorkspace({
             </p>
             <button
               type="button"
-              onClick={() =>
-                openStubOrCallback(
-                  undefined,
-                  'Printer Bluetooth',
-                  'Status printer thermal Bluetooth akan tersedia setelah integrasi perangkat diaktifkan.',
-                )
-              }
+              onClick={() => {
+                setNavOpen(false);
+                showNotice(
+                  'Printer Bluetooth belum terhubung. Pengaturan perangkat tersedia pada menu Pengaturan di Admin.',
+                );
+              }}
               className={DRAWER_ITEM_CLASS}
             >
               <Printer size={20} weight="regular" aria-hidden="true" />
@@ -1013,8 +1428,141 @@ export function PosWorkspace({
         </div>
       </PosDrawer>
 
+      <VariantComboModal
+        open={variantComboState !== null}
+        product={variantComboState?.product ?? null}
+        productsById={productsById}
+        orderType={orderType}
+        deliveryChannel={deliveryChannel}
+        channelMarkupPct={activeChannelConfig?.defaultMarkupPct ?? 0}
+        existingItem={variantComboState?.existingItem ?? null}
+        onClose={() => setVariantComboState(null)}
+        onSave={handleSaveVariantCombo}
+      />
+
+      <CustomItemModal
+        open={customItemModalState !== null}
+        initialItem={
+          customItemModalState?.existingItem
+            ? {
+                name: customItemModalState.existingItem.name,
+                unitPriceRp: customItemModalState.existingItem.unitPriceRp,
+                station: customItemModalState.existingItem.station,
+                notes: customItemModalState.existingItem.notes,
+              }
+            : null
+        }
+        onClose={() => setCustomItemModalState(null)}
+        onAdd={handleSaveCustomItem}
+      />
+
+      <TablePickerModal
+        open={tableModalOpen}
+        tables={initialTables}
+        selectedTable={selectedTable}
+        onSelect={(table) => {
+          setSelectedTable(table);
+          setTableModalOpen(false);
+        }}
+        onClose={() => setTableModalOpen(false)}
+      />
+
+      <CheckoutModal
+        open={checkoutModalOpen}
+        totalRp={totals.totalRp}
+        orderType={orderType}
+        deliveryChannel={deliveryChannel}
+        isOnline={isOnline}
+        submitting={checkoutSubmitting}
+        error={checkoutError}
+        onClose={() => setCheckoutModalOpen(false)}
+        onConfirm={handleConfirmCheckout}
+      />
+
+      <ShiftModal
+        open={shiftModalOpen}
+        isOnline={isOnline}
+        activeShift={activeShift}
+        shiftSummary={shiftSummary}
+        cashMovements={cashMovements}
+        cashierName={displayCashier}
+        onClose={() => setShiftModalOpen(false)}
+        onOpenShift={async (openingCashRp) => {
+          if (onOpenShiftSubmit) {
+            await onOpenShiftSubmit(openingCashRp);
+          } else {
+            await shiftsApi.open(openingCashRp);
+            onShiftChanged?.();
+          }
+          showNotice('Shift kasir berhasil dibuka.');
+        }}
+        onRecordCashMovement={async (payload) => {
+          if (onCashMovementSubmit) {
+            await onCashMovementSubmit(payload);
+          } else {
+            await shiftsApi.recordCashMovement(payload);
+            onShiftChanged?.();
+          }
+        }}
+        onCloseShift={async (actualCashRp, notes) => {
+          const closed = onCloseShiftSubmit
+            ? await onCloseShiftSubmit(actualCashRp, notes)
+            : (await shiftsApi.close(actualCashRp, notes)).shift;
+          if (!onCloseShiftSubmit) {
+            onShiftChanged?.();
+          }
+          showNotice(
+            `Shift ditutup. Ekspektasi ${formatRupiah(closed.expectedCashRp ?? 0)}, fisik ${formatRupiah(closed.actualCashRp ?? actualCashRp)}, selisih ${formatRupiah(closed.varianceRp ?? 0)}.`,
+          );
+          return closed;
+        }}
+      />
+
+      <SwitchPinModal
+        open={switchPinOpen}
+        activeCashierName={displayCashier}
+        isOnline={isOnline}
+        onClose={() => setSwitchPinOpen(false)}
+        onSwitched={(nextUser) => {
+          onUserSwitched?.(nextUser);
+          showNotice(`Kasir aktif berganti ke ${nextUser.name}.`);
+        }}
+      />
+
+      <DraftsModal
+        open={draftsModalOpen}
+        isOnline={isOnline}
+        onClose={() => setDraftsModalOpen(false)}
+        onResumeDraft={handleResumeDraft}
+        onDraftDeleted={(deletedId) => {
+          if (activeDraftId === deletedId) {
+            setActiveDraftId(undefined);
+          }
+          showNotice('Draf pesanan dihapus.');
+        }}
+      />
+
+      <VoidRefundModal
+        open={voidRefundOrder !== null}
+        orderNumber={voidRefundOrder?.orderNumber ?? ''}
+        totalRp={voidRefundOrder?.totalRp ?? 0}
+        defaultRefundMethod={
+          (voidRefundOrder?.payments[0]?.method as PaymentMethod | undefined) ?? 'CASH'
+        }
+        isOnline={isOnline}
+        hasActiveShift={Boolean(activeShift)}
+        submitting={voidSubmitting}
+        error={voidError}
+        onClose={() => {
+          setVoidRefundOrder(null);
+          setVoidError('');
+        }}
+        onSubmit={handleConfirmVoidRefund}
+      />
+
       <PosInlineModals
         orderType={orderType}
+        isOnline={isOnline}
         qtyEditItem={qtyEditItem}
         qtyInputValue={qtyInputValue}
         onQtyInputChange={setQtyInputValue}
@@ -1064,14 +1612,6 @@ export function PosWorkspace({
           setClearConfirmOpen(false);
         }}
         onCloseClearConfirm={() => setClearConfirmOpen(false)}
-        tableModalOpen={tableModalOpen}
-        tables={initialTables}
-        selectedTable={selectedTable}
-        onSelectTable={(table) => {
-          setSelectedTable(table);
-          setTableModalOpen(false);
-        }}
-        onCloseTableModal={() => setTableModalOpen(false)}
         couponModalOpen={couponModalOpen}
         coupons={initialCoupons}
         appliedCoupon={appliedCoupon}
@@ -1090,9 +1630,23 @@ export function PosWorkspace({
         }}
         onCloseCouponModal={() => setCouponModalOpen(false)}
         qrTableModalOpen={qrTableModalOpen}
+        tables={initialTables}
+        selectedTable={selectedTable}
         onCloseQrTableModal={() => setQrTableModalOpen(false)}
-        infoModal={infoModal}
-        onCloseInfoModal={() => setInfoModal(null)}
+        historyModalOpen={historyModalOpen}
+        historyRefreshToken={historyRefreshToken}
+        onCloseHistoryModal={() => setHistoryModalOpen(false)}
+        onRequestVoidRefund={(order) => {
+          setVoidError('');
+          setVoidRefundOrder(order);
+        }}
+        receiptModal={receiptModal}
+        onCloseReceiptModal={() => setReceiptModal(null)}
+        onReprintReceipt={(receipt) => {
+          showNotice(
+            `Perintah cetak ulang struk ${receipt.orderNumber} dikirim ke antrean printer.`,
+          );
+        }}
       />
     </div>
   );
@@ -1116,19 +1670,34 @@ export function PosPage({
   const [error, setError] = useState<string | null>(null);
   const [activeShift, setActiveShift] = useState<ShiftDto | null>(null);
   const [shiftSummary, setShiftSummary] = useState<ShiftSummaryDto | null>(null);
+  const [cashMovements, setCashMovements] = useState<CashMovementDto[]>([]);
   const [tables, setTables] = useState<TableDto[]>([]);
   const [coupons, setCoupons] = useState<CouponDto[]>([]);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
+  const [syncingOutbox, setSyncingOutbox] = useState(false);
 
   const refreshPendingCount = useCallback(async () => {
     try {
       const pending = await getPendingOfflineOrders();
       setPendingOfflineCount(pending.length);
+      return pending.length;
     } catch {
       setPendingOfflineCount(0);
+      return 0;
+    }
+  }, []);
+
+  const refreshShiftState = useCallback(async () => {
+    try {
+      const res = await shiftsApi.getActive();
+      setActiveShift(res.shift);
+      setShiftSummary(res.summary);
+      setCashMovements(res.cashMovements ?? []);
+    } catch {
+      // Abaikan kegagalan penyegaran sementara
     }
   }, []);
 
@@ -1163,6 +1732,7 @@ export function PosPage({
     if (shiftRes.status === 'fulfilled') {
       setActiveShift(shiftRes.value.shift);
       setShiftSummary(shiftRes.value.summary);
+      setCashMovements(shiftRes.value.cashMovements ?? []);
     }
 
     if (catalogRes.status === 'fulfilled') {
@@ -1205,6 +1775,19 @@ export function PosPage({
     setLoading(false);
   }, [refreshPendingCount]);
 
+  const handleSyncOutbox = useCallback(async () => {
+    setSyncingOutbox(true);
+    try {
+      const result = await syncOfflineOutboxBatched();
+      await refreshPendingCount();
+      if (result.syncedCount > 0) {
+        await loadPosData();
+      }
+    } finally {
+      setSyncingOutbox(false);
+    }
+  }, [loadPosData, refreshPendingCount]);
+
   useEffect(() => {
     void loadPosData();
   }, [loadPosData]);
@@ -1212,7 +1795,13 @@ export function PosPage({
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      void refreshPendingCount();
+      void refreshPendingCount().then((count) => {
+        if (count > 0) {
+          void handleSyncOutbox();
+        } else {
+          void loadPosData();
+        }
+      });
     };
     const handleOffline = () => {
       setIsOnline(false);
@@ -1224,7 +1813,7 @@ export function PosPage({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [refreshPendingCount]);
+  }, [handleSyncOutbox, loadPosData, refreshPendingCount]);
 
   return (
     <PosWorkspace
@@ -1234,14 +1823,38 @@ export function PosPage({
       onRetryCatalog={() => void loadPosData()}
       activeShift={activeShift}
       shiftSummary={shiftSummary}
+      cashMovements={cashMovements}
       currentUser={currentUser}
       outletName={outletName}
       isOnlineOverride={isOnline}
       pendingOfflineCount={pendingOfflineCount}
+      syncingOutbox={syncingOutbox}
       initialTables={tables}
       initialCoupons={coupons}
       onUserSwitched={onUserSwitched}
       onLogout={onLogout}
+      onOrderCompleted={() => void loadPosData()}
+      onOfflineEnqueued={() => void refreshPendingCount()}
+      onSyncOutbox={() => void handleSyncOutbox()}
+      onShiftChanged={() => void refreshShiftState()}
+      onOpenShiftSubmit={async (openingCashRp) => {
+        const res = await shiftsApi.open(openingCashRp);
+        setActiveShift(res.shift);
+        setShiftSummary(res.summary);
+        setCashMovements([]);
+      }}
+      onCashMovementSubmit={async (payload) => {
+        const res = await shiftsApi.recordCashMovement(payload);
+        setShiftSummary(res.summary);
+        setCashMovements((prev) => [res.movement, ...prev]);
+      }}
+      onCloseShiftSubmit={async (actualCashRp, notes) => {
+        const res = await shiftsApi.close(actualCashRp, notes);
+        setActiveShift(null);
+        setShiftSummary(null);
+        setCashMovements([]);
+        return res.shift;
+      }}
     />
   );
 }

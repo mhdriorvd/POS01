@@ -363,7 +363,14 @@ export function QrOrderTracker({
         </Button>
         <Button variant="secondary" fullWidth onClick={onOpenReceipt}>
           <Receipt size={18} weight="regular" aria-hidden="true" />
-          <span>Lihat e-struk</span>
+          <span>
+            {order.status === 'PAID' ||
+            order.status === 'IN_PROGRESS' ||
+            order.status === 'READY' ||
+            order.status === 'COMPLETED'
+              ? 'Lihat e-struk'
+              : 'Lihat rincian pesanan'}
+          </span>
         </Button>
       </div>
     </section>

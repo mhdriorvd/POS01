@@ -289,7 +289,7 @@ describe('QrOrderTracker multi-station display', () => {
     await user.click(screen.getByRole('button', { name: /Pesan ulang/i }));
     expect(onReorder).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole('button', { name: /Lihat e-struk/i }));
+    await user.click(screen.getByRole('button', { name: /Lihat rincian pesanan/i }));
     expect(onOpenReceipt).toHaveBeenCalledTimes(1);
   });
 });
@@ -353,6 +353,36 @@ describe('QrPaymentView', () => {
 
     await user.click(screen.getByRole('button', { name: /Simulasi bayar \(Demo\)/i }));
     expect(onSimulateDemoPay).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects oversized proof files before invoking FileReader', async () => {
+    const user = userEvent.setup();
+    const readAsDataURLSpy = vi.spyOn(FileReader.prototype, 'readAsDataURL');
+
+    render(
+      <QrPaymentView
+        orderNumber="#QR-042"
+        tableLabel="Meja 04"
+        totalRp={46200}
+        expiresAt={new Date(Date.now() + 14 * 60_000).toISOString()}
+        staticQrisUrl="https://example.test/qris.png"
+        demoPaymentEnabled={false}
+        submitting={false}
+        errorMessage=""
+        onMarkPaid={vi.fn()}
+        onSimulateDemoPay={vi.fn()}
+        onBackToMenu={vi.fn()}
+      />,
+    );
+
+    const fileInput = screen.getByLabelText(/Bukti transfer \(opsional\)/i);
+    const oversized = new File(['x'], 'bukti.png', { type: 'image/png' });
+    Object.defineProperty(oversized, 'size', { value: 1_500_001 });
+
+    await user.upload(fileInput, oversized);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Ukuran foto terlalu besar/i);
+    expect(readAsDataURLSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -445,7 +475,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
 
   it('persists active order in localStorage, restores tracker on reload, and refreshes on SSE order.updated', async () => {
     const user = userEvent.setup();
-    let trackCallCount = 0;
+    let orderProgressed = false;
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -484,8 +514,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
         });
       }
       if (url.startsWith('/api/qr/orders/order-42/track?')) {
-        trackCallCount += 1;
-        if (trackCallCount >= 2) {
+        if (orderProgressed) {
           return new Response(
             JSON.stringify(
               makeTrackingResult({
@@ -532,7 +561,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     expect(screen.getByRole('heading', { level: 1, name: /Status pesanan/i })).toBeInTheDocument();
 
     firstRender.unmount();
-    trackCallCount = 0;
+    orderProgressed = false;
     FakeEventSource.instances = [];
 
     // Simulate reload on same table URL
@@ -547,6 +576,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     expect(FakeEventSource.instances[0].url).toContain('token=trk-secret-1');
 
     // Server sends order.updated over SSE
+    orderProgressed = true;
     FakeEventSource.instances[0].emit('order.updated', {
       orderId: 'order-42',
       status: 'IN_PROGRESS',
@@ -557,8 +587,169 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     await user.click(screen.getByRole('button', { name: /Lihat e-struk/i }));
     const receiptDialog = await screen.findByRole('dialog');
     expect(within(receiptDialog).getByText('E-Struk #QR-042')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('Lunas')).toBeInTheDocument();
     expect(within(receiptDialog).getByText('QRIS Meja')).toBeInTheDocument();
     expect(within(receiptDialog).getByText('Layanan (5%)')).toBeInTheDocument();
     expect(within(receiptDialog).getByText('Pajak PB1 (10%)')).toBeInTheDocument();
+  });
+
+  it('auto-switches from payment view to tracker on order.updated and visibilitychange, and labels unpaid/cancelled detail modal clearly', async () => {
+    const user = userEvent.setup();
+    let currentStatus: 'AWAITING_PAYMENT' | 'CANCELLED' = 'AWAITING_PAYMENT';
+    let trackCalls = 0;
+
+    localStorage.setItem(
+      'pos01_qr_active_order_meja-04',
+      JSON.stringify({
+        orderId: 'order-42',
+        trackingToken: 'trk-secret-1',
+        tableCode: 'meja-04',
+      }),
+    );
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/qr/meja-04?')) {
+          return new Response(JSON.stringify(makeSampleMenu()), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (url.startsWith('/api/qr/orders/order-42/track?')) {
+          trackCalls += 1;
+          return new Response(
+            JSON.stringify(
+              makeTrackingResult({
+                order: {
+                  ...makeTrackingResult().order,
+                  status: currentStatus,
+                  rejectionReason:
+                    currentStatus === 'CANCELLED'
+                      ? 'Waktu pembayaran habis (15 menit).'
+                      : null,
+                },
+              }),
+            ),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+      }),
+    );
+
+    renderQrRoute();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Pembayaran pesanan/i }),
+    ).toBeInTheDocument();
+
+    // First verify visibilitychange triggers a catch-up refetch
+    const callsBeforeVisible = trackCalls;
+    Object.defineProperty(document, 'visibilityState', {
+      value: 'visible',
+      configurable: true,
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => {
+      expect(trackCalls).toBeGreaterThan(callsBeforeVisible);
+    });
+
+    // Simulate server expiring the order while guest is on QrPaymentView
+    currentStatus = 'CANCELLED';
+    await waitFor(() => {
+      expect(FakeEventSource.instances.length).toBeGreaterThan(0);
+    });
+    FakeEventSource.instances[0].emit('order.updated', {
+      orderId: 'order-42',
+      status: 'CANCELLED',
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Status pesanan/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Waktu pembayaran habis/i);
+
+    await user.click(screen.getByRole('button', { name: /Lihat rincian pesanan/i }));
+    const detailDialog = await screen.findByRole('dialog');
+    expect(within(detailDialog).getByText('Rincian pesanan #QR-042')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('Status pembayaran')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('Dibatalkan')).toBeInTheDocument();
+  });
+
+  it('refetches tracking on SSE reconnect (false -> true) and transitions from payment to tracker', async () => {
+    vi.useFakeTimers();
+    try {
+      let currentStatus: 'AWAITING_PAYMENT' | 'PAID' = 'AWAITING_PAYMENT';
+      let trackCalls = 0;
+
+      localStorage.setItem(
+        'pos01_qr_active_order_meja-04',
+        JSON.stringify({
+          orderId: 'order-42',
+          trackingToken: 'trk-secret-1',
+          tableCode: 'meja-04',
+        }),
+      );
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.startsWith('/api/qr/meja-04?')) {
+            return new Response(JSON.stringify(makeSampleMenu()), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          if (url.startsWith('/api/qr/orders/order-42/track?')) {
+            trackCalls += 1;
+            return new Response(
+              JSON.stringify(
+                makeTrackingResult({
+                  order: {
+                    ...makeTrackingResult().order,
+                    status: currentStatus,
+                  },
+                }),
+              ),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            );
+          }
+          return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+        }),
+      );
+
+      renderQrRoute();
+      await vi.waitFor(() => {
+        expect(
+          screen.getByRole('heading', { level: 1, name: /Pembayaran pesanan/i }),
+        ).toBeInTheDocument();
+      });
+      await vi.waitFor(() => {
+        expect(FakeEventSource.instances.length).toBeGreaterThan(0);
+      });
+
+      // Drop SSE connection, server transitions order to PAID while disconnected
+      const firstEs = FakeEventSource.instances[0];
+      currentStatus = 'PAID';
+      const callsBeforeReconnect = trackCalls;
+      firstEs.onerror?.();
+
+      await vi.advanceTimersByTimeAsync(1_100);
+      await vi.waitFor(() => {
+        expect(FakeEventSource.instances.length).toBeGreaterThan(1);
+      });
+      await vi.waitFor(() => {
+        expect(trackCalls).toBeGreaterThan(callsBeforeReconnect);
+      });
+      await vi.waitFor(() => {
+        expect(
+          screen.getByRole('heading', { level: 1, name: /Status pesanan/i }),
+        ).toBeInTheDocument();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

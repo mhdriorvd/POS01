@@ -14,7 +14,8 @@ import { Button } from '../../components/ui/Button';
 import { formatRupiah } from '../../lib/format';
 
 const ALLOWED_PROOF_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
-const MAX_PROOF_DATA_URL_BYTES = 1_800_000;
+const MAX_PROOF_DATA_URL_LENGTH = 2_000_000;
+const MAX_PROOF_RAW_BYTES = Math.floor((MAX_PROOF_DATA_URL_LENGTH * 3) / 4);
 const WARNING_THRESHOLD_SEC = 180;
 
 export interface QrPaymentViewProps {
@@ -166,11 +167,18 @@ export function QrPaymentView({
       return;
     }
 
+    if (file.size > MAX_PROOF_RAW_BYTES) {
+      setProofError(
+        'Ukuran foto terlalu besar. Gunakan foto dengan ukuran maksimal 1,5 MB.',
+      );
+      return;
+    }
+
     try {
       const dataUrl = await readFileAsDataUrl(file);
-      if (dataUrl.length > MAX_PROOF_DATA_URL_BYTES) {
+      if (dataUrl.length > MAX_PROOF_DATA_URL_LENGTH) {
         setProofError(
-          'Ukuran foto terlalu besar. Gunakan foto dengan ukuran lebih kecil (maksimal 1,3 MB).',
+          'Ukuran foto terlalu besar. Gunakan foto dengan ukuran maksimal 1,5 MB.',
         );
         return;
       }

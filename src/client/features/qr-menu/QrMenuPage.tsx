@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
   Check,
+  CheckCircle,
   Clock,
   MagnifyingGlass,
   Minus,
@@ -13,7 +14,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { calculateLineTotalRp, calculateOrderTotals } from '../../../shared/pricing';
-import type { PaymentMethod } from '../../../shared/types';
+import type { OrderStatus, PaymentMethod } from '../../../shared/types';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { StateView } from '../../components/ui/StateView';
@@ -51,6 +52,60 @@ const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   GRABFOOD_SETTLEMENT: 'GrabFood',
   SHOPEEFOOD_SETTLEMENT: 'ShopeeFood',
 };
+
+function isPaidOrderStatus(status: OrderStatus): boolean {
+  return (
+    status === 'PAID' ||
+    status === 'IN_PROGRESS' ||
+    status === 'READY' ||
+    status === 'COMPLETED'
+  );
+}
+
+function getReceiptPaymentStatusMeta(status: OrderStatus): {
+  label: string;
+  className: string;
+  kind: 'paid' | 'waiting' | 'cancelled';
+} {
+  if (isPaidOrderStatus(status)) {
+    return {
+      label: 'Lunas',
+      className:
+        'border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
+      kind: 'paid',
+    };
+  }
+  if (status === 'AWAITING_VERIFICATION') {
+    return {
+      label: 'Menunggu verifikasi bayar',
+      className:
+        'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]',
+      kind: 'waiting',
+    };
+  }
+  if (status === 'REFUNDED') {
+    return {
+      label: 'Dana dikembalikan',
+      className:
+        'border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]',
+      kind: 'cancelled',
+    };
+  }
+  if (status === 'CANCELLED' || status === 'VOIDED') {
+    return {
+      label: 'Dibatalkan',
+      className:
+        'border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]',
+      kind: 'cancelled',
+    };
+  }
+  return {
+    label: 'Belum dibayar',
+    className:
+      'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]',
+    kind: 'waiting',
+  };
+}
 
 interface PersistedActiveOrder {
   orderId: string;
@@ -321,6 +376,11 @@ export function QrMenuPage() {
   const [receiptOpen, setReceiptOpen] = useState(false);
 
   const loadRequestRef = useRef(0);
+  const viewRef = useRef<ActivePageView>(view);
+  viewRef.current = view;
+  const activeOrderRefLatest = useRef<PersistedActiveOrder | null>(activeOrderRef);
+  activeOrderRefLatest.current = activeOrderRef;
+  const prevConnectedRef = useRef(false);
 
   const fetchMenu = useCallback(async () => {
     const cleanCode = tableCode.trim();
@@ -363,6 +423,11 @@ export function QrMenuPage() {
         setTracking(result);
         if (autoSwitchView) {
           setView(result.order.status === 'AWAITING_PAYMENT' ? 'payment' : 'tracker');
+        } else if (
+          viewRef.current === 'payment' &&
+          result.order.status !== 'AWAITING_PAYMENT'
+        ) {
+          setView('tracker');
         }
       } catch (err) {
         if (
@@ -372,7 +437,7 @@ export function QrMenuPage() {
           clearPersistedOrder(ref.tableCode);
           setActiveOrderRef(null);
           setTracking(null);
-          if (autoSwitchView) {
+          if (autoSwitchView || viewRef.current === 'payment') {
             setView('menu');
           }
         }
@@ -409,9 +474,30 @@ export function QrMenuPage() {
 
   const { connected } = useRealtime(realtimeUrl, {
     'order.updated': () => {
-      void refreshTracking(activeOrderRef, false);
+      void refreshTracking(activeOrderRefLatest.current, false);
     },
   });
+
+  useEffect(() => {
+    const wasConnected = prevConnectedRef.current;
+    prevConnectedRef.current = connected;
+    if (!wasConnected && connected && activeOrderRefLatest.current) {
+      void refreshTracking(activeOrderRefLatest.current, false);
+    }
+  }, [connected, refreshTracking]);
+
+  useEffect(() => {
+    if (!activeOrderRef) return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshTracking(activeOrderRefLatest.current, false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [activeOrderRef, refreshTracking]);
 
   const productsById = useMemo(() => {
     const map = new Map<string, PublicQrMenuProductDto>();
@@ -868,6 +954,8 @@ export function QrMenuPage() {
 
   if (view === 'tracker' && tracking && activeOrderRef) {
     const receipt = tracking.receipt;
+    const isPaidReceipt = isPaidOrderStatus(tracking.order.status);
+    const paymentStatusMeta = getReceiptPaymentStatusMeta(tracking.order.status);
     return (
       <div className="flex min-h-screen flex-col bg-[var(--color-canvas)]">
         <header className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-4">
@@ -918,7 +1006,11 @@ export function QrMenuPage() {
 
         <Modal
           open={receiptOpen}
-          title={`E-Struk ${receipt.orderNumber}`}
+          title={
+            isPaidReceipt
+              ? `E-Struk ${receipt.orderNumber}`
+              : `Rincian pesanan ${receipt.orderNumber}`
+          }
           onClose={() => setReceiptOpen(false)}
           maxWidthClass="max-w-md"
         >
@@ -939,7 +1031,22 @@ export function QrMenuPage() {
               ) : null}
             </div>
 
-            <div className="space-y-1 text-[0.8125rem]">
+            <div className="space-y-1.5 text-[0.8125rem]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[var(--color-text-secondary)]">Status pembayaran</span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-[var(--radius-pill)] px-2.5 py-0.5 font-bold ${paymentStatusMeta.className}`}
+                >
+                  {paymentStatusMeta.kind === 'paid' ? (
+                    <CheckCircle size={14} weight="fill" aria-hidden="true" />
+                  ) : paymentStatusMeta.kind === 'cancelled' ? (
+                    <WarningCircle size={14} weight="fill" aria-hidden="true" />
+                  ) : (
+                    <Clock size={14} weight="fill" aria-hidden="true" />
+                  )}
+                  <span>{paymentStatusMeta.label}</span>
+                </span>
+              </div>
               <div className="flex justify-between gap-2">
                 <span className="text-[var(--color-text-secondary)]">No. Pesanan</span>
                 <span className="font-mono-code font-bold text-[var(--color-text-primary)]">

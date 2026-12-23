@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import {
+  PRINTER_PAPER_OUT_CODE,
   createAndroidBridge,
   openBrowserReceiptPrint,
   type AndroidHardwareBridge,
@@ -240,6 +241,68 @@ describe('Non-blocking Bluetooth print queue (RF-4.3)', () => {
     expect(queue.getFailedJobs()).toHaveLength(0);
     expect(listener).toHaveBeenCalled();
     unsub();
+  });
+
+  it('keeps a PRINTER_PAPER_OUT rejection from the native plugin retryable, never throws, and does not block other printers', async () => {
+    expect(PRINTER_PAPER_OUT_CODE).toBe('PRINTER_PAPER_OUT');
+    const paperOutMessage = 'Kertas printer habis. Isi ulang kertas lalu tekan Coba cetak ulang.';
+    let receiptAttempts = 0;
+    const printEscPosRaw = vi.fn(async (options: { macAddress: string; base64Bytes: string }) => {
+      if (options.macAddress === 'AA:BB:CC:DD:EE:01') {
+        receiptAttempts += 1;
+        if (receiptAttempts === 1) {
+          throw Object.assign(new Error(paperOutMessage), { code: PRINTER_PAPER_OUT_CODE });
+        }
+      }
+    });
+    const plugin: PosHardwarePlugin = {
+      enableKioskMode: vi.fn().mockResolvedValue(undefined),
+      disableKioskMode: vi.fn().mockResolvedValue(undefined),
+      listPairedBluetoothPrinters: vi.fn().mockResolvedValue({ printers: [] }),
+      printEscPosRaw,
+    };
+    const bridge = createAndroidBridge({
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      plugin,
+    });
+    const onError = vi.fn();
+    const queue = createPrintQueue(bridge, onError);
+
+    const receiptJobId = await queue.enqueue({
+      label: 'Struk #003',
+      macAddress: 'AA:BB:CC:DD:EE:01',
+      base64Bytes: 'G0A=',
+    });
+    const barJobId = await queue.enqueue({
+      label: 'Tiket Bar #003',
+      macAddress: 'AA:BB:CC:DD:EE:02',
+      base64Bytes: 'G0E=',
+    });
+    await queue.drain();
+
+    expect(barJobId).not.toBe(receiptJobId);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(queue.getFailedJobs()).toEqual([
+      expect.objectContaining({
+        jobId: receiptJobId,
+        error: paperOutMessage,
+        base64Bytes: 'G0A=',
+      }),
+    ]);
+    expect(printEscPosRaw).toHaveBeenCalledWith({
+      macAddress: 'AA:BB:CC:DD:EE:02',
+      base64Bytes: 'G0E=',
+    });
+
+    // Paper refilled: retry resends the same bytes exactly once more.
+    expect(await queue.retryJob(receiptJobId)).toBe(true);
+    expect(queue.getFailedJobs()).toHaveLength(0);
+    expect(printEscPosRaw).toHaveBeenCalledTimes(3);
+    expect(printEscPosRaw).toHaveBeenLastCalledWith({
+      macAddress: 'AA:BB:CC:DD:EE:01',
+      base64Bytes: 'G0A=',
+    });
   });
 });
 

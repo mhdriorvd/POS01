@@ -6,6 +6,7 @@ import {
   EMPTY_PRINT_DATA_CODE,
   INVALID_PRINTER_MAC_CODE,
   KIOSK_UNAVAILABLE_CODE,
+  PRINTER_PAPER_OUT_CODE,
 } from '../../src/client/lib/hardware/androidBridge';
 
 describe('Capacitor & PosHardwarePlugin contract parity', () => {
@@ -33,6 +34,7 @@ describe('Capacitor & PosHardwarePlugin contract parity', () => {
       EMPTY_PRINT_DATA_CODE,
       INVALID_PRINTER_MAC_CODE,
       KIOSK_UNAVAILABLE_CODE,
+      PRINTER_PAPER_OUT_CODE,
       'BLUETOOTH_DISCONNECTED',
       'BLUETOOTH_PERMISSION_DENIED',
     ]) {
@@ -41,5 +43,26 @@ describe('Capacitor & PosHardwarePlugin contract parity', () => {
 
     expect(javaSrc).toContain(`package ${config.appId};`);
     expect(receiverSrc).toContain(`package ${config.appId};`);
+  });
+
+  it('keeps always-on screen, device-owner Lock Task auto-entry, and the paper-out status check in the native plugin', () => {
+    const javaSrc = readFileSync('android-native/PosHardwarePlugin.java', 'utf8');
+
+    expect(PRINTER_PAPER_OUT_CODE).toBe('PRINTER_PAPER_OUT');
+
+    // Screen stays on for the whole app lifetime: set in load(), and never cleared by disableKioskMode.
+    expect(javaSrc).toContain('public void load()');
+    expect(javaSrc).toContain('addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)');
+    expect(javaSrc).not.toContain('clearFlags');
+
+    // Auto-entry only when Lock Task is permitted, on load and on resume, unless deliberately disabled.
+    expect(javaSrc).toContain('isLockTaskPermitted(getContext().getPackageName())');
+    expect(javaSrc).toMatch(/protected void handleOnResume\(\)[\s\S]*?autoEnterKioskIfPermitted/);
+    expect(javaSrc).toContain('kioskSuppressed');
+
+    // DLE EOT 4 (paper roll sensor), bounded wait, paper-end bits 5 and 6.
+    expect(javaSrc).toContain('0x10, 0x04, 0x04');
+    expect(javaSrc).toContain('0x60');
+    expect(javaSrc).toContain('.available()');
   });
 });

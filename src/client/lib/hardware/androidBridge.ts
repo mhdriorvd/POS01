@@ -24,6 +24,7 @@ export const BLUETOOTH_UNAVAILABLE_CODE = 'BLUETOOTH_UNAVAILABLE';
 export const KIOSK_UNAVAILABLE_CODE = 'KIOSK_UNAVAILABLE';
 export const INVALID_PRINTER_MAC_CODE = 'INVALID_PRINTER_MAC';
 export const EMPTY_PRINT_DATA_CODE = 'EMPTY_PRINT_DATA';
+export const PRINTER_PAPER_OUT_CODE = 'PRINTER_PAPER_OUT';
 
 export class HardwareBridgeError extends Error {
   readonly code: string;

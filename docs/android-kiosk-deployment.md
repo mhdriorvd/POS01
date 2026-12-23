@@ -205,10 +205,10 @@ adb shell am start -n com.pos01.kasir/.MainActivity
 
 ## 6. Aktifkan Lock Task Kiosk Mode (device owner)
 
-Plugin memakai `Activity.startLockTask()`, menyembunyikan bilah sistem lewat `WindowInsetsController` (API 30 ke atas, dengan cadangan `SYSTEM_UI_FLAG_*` untuk API di bawahnya), dan menyalakan `FLAG_KEEP_SCREEN_ON` sampai mode kios dimatikan.
+Plugin memakai `Activity.startLockTask()` dan menyembunyikan bilah sistem lewat `WindowInsetsController` (API 30 ke atas, dengan cadangan `SYSTEM_UI_FLAG_*` untuk API di bawahnya). `FLAG_KEEP_SCREEN_ON` dipasang terpisah, sekali saat aplikasi dimuat, dan tetap berlaku selama aplikasi hidup.
 
-- **Tanpa device owner:** Android hanya memunculkan konfirmasi *screen pinning* (dan harus diaktifkan di pengaturan Android). Kasir masih bisa keluar dengan gestur sistem, sehingga `AUD-02` tidak terpenuhi penuh.
-- **Dengan device owner:** `PosHardwarePlugin` mendaftarkan paket `com.pos01.kasir` sebagai paket Lock Task (`setLockTaskPackages`) lalu memanggil `startLockTask()` tanpa dialog konfirmasi. Ini jalur yang dipakai untuk tablet kasir.
+- **Tanpa device owner:** Android hanya memunculkan konfirmasi *screen pinning* (dan harus diaktifkan di pengaturan Android). Kasir masih bisa keluar dengan gestur sistem, sehingga `AUD-02` tidak terpenuhi penuh. Mode kios hanya masuk lewat tombol manual (langkah 6.3).
+- **Dengan device owner:** `PosHardwarePlugin` mendaftarkan paket `com.pos01.kasir` sebagai paket Lock Task (`setLockTaskPackages`) lalu memanggil `startLockTask()` tanpa dialog konfirmasi, dan masuk otomatis setiap aplikasi dimuat atau kembali ke layar depan (langkah 6.3). Ini jalur yang dipakai untuk tablet kasir.
 
 ### 6.1 Syarat tablet
 
@@ -228,9 +228,12 @@ Hasil yang diharapkan: `Success: Device owner set to package ...`.
 | `already several users` | Hapus pengguna tambahan di `Pengaturan` > `Sistem` > `Banyak pengguna`. |
 | `Unable to set device owner` / `not a device admin` / `BadParcelable` | Receiver belum terdaftar benar. Periksa langkah 3.4, build ulang, pasang ulang APK. |
 
-### 6.3 Aktifkan dan matikan mode kios
+### 6.3 Perilaku otomatis dan tombol manual
 
-Mode kios belum menyala otomatis saat aplikasi dibuka. Di aplikasi: menu `Perangkat` > `Printer Bluetooth` > bagian `Mode kios tablet Android` > `Aktifkan mode kios`. Untuk keluar: `Matikan mode kios` pada tempat yang sama (mengembalikan bilah sistem dan mematikan `KEEP_SCREEN_ON`). Aktifkan lagi dengan tombol yang sama setiap aplikasi dimulai ulang.
+- **Layar tetap menyala:** `FLAG_KEEP_SCREEN_ON` dipasang saat aplikasi dimuat dan berlaku selama aplikasi hidup, tidak bergantung pada mode kios. `Matikan mode kios` tidak mematikannya.
+- **Dengan device owner (langkah 6.2):** setiap kali aplikasi dimuat atau kembali ke layar depan, plugin langsung masuk Lock Task dan menyembunyikan bilah sistem tanpa ketukan apa pun, jadi `Aktifkan mode kios` tidak perlu ditekan lagi setelah aplikasi dimulai ulang. Aplikasi tetap perlu dibuka; belum ada pengaturan buka-otomatis saat tablet menyala.
+- **Tanpa device owner:** tidak ada masuk otomatis. Gunakan tombol manual di aplikasi: menu `Perangkat` > `Printer Bluetooth` > bagian `Mode kios tablet Android` > `Aktifkan mode kios`. Ulangi setiap aplikasi dimulai ulang.
+- **Keluar yang disengaja:** `Matikan mode kios` (tempat yang sama) keluar dari Lock Task dan mengembalikan bilah sistem. Selama proses aplikasi yang sama masih berjalan, plugin tidak masuk Lock Task lagi saat kembali ke layar depan. Setelah aplikasi dimulai ulang, jalur otomatis aktif lagi; `Aktifkan mode kios` juga membatalkan keluar tersebut.
 
 ### 6.4 Melepas status device owner
 
@@ -249,6 +252,8 @@ adb shell dpm remove-active-admin com.pos01.kasir/.PosDeviceAdminReceiver
 3. Pada Android 12 ke atas, kali pertama membuka daftar atau mencetak muncul dialog `Perangkat di sekitar`. Pilih `Izinkan`. Jika sempat ditolak, ubah di `Pengaturan` > `Aplikasi` > `POS01` > `Izin`.
 4. Tekan `Tes cetak kasir`. Struk harus tercetak tanpa dialog cetak browser.
 
+**Deteksi kertas habis (upaya terbaik).** Setelah tersambung dan sebelum menulis data struk, plugin mengirim `DLE EOT 4` (byte `0x10 0x04 0x04`, status sensor kertas) dan menunggu satu byte jawaban sampai sekitar 300 ms, tanpa pernah memblokir pembacaan. Jika jawaban datang dan bit 5 dan 6 menyala (`0x60`), cetak ditolak dengan kode `PRINTER_PAPER_OUT` dan tidak ada byte struk yang dikirim. Pekerjaan itu masuk antrean gagal dengan notifikasi dan tombol `Coba cetak ulang`, dan setelah kertas diisi tidak ada struk ganda. Banyak printer tidak menjawab perintah ini. Pada printer seperti itu plugin menunggu sampai batas waktu lalu tetap mencetak, sehingga kertas habis tidak terdeteksi: data diterima printer, pekerjaan dianggap berhasil, dan tidak ada notifikasi. Uji perilaku tiap model printer yang dipakai (langkah 9).
+
 Kode galat yang dikembalikan plugin ke aplikasi:
 
 | Kode | Arti | Tindakan |
@@ -256,6 +261,7 @@ Kode galat yang dikembalikan plugin ke aplikasi:
 | `BLUETOOTH_UNAVAILABLE` | Tablet tanpa Bluetooth, Bluetooth mati, atau layanan cetak berhenti | Nyalakan Bluetooth; mulai ulang aplikasi |
 | `BLUETOOTH_PERMISSION_DENIED` | Izin Android 12+ ditolak atau belum dideklarasikan di manifest | Izinkan di pengaturan aplikasi; periksa langkah 3.3 |
 | `BLUETOOTH_DISCONNECTED` | Gagal menyambung atau menulis ke printer (mati, di luar jangkauan, belum terpasang) | Periksa daya, jarak, dan pairing, lalu `Coba cetak ulang` |
+| `PRINTER_PAPER_OUT` | Printer menjawab status sensor dan melaporkan kertas habis (tidak ada data struk yang dikirim) | Isi kertas, lalu `Coba cetak ulang` |
 | `INVALID_PRINTER_MAC` | Alamat MAC bukan format `AA:BB:CC:DD:EE:FF` | Pilih ulang printer dari daftar |
 | `EMPTY_PRINT_DATA` | Data struk kosong atau bukan Base64 valid | Laporkan sebagai bug aplikasi |
 | `KIOSK_UNAVAILABLE` | `startLockTask`/`stopLockTask` gagal atau tidak berjalan di Android native | Periksa langkah 6 |
@@ -285,7 +291,9 @@ Bagian ini disalin dari `design.md` bagian 7. Kerjakan setelah langkah 1 sampai 
 
 Pemeriksaan tambahan yang langsung menguji wrapper ini (bagian dari `design.md` bagian 6.1, bukan klaim performa):
 
-- [ ] Setelah `Aktifkan mode kios`, bilah status dan navigasi Android tidak tampil dan kasir tidak bisa keluar ke layar utama Android.
-- [ ] Layar tidak mati sendiri selama mode kios aktif (`KEEP_SCREEN_ON`).
+- [ ] Pada tablet dengan device owner, bilah status dan navigasi Android tidak tampil dan kasir tidak bisa keluar ke layar utama Android. Tutup paksa aplikasi lalu buka lagi: mode kios aktif tanpa menekan `Aktifkan mode kios`.
+- [ ] Setelah `Matikan mode kios`, kunci lalu buka layar tablet: Lock Task tidak masuk lagi sendiri sampai aplikasi dimulai ulang atau `Aktifkan mode kios` ditekan.
+- [ ] Layar tidak mati sendiri selama aplikasi terbuka, termasuk setelah `Matikan mode kios` (`KEEP_SCREEN_ON`).
 - [ ] Tombol terbawah tidak bertabrakan dengan jepitan stand tablet (`padding-bottom` minimal `20px` di atas `env(safe-area-inset-bottom)`).
 - [ ] `Tes cetak kasir` mencetak struk tanpa dialog cetak browser.
+- [ ] Kertas habis: kosongkan roll printer struk, lalu tekan `Tes cetak kasir`. Catat per model printer. Jika printer menjawab status sensor, muncul notifikasi `Gagal mencetak` dengan `Coba cetak ulang` dan tidak ada data tercetak; setelah kertas diisi, `Coba cetak ulang` mencetak struk satu kali. Jika printer tidak menjawab, struk hilang tanpa notifikasi, dan kasir harus memeriksa kertas secara manual.

@@ -320,12 +320,17 @@ export function validateCouponForPos(
   };
 }
 
-export function toOrderItemInputs(items: PosCartItem[]): OrderItemInputDto[] {
+export function toOrderItemInputs(
+  items: PosCartItem[],
+  options?: { includeUnitPriceSnapshot?: boolean },
+): OrderItemInputDto[] {
+  const includeUnitPriceSnapshot = options?.includeUnitPriceSnapshot === true;
   return items.map((item) => ({
     productId: item.productId,
     isCustom: item.isCustom,
     name: item.isCustom ? item.name : undefined,
-    unitPriceRp: item.isCustom ? item.unitPriceRp : undefined,
+    unitPriceRp:
+      item.isCustom || includeUnitPriceSnapshot ? item.unitPriceRp : undefined,
     station: item.isCustom ? item.station : undefined,
     qty: item.qty,
     variantIds: item.selectedVariants.map((v) => v.variantId),

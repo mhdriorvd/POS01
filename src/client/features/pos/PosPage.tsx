@@ -97,6 +97,7 @@ export const OFFLINE_SYNC_BATCH_LIMIT = 100;
  * 100 orders per `/api/orders/sync-offline` call to satisfy server schema limits.
  */
 export function syncOfflineOutboxBatched(): Promise<FlushOfflineOutboxResult> {
+  let partialChunkError: string | undefined;
   return flushOfflineOutbox(async (orders) => {
     const collectedAcks: SyncAck[] = [];
     for (let i = 0; i < orders.length; i += OFFLINE_SYNC_BATCH_LIMIT) {
@@ -120,15 +121,31 @@ export function syncOfflineOutboxBatched(): Promise<FlushOfflineOutboxResult> {
         const response = await ordersApi.syncOffline(chunk);
         collectedAcks.push(...response.results);
       } catch (err) {
+        const errorMessage =
+          err instanceof Error && err.message.trim().length > 0
+            ? err.message
+            : 'Gagal menyinkronkan pesanan offline ke server.';
         if (collectedAcks.length > 0) {
-          // Return prior acknowledged chunks so already-committed orders are cleared safely.
+          partialChunkError = errorMessage;
+          // Preserve prior acknowledged chunks and stamp unsent items with the real error.
+          for (const unsent of orders.slice(i)) {
+            collectedAcks.push({
+              offlineClientId: unsent.offlineClientId,
+              ok: false,
+              error: errorMessage,
+            });
+          }
           return collectedAcks;
         }
         throw err;
       }
     }
     return collectedAcks;
-  });
+  }).then((result) =>
+    partialChunkError && !result.error
+      ? { ...result, error: partialChunkError }
+      : result,
+  );
 }
 
 export interface PosSaveDraftPayload {
@@ -193,6 +210,7 @@ export interface PosWorkspaceProps {
     note: string;
   }) => Promise<void>;
   onCloseShiftSubmit?: (actualCashRp: number, notes?: string) => Promise<ShiftDto>;
+  externalNotice?: { id: number; message: string } | null;
 }
 
 interface UndoToastState {
@@ -273,6 +291,7 @@ export function PosWorkspace({
   onOpenShiftSubmit,
   onCashMovementSubmit,
   onCloseShiftSubmit,
+  externalNotice = null,
 }: PosWorkspaceProps) {
   const navigate = useNavigate();
 
@@ -374,6 +393,7 @@ export function PosWorkspace({
 
   const navTriggerRef = useRef<HTMLButtonElement>(null);
   const qrTriggerRef = useRef<HTMLButtonElement>(null);
+  const reopenHistoryAfterVoidRef = useRef(false);
 
   const showNotice = useCallback((message: string) => {
     setNoticeMessage(message);
@@ -383,8 +403,14 @@ export function PosWorkspace({
     noticeTimerRef.current = window.setTimeout(() => {
       setNoticeMessage(null);
       noticeTimerRef.current = null;
-    }, 4000);
+    }, 4500);
   }, []);
+
+  useEffect(() => {
+    if (externalNotice) {
+      showNotice(externalNotice.message);
+    }
+  }, [externalNotice, showNotice]);
 
   useEffect(() => {
     return () => {
@@ -881,12 +907,14 @@ export function PosWorkspace({
 
       const paymentInputs = buildPaymentInputs(payments);
       const { paymentSummary, changeRp } = summarizePayments(payments);
-      const itemInputs = toOrderItemInputs(cartItems);
 
       setCheckoutSubmitting(true);
       setCheckoutError('');
       try {
         if (!isOnline) {
+          const offlineItemInputs = toOrderItemInputs(cartItems, {
+            includeUnitPriceSnapshot: true,
+          });
           const enqueued = await enqueueOfflineOrder({
             orderType,
             deliveryChannel: orderType === 'DELIVERY' ? deliveryChannel : null,
@@ -895,7 +923,7 @@ export function PosWorkspace({
             customerName: customerName.trim(),
             couponCode: appliedCoupon?.code ?? null,
             notes: orderNotes.trim(),
-            items: itemInputs,
+            items: offlineItemInputs,
             payments: paymentInputs,
           });
           resetCartState();
@@ -915,6 +943,7 @@ export function PosWorkspace({
           return;
         }
 
+        const onlineItemInputs = toOrderItemInputs(cartItems);
         const result = await ordersApi.checkout({
           draftId: activeDraftId,
           orderType,
@@ -924,7 +953,7 @@ export function PosWorkspace({
           customerName: customerName.trim(),
           couponCode: appliedCoupon?.code ?? null,
           notes: orderNotes.trim(),
-          items: itemInputs,
+          items: onlineItemInputs,
           payments: paymentInputs,
         });
         resetCartState();
@@ -979,6 +1008,10 @@ export function PosWorkspace({
         const orderNumber = voidRefundOrder.orderNumber;
         setVoidRefundOrder(null);
         setHistoryRefreshToken((prev) => prev + 1);
+        if (reopenHistoryAfterVoidRef.current) {
+          reopenHistoryAfterVoidRef.current = false;
+          setHistoryModalOpen(true);
+        }
         onShiftChanged?.();
         showNotice(`Pesanan ${orderNumber} berhasil dibatalkan dan di-refund.`);
       } catch (err) {
@@ -1556,6 +1589,10 @@ export function PosWorkspace({
         onClose={() => {
           setVoidRefundOrder(null);
           setVoidError('');
+          if (reopenHistoryAfterVoidRef.current) {
+            reopenHistoryAfterVoidRef.current = false;
+            setHistoryModalOpen(true);
+          }
         }}
         onSubmit={handleConfirmVoidRefund}
       />
@@ -1637,6 +1674,8 @@ export function PosWorkspace({
         historyRefreshToken={historyRefreshToken}
         onCloseHistoryModal={() => setHistoryModalOpen(false)}
         onRequestVoidRefund={(order) => {
+          reopenHistoryAfterVoidRef.current = true;
+          setHistoryModalOpen(false);
           setVoidError('');
           setVoidRefundOrder(order);
         }}
@@ -1678,6 +1717,15 @@ export function PosPage({
   );
   const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
   const [syncingOutbox, setSyncingOutbox] = useState(false);
+  const [externalNotice, setExternalNotice] = useState<{ id: number; message: string } | null>(
+    null,
+  );
+  const noticeSeqRef = useRef(0);
+
+  const emitNotice = useCallback((message: string) => {
+    noticeSeqRef.current += 1;
+    setExternalNotice({ id: noticeSeqRef.current, message });
+  }, []);
 
   const refreshPendingCount = useCallback(async () => {
     try {
@@ -1783,10 +1831,25 @@ export function PosPage({
       if (result.syncedCount > 0) {
         await loadPosData();
       }
+      if (result.error && result.syncedCount > 0) {
+        emitNotice(
+          `Berhasil menyinkronkan ${result.syncedCount} pesanan; ${result.failedCount} gagal: ${result.error}`,
+        );
+      } else if (result.error) {
+        emitNotice(
+          `Sinkronisasi gagal (${result.failedCount} pesanan tertahan): ${result.error}`,
+        );
+      } else if (result.failedCount > 0) {
+        emitNotice(
+          `${result.syncedCount} pesanan tersinkron, ${result.failedCount} pesanan perlu ditinjau ulang.`,
+        );
+      } else if (result.syncedCount > 0) {
+        emitNotice(`${result.syncedCount} pesanan offline berhasil disinkronkan.`);
+      }
     } finally {
       setSyncingOutbox(false);
     }
-  }, [loadPosData, refreshPendingCount]);
+  }, [emitNotice, loadPosData, refreshPendingCount]);
 
   useEffect(() => {
     void loadPosData();
@@ -1855,6 +1918,7 @@ export function PosPage({
         setCashMovements([]);
         return res.shift;
       }}
+      externalNotice={externalNotice}
     />
   );
 }

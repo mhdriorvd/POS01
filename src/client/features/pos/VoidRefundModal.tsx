@@ -30,12 +30,17 @@ export interface VoidRefundModalProps {
 const REFUND_METHODS: PaymentMethod[] = [
   'CASH',
   'QRIS_POS',
+  'QRIS_TABLE',
   'CARD',
   'TRANSFER',
   'GOFOOD_SETTLEMENT',
   'GRABFOOD_SETTLEMENT',
   'SHOPEEFOOD_SETTLEMENT',
 ];
+
+function resolveSafeRefundMethod(method: PaymentMethod): PaymentMethod {
+  return REFUND_METHODS.includes(method) ? method : 'CASH';
+}
 
 export function VoidRefundModal({
   open,
@@ -52,7 +57,9 @@ export function VoidRefundModal({
   const [ownerPin, setOwnerPin] = useState('');
   const [reason, setReason] = useState('');
   const [restockDecision, setRestockDecision] = useState<RestockDecision | null>(null);
-  const [refundMethod, setRefundMethod] = useState<PaymentMethod>(defaultRefundMethod);
+  const [refundMethod, setRefundMethod] = useState<PaymentMethod>(() =>
+    resolveSafeRefundMethod(defaultRefundMethod),
+  );
   const [localError, setLocalError] = useState('');
 
   useEffect(() => {
@@ -60,7 +67,7 @@ export function VoidRefundModal({
     setOwnerPin('');
     setReason('');
     setRestockDecision(null);
-    setRefundMethod(defaultRefundMethod);
+    setRefundMethod(resolveSafeRefundMethod(defaultRefundMethod));
     setLocalError('');
   }, [open, orderNumber, defaultRefundMethod]);
 

@@ -101,6 +101,10 @@ function parseNonNegativeInt(raw: string): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
 
+function methodSupportsReference(method: PaymentMethod): boolean {
+  return method === 'CARD' || method === 'TRANSFER';
+}
+
 function renderMethodIcon(method: PaymentMethod) {
   if (method === 'CASH') return <Money size={18} weight="regular" aria-hidden="true" />;
   if (method === 'QRIS_POS' || method === 'QRIS_TABLE') {
@@ -312,9 +316,11 @@ export function CheckoutModal({
         if (leg.method === 'CASH') {
           sub.tenderRp = tenderRp;
         }
-        const trimmedRef = leg.referenceNo.trim();
-        if (trimmedRef) {
-          sub.referenceNo = trimmedRef;
+        if (methodSupportsReference(leg.method)) {
+          const trimmedRef = leg.referenceNo.trim();
+          if (trimmedRef) {
+            sub.referenceNo = trimmedRef;
+          }
         }
         return sub;
       };
@@ -337,9 +343,11 @@ export function CheckoutModal({
     if (selectedMethod === 'CASH') {
       submission.tenderRp = singleCashTenderRp;
     }
-    const trimmedRef = referenceNo.trim();
-    if (trimmedRef) {
-      submission.referenceNo = trimmedRef;
+    if (methodSupportsReference(selectedMethod)) {
+      const trimmedRef = referenceNo.trim();
+      if (trimmedRef) {
+        submission.referenceNo = trimmedRef;
+      }
     }
     void onConfirm([submission]);
   };
@@ -468,12 +476,16 @@ export function CheckoutModal({
                         id={`split-method-${idx}`}
                         aria-label={`Metode pembayaran ${idx}`}
                         value={state.method}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          const nextMethod = event.target.value as PaymentMethod;
                           setState((prev) => ({
                             ...prev,
-                            method: event.target.value as PaymentMethod,
-                          }))
-                        }
+                            method: nextMethod,
+                            referenceNo: methodSupportsReference(nextMethod)
+                              ? prev.referenceNo
+                              : '',
+                          }));
+                        }}
                         className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)]"
                       >
                         {availableMethods.map((method) => {
@@ -579,6 +591,9 @@ export function CheckoutModal({
                         onClick={() => {
                           setLocalError('');
                           setSelectedMethod(method);
+                          if (!methodSupportsReference(method)) {
+                            setReferenceNo('');
+                          }
                         }}
                         className={`pressable flex min-h-[56px] flex-col items-start justify-center gap-0.5 rounded-[var(--radius-md)] border px-3 py-2 text-left ${
                           disabledOffline
@@ -689,7 +704,8 @@ export function CheckoutModal({
                   submitLabel={
                     submitting ? 'Memproses pembayaran...' : 'Selesaikan pembayaran'
                   }
-                  disabled={!canSubmit}
+                  disabled={submitting}
+                  submitDisabled={!canSubmit}
                   maxLength={9}
                 />
               </div>

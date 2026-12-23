@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { CheckoutModal } from '../../src/client/features/pos/CheckoutModal';
 import { CustomItemModal } from '../../src/client/features/pos/CustomItemModal';
 import { DraftsModal } from '../../src/client/features/pos/DraftsModal';
+import { PosInlineModals } from '../../src/client/features/pos/PosInlineModals';
 import { PosWorkspace, syncOfflineOutboxBatched } from '../../src/client/features/pos/PosPage';
 import { ShiftModal } from '../../src/client/features/pos/ShiftModal';
 import { SwitchPinModal } from '../../src/client/features/pos/SwitchPinModal';
@@ -15,6 +16,7 @@ import type { NormalizedPosProduct } from '../../src/client/features/pos/Catalog
 import {
   ApiError,
   authApi,
+  catalogApi,
   ordersApi,
   type OrderRecordDto,
   type ShiftDto,
@@ -293,6 +295,10 @@ const sampleDraft: OrderRecordDto = {
   refund: null,
 };
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('POS CheckoutModal & VoidRefundModal', () => {
   it('computes Uang pas + quick cash tender buttons and displays exact change', () => {
     const onConfirm = vi.fn();
@@ -475,6 +481,116 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     expect(screen.getByText(/Shift kasir belum dibuka/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Konfirmasi batal & refund/i })).toBeDisabled();
   });
+
+  it('keeps cash Numpad digits enabled after Bersihkan while disabling submit until tender >= total', () => {
+    const onConfirm = vi.fn();
+    render(
+      <CheckoutModal
+        open
+        totalRp={124950}
+        orderType="DINE_IN"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bersihkan' }));
+    expect(screen.getByRole('button', { name: /Selesaikan pembayaran/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '1' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: '5' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: '0' })).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '1' }));
+    fireEvent.click(screen.getByRole('button', { name: '5' }));
+    fireEvent.click(screen.getByRole('button', { name: '0' }));
+    fireEvent.click(screen.getByRole('button', { name: '0' }));
+    fireEvent.click(screen.getByRole('button', { name: '0' }));
+    fireEvent.click(screen.getByRole('button', { name: '0' }));
+
+    expect(screen.getByText('Rp25.050')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Selesaikan pembayaran/i })).not.toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    expect(onConfirm).toHaveBeenCalledWith([
+      { method: 'CASH', amountRp: 124950, tenderRp: 150000 },
+    ]);
+  });
+
+  it('strips stale referenceNo when switching from CARD to CASH in single and split modes', () => {
+    const onConfirm = vi.fn();
+    render(
+      <CheckoutModal
+        open
+        totalRp={50000}
+        orderType="DINE_IN"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Kartu Debit\/Kredit/i }));
+    fireEvent.change(screen.getByLabelText('Nomor referensi EDC (opsional)'), {
+      target: { value: 'EDC-STALE' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Tunai$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    expect(onConfirm).toHaveBeenCalledWith([
+      { method: 'CASH', amountRp: 50000, tenderRp: 50000 },
+    ]);
+
+    onConfirm.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /Bayar terpisah/i }));
+    fireEvent.change(screen.getByLabelText('Metode pembayaran 2'), {
+      target: { value: 'CARD' },
+    });
+    fireEvent.change(screen.getByLabelText('No. referensi EDC metode 2'), {
+      target: { value: 'EDC-SPLIT-STALE' },
+    });
+    fireEvent.change(screen.getByLabelText('Metode pembayaran 2'), {
+      target: { value: 'GOFOOD_SETTLEMENT' },
+    });
+    // Switch to CASH to confirm non-reference method omits referenceNo
+    fireEvent.change(screen.getByLabelText('Metode pembayaran 2'), {
+      target: { value: 'CASH' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    expect(onConfirm).toHaveBeenCalledWith([
+      { method: 'CASH', amountRp: 25000, tenderRp: 25000 },
+      { method: 'CASH', amountRp: 25000, tenderRp: 25000 },
+    ]);
+  });
+
+  it('supports QRIS_TABLE as defaultRefundMethod in VoidRefundModal', () => {
+    const onSubmit = vi.fn();
+    render(
+      <VoidRefundModal
+        open
+        orderNumber="#010"
+        totalRp={40000}
+        defaultRefundMethod="QRIS_TABLE"
+        hasActiveShift={false}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    expect(screen.getByLabelText('Metode pengembalian dana')).toHaveValue('QRIS_TABLE');
+    fireEvent.change(screen.getByLabelText('PIN Owner / Supervisor'), {
+      target: { value: '1234' },
+    });
+    fireEvent.change(screen.getByLabelText('Alasan pembatalan'), {
+      target: { value: 'Pesanan dobel' },
+    });
+    fireEvent.click(screen.getByLabelText(/Belum dibuat \(kembalikan stok\)/i));
+    fireEvent.click(screen.getByRole('button', { name: /Konfirmasi batal & refund/i }));
+    expect(onSubmit).toHaveBeenCalledWith({
+      ownerPin: '1234',
+      reason: 'Pesanan dobel',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'QRIS_TABLE',
+    });
+  });
 });
 
 describe('POS ShiftModal', () => {
@@ -552,6 +668,46 @@ describe('POS ShiftModal', () => {
       expect(onCloseShift).toHaveBeenCalledWith(465000, '');
     });
   });
+
+  it('supports Buka shift online and disables opening cash controls offline', async () => {
+    const onOpenShift = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(
+      <ShiftModal
+        open
+        isOnline={false}
+        activeShift={null}
+        shiftSummary={null}
+        cashMovements={[]}
+        onClose={vi.fn()}
+        onOpenShift={onOpenShift}
+        onRecordCashMovement={vi.fn()}
+        onCloseShift={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Rp200.000' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Buka shift' })).toBeDisabled();
+
+    rerender(
+      <ShiftModal
+        open
+        isOnline
+        activeShift={null}
+        shiftSummary={null}
+        cashMovements={[]}
+        onClose={vi.fn()}
+        onOpenShift={onOpenShift}
+        onRecordCashMovement={vi.fn()}
+        onCloseShift={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rp200.000' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buka shift' }));
+    await waitFor(() => {
+      expect(onOpenShift).toHaveBeenCalledWith(200000);
+    });
+  });
 });
 
 describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, DraftsModal', () => {
@@ -623,6 +779,66 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
             variantIds: ['v-soy'],
           }),
         ]),
+      }),
+    );
+  });
+
+  it('pre-populates and updates existing cart item in VariantComboModal edit mode', () => {
+    const productsById = new Map<string, NormalizedPosProduct>([
+      [sampleDrinkProduct.id, sampleDrinkProduct],
+    ]);
+    const onSave = vi.fn();
+
+    render(
+      <VariantComboModal
+        open
+        product={sampleDrinkProduct}
+        productsById={productsById}
+        orderType="DINE_IN"
+        deliveryChannel={null}
+        channelMarkupPct={0}
+        existingItem={{
+          lineId: 'line-1',
+          productId: 'p-latte',
+          isCustom: false,
+          name: 'Caffe Latte',
+          sku: 'LAT-01',
+          station: 'BAR',
+          baseUnitPriceRp: 28000,
+          unitPriceRp: 28000,
+          qty: 2,
+          selectedVariants: [
+            {
+              groupId: 'vg-milk',
+              groupName: 'Pilihan Susu',
+              variantId: 'v-soy',
+              name: 'Soy Milk',
+              priceDeltaRp: 4000,
+            },
+          ],
+          comboSelections: [],
+          variantsDeltaRp: 4000,
+          notes: 'Less Ice',
+        }}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /Soy Milk/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByLabelText('Catatan tambahan (opsional)')).toHaveValue('Less Ice');
+    fireEvent.click(screen.getByRole('button', { name: /Extra Shot/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Tambah jumlah item/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Simpan perubahan/i }));
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variantsDeltaRp: 9000,
+        notes: 'Less Ice',
+        qty: 3,
       }),
     );
   });
@@ -829,9 +1045,177 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     const pending = await getPendingOfflineOrders();
     expect(pending).toHaveLength(1);
     expect(pending[0].localOrderNumber).toBe('#OFF-001');
+    expect(pending[0].items[0].unitPriceRp).toBe(28000);
     expect(pending[0].payments).toEqual([
       { method: 'CASH', amountRp: 32340, tenderRp: 50000, cashReceivedRp: 50000 },
     ]);
+  });
+
+  it('closes Riwayat transaksi before opening VoidRefundModal and restores it on Escape', async () => {
+    const paidOrder: OrderRecordDto = {
+      ...sampleDraft,
+      id: 'ord-hist-1',
+      orderNumber: '#007',
+      status: 'PAID',
+      totalRp: 32340,
+      payments: [
+        {
+          id: 'pay-hist-1',
+          orderId: 'ord-hist-1',
+          method: 'QRIS_TABLE',
+          amountRp: 32340,
+          cashReceivedRp: null,
+          cashChangeRp: null,
+          referenceNo: null,
+          provider: 'MANUAL',
+          providerRef: null,
+          status: 'PAID',
+          confirmedByUserId: 'u1',
+          paidAt: '2026-12-23T02:10:00.000Z',
+        },
+      ],
+    };
+    vi.spyOn(ordersApi, 'listOrders').mockResolvedValue({ orders: [paidOrder] });
+
+    render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={{
+            categories: [{ id: 'c1', name: 'Kopi', sortOrder: 1 }],
+            products: [sampleDrinkProduct],
+            deliveryChannels: [],
+          }}
+          activeShift={sampleActiveShift}
+          shiftSummary={sampleShiftSummary}
+          initialTables={sampleTables}
+          isOnlineOverride
+          outletName="Kopi Nusantara"
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Buka menu navigasi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Riwayat transaksi' }));
+
+    expect(await screen.findByText('#007')).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Batal & Refund/i }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByText('Batal & Refund #007')).toBeInTheDocument();
+    expect(screen.getByLabelText('Metode pengembalian dana')).toHaveValue('QRIS_TABLE');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(await screen.findByText('Riwayat transaksi')).toBeInTheDocument();
+  });
+
+  it('renders QR Meja SVG safely via Blob URL img without injecting raw SVG', async () => {
+    const createObjectUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:qr-preview-test');
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, 'revokeObjectURL')
+      .mockImplementation(() => undefined);
+    vi.spyOn(catalogApi, 'fetchTableQrSvg').mockResolvedValueOnce(
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" /></svg>',
+    );
+
+    render(
+      <PosInlineModals
+        orderType="DINE_IN"
+        isOnline
+        qtyEditItem={null}
+        qtyInputValue=""
+        onQtyInputChange={vi.fn()}
+        onQtySubmit={vi.fn()}
+        onCloseQtyModal={vi.fn()}
+        customerModalOpen={false}
+        customerDraft=""
+        onCustomerDraftChange={vi.fn()}
+        onSaveCustomer={vi.fn()}
+        onCloseCustomerModal={vi.fn()}
+        orderNotesModalOpen={false}
+        orderNotesDraft=""
+        onOrderNotesDraftChange={vi.fn()}
+        onSaveOrderNotes={vi.fn()}
+        onCloseOrderNotesModal={vi.fn()}
+        editItemTarget={null}
+        editItemNoteDraft=""
+        onEditItemNoteDraftChange={vi.fn()}
+        onSaveItemNote={vi.fn()}
+        onCloseEditItemModal={vi.fn()}
+        clearConfirmOpen={false}
+        onConfirmClearCart={vi.fn()}
+        onCloseClearConfirm={vi.fn()}
+        couponModalOpen={false}
+        coupons={[]}
+        appliedCoupon={null}
+        couponCodeDraft=""
+        couponError=""
+        onCouponCodeDraftChange={vi.fn()}
+        onApplyCoupon={vi.fn()}
+        onRemoveCoupon={vi.fn()}
+        onCloseCouponModal={vi.fn()}
+        qrTableModalOpen
+        tables={sampleTables}
+        selectedTable={sampleTables[0]}
+        onCloseQrTableModal={vi.fn()}
+        historyModalOpen={false}
+        historyRefreshToken={0}
+        onCloseHistoryModal={vi.fn()}
+        onRequestVoidRefund={vi.fn()}
+        receiptModal={null}
+        onCloseReceiptModal={vi.fn()}
+        onReprintReceipt={vi.fn()}
+      />,
+    );
+
+    const qrImg = await screen.findByAltText('Kode QR Meja 01');
+    expect(qrImg).toHaveAttribute('src', 'blob:qr-preview-test');
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog').querySelector('svg rect')).toBeNull();
+    expect(revokeObjectUrlSpy).not.toHaveBeenCalled();
+  });
+
+  it('preserves chunk 1 deletions and chunk 2 error message on partial sync failure', async () => {
+    for (let i = 0; i < 105; i += 1) {
+      await enqueueOfflineOrder({
+        orderType: 'TAKEAWAY',
+        items: [{ productId: 'p-roti', qty: 1, unitPriceRp: 18000 }],
+        payments: [{ method: 'CASH', amountRp: 19800, tenderRp: 20000, cashReceivedRp: 20000 }],
+      });
+    }
+
+    let callIndex = 0;
+    vi.spyOn(ordersApi, 'syncOffline').mockImplementation(async (batch) => {
+      callIndex += 1;
+      if (callIndex === 1) {
+        return {
+          results: batch.map((order) => ({
+            offlineClientId: order.offlineClientId,
+            localOrderNumber: order.localOrderNumber,
+            ok: true,
+            duplicate: false,
+            hasStockAnomaly: false,
+          })),
+        };
+      }
+      throw new Error('Koneksi terputus di batch kedua');
+    });
+
+    const result = await syncOfflineOutboxBatched();
+    expect(result).toEqual({
+      syncedCount: 100,
+      failedCount: 5,
+      error: 'Koneksi terputus di batch kedua',
+    });
+
+    const remaining = await getPendingOfflineOrders();
+    expect(remaining).toHaveLength(5);
+    expect(remaining.every((item) => item.lastError === 'Koneksi terputus di batch kedua')).toBe(
+      true,
+    );
   });
 
   it('opens VariantComboModal for combo product and completes online checkout with receipt modal', async () => {

@@ -23,7 +23,8 @@ import type {
   RestockDecision,
   Station,
 } from '../../shared/types';
-import { withTransaction } from '../db/client';
+import { afterCommit, withTransaction } from '../db/client';
+import { getRealtimeHub } from '../realtime/hub';
 import { verifyOwnerPin } from './authService';
 import { recomputeProductAvailabilityForOutlet } from './inventoryService';
 import { getActiveShift } from './shiftService';
@@ -2538,13 +2539,63 @@ export function finalizeOrderToPaid(
     // Recompute product & variant availability (`Auto-Habis`)
     recomputeProductAvailabilityForOutlet(db, outletId);
 
-    return {
+    const result: PaidOrderResult = {
       order: hydratedOrder,
       kdsTickets,
       printJobs,
       hasStockAnomaly,
       negativeStockIngredients,
     };
+
+    afterCommit(db, () => {
+      const hub = getRealtimeHub(db);
+      if (!hub) return;
+      const orderPayload = {
+        orderId: result.order.id,
+        orderNumber: result.order.orderNumber,
+        status: result.order.status,
+        tableId: result.order.tableId,
+        queueNumber: result.order.queueNumber,
+        updatedAt: result.order.updatedAt,
+      };
+      hub.publish(outletId, 'pos', 'order.updated', orderPayload);
+      hub.publish(
+        outletId,
+        `order:${result.order.id}`,
+        'order.updated',
+        orderPayload,
+      );
+      for (const ticket of result.kdsTickets) {
+        hub.publish(outletId, 'kds', 'kds.ticket.created', {
+          ticketId: ticket.id,
+          orderId: ticket.orderId,
+          orderNumber: result.order.orderNumber,
+          station: ticket.station,
+          kdsStatus: ticket.kdsStatus,
+          items: ticket.items,
+          createdAt: ticket.createdAt,
+        });
+      }
+      const catalogPayload = {
+        reason: 'ORDER_PAID',
+        orderId: result.order.id,
+        updatedAt: result.order.updatedAt,
+      };
+      hub.publish(
+        outletId,
+        'pos',
+        'catalog.availability.updated',
+        catalogPayload,
+      );
+      hub.publish(
+        outletId,
+        'catalog',
+        'catalog.availability.updated',
+        catalogPayload,
+      );
+    });
+
+    return result;
   });
 }
 
@@ -3058,6 +3109,16 @@ export function voidAndRefundOrder(
     }
 
     // Cancel open KDS tickets (QUEUED or PREPARING)
+    const cancelledTickets = db
+      .prepare(
+        `SELECT id, kds_station FROM kds_tickets
+         WHERE order_id = ? AND outlet_id = ? AND kds_status IN ('QUEUED', 'PREPARING')`,
+      )
+      .all(orderId, outletId) as Array<{
+      id: string;
+      kds_station: 'BAR' | 'KITCHEN';
+    }>;
+
     db.prepare(
       `DELETE FROM kds_tickets
        WHERE order_id = ? AND outlet_id = ? AND kds_status IN ('QUEUED', 'PREPARING')`,
@@ -3133,8 +3194,67 @@ export function voidAndRefundOrder(
       }
     }
 
+    const scheduleVoidRefundEvents = (
+      status: 'VOIDED' | 'REFUNDED',
+      updatedAt: string,
+    ): void => {
+      afterCommit(db, () => {
+        const hub = getRealtimeHub(db);
+        if (!hub) return;
+        const orderPayload = {
+          orderId,
+          orderNumber: orderRow.order_number,
+          status,
+          tableId: orderRow.table_id,
+          updatedAt,
+        };
+        hub.publish(outletId, 'pos', 'order.updated', orderPayload);
+        hub.publish(outletId, `order:${orderId}`, 'order.updated', orderPayload);
+        if (cancelledTickets.length > 0) {
+          for (const ticket of cancelledTickets) {
+            hub.publish(outletId, 'kds', 'kds.ticket.updated', {
+              ticketId: ticket.id,
+              orderId,
+              orderNumber: orderRow.order_number,
+              station: ticket.kds_station,
+              cancelled: true,
+              updatedAt,
+            });
+          }
+        } else {
+          hub.publish(outletId, 'kds', 'kds.ticket.updated', {
+            orderId,
+            orderNumber: orderRow.order_number,
+            status,
+            cancelled: true,
+            updatedAt,
+          });
+        }
+        if (input.restockDecision === 'RESTOCK') {
+          const catalogPayload = {
+            reason: 'VOID_RESTOCK',
+            orderId,
+            updatedAt,
+          };
+          hub.publish(
+            outletId,
+            'pos',
+            'catalog.availability.updated',
+            catalogPayload,
+          );
+          hub.publish(
+            outletId,
+            'catalog',
+            'catalog.availability.updated',
+            catalogPayload,
+          );
+        }
+      });
+    };
+
     if (isZeroAmount || !refundId) {
       const nowIso = new Date().toISOString();
+      scheduleVoidRefundEvents('VOIDED', nowIso);
       return {
         id: null,
         outletId,
@@ -3155,6 +3275,8 @@ export function voidAndRefundOrder(
     const row = db
       .prepare('SELECT * FROM refunds WHERE id = ? AND outlet_id = ?')
       .get(refundId, outletId) as unknown as RefundRow;
-    return { ...toRefundRecord(row), orderStatus: 'REFUNDED' };
+    const record = toRefundRecord(row);
+    scheduleVoidRefundEvents('REFUNDED', record.refundedAt);
+    return { ...record, orderStatus: 'REFUNDED' };
   });
 }

@@ -16,7 +16,9 @@ import { InventoryBatchPage } from './features/admin/InventoryBatchPage';
 import { MenuRecipePage } from './features/admin/MenuRecipePage';
 import { TableQrPage } from './features/admin/TableQrPage';
 import { LoginPage } from './features/auth/LoginPage';
+import { KdsPage } from './features/kds/KdsPage';
 import { PosPage } from './features/pos/PosPage';
+import { QrMenuPage } from './features/qr-menu/QrMenuPage';
 import {
   ApiError,
   authApi,
@@ -194,6 +196,105 @@ export function PosGuard({
       onLogout={onLogout}
     />
   );
+}
+
+export function KdsGuard({
+  user,
+  checking,
+  authError,
+  outletName,
+  onRetry,
+  onLogout,
+}: {
+  user: PublicUserDto | null;
+  checking: boolean;
+  authError: string;
+  outletName: string;
+  onRetry: () => void;
+  onLogout: () => void;
+}) {
+  const location = useLocation();
+
+  useEffect(() => {
+    if (checking) {
+      document.title = 'Memeriksa sesi | POS01';
+    } else if (authError) {
+      document.title = 'Gagal memeriksa sesi | POS01';
+    } else if (
+      user &&
+      user.role !== 'OWNER' &&
+      user.role !== 'CASHIER' &&
+      user.role !== 'BARISTA' &&
+      user.role !== 'KITCHEN'
+    ) {
+      document.title = 'Akses ditolak | POS01';
+    }
+  }, [checking, authError, user]);
+
+  if (checking) {
+    return (
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
+      >
+        <div className="w-full">
+          <StateView status="loading" title="Memeriksa sesi masuk..." />
+        </div>
+      </main>
+    );
+  }
+
+  if (authError) {
+    return (
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
+      >
+        <div className="w-full">
+          <StateView
+            status="error"
+            title="Sesi KDS gagal diperiksa."
+            description={authError}
+            actionLabel="Coba lagi"
+            onAction={onRetry}
+          />
+        </div>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+
+  if (
+    user.role !== 'OWNER' &&
+    user.role !== 'CASHIER' &&
+    user.role !== 'BARISTA' &&
+    user.role !== 'KITCHEN'
+  ) {
+    return (
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
+      >
+        <div className="w-full space-y-4">
+          <StateView
+            status="error"
+            title="Akses khusus tim operasional kafe."
+            description={`Akun ${user.name} tidak memiliki izin untuk membuka layar dapur dan bar.`}
+            actionLabel="Keluar"
+            onAction={onLogout}
+          />
+        </div>
+      </main>
+    );
+  }
+
+  return <KdsPage currentUser={user} outletName={outletName} onLogout={onLogout} />;
 }
 
 function AdminGuard({
@@ -383,24 +484,17 @@ function AppRoutes() {
           />
         }
       />
-      <Route
-        path="/m/:tableCode"
-        element={
-          <RoutePlaceholder
-            docTitle="Menu Meja | POS01"
-            title="Menu Meja"
-            description="Segera tersedia: Modul pemesanan QR meja belum diaktifkan pada tahap ini."
-          />
-        }
-      />
+      <Route path="/m/:tableCode" element={<QrMenuPage />} />
       <Route
         path="/kds"
         element={
-          <RoutePlaceholder
-            docTitle="Layar Dapur dan Bar | POS01"
-            title="Layar Dapur dan Bar"
-            description="Segera tersedia: Modul antrean stasiun KDS belum diaktifkan pada tahap ini."
-            showLoginLink
+          <KdsGuard
+            user={user}
+            checking={checking}
+            authError={authError}
+            outletName={outletName}
+            onRetry={() => void loadSession()}
+            onLogout={() => void handleLogout()}
           />
         }
       />

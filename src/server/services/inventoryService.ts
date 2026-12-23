@@ -11,7 +11,27 @@ import {
 } from '../../shared/bom';
 import type { IngredientType, ProductType, RecipeRuleType } from '../../shared/types';
 import { computeNewWacMicros } from '../../shared/wac';
-import { withTransaction } from '../db/client';
+import { afterCommit, withTransaction } from '../db/client';
+import { getRealtimeHub } from '../realtime/hub';
+
+function scheduleCatalogAvailabilityEvent(
+  db: DatabaseSync,
+  outletId: string,
+  reason: 'STOCK_IN' | 'BATCH_PRODUCTION' | 'STOCK_OPNAME' | 'WASTE',
+  details?: Record<string, unknown>,
+): void {
+  afterCommit(db, () => {
+    const hub = getRealtimeHub(db);
+    if (!hub) return;
+    const payload = {
+      reason,
+      ...details,
+      updatedAt: new Date().toISOString(),
+    };
+    hub.publish(outletId, 'pos', 'catalog.availability.updated', payload);
+    hub.publish(outletId, 'catalog', 'catalog.availability.updated', payload);
+  });
+}
 
 export type StockMovementType =
   | 'STOCK_IN'
@@ -1136,6 +1156,9 @@ export function recordStockIn(
     );
 
     recomputeProductAvailabilityForOutlet(db, outletId);
+    scheduleCatalogAvailabilityEvent(db, outletId, 'STOCK_IN', {
+      ingredientId: ingredient.id,
+    });
 
     return {
       movementId,
@@ -1508,6 +1531,10 @@ export function produceBatch(
     );
 
     recomputeProductAvailabilityForOutlet(db, outletId);
+    scheduleCatalogAvailabilityEvent(db, outletId, 'BATCH_PRODUCTION', {
+      batchId,
+      ingredientId: subRecipe.id,
+    });
 
     return {
       id: batchId,
@@ -1627,6 +1654,9 @@ export function recordStockOpname(
     }
 
     recomputeProductAvailabilityForOutlet(db, outletId);
+    scheduleCatalogAvailabilityEvent(db, outletId, 'STOCK_OPNAME', {
+      ingredientIds: results.map((r) => r.ingredientId),
+    });
 
     return results;
   });
@@ -1689,6 +1719,9 @@ export function recordWaste(
     );
 
     recomputeProductAvailabilityForOutlet(db, outletId);
+    scheduleCatalogAvailabilityEvent(db, outletId, 'WASTE', {
+      ingredientId: ingredient.id,
+    });
 
     return {
       movementId,

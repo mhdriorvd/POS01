@@ -20,21 +20,26 @@ import {
   ApiError,
   catalogApi,
   ordersApi,
+  posQrApi,
   shiftsApi,
   type CashMovementDto,
   type CashMovementType,
   type CatalogResponseDto,
   type CouponDto,
+  type OccupiedTableSummaryDto,
   type OfflineOrderSyncItemDto,
   type OrderPaymentInputDto,
   type OrderRecordDto,
   type PaidOrderResultDto,
   type PublicUserDto,
+  type QrQueuePendingOrderDto,
   type ShiftDto,
   type ShiftSummaryDto,
   type TableDto,
 } from '../../lib/api';
+import { useChimePreference } from '../../lib/chime';
 import { formatRupiah } from '../../lib/format';
+import { useRealtime } from '../../lib/useRealtime';
 import {
   cacheCatalogSnapshot,
   enqueueOfflineOrder,
@@ -56,6 +61,7 @@ import { DraftsModal } from './DraftsModal';
 import { OfflineQueueModal } from './OfflineQueueModal';
 import { PosDrawer } from './PosDrawer';
 import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
+import { QrQueueDrawer } from './QrQueueDrawer';
 import {
   createLineId,
   normalizeCatalog,
@@ -174,6 +180,20 @@ export interface PosWorkspaceProps {
   isOnlineOverride?: boolean;
   pendingOfflineCount?: number;
   qrQueueCount?: number;
+  qrQueuePendingOrders?: QrQueuePendingOrderDto[];
+  qrQueueOccupiedTables?: OccupiedTableSummaryDto[];
+  qrQueueLoading?: boolean;
+  qrQueueError?: string | null;
+  qrChimeMuted?: boolean;
+  onToggleQrChime?: () => void;
+  onRefreshQrQueue?: () => void;
+  onLoadQrProof?: (orderId: string) => Promise<string | null>;
+  onConfirmQrOrder?: (
+    orderId: string,
+    opts?: { allowNegativeStock?: boolean },
+  ) => Promise<PaidOrderResultDto | void>;
+  onRejectQrOrder?: (orderId: string, reason: string) => Promise<void>;
+  onReleaseTable?: (tableId: string) => Promise<void>;
   syncingOutbox?: boolean;
   initialTables?: TableDto[];
   initialCoupons?: CouponDto[];
@@ -272,6 +292,17 @@ export function PosWorkspace({
   isOnlineOverride,
   pendingOfflineCount = 0,
   qrQueueCount = 0,
+  qrQueuePendingOrders = [],
+  qrQueueOccupiedTables = [],
+  qrQueueLoading = false,
+  qrQueueError = null,
+  qrChimeMuted = false,
+  onToggleQrChime,
+  onRefreshQrQueue,
+  onLoadQrProof,
+  onConfirmQrOrder,
+  onRejectQrOrder,
+  onReleaseTable,
   syncingOutbox = false,
   initialTables = [],
   initialCoupons = [],
@@ -1476,35 +1507,38 @@ export function PosWorkspace({
         </nav>
       </PosDrawer>
 
-      <PosDrawer
+      <QrQueueDrawer
         open={qrDrawerOpen}
-        side="right"
-        ariaLabel="Antrean QR Masuk"
-        closeAriaLabel="Tutup panel QR Masuk"
         onClose={() => setQrDrawerOpen(false)}
         triggerRef={qrTriggerRef}
-        widthClass="w-96 max-w-[92vw]"
-        headerContent={
-          <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-            Antrean QR Masuk
-          </h2>
+        pendingOrders={qrQueuePendingOrders}
+        occupiedTables={qrQueueOccupiedTables}
+        loading={qrQueueLoading}
+        error={qrQueueError}
+        isOnline={isOnline}
+        chimeMuted={qrChimeMuted}
+        onToggleChime={() => onToggleQrChime?.()}
+        onRefresh={() => onRefreshQrQueue?.()}
+        onLoadProof={onLoadQrProof}
+        onConfirmOrder={
+          onConfirmQrOrder ??
+          (async () => {
+            throw new Error('Layanan konfirmasi QR belum terhubung.');
+          })
         }
-      >
-        <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-3 px-6 text-center">
-          <QrCode
-            size={40}
-            weight="regular"
-            aria-hidden="true"
-            className="text-[var(--color-text-secondary)]"
-          />
-          <p className="text-[1rem] font-semibold text-[var(--color-text-primary)]">
-            Belum ada pesanan QR yang menunggu verifikasi.
-          </p>
-          <p className="text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
-            Pesanan baru dari QR meja pelanggan akan muncul di sini tanpa menghapus keranjang kasir.
-          </p>
-        </div>
-      </PosDrawer>
+        onRejectOrder={
+          onRejectQrOrder ??
+          (async () => {
+            throw new Error('Layanan penolakan QR belum terhubung.');
+          })
+        }
+        onReleaseTable={
+          onReleaseTable ??
+          (async () => {
+            throw new Error('Layanan pengosongan meja belum terhubung.');
+          })
+        }
+      />
 
       <VariantComboModal
         open={variantComboState !== null}
@@ -1781,13 +1815,22 @@ export function PosPage({
   );
   const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
   const [syncingOutbox, setSyncingOutbox] = useState(false);
+  const [qrPendingOrders, setQrPendingOrders] = useState<QrQueuePendingOrderDto[]>([]);
+  const [qrOccupiedTables, setQrOccupiedTables] = useState<OccupiedTableSummaryDto[]>([]);
+  const [qrQueueLoading, setQrQueueLoading] = useState(false);
+  const [qrQueueError, setQrQueueError] = useState<string | null>(null);
   const [externalNotice, setExternalNotice] = useState<{ id: number; message: string } | null>(
     null,
   );
+  const qrChime = useChimePreference();
+  const qrChimePlayRef = useRef(qrChime.play);
+  qrChimePlayRef.current = qrChime.play;
   const noticeSeqRef = useRef(0);
   const isMountedRef = useRef(true);
   const loadSeqRef = useRef(0);
+  const qrLoadSeqRef = useRef(0);
   const hasLoadedRef = useRef(false);
+  const prevSseConnectedRef = useRef(false);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -1826,6 +1869,29 @@ export function PosPage({
       setCashMovements(res.cashMovements ?? []);
     } catch {
       // Abaikan kegagalan penyegaran sementara
+    }
+  }, []);
+
+  const refreshQrQueue = useCallback(async (opts?: { silent?: boolean }) => {
+    const seq = ++qrLoadSeqRef.current;
+    if (!opts?.silent) {
+      setQrQueueLoading(true);
+    }
+    try {
+      const res = await posQrApi.getQueue();
+      if (!isMountedRef.current || seq !== qrLoadSeqRef.current) return;
+      setQrPendingOrders(res.pendingOrders);
+      setQrOccupiedTables(res.occupiedTables);
+      setQrQueueError(null);
+    } catch (err) {
+      if (!isMountedRef.current || seq !== qrLoadSeqRef.current) return;
+      setQrQueueError(
+        err instanceof ApiError ? err.message : 'Gagal memuat antrean QR.',
+      );
+    } finally {
+      if (isMountedRef.current && seq === qrLoadSeqRef.current) {
+        setQrQueueLoading(false);
+      }
     }
   }, []);
 
@@ -1960,11 +2026,53 @@ export function PosPage({
 
   useEffect(() => {
     void loadPosData();
-  }, [loadPosData]);
+    void refreshQrQueue();
+  }, [loadPosData, refreshQrQueue]);
+
+  const { connected: sseConnected } = useRealtime(
+    isOnline ? '/api/events?channels=pos,catalog' : null,
+    {
+      'qr.order.pending': (data) => {
+        qrChimePlayRef.current();
+        const payload =
+          typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : null;
+        const tableLabel =
+          payload && typeof payload.tableLabel === 'string' && payload.tableLabel.trim()
+            ? payload.tableLabel.trim()
+            : '';
+        emitNotice(
+          tableLabel
+            ? `Pesanan QR baru masuk dari ${tableLabel}!`
+            : 'Pesanan QR baru masuk!',
+        );
+        void refreshQrQueue({ silent: true });
+      },
+      'order.updated': () => {
+        void refreshQrQueue({ silent: true });
+      },
+      'table.updated': () => {
+        void refreshQrQueue({ silent: true });
+      },
+      'kds.ticket.updated': () => {
+        void refreshQrQueue({ silent: true });
+      },
+      'catalog.availability.updated': () => {
+        void loadPosData({ silent: true });
+      },
+    },
+  );
+
+  useEffect(() => {
+    if (sseConnected && !prevSseConnectedRef.current) {
+      void refreshQrQueue({ silent: true });
+    }
+    prevSseConnectedRef.current = sseConnected;
+  }, [sseConnected, refreshQrQueue]);
 
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
+      void refreshQrQueue({ silent: true });
       void refreshPendingCount().then(async (count) => {
         if (!isMountedRef.current) return;
         if (count > 0) {
@@ -1987,7 +2095,7 @@ export function PosPage({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [handleSyncOutbox, loadPosData, refreshPendingCount]);
+  }, [handleSyncOutbox, loadPosData, refreshPendingCount, refreshQrQueue]);
 
   return (
     <PosWorkspace
@@ -2002,6 +2110,44 @@ export function PosPage({
       outletName={outletName}
       isOnlineOverride={isOnline}
       pendingOfflineCount={pendingOfflineCount}
+      qrQueueCount={qrPendingOrders.length}
+      qrQueuePendingOrders={qrPendingOrders}
+      qrQueueOccupiedTables={qrOccupiedTables}
+      qrQueueLoading={qrQueueLoading}
+      qrQueueError={qrQueueError}
+      qrChimeMuted={qrChime.muted}
+      onToggleQrChime={qrChime.toggleMuted}
+      onRefreshQrQueue={() => void refreshQrQueue()}
+      onLoadQrProof={async (orderId) => {
+        const res = await posQrApi.getOrderProof(orderId);
+        return res.paymentProofUrl;
+      }}
+      onConfirmQrOrder={async (orderId, opts) => {
+        const result = await posQrApi.confirmOrder(orderId, opts);
+        await Promise.all([
+          refreshQrQueue({ silent: true }),
+          loadPosData({ silent: true }),
+        ]);
+        if (result.hasStockAnomaly) {
+          const names = result.negativeStockIngredients.map((i) => i.name).join(', ');
+          emitNotice(
+            `Pesanan ${result.order.orderNumber} dikonfirmasi lunas (peringatan stok minus${names ? `: ${names}` : ''}).`,
+          );
+        } else {
+          emitNotice(`Pesanan ${result.order.orderNumber} dikonfirmasi lunas.`);
+        }
+        return result;
+      }}
+      onRejectQrOrder={async (orderId, reason) => {
+        const res = await posQrApi.rejectOrder(orderId, reason);
+        await refreshQrQueue({ silent: true });
+        emitNotice(`Pesanan ${res.order.orderNumber} ditolak.`);
+      }}
+      onReleaseTable={async (tableId) => {
+        const res = await posQrApi.releaseTable(tableId);
+        await refreshQrQueue({ silent: true });
+        emitNotice(`${res.table.label} dikosongkan.`);
+      }}
       syncingOutbox={syncingOutbox}
       initialTables={tables}
       initialCoupons={coupons}

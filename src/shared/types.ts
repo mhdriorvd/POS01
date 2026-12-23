@@ -32,6 +32,16 @@ export type KdsStatus = 'QUEUED' | 'PREPARING' | 'READY';
 
 export type RestockDecision = 'RESTOCK' | 'WASTE';
 
+export type PaymentMethod =
+  | 'CASH'
+  | 'QRIS_POS'
+  | 'QRIS_TABLE'
+  | 'CARD'
+  | 'TRANSFER'
+  | 'GOFOOD_SETTLEMENT'
+  | 'GRABFOOD_SETTLEMENT'
+  | 'SHOPEEFOOD_SETTLEMENT';
+
 export type TableStatus = 'AVAILABLE' | 'OCCUPIED';
 
 export interface Outlet {

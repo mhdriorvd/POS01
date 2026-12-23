@@ -1,5 +1,11 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
+import {
+  RATE_LIMIT_MESSAGE,
+  createFailedAttemptLimiter,
+  ownerPinRateKey,
+  type FailedAttemptLimiter,
+} from '../lib/rateLimit';
 import { requireAuth, type AppEnv } from '../middleware/auth';
 import {
   OrderError,
@@ -171,8 +177,7 @@ const syncOfflineSchema = z.object({
 const voidRefundSchema = z.object({
   ownerPin: z
     .string({ message: 'PIN Pemilik wajib diisi.' })
-    .min(1, 'PIN Pemilik wajib diisi.')
-    .max(20, 'Format PIN Pemilik tidak valid.'),
+    .regex(/^\d{4,8}$/, 'PIN harus berupa 4 sampai 8 digit angka.'),
   reason: z
     .string({ message: 'Alasan void/refund wajib diisi.' })
     .trim()
@@ -236,8 +241,11 @@ function handleOrderError(c: Context<AppEnv>, err: unknown): Response {
   throw err;
 }
 
-export function createOrderRoutes(): Hono<AppEnv> {
+export function createOrderRoutes(
+  sharedLimiter?: FailedAttemptLimiter,
+): Hono<AppEnv> {
   const router = new Hono<AppEnv>();
+  const limiter = sharedLimiter ?? createFailedAttemptLimiter();
 
   router.get('/drafts', requireAuth(['OWNER', 'CASHIER']), (c) => {
     try {
@@ -439,9 +447,16 @@ export function createOrderRoutes(): Hono<AppEnv> {
           400,
         );
       }
+      const db = c.get('db');
+      const user = c.get('user');
+      const rateKey = ownerPinRateKey(c, user.outletId, user.id);
+      if (limiter.isBlocked(rateKey)) {
+        return c.json(
+          { error: RATE_LIMIT_MESSAGE, code: 'RATE_LIMITED' },
+          429,
+        );
+      }
       try {
-        const db = c.get('db');
-        const user = c.get('user');
         const orderId = c.req.param('id').trim();
         const refund = voidAndRefundOrder(
           db,
@@ -450,12 +465,16 @@ export function createOrderRoutes(): Hono<AppEnv> {
           orderId,
           parsed.data,
         );
+        limiter.reset(rateKey);
         const order = getOrderById(db, user.outletId, orderId);
         return c.json(
           { refund, order: redactOrderForRole(order, user.role) },
           200,
         );
       } catch (err) {
+        if (err instanceof OrderError && err.code === 'INVALID_OWNER_PIN') {
+          limiter.recordFailure(rateKey);
+        }
         return handleOrderError(c, err);
       }
     },

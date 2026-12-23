@@ -1009,4 +1009,539 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     expect(result.kdsTickets).toHaveLength(1);
     expect(result.kdsTickets[0].station).toBe('BAR');
   });
+
+  it('lazily expands parent-only COMBO rows inside finalizeOrderToPaid (Plan 3 QR flow)', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    const coffee = createIngredient(db, outletId, { name: 'Kopi', sku: 'K1', ingredientType: 'RAW', baseUnit: 'g' });
+    const roti = createIngredient(db, outletId, { name: 'Roti', sku: 'R1', ingredientType: 'RAW', baseUnit: 'pcs' });
+    recordStockIn(db, outletId, ownerId, { ingredientId: coffee.id, qtyBase: 100, totalCostRp: 20_000 });
+    recordStockIn(db, outletId, ownerId, { ingredientId: roti.id, qtyBase: 10, totalCostRp: 50_000 });
+
+    const cat = createCategory(db, outletId, { name: 'Paket', sortOrder: 1 });
+    const latte = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Latte',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 25_000,
+      baseRecipe: [{ ingredientId: coffee.id, qty: 20 }],
+    });
+    const croissant = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Croissant',
+      productType: 'REGULAR',
+      station: 'KITCHEN',
+      priceRp: 20_000,
+      baseRecipe: [{ ingredientId: roti.id, qty: 1 }],
+    });
+    const combo = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Paket Sarapan',
+      productType: 'COMBO',
+      station: 'NONE',
+      priceRp: 40_000,
+      comboItems: [
+        { productId: latte.id, qty: 1 },
+        { productId: croissant.id, qty: 1 },
+      ],
+    });
+
+    const orderId = 'qr-combo-1';
+    db.prepare(
+      `INSERT INTO orders (id, outlet_id, order_number, source, order_type, status, subtotal, total_amount)
+       VALUES (?, ?, 'QR-C001', 'QR', 'DINE_IN', 'AWAITING_PAYMENT', 40000, 40000)`,
+    ).run(orderId, outletId);
+    db.prepare(
+      `INSERT INTO order_items (id, outlet_id, order_id, product_id, product_name_snapshot, station, quantity, unit_price, line_total)
+       VALUES ('qr-combo-item-1', ?, ?, ?, 'Paket Sarapan', 'NONE', 1, 40000, 40000)`,
+    ).run(outletId, orderId, combo.id);
+
+    const result = finalizeOrderToPaid(db, outletId, orderId);
+    expect(result.order.status).toBe('PAID');
+    expect(result.order.totalCogsSnapshot).toBe(9_000);
+    expect(getStock(db, coffee.id)).toBe(80);
+    expect(getStock(db, roti.id)).toBe(9);
+    expect(result.order.items.filter((i) => i.comboParentItemId === 'qr-combo-item-1')).toHaveLength(2);
+    expect(result.kdsTickets.map((t) => t.station).sort()).toEqual(['BAR', 'KITCHEN']);
+    expect(result.kdsTickets.find((t) => t.station === 'BAR')?.items[0].displayName).toContain('[Paket Paket Sarapan]');
+  });
+
+  it('rolls back draft conversion cleanly on STOCK_DEPLETED and consumes coupon when converting draft to PAID', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    openShift(db, outletId, ownerId, 50_000);
+
+    const coffee = createIngredient(db, outletId, { name: 'Kopi', sku: 'K1', ingredientType: 'RAW', baseUnit: 'g' });
+    recordStockIn(db, outletId, ownerId, { ingredientId: coffee.id, qtyBase: 20, totalCostRp: 4_000 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const latte = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Latte',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 25_000,
+      baseRecipe: [{ ingredientId: coffee.id, qty: 20 }],
+    });
+    const coupon = createCoupon(db, outletId, {
+      code: 'HEMAT5K',
+      name: 'Hemat 5K',
+      discountType: 'FIXED',
+      discountValue: 5_000,
+      quota: 2,
+    });
+
+    const draft = saveHoldDraft(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      couponCode: 'HEMAT5K',
+      items: [{ productId: latte.id, qty: 2 }],
+    });
+    const originalNumber = draft.orderNumber;
+
+    // 2 lattes need 40g, stock is 20g => rollback leaves draft untouched
+    expect(() =>
+      checkoutPosOrder(db, outletId, ownerId, {
+        draftId: draft.id,
+        orderType: 'TAKEAWAY',
+        couponCode: 'HEMAT5K',
+        items: [{ productId: latte.id, qty: 2 }],
+        payments: [{ method: 'CASH', amountRp: 49_500 }],
+      }),
+    ).toThrowError(OrderError);
+
+    const stillDraft = listHoldDrafts(db, outletId);
+    expect(stillDraft).toHaveLength(1);
+    expect(stillDraft[0].id).toBe(draft.id);
+    expect(stillDraft[0].orderNumber).toBe(originalNumber);
+    expect(stillDraft[0].status).toBe('DRAFT');
+    expect(getStock(db, coffee.id)).toBe(20);
+    expect(
+      (db.prepare('SELECT used_count FROM coupons WHERE id = ?').get(coupon.id) as { used_count: number }).used_count,
+    ).toBe(0);
+
+    // Converting draft with 1 latte + coupon succeeds: (25_000 - 5_000) * 1.1 = 22_000
+    const paid = checkoutPosOrder(db, outletId, ownerId, {
+      draftId: draft.id,
+      orderType: 'TAKEAWAY',
+      couponCode: 'HEMAT5K',
+      items: [{ productId: latte.id, qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 22_000 }],
+    });
+    expect(paid.order.status).toBe('PAID');
+    expect(paid.order.discountRp).toBe(5_000);
+    expect(paid.order.totalRp).toBe(22_000);
+    expect(
+      (db.prepare('SELECT used_count FROM coupons WHERE id = ?').get(coupon.id) as { used_count: number }).used_count,
+    ).toBe(1);
+    expect(
+      (db.prepare('SELECT COUNT(*) as c FROM coupon_usages WHERE order_id = ?').get(paid.order.id) as { c: number }).c,
+    ).toBe(1);
+  });
+
+  it('handles comboSelections variant rules/COGS roll-up and rejects VARIANT_SELECTION_NOT_ALLOWED', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    openShift(db, outletId, ownerId, 50_000);
+
+    const coffee = createIngredient(db, outletId, { name: 'Kopi', sku: 'K1', ingredientType: 'RAW', baseUnit: 'g' });
+    const oat = createIngredient(db, outletId, { name: 'Susu Oat', sku: 'O1', ingredientType: 'RAW', baseUnit: 'ml' });
+    const roti = createIngredient(db, outletId, { name: 'Roti', sku: 'R1', ingredientType: 'RAW', baseUnit: 'pcs' });
+    recordStockIn(db, outletId, ownerId, { ingredientId: coffee.id, qtyBase: 100, totalCostRp: 20_000 }); // 200 Rp/g
+    recordStockIn(db, outletId, ownerId, { ingredientId: oat.id, qtyBase: 500, totalCostRp: 25_000 }); // 50 Rp/ml
+    recordStockIn(db, outletId, ownerId, { ingredientId: roti.id, qtyBase: 10, totalCostRp: 50_000 }); // 5000 Rp/pcs
+
+    const cat = createCategory(db, outletId, { name: 'Paket', sortOrder: 1 });
+    const latte = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Latte',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 25_000,
+      baseRecipe: [{ ingredientId: coffee.id, qty: 20 }],
+      variantGroups: [
+        {
+          name: 'Susu',
+          isRequired: false,
+          isMultiSelect: false,
+          variants: [
+            {
+              name: 'Oat Milk',
+              priceDeltaRp: 5_000,
+              rules: [{ ruleType: 'ADD', ingredientId: oat.id, qty: 100 }], // +5000 COGS
+            },
+          ],
+        },
+      ],
+    });
+    const rotiProd = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Croissant',
+      productType: 'REGULAR',
+      station: 'KITCHEN',
+      priceRp: 20_000,
+      baseRecipe: [{ ingredientId: roti.id, qty: 1 }],
+      variantGroups: [
+        {
+          name: 'Hangatkan',
+          isRequired: false,
+          isMultiSelect: false,
+          variants: [{ name: 'Extra Crispy', priceDeltaRp: 0 }],
+        },
+      ],
+    });
+    const oatId = latte.variantGroups[0].variants[0].id;
+    const crispyId = rotiProd.variantGroups[0].variants[0].id;
+
+    const combo = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Paket Oat',
+      productType: 'COMBO',
+      station: 'NONE',
+      priceRp: 40_000,
+      comboItems: [
+        { productId: latte.id, qty: 1, allowVariantSelection: true },
+        { productId: rotiProd.id, qty: 1, allowVariantSelection: false },
+      ],
+    });
+
+    // Reject variant selection when allowVariantSelection is false
+    try {
+      checkoutPosOrder(db, outletId, ownerId, {
+        orderType: 'TAKEAWAY',
+        items: [
+          {
+            productId: combo.id,
+            qty: 1,
+            comboSelections: [{ componentProductId: rotiProd.id, variantIds: [crispyId] }],
+          },
+        ],
+        payments: [{ method: 'CASH', amountRp: 44_000 }],
+      });
+      expect.unreachable('should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(OrderError);
+      expect((err as OrderError).code).toBe('VARIANT_SELECTION_NOT_ALLOWED');
+    }
+
+    // Valid comboSelections on latte: price = (40_000 + 5_000) * 1.1 = 49_500; COGS = 4_000 + 5_000 + 5_000 = 14_000
+    const paid = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      items: [
+        {
+          productId: combo.id,
+          qty: 1,
+          comboSelections: [{ componentProductId: latte.id, variantIds: [oatId] }],
+        },
+      ],
+      payments: [{ method: 'CASH', amountRp: 49_500 }],
+    });
+    expect(paid.order.totalRp).toBe(49_500);
+    expect(paid.order.totalCogsSnapshot).toBe(14_000);
+    expect(getStock(db, oat.id)).toBe(400);
+    const parent = paid.order.items.find((i) => i.comboParentItemId === null)!;
+    const barChild = paid.order.items.find((i) => i.productId === latte.id)!;
+    expect(parent.variantTotalDeltaRp).toBe(5_000);
+    expect(parent.unitCogsSnapshot).toBe(14_000);
+    expect(barChild.variants.map((v) => v.name)).toEqual(['Oat Milk']);
+
+    // Void/refund COMBO order with RESTOCK restores all component ingredients & deletes open BAR+KITCHEN tickets
+    const refund = voidAndRefundOrder(db, outletId, ownerId, paid.order.id, {
+      ownerPin: '1234',
+      reason: 'Batal paket',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'CASH',
+    });
+    expect(refund.amountRp).toBe(49_500);
+    expect(getStock(db, coffee.id)).toBe(100);
+    expect(getStock(db, oat.id)).toBe(500);
+    expect(getStock(db, roti.id)).toBe(10);
+    expect(
+      (db.prepare('SELECT COUNT(*) as c FROM kds_tickets WHERE order_id = ?').get(paid.order.id) as { c: number }).c,
+    ).toBe(0);
+  });
+
+  it('rejects checkoutPosOrder with NO_ACTIVE_SHIFT, INSUFFICIENT_CASH, and PAYMENT_AMOUNT_MISMATCH', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const p = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Americano',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20_000,
+    });
+
+    try {
+      checkoutPosOrder(db, outletId, ownerId, {
+        orderType: 'TAKEAWAY',
+        items: [{ productId: p.id, qty: 1 }],
+        payments: [{ method: 'CASH', amountRp: 22_000 }],
+      });
+      expect.unreachable('should have thrown');
+    } catch (err) {
+      expect((err as OrderError).code).toBe('NO_ACTIVE_SHIFT');
+      expect((err as OrderError).status).toBe(409);
+    }
+
+    openShift(db, outletId, ownerId, 50_000);
+
+    try {
+      checkoutPosOrder(db, outletId, ownerId, {
+        orderType: 'TAKEAWAY',
+        items: [{ productId: p.id, qty: 1 }],
+        payments: [{ method: 'CASH', amountRp: 22_000, cashReceivedRp: 10_000 }],
+      });
+      expect.unreachable('should have thrown');
+    } catch (err) {
+      expect((err as OrderError).code).toBe('INSUFFICIENT_CASH');
+      expect((err as OrderError).status).toBe(400);
+    }
+
+    try {
+      checkoutPosOrder(db, outletId, ownerId, {
+        orderType: 'TAKEAWAY',
+        items: [{ productId: p.id, qty: 1 }],
+        payments: [{ method: 'CARD', amountRp: 20_000 }],
+      });
+      expect.unreachable('should have thrown');
+    } catch (err) {
+      expect((err as OrderError).code).toBe('PAYMENT_AMOUNT_MISMATCH');
+      expect((err as OrderError).status).toBe(400);
+    }
+  });
+
+  it('syncOfflineOrders handles ojol settlements, negative-stock duplicate flag, sale-time coupon dates, inactive products, coupon quota overflow, and price/tax drift', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    openShift(db, outletId, ownerId, 50_000);
+
+    const coffee = createIngredient(db, outletId, { name: 'Kopi', sku: 'K1', ingredientType: 'RAW', baseUnit: 'g' });
+    recordStockIn(db, outletId, ownerId, { ingredientId: coffee.id, qtyBase: 10, totalCostRp: 2_000 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const latte = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Latte',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20_000,
+      baseRecipe: [{ ingredientId: coffee.id, qty: 20 }],
+    });
+    const coupon = createCoupon(db, outletId, {
+      code: 'OFF10',
+      name: 'Kupon Offline',
+      discountType: 'FIXED',
+      discountValue: 5_000,
+      quota: 1,
+      validFrom: '2026-12-01',
+      validUntil: '2026-12-10',
+    });
+
+    // Mark product and coupon inactive AFTER offline sale would have occurred
+    db.prepare('UPDATE products SET is_active = 0 WHERE id = ?').run(latte.id);
+    db.prepare('UPDATE coupons SET is_active = 0, used_count = 1 WHERE id = ?').run(coupon.id);
+
+    const validSaleTime = '2026-12-05T10:00:00+07:00';
+    const expiredSaleTime = '2026-12-20T10:00:00+07:00';
+
+    const negPayload = {
+      offlineClientId: 'off-neg-1',
+      localOrderNumber: '#OFF-N1',
+      createdAt: validSaleTime,
+      orderType: 'DELIVERY' as const,
+      deliveryChannel: 'GOFOOD' as const,
+      couponCode: 'OFF10',
+      items: [{ productId: latte.id, qty: 1, unitPriceRp: 24_000 }], // snapshot price
+      payments: [{ method: 'GOFOOD_SETTLEMENT' as const, amountRp: 19_000 }], // 24_000 - 5_000
+    };
+
+    const res = syncOfflineOrders(db, outletId, ownerId, [
+      negPayload,
+      {
+        offlineClientId: 'off-grab-1',
+        localOrderNumber: '#OFF-G1',
+        createdAt: validSaleTime,
+        orderType: 'DELIVERY',
+        deliveryChannel: 'GRABFOOD',
+        items: [{ productId: latte.id, qty: 1 }],
+        payments: [{ method: 'GRABFOOD_SETTLEMENT', amountRp: 24_000 }],
+      },
+      {
+        offlineClientId: 'off-shopee-1',
+        localOrderNumber: '#OFF-S1',
+        createdAt: validSaleTime,
+        orderType: 'DELIVERY',
+        deliveryChannel: 'SHOPEEFOOD',
+        items: [{ productId: latte.id, qty: 1 }],
+        payments: [{ method: 'SHOPEEFOOD_SETTLEMENT', amountRp: 24_000 }],
+      },
+      {
+        // Coupon was ALREADY expired at offline sale time => rejected
+        offlineClientId: 'off-expired-coupon',
+        localOrderNumber: '#OFF-EXP',
+        createdAt: expiredSaleTime,
+        orderType: 'TAKEAWAY',
+        couponCode: 'OFF10',
+        items: [{ productId: latte.id, qty: 1 }],
+        payments: [{ method: 'CASH', amountRp: 16_500 }],
+      },
+      {
+        // Unknown product => still rejected
+        offlineClientId: 'off-unknown-prod',
+        localOrderNumber: '#OFF-UNK',
+        createdAt: validSaleTime,
+        orderType: 'TAKEAWAY',
+        items: [{ productId: 'missing-product-id', qty: 1 }],
+        payments: [{ method: 'CASH', amountRp: 22_000 }],
+      },
+      {
+        // Price/tax drifted since offline sale (no snapshot, server expects 22_000, cash collected 19_800)
+        offlineClientId: 'off-drift-1',
+        localOrderNumber: '#OFF-DRIFT',
+        createdAt: validSaleTime,
+        orderType: 'TAKEAWAY',
+        items: [{ productId: latte.id, qty: 1 }],
+        payments: [{ method: 'CASH', amountRp: 19_800 }],
+      },
+    ]);
+
+    expect(res[0].ok).toBe(true);
+    expect(res[0].hasStockAnomaly).toBe(true);
+    expect(res[0].order?.totalRp).toBe(19_000);
+    expect(res[1].ok).toBe(true);
+    expect(res[2].ok).toBe(true);
+    expect(res[3].ok).toBe(false);
+    expect(res[3].code).toBe('COUPON_EXPIRED');
+    expect(res[4].ok).toBe(false);
+    expect(res[4].code).toBe('PRODUCT_NOT_FOUND');
+    expect(res[5].ok).toBe(true);
+    expect(res[5].hasPricingDrift).toBe(true);
+    expect(res[5].pricingDriftRp).toBe(-2_200);
+    expect(res[5].order?.notes).toContain('[SELISIH_SINKRON:');
+
+    // Coupon quota overflow incremented cleanly past quota 1 -> 2
+    expect(
+      (db.prepare('SELECT used_count FROM coupons WHERE id = ?').get(coupon.id) as { used_count: number }).used_count,
+    ).toBe(2);
+
+    // Duplicate retry of negative-stock order preserves hasStockAnomaly: true
+    const dupRes = syncOfflineOrders(db, outletId, ownerId, [negPayload]);
+    expect(dupRes[0].ok).toBe(true);
+    expect(dupRes[0].duplicate).toBe(true);
+    expect(dupRes[0].hasStockAnomaly).toBe(true);
+  });
+
+  it('enforces KITCHEN 403, cross-outlet /drafts isolation, printer_config_json disabling, and shared Owner PIN 429 rate limiting', async () => {
+    const { db, outletId, ownerId, cashierToken } = setupEnv();
+    const kitchenId = 'user-kitchen-1';
+    db.prepare(
+      `INSERT INTO users (id, outlet_id, name, email, password_hash, pin_hash, role, is_active)
+       VALUES (?, ?, 'Staf Dapur', NULL, NULL, ?, 'KITCHEN', 1)`,
+    ).run(kitchenId, outletId, hashSecret('3456'));
+    const kitchenToken = createSession(db, kitchenId, outletId).token;
+
+    // Disable BAR and KITCHEN print targets while keeping RECEIPT enabled
+    db.prepare(
+      `UPDATE outlets SET printer_config_json = ? WHERE id = ?`,
+    ).run(
+      JSON.stringify({ receiptEnabled: true, bar: { enabled: false }, kitchen: { enabled: false } }),
+      outletId,
+    );
+
+    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1 });
+    const barItem = createProduct(db, outletId, { categoryId: cat.id, name: 'Latte', productType: 'REGULAR', station: 'BAR', priceRp: 25_000 });
+    const kitItem = createProduct(db, outletId, { categoryId: cat.id, name: 'Roti', productType: 'REGULAR', station: 'KITCHEN', priceRp: 20_000 });
+    openShift(db, outletId, ownerId, 50_000);
+
+    const app = createApp(db);
+    const otherApp = createApp(db);
+
+    // KITCHEN => 403
+    const kitchenRes = await app.request('/api/orders', {
+      headers: { Authorization: `Bearer ${kitchenToken}` },
+    });
+    expect(kitchenRes.status).toBe(403);
+
+    // Draft cross-outlet isolation
+    const draft = saveHoldDraft(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      items: [{ productId: barItem.id, qty: 1 }],
+    });
+    db.prepare(
+      `INSERT INTO outlets (id, name, address, phone, language) VALUES ('outlet-c', 'Cabang C', '', '', 'id')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO users (id, outlet_id, name, email, password_hash, pin_hash, role, is_active)
+       VALUES ('owner-c', 'outlet-c', 'Pemilik C', 'c@kafe.local', ?, ?, 'OWNER', 1)`,
+    ).run(hashSecret('pw'), hashSecret('7777'));
+    const tokenC = createSession(db, 'owner-c', 'outlet-c').token;
+
+    const listDraftC = await app.request('/api/orders/drafts', {
+      headers: { Authorization: `Bearer ${tokenC}` },
+    });
+    expect(((await listDraftC.json()) as { drafts: unknown[] }).drafts).toHaveLength(0);
+    const delDraftC = await app.request(`/api/orders/drafts/${draft.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tokenC}` },
+    });
+    expect(delDraftC.status).toBe(404);
+
+    // Checkout with printer_config_json disabling BAR & KITCHEN print jobs (KDS tickets still created!)
+    const paid = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      items: [
+        { productId: barItem.id, qty: 1 },
+        { productId: kitItem.id, qty: 1 },
+      ],
+      payments: [{ method: 'CASH', amountRp: 49_500 }],
+    });
+    expect(paid.kdsTickets.map((t) => t.station).sort()).toEqual(['BAR', 'KITCHEN']);
+    expect(paid.printJobs.map((j) => j.target)).toEqual(['RECEIPT']);
+
+    // Shared Owner PIN rate limiting: 5 failures on /api/auth/verify-owner-pin + 5 failures on /void-refund => 11th returns 429 on both!
+    for (let i = 0; i < 5; i++) {
+      const r = await app.request('/api/auth/verify-owner-pin', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${cashierToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: '0000' }),
+      });
+      expect(r.status).toBe(401);
+    }
+    for (let i = 0; i < 5; i++) {
+      const r = await app.request(`/api/orders/${paid.order.id}/void-refund`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${cashierToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ownerPin: '0000',
+          reason: 'Coba tebak PIN',
+          restockDecision: 'RESTOCK',
+          refundMethod: 'CASH',
+        }),
+      });
+      expect(r.status).toBe(401);
+    }
+
+    const blockedRefund = await app.request(`/api/orders/${paid.order.id}/void-refund`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cashierToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ownerPin: '1234',
+        reason: 'Sudah terblokir',
+        restockDecision: 'RESTOCK',
+        refundMethod: 'CASH',
+      }),
+    });
+    expect(blockedRefund.status).toBe(429);
+    expect(((await blockedRefund.json()) as { code: string }).code).toBe('RATE_LIMITED');
+
+    const blockedAuth = await app.request('/api/auth/verify-owner-pin', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cashierToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: '1234' }),
+    });
+    expect(blockedAuth.status).toBe(429);
+
+    // Independent createApp(db) instance does NOT share rate-limit state
+    const otherRes = await otherApp.request('/api/auth/verify-owner-pin', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cashierToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: '1234' }),
+    });
+    expect(otherRes.status).toBe(200);
+  });
 });

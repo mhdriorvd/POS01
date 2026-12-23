@@ -164,6 +164,7 @@ export interface VoidRefundOrderInput {
 
 export interface FinalizeOrderOptions {
   allowNegativeStock?: boolean;
+  allowCouponQuotaOverflow?: boolean;
   confirmedByUserId?: string | null;
 }
 
@@ -318,6 +319,8 @@ export interface SyncResult {
   order?: OrderRecord;
   hasStockAnomaly: boolean;
   negativeStockIngredients?: NegativeStockIngredient[];
+  hasPricingDrift?: boolean;
+  pricingDriftRp?: number;
   error?: string;
   code?: string;
 }
@@ -685,6 +688,7 @@ function resolveDeliveryChannelConfig(
   outletId: string,
   orderType: OrderType,
   rawChannel: DeliveryChannelCode | null | undefined,
+  allowInactive = false,
 ): {
   deliveryChannel: DeliveryChannelCode | null;
   defaultMarkupPct: number;
@@ -718,7 +722,7 @@ function resolveDeliveryChannelConfig(
       'Channel pengiriman tidak tersedia di outlet ini.',
     );
   }
-  if (row.is_active !== 1 && OJOL_CHANNELS.has(channel)) {
+  if (!allowInactive && row.is_active !== 1 && OJOL_CHANNELS.has(channel)) {
     throw new OrderError(
       400,
       'CHANNEL_INACTIVE',
@@ -738,6 +742,7 @@ function validateAndResolveVariants(
   productId: string,
   variantIds: string[],
   enforceRequired: boolean,
+  allowInactive = false,
 ): PreparedVariantSelection[] {
   const uniqueIds = [...new Set(variantIds)];
   const groupRows = db
@@ -780,7 +785,7 @@ function validateAndResolveVariants(
     const rowMap = new Map(rows.map((r) => [r.id, r]));
     for (const vid of uniqueIds) {
       const row = rowMap.get(vid)!;
-      if (row.product_id !== productId || row.is_active !== 1) {
+      if (row.product_id !== productId || (!allowInactive && row.is_active !== 1)) {
         throw new OrderError(
           400,
           'INVALID_VARIANT',
@@ -827,10 +832,12 @@ function resolveCouponForOrder(
   source: 'POS' | 'QR',
   subtotalRp: number,
   strict: boolean,
+  options?: { isOfflineSync?: boolean; referenceTimeMs?: number },
 ): CouponRow | null {
   if (!couponCode || !couponCode.trim()) {
     return null;
   }
+  const isOfflineSync = Boolean(options?.isOfflineSync);
   const normalized = couponCode.trim().toUpperCase();
   const row = db
     .prepare(
@@ -850,7 +857,7 @@ function resolveCouponForOrder(
       `Kode kupon "${normalized}" tidak ditemukan.`,
     );
   }
-  if (row.is_active !== 1) {
+  if (!isOfflineSync && row.is_active !== 1) {
     throw new OrderError(
       400,
       'COUPON_INACTIVE',
@@ -864,7 +871,7 @@ function resolveCouponForOrder(
       `Kupon "${normalized}" tidak berlaku untuk channel ${source}.`,
     );
   }
-  const nowMs = Date.now();
+  const nowMs = options?.referenceTimeMs ?? Date.now();
   if (row.valid_from) {
     const startMs = parseCouponTimestamp(row.valid_from, false);
     if (Number.isFinite(startMs) && nowMs < startMs) {
@@ -886,7 +893,7 @@ function resolveCouponForOrder(
     }
   }
   if (strict) {
-    if (row.quota !== null && row.used_count >= row.quota) {
+    if (!isOfflineSync && row.quota !== null && row.used_count >= row.quota) {
       throw new OrderError(
         409,
         'COUPON_QUOTA_EXCEEDED',
@@ -917,8 +924,14 @@ function resolveOrderContext(
     notes?: string;
     items: OrderItemInput[];
   },
-  options: { strict: boolean; source: 'POS' | 'QR' },
+  options: {
+    strict: boolean;
+    source: 'POS' | 'QR';
+    isOfflineSync?: boolean;
+    referenceTimeMs?: number;
+  },
 ): ResolvedOrderContext {
+  const isOfflineSync = Boolean(options.isOfflineSync);
   if (!Array.isArray(input.items) || input.items.length === 0) {
     throw new OrderError(
       400,
@@ -932,7 +945,7 @@ function resolveOrderContext(
     const tableRow = db
       .prepare('SELECT id, is_active FROM tables WHERE id = ? AND outlet_id = ?')
       .get(input.tableId, outletId) as { id: string; is_active: number } | undefined;
-    if (!tableRow || tableRow.is_active !== 1) {
+    if (!tableRow || (!isOfflineSync && tableRow.is_active !== 1)) {
       throw new OrderError(
         404,
         'TABLE_NOT_FOUND',
@@ -947,6 +960,7 @@ function resolveOrderContext(
     outletId,
     input.orderType,
     input.deliveryChannel,
+    isOfflineSync,
   );
 
   const preparedItems: PreparedOrderItem[] = [];
@@ -1018,7 +1032,7 @@ function resolveOrderContext(
          WHERE id = ? AND outlet_id = ?`,
       )
       .get(item.productId, outletId) as ProductRow | undefined;
-    if (!product || product.is_active !== 1) {
+    if (!product || (!isOfflineSync && product.is_active !== 1)) {
       throw new OrderError(
         404,
         'PRODUCT_NOT_FOUND',
@@ -1041,12 +1055,20 @@ function resolveOrderContext(
       channelOverrides[r.channel_code] = r.override_price;
     }
 
-    const unitPriceRp = resolveUnitPriceRp(
-      { priceRp: product.base_price, channelOverrides },
-      input.orderType,
-      channelCfg.deliveryChannel ?? undefined,
-      channelCfg.defaultMarkupPct,
-    );
+    // Offline sync honors client-recorded unitPriceRp snapshot when provided so price
+    // edits made before reconnection do not drop already-collected offline transactions.
+    const unitPriceRp =
+      isOfflineSync &&
+      item.unitPriceRp !== undefined &&
+      Number.isSafeInteger(item.unitPriceRp) &&
+      item.unitPriceRp >= 0
+        ? item.unitPriceRp
+        : resolveUnitPriceRp(
+            { priceRp: product.base_price, channelOverrides },
+            input.orderType,
+            channelCfg.deliveryChannel ?? undefined,
+            channelCfg.defaultMarkupPct,
+          );
 
     const parentVariants = validateAndResolveVariants(
       db,
@@ -1054,6 +1076,7 @@ function resolveOrderContext(
       product.id,
       item.variantIds ?? [],
       options.strict,
+      isOfflineSync,
     );
     let variantTotalDeltaRp = parentVariants.reduce(
       (sum, v) => sum + v.priceDeltaRp,
@@ -1105,6 +1128,7 @@ function resolveOrderContext(
           comp.component_product_id,
           requestedVariantIds,
           options.strict && comp.allow_variant_selection === 1,
+          isOfflineSync,
         );
         const compDeltaPerCombo =
           compVariants.reduce((sum, v) => sum + v.priceDeltaRp, 0) * comp.quantity;
@@ -1160,6 +1184,7 @@ function resolveOrderContext(
     options.source,
     rawSubtotal,
     options.strict,
+    { isOfflineSync, referenceTimeMs: options.referenceTimeMs },
   );
   const couponPricing: CouponPricingInput | null = coupon
     ? {
@@ -1291,16 +1316,19 @@ function validateAndInsertPayments(
   totalRp: number,
   payments: OrderPaymentInput[],
   allowedMethods: ReadonlySet<PaymentMethod>,
-): void {
+  options?: { allowAmountDrift?: boolean },
+): { paymentSumRp: number; driftRp: number } {
   if (totalRp === 0) {
-    if (payments.length > 0) {
+    if (payments.length > 0 && !options?.allowAmountDrift) {
       throw new OrderError(
         400,
         'PAYMENT_AMOUNT_MISMATCH',
         'Pesanan dengan total Rp 0 tidak memerlukan pembayaran.',
       );
     }
-    return;
+    if (payments.length === 0) {
+      return { paymentSumRp: 0, driftRp: 0 };
+    }
   }
 
   if (!Array.isArray(payments) || payments.length < 1 || payments.length > 2) {
@@ -1375,7 +1403,8 @@ function validateAndInsertPayments(
     });
   }
 
-  if (sum !== totalRp) {
+  const driftRp = sum - totalRp;
+  if (driftRp !== 0 && !options?.allowAmountDrift) {
     throw new OrderError(
       400,
       'PAYMENT_AMOUNT_MISMATCH',
@@ -1396,6 +1425,8 @@ function validateAndInsertPayments(
       userId,
     );
   }
+
+  return { paymentSumRp: sum, driftRp };
 }
 
 function hydrateOrders(db: DatabaseSync, rows: OrderRow[]): OrderRecord[] {
@@ -2234,13 +2265,21 @@ export function finalizeOrderToPaid(
 
     // Record coupon usage atomically if a coupon was applied
     if (orderRow.coupon_id) {
-      const couponUpdate = db
-        .prepare(
-          `UPDATE coupons
-           SET used_count = used_count + 1, updated_at = datetime('now')
-           WHERE id = ? AND outlet_id = ? AND (quota IS NULL OR used_count < quota)`,
-        )
-        .run(orderRow.coupon_id, outletId);
+      const couponUpdate = options?.allowCouponQuotaOverflow
+        ? db
+            .prepare(
+              `UPDATE coupons
+               SET used_count = used_count + 1, updated_at = datetime('now')
+               WHERE id = ? AND outlet_id = ?`,
+            )
+            .run(orderRow.coupon_id, outletId)
+        : db
+            .prepare(
+              `UPDATE coupons
+               SET used_count = used_count + 1, updated_at = datetime('now')
+               WHERE id = ? AND outlet_id = ? AND (quota IS NULL OR used_count < quota)`,
+            )
+            .run(orderRow.coupon_id, outletId);
       if (couponUpdate.changes !== 1) {
         throw new OrderError(
           409,
@@ -2613,6 +2652,7 @@ export function syncOfflineOrders(
             orderNumber: existingOrder.orderNumber,
             order: existingOrder,
             hasStockAnomaly: Boolean(anomalyRow),
+            hasPricingDrift: existingOrder.notes.includes('[SELISIH_SINKRON:'),
           };
         }
 
@@ -2635,9 +2675,15 @@ export function syncOfflineOrders(
         }
 
         const activeShift = getActiveShift(db, outletId);
+        const parsedCreatedAtMs = Date.parse(payload.createdAt);
+        const referenceTimeMs = Number.isFinite(parsedCreatedAtMs)
+          ? parsedCreatedAtMs
+          : Date.now();
         const ctx = resolveOrderContext(db, outletId, payload, {
           strict: true,
           source: 'POS',
+          isOfflineSync: true,
+          referenceTimeMs,
         });
 
         const orderId = randomUUID();
@@ -2721,7 +2767,7 @@ export function syncOfflineOrders(
         }
 
         insertPreparedOrderItems(db, outletId, orderId, ctx.items);
-        validateAndInsertPayments(
+        const { paymentSumRp, driftRp } = validateAndInsertPayments(
           db,
           outletId,
           orderId,
@@ -2729,10 +2775,21 @@ export function syncOfflineOrders(
           ctx.totalRp,
           payload.payments,
           OFFLINE_ALLOWED_PAYMENT_METHODS,
+          { allowAmountDrift: true },
         );
+
+        if (driftRp !== 0) {
+          const driftNote = `[SELISIH_SINKRON: diterima Rp ${paymentSumRp.toLocaleString('id-ID')} vs hitung server Rp ${ctx.totalRp.toLocaleString('id-ID')}]`;
+          const nextNotes = ctx.notes ? `${ctx.notes} | ${driftNote}` : driftNote;
+          db.prepare(
+            `UPDATE orders SET notes = ?, updated_at = datetime('now')
+             WHERE id = ? AND outlet_id = ?`,
+          ).run(nextNotes, orderId, outletId);
+        }
 
         const finalized = finalizeOrderToPaid(db, outletId, orderId, {
           allowNegativeStock: true,
+          allowCouponQuotaOverflow: true,
           confirmedByUserId: userId,
         });
 
@@ -2746,6 +2803,8 @@ export function syncOfflineOrders(
           order: finalized.order,
           hasStockAnomaly: finalized.hasStockAnomaly,
           negativeStockIngredients: finalized.negativeStockIngredients,
+          hasPricingDrift: driftRp !== 0,
+          pricingDriftRp: driftRp,
         };
       });
       results.push(result);

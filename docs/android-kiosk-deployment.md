@@ -233,7 +233,7 @@ Hasil yang diharapkan: `Success: Device owner set to package ...`.
 - **Layar tetap menyala:** `FLAG_KEEP_SCREEN_ON` dipasang saat aplikasi dimuat dan berlaku selama aplikasi hidup, tidak bergantung pada mode kios. `Matikan mode kios` tidak mematikannya.
 - **Dengan device owner (langkah 6.2):** setiap kali aplikasi dimuat atau kembali ke layar depan, plugin langsung masuk Lock Task dan menyembunyikan bilah sistem tanpa ketukan apa pun, jadi `Aktifkan mode kios` tidak perlu ditekan lagi setelah aplikasi dimulai ulang. Aplikasi tetap perlu dibuka; belum ada pengaturan buka-otomatis saat tablet menyala.
 - **Tanpa device owner:** tidak ada masuk otomatis. Gunakan tombol manual di aplikasi: menu `Perangkat` > `Printer Bluetooth` > bagian `Mode kios tablet Android` > `Aktifkan mode kios`. Ulangi setiap aplikasi dimulai ulang.
-- **Keluar yang disengaja:** `Matikan mode kios` (tempat yang sama) keluar dari Lock Task dan mengembalikan bilah sistem. Selama proses aplikasi yang sama masih berjalan, plugin tidak masuk Lock Task lagi saat kembali ke layar depan. Setelah aplikasi dimulai ulang, jalur otomatis aktif lagi; `Aktifkan mode kios` juga membatalkan keluar tersebut.
+- **Keluar yang disengaja:** `Matikan mode kios` (tempat yang sama) keluar dari Lock Task dan mengembalikan bilah sistem. Penanda keluar ini disimpan di instance plugin milik Activity yang sedang terbuka, bukan di proses aplikasi. Selama Activity itu masih hidup, kembali ke layar depan (misalnya setelah mengunci layar atau membuka `Pengaturan` Android) tidak memasukkan Lock Task lagi. Jika Activity dibuat ulang, instance plugin baru dimuat dan jalur otomatis aktif lagi, meskipun prosesnya sama: misalnya aplikasi ditutup paksa lalu dibuka lagi, atau Android menutup Activity di latar belakang lalu membukanya kembali. `Aktifkan mode kios` juga membatalkan keluar tersebut.
 
 ### 6.4 Melepas status device owner
 
@@ -243,11 +243,20 @@ Jalur normalnya reset pabrik. Pada tablet uji, pasang APK dengan atribut `androi
 adb shell dpm remove-active-admin com.pos01.kasir/.PosDeviceAdminReceiver
 ```
 
+APK dengan `android:testOnly="true"` hanya bisa dipasang atau dipasang ulang dengan flag `-t`. Perintah `adb install -r` di langkah 5 ditolak dengan `INSTALL_FAILED_TEST_ONLY`, jadi untuk APK ini gunakan:
+
+```powershell
+adb install -t -r android\app\build\outputs\apk\debug\app-debug.apk
+```
+
 ---
 
 ## 7. Pairing dan uji cetak printer Bluetooth
 
+> **Prasyarat yang memblokir: selesaikan langkah 8 lebih dulu.** Langkah 7 dan 9 membutuhkan POS01 yang sudah login ke server (`/pos` di tablet kasir, `/kds` di tablet relay). Selama keputusan di langkah 8 belum diterapkan, aplikasi di tablet tidak dapat menjangkau API sehingga tidak bisa login, dan langkah 7 serta 9 belum bisa dikerjakan. Pairing Bluetooth di `Pengaturan` Android (butir 1) boleh dikerjakan lebih awal.
+
 1. Nyalakan printer thermal (58mm atau 80mm), lalu pasangkan di `Pengaturan` > `Bluetooth` pada tablet. Kode pairing (PIN) mengikuti buku petunjuk printer.
+   - **Tablet dengan device owner (langkah 6.2):** Lock Task memblokir `Pengaturan` Android selama mode kios aktif. Untuk memasangkan printer baru atau printer pengganti: buka `Printer Bluetooth` lalu tekan `Matikan mode kios`, pasangkan printer di `Pengaturan` > `Bluetooth`, kembali ke POS01, lalu tekan `Aktifkan mode kios` (atau tutup paksa dan buka lagi aplikasinya).
 2. Buka POS01 > `Perangkat` > `Printer Bluetooth` (judul modal `Pengaturan printer Bluetooth`). Pilih printer di daftar `Pilih printer terpasang` untuk struk kasir, Bar, dan Dapur, lalu tekan `Simpan pengaturan`. Daftar memuat semua perangkat Bluetooth yang sudah terpasang, bukan hanya printer.
 3. Pada Android 12 ke atas, kali pertama membuka daftar atau mencetak muncul dialog `Perangkat di sekitar`. Pilih `Izinkan`. Jika sempat ditolak, ubah di `Pengaturan` > `Aplikasi` > `POS01` > `Izin`.
 4. Tekan `Tes cetak kasir`. Struk harus tercetak tanpa dialog cetak browser.
@@ -266,9 +275,30 @@ Kode galat yang dikembalikan plugin ke aplikasi:
 | `EMPTY_PRINT_DATA` | Data struk kosong atau bukan Base64 valid | Laporkan sebagai bug aplikasi |
 | `KIOSK_UNAVAILABLE` | `startLockTask`/`stopLockTask` gagal atau tidak berjalan di Android native | Periksa langkah 6 |
 
+### 7.1 Tablet KDS Bar/Dapur sebagai relay cetak (PRD 2.2 jalur 2)
+
+Dipakai bila printer Bar atau Dapur berada di luar jangkauan Bluetooth tablet kasir (lebih dari sekitar 10 meter atau terhalang sekat tebal). Tablet Android di Bar/Dapur membuka `/kds` dan mencetak tiket stasiunnya ke printer di dekatnya. Bila layar KDS berupa monitor atau browser biasa (bukan aplikasi Android ini), jalur relay tidak tersedia: gunakan jalur 1 dari tablet kasir.
+
+1. **APK sama dengan tablet kasir.** Pasang `app-debug.apk` yang sama lewat langkah 5. Tidak ada build atau `appId` terpisah.
+2. **Device owner dan mode kios berlaku sama.** Untuk tablet yang dipasang permanen di Bar/Dapur, ikuti langkah 6.1 dan 6.2 agar Lock Task masuk otomatis. `KEEP_SCREEN_ON` tetap berlaku selama aplikasi terbuka, dengan atau tanpa device owner. Tanpa device owner, mode kios hanya manual lewat `Printer Bluetooth` > `Aktifkan mode kios` di header `/kds`.
+3. **Pairing printer terdekat.** Pasangkan printer Bar atau Dapur yang dekat dengan tablet ini di `Pengaturan` > `Bluetooth` (butir 1 langkah 7). Bila device owner sudah aktif, tekan `Matikan mode kios` dulu.
+4. **Buka `/kds`.** Langkah 8 harus sudah selesai. Catatan keterbatasan saat ini: WebView tidak memiliki bilah alamat, dan login akun Barista atau Dapur diarahkan ke `/pos` yang menolak akses tanpa tautan ke `/kds`. Sampai rute login per peran diperbaiki, masuk dengan akun Kasir, buka menu navigasi kasir, lalu pilih `KDS Bar/Dapur`. Relay cetak tidak bergantung pada peran akun.
+5. **Atur relay lewat tombol `Printer Bluetooth` di header `/kds`.** Modal `Pengaturan printer Bluetooth` di sini hanya berisi printer Bar dan Dapur (tanpa printer struk kasir). Tekan `Cari printer terpasang`, lalu di bagian `Printer Bar Minuman` atau `Printer Dapur Makanan`:
+   - pilih printer di `Pilih printer terpasang`,
+   - pastikan `Aktif` dicentang,
+   - pilih `Relay Tablet KDS` (ini mengisi `relayMode: KDS` pada konfigurasi perangkat),
+   - atur `Lebar kertas thermal` sesuai printer, lalu tekan `Simpan pengaturan`.
+
+   Pengaturan disimpan di tablet ini dan langsung dipakai tanpa memuat ulang halaman. Stasiun yang printernya tidak dekat tablet ini biarkan di `Dari Kasir (POS)` atau tanpa alamat MAC, sehingga tablet ini tidak mencetaknya.
+6. **Samakan di tablet kasir.** Di tablet kasir buka `Perangkat` > `Printer Bluetooth` dan pilih `Relay Tablet KDS` untuk stasiun yang sama. Dengan begitu kasir tidak ikut mencetak tiket itu (atau mencoba menyambung ke printer di luar jangkauan).
+7. **Perilaku relay.** Tablet relay mencetak tiket yang diumumkan server selama `/kds` terbuka. Tiket yang dibuat saat tablet mati, aplikasi tertutup, atau sebelum `/kds` dibuka tidak dicetak susulan; tiket itu tetap tampil di layar KDS. Cetak yang gagal (printer mati, di luar jangkauan, kertas habis) memunculkan notifikasi `Gagal mencetak` dengan `Coba cetak ulang` dan tidak menghalangi tombol status tiket.
+8. **Uji.** Mode relay tidak memiliki tombol tes cetak. Buat pesanan uji dari tablet kasir yang berisi menu stasiun tersebut, lalu pastikan tiketnya tercetak satu kali di printer dekat tablet KDS dan tidak tercetak di kasir.
+
 ---
 
-## 8. Catatan: alamat server API belum diatur oleh wrapper ini
+## 8. Prasyarat yang memblokir langkah 7 dan 9: alamat server API belum diatur oleh wrapper ini
+
+> Langkah 7 (termasuk 7.1) dan 9 membutuhkan aplikasi yang sudah login ke server. Keduanya belum bisa dikerjakan sebelum keputusan di bagian ini diterapkan dan tablet berhasil login.
 
 Client memanggil API dengan path relatif (`/api/...`, termasuk `/api/events`) dan sesi berbasis cookie (`credentials: 'include'`). Di dalam WebView Capacitor, halaman dimuat dari aset `dist/` yang dibundel pada `https://localhost`, sehingga path relatif tersebut tidak menuju server POS01. Server di `src/server` juga belum menyajikan `dist/` dan belum memiliki konfigurasi CORS.
 
@@ -278,7 +308,7 @@ Sebelum tablet dipakai kasir, tentukan cara tablet menjangkau server (misalnya b
 
 ## 9. Checklist verifikasi pra-rilis di tablet fisik
 
-Bagian ini disalin dari `design.md` bagian 7. Kerjakan setelah langkah 1 sampai 7 selesai dan mode kios aktif.
+Bagian ini disalin dari `design.md` bagian 7. Kerjakan setelah langkah 1 sampai 8 selesai dan mode kios aktif. Langkah 8 memblokir: tanpa akses ke server, aplikasi tidak bisa login, sehingga checklist ini belum bisa dikerjakan.
 
 - [ ] **12 Poin Audit (`AUD-01` s/d `AUD-12`):** lolos uji langsung pada tablet Android fisik dalam Lock Task Kiosk Mode.
 - [ ] **Uji Jam Sibuk (30 Detik):** kasir memilih meja, memasukkan 6 item (termasuk 1 menu bervarian dan catatan), memakai kupon, dan menyelesaikan pembayaran tunai dalam `< 25 detik` tanpa keyboard virtual menghalangi layar.
@@ -296,4 +326,6 @@ Pemeriksaan tambahan yang langsung menguji wrapper ini (bagian dari `design.md` 
 - [ ] Layar tidak mati sendiri selama aplikasi terbuka, termasuk setelah `Matikan mode kios` (`KEEP_SCREEN_ON`).
 - [ ] Tombol terbawah tidak bertabrakan dengan jepitan stand tablet (`padding-bottom` minimal `20px` di atas `env(safe-area-inset-bottom)`).
 - [ ] `Tes cetak kasir` mencetak struk tanpa dialog cetak browser.
+- [ ] **Waktu cetak terukur (PRD bagian 6, `< 1.5 detik`):** dengan stopwatch, mulai saat kasir mengetuk `Selesaikan pembayaran` di modal `Bayar` dan berhenti saat kertas pertama keluar dari printer. Ukur terpisah untuk struk kasir, tiket Bar, dan tiket Dapur (termasuk lewat tablet relay KDS bila dipakai), masing-masing 5 kali, lalu catat nilai terlama per printer. Lolos bila setiap nilai terlama `< 1.5 detik`. Tulis hasil ukur apa adanya; jangan mengklaim angka tanpa pengukuran di tablet dan printer fisik.
+- [ ] Tablet relay KDS (bila dipakai, langkah 7.1): pesanan dari kasir yang berisi menu Bar atau Dapur tercetak satu kali di printer dekat tablet KDS dan tidak tercetak di kasir. Matikan printer relay lalu buat pesanan lagi: notifikasi `Gagal mencetak` muncul di `/kds` tanpa menutupi tombol tiket, dan `Coba cetak ulang` mencetak setelah printer menyala.
 - [ ] Kertas habis: kosongkan roll printer struk, lalu tekan `Tes cetak kasir`. Catat per model printer. Jika printer menjawab status sensor, muncul notifikasi `Gagal mencetak` dengan `Coba cetak ulang` dan tidak ada data tercetak; setelah kertas diisi, `Coba cetak ulang` mencetak struk satu kali. Jika printer tidak menjawab, struk hilang tanpa notifikasi, dan kasir harus memeriksa kertas secara manual.

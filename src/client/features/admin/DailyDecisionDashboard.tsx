@@ -280,6 +280,11 @@ export function DailyDecisionDashboardView({
     summary.orderCount > 0 ||
     (summary.refundCount ?? 0) > 0 ||
     (summary.refundsRp ?? 0) > 0;
+  const refundedSubtotalDeduction =
+    summary.refundedNetSubtotalRp ?? summary.refundsRp ?? 0;
+  const totalCashRefunds = summary.refundsRp ?? 0;
+  const showRefundCashNote =
+    totalCashRefunds > 0 && totalCashRefunds !== refundedSubtotalDeduction;
 
   return (
     <div className="space-y-6">
@@ -369,11 +374,13 @@ export function DailyDecisionDashboardView({
                   {summary.discountRp > 0 ? formatRupiah(-summary.discountRp) : 'Rp0'}
                 </dd>
               </div>
-              {(summary.refundsRp ?? 0) > 0 ? (
+              {refundedSubtotalDeduction > 0 ? (
                 <div className="flex items-center justify-between gap-4">
-                  <dt className="text-[var(--color-text-secondary)]">Pengembalian Dana</dt>
+                  <dt className="text-[var(--color-text-secondary)]">
+                    Pengembalian Dana (subtotal)
+                  </dt>
                   <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
-                    {formatRupiah(-(summary.refundsRp ?? 0))}
+                    {formatRupiah(-refundedSubtotalDeduction)}
                   </dd>
                 </div>
               ) : null}
@@ -424,6 +431,16 @@ export function DailyDecisionDashboardView({
                   {formatRupiah(summary.grossProfitRp)}
                 </dd>
               </div>
+              {showRefundCashNote ? (
+                <div className="flex items-center justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5 text-[0.8125rem]">
+                  <dt className="text-[var(--color-text-secondary)]">
+                    Total kas refund (termasuk layanan &amp; PB1)
+                  </dt>
+                  <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
+                    {formatRupiah(totalCashRefunds)}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
           )}
         </section>

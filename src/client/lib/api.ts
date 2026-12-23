@@ -2091,10 +2091,13 @@ export const reportsApi = {
       anchor.download = filename;
       anchor.rel = 'noopener';
       document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
+      try {
+        anchor.click();
+      } finally {
+        document.body.removeChild(anchor);
+      }
     } finally {
-      URL.revokeObjectURL(objectUrl);
+      globalThis.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     }
 
     return { filename };

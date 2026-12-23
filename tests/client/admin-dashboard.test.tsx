@@ -472,7 +472,10 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
     expect(csvCall).toBeDefined();
     expect((csvCall?.[1] as RequestInit)?.credentials).toBe('include');
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    expect(revokeObjectUrlSpy).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 1050));
     expect(revokeObjectUrlSpy).toHaveBeenCalledTimes(1);
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:csv-file');
 
     // Keyboard tab navigation across all 4 tabs
     const finTab = screen.getByRole('tab', { name: 'Keuangan & Pembayaran' });
@@ -595,5 +598,107 @@ describe('AdminShell route matching for /admin index', () => {
       'aria-current',
       'page',
     );
+  });
+});
+
+describe('Fix Round 1: refund P&L reconciliation and deferred CSV object URL revocation', () => {
+  it('deducts refundedNetSubtotalRp above Omzet Bersih and notes tax-inclusive refundsRp separately on DailyDecisionDashboardView', () => {
+    render(
+      <MemoryRouter>
+        <DailyDecisionDashboardView
+          summary={makeSummary({
+            orderCount: 1,
+            refundCount: 1,
+            grossSalesRp: 100000,
+            discountRp: 0,
+            refundedNetSubtotalRp: 100000,
+            refundsRp: 115500,
+            ojolCommissionRp: 0,
+            netSalesRp: 0,
+            serviceChargeRp: 0,
+            taxRp: 0,
+            totalCogsRp: 0,
+            grossProfitRp: 0,
+            grossMarginPct: 0,
+            hourlyOrderCounts: [],
+          })}
+          lowStockItems={[]}
+          latestShift={null}
+        />
+      </MemoryRouter>,
+    );
+
+    const netRefundLabel = screen.getByText('Pengembalian Dana (subtotal)');
+    expect(netRefundLabel.nextElementSibling).toHaveTextContent('-Rp100.000');
+
+    const netSalesLabel = screen.getByText('Omzet Bersih');
+    expect(netSalesLabel.nextElementSibling).toHaveTextContent('Rp0');
+
+    const cashRefundNote = screen.getByText('Total kas refund (termasuk layanan & PB1)');
+    expect(cashRefundNote.nextElementSibling).toHaveTextContent('Rp115.500');
+  });
+
+  it('reconciles refundedNetSubtotalRp and Total kas refund on ReportsPage', async () => {
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/reports/summary')) {
+        return Promise.resolve(
+          jsonResponse(
+            makeSummary({
+              orderCount: 1,
+              refundCount: 1,
+              grossSalesRp: 100000,
+              discountRp: 0,
+              refundedNetSubtotalRp: 100000,
+              refundsRp: 115500,
+              ojolCommissionRp: 0,
+              netSalesRp: 0,
+              serviceChargeRp: 0,
+              taxRp: 0,
+              totalCogsRp: 0,
+              grossProfitRp: 0,
+              grossMarginPct: 0,
+              hourlyOrderCounts: [],
+            }),
+          ),
+        );
+      }
+      if (url.includes('/api/reports/products')) {
+        return Promise.resolve(jsonResponse({ fromIso: '', toIso: '', items: [] }));
+      }
+      if (url.includes('/api/reports/inventory')) {
+        return Promise.resolve(
+          jsonResponse(
+            makeInventoryReport({
+              lowStockItems: [],
+              wasteSummary: { totalEvents: 0, totalCostRp: 0, items: [] },
+              opnameSummary: { totalEvents: 0, totalAbsDiffQty: 0, items: [] },
+              batchProductions: [],
+            }),
+          ),
+        );
+      }
+      if (url.includes('/api/reports/shifts')) {
+        return Promise.resolve(jsonResponse({ fromIso: '', toIso: '', activeShift: null, shifts: [] }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    render(
+      <MemoryRouter>
+        <ReportsPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Pengembalian Dana (subtotal)')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Pengembalian Dana (subtotal)').nextElementSibling).toHaveTextContent(
+      '-Rp100.000',
+    );
+    expect(screen.getByText('Omzet Bersih').nextElementSibling).toHaveTextContent('Rp0');
+    expect(
+      screen.getByText('Total kas refund (termasuk layanan & PB1)').nextElementSibling,
+    ).toHaveTextContent('Rp115.500');
   });
 });

@@ -514,9 +514,13 @@ export function ReportsPage() {
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Pengembalian Dana</dt>
+                      <dt className="text-[var(--color-text-secondary)]">
+                        Pengembalian Dana (subtotal)
+                      </dt>
                       <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
-                        {summary.refundsRp > 0 ? formatRupiah(-summary.refundsRp) : 'Rp0'}
+                        {summary.refundedNetSubtotalRp > 0
+                          ? formatRupiah(-summary.refundedNetSubtotalRp)
+                          : 'Rp0'}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">
@@ -564,6 +568,17 @@ export function ReportsPage() {
                         {formatRupiah(summary.grossProfitRp)}
                       </dd>
                     </div>
+                    {summary.refundsRp > 0 &&
+                    summary.refundsRp !== summary.refundedNetSubtotalRp ? (
+                      <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5 text-[0.8125rem]">
+                        <dt className="text-[var(--color-text-secondary)]">
+                          Total kas refund (termasuk layanan &amp; PB1)
+                        </dt>
+                        <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
+                          {formatRupiah(summary.refundsRp)}
+                        </dd>
+                      </div>
+                    ) : null}
                   </dl>
                 </section>
 

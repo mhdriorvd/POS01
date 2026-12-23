@@ -1109,6 +1109,22 @@ export interface RefundRecordDto {
   createdAt: string;
 }
 
+export interface VoidRefundResultDto {
+  id: string | null;
+  outletId: string;
+  orderId: string;
+  orderStatus: 'VOIDED' | 'REFUNDED';
+  refundShiftId: string | null;
+  refundMethod: PaymentMethod;
+  amountRp: number;
+  reason: string;
+  restockDecision: RestockDecision;
+  approvedByUserId: string;
+  processedByUserId: string;
+  refundedAt: string;
+  createdAt: string;
+}
+
 export interface KdsTicketItemDto {
   orderItemId: string;
   productName: string;
@@ -1263,8 +1279,8 @@ export const ordersApi = {
   voidRefund(
     orderId: string,
     payload: VoidRefundPayload,
-  ): Promise<{ refund: RefundRecordDto; order: OrderRecordDto }> {
-    return apiRequest<{ refund: RefundRecordDto; order: OrderRecordDto }>(
+  ): Promise<{ refund: VoidRefundResultDto; order: OrderRecordDto }> {
+    return apiRequest<{ refund: VoidRefundResultDto; order: OrderRecordDto }>(
       `/api/orders/${encodeURIComponent(orderId)}/void-refund`,
       {
         method: 'POST',

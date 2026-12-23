@@ -15,6 +15,7 @@ import {
 } from '../../src/server/services/catalogService';
 import {
   createIngredient,
+  recomputeProductAvailabilityForOutlet,
   recordStockIn,
 } from '../../src/server/services/inventoryService';
 import {
@@ -1543,5 +1544,228 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       body: JSON.stringify({ pin: '1234' }),
     });
     expect(otherRes.status).toBe(200);
+  });
+
+  it('flags offline unitPriceRp mismatch against live server catalog price and preserves hasPricingDrift on duplicate retry', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    openShift(db, outletId, ownerId, 50_000);
+
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const latte = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Latte',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 25_000,
+    });
+
+    const tamperedPayload = {
+      offlineClientId: 'off-tamper-1',
+      localOrderNumber: '#OFF-TMP',
+      createdAt: '2026-12-05T10:00:00+07:00',
+      orderType: 'TAKEAWAY' as const,
+      items: [{ productId: latte.id, qty: 2, unitPriceRp: 10_000 }],
+      payments: [{ method: 'CASH' as const, amountRp: 22_000 }], // (10_000*2) + 10% PB1
+    };
+
+    const [first] = syncOfflineOrders(db, outletId, ownerId, [tamperedPayload]);
+    expect(first.ok).toBe(true);
+    expect(first.order?.totalRp).toBe(22_000);
+    expect(first.hasPricingDrift).toBe(true);
+    // Live server total = (25_000*2) + 10% PB1 = 55_000 => drift = 22_000 - 55_000 = -33_000
+    expect(first.pricingDriftRp).toBe(-33_000);
+    expect(first.order?.notes).toContain('[HARGA_OFFLINE_BERBEDA:');
+    expect(first.order?.notes).toContain('Latte');
+
+    const [dup] = syncOfflineOrders(db, outletId, ownerId, [tamperedPayload]);
+    expect(dup.ok).toBe(true);
+    expect(dup.duplicate).toBe(true);
+    expect(dup.hasPricingDrift).toBe(true);
+  });
+
+  it('drops below-minimum coupon cleanly during syncOfflineOrders instead of stranding paid offline orders', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    openShift(db, outletId, ownerId, 50_000);
+
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const kopi = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Espresso',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20_000,
+    });
+    const coupon = createCoupon(db, outletId, {
+      code: 'MIN50',
+      name: 'Min Belanja 50rb',
+      discountType: 'FIXED',
+      discountValue: 10_000,
+      minOrderAmount: 50_000,
+    });
+
+    const [res] = syncOfflineOrders(db, outletId, ownerId, [
+      {
+        offlineClientId: 'off-min-coupon-1',
+        localOrderNumber: '#OFF-MIN1',
+        createdAt: '2026-12-05T10:00:00+07:00',
+        orderType: 'TAKEAWAY',
+        couponCode: 'MIN50',
+        items: [{ productId: kopi.id, qty: 1, unitPriceRp: 20_000 }],
+        payments: [{ method: 'CASH', amountRp: 22_000 }],
+      },
+    ]);
+
+    expect(res.ok).toBe(true);
+    expect(res.order?.couponId).toBeNull();
+    expect(res.order?.discountRp).toBe(0);
+    expect(res.order?.totalRp).toBe(22_000);
+    expect(res.hasPricingDrift).toBe(false);
+    expect(res.order?.notes).toContain('[KUPON_TIDAK_MEMENUHI_MIN: MIN50');
+    expect(
+      (db.prepare('SELECT used_count FROM coupons WHERE id = ?').get(coupon.id) as { used_count: number }).used_count,
+    ).toBe(0);
+  });
+
+  it('clamps negative variant price_delta to 0 line total without SQLite CHECK error', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    openShift(db, outletId, ownerId, 50_000);
+
+    const cat = createCategory(db, outletId, { name: 'Promo', sortOrder: 1 });
+    const prod = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Kopi Hemat',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 10_000,
+      variantGroups: [
+        {
+          name: 'Diskon Ukuran',
+          isRequired: true,
+          isMultiSelect: false,
+          sortOrder: 1,
+          variants: [
+            { name: 'Super Mini', priceDeltaRp: -15_000, isDefault: true, sortOrder: 1 },
+          ],
+        },
+      ],
+    });
+    const variantId = prod.variantGroups[0].variants[0].id;
+
+    const paid = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      items: [{ productId: prod.id, qty: 2, variantIds: [variantId] }],
+      payments: [],
+    });
+
+    expect(paid.order.items[0].lineTotalRp).toBe(0);
+    expect(paid.order.subtotalRp).toBe(0);
+    expect(paid.order.totalRp).toBe(0);
+  });
+
+  it('allows voiding Rp0 (RF-2.4) orders without active shift, deletes open KDS tickets, and handles RESTOCK and WASTE', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    openShift(db, outletId, ownerId, 50_000);
+
+    const coffee = createIngredient(db, outletId, {
+      name: 'Kopi',
+      sku: 'K-RP0',
+      ingredientType: 'RAW',
+      baseUnit: 'g',
+    });
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: coffee.id,
+      qtyBase: 40,
+      totalCostRp: 8_000,
+    });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const latte = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Latte Gratis',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20_000,
+      baseRecipe: [{ ingredientId: coffee.id, qty: 20 }],
+    });
+    createCoupon(db, outletId, {
+      code: 'FREEALL',
+      name: 'Gratis 100%',
+      discountType: 'FIXED',
+      discountValue: 50_000,
+    });
+
+    const paidRestock = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      couponCode: 'FREEALL',
+      items: [{ productId: latte.id, qty: 1 }],
+      payments: [],
+    });
+    expect(paidRestock.order.totalRp).toBe(0);
+    expect(getStock(db, coffee.id)).toBe(20);
+
+    const paidWaste = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      couponCode: 'FREEALL',
+      items: [{ productId: latte.id, qty: 1 }],
+      payments: [],
+    });
+    expect(paidWaste.order.totalRp).toBe(0);
+    expect(getStock(db, coffee.id)).toBe(0);
+    expect(
+      recomputeProductAvailabilityForOutlet(db, outletId).products[latte.id].isAvailable,
+    ).toBe(false);
+
+    // Close shift => voiding Rp0 orders must still succeed even with CASH refundMethod!
+    closeShift(db, outletId, ownerId, 50_000);
+
+    const voidRestock = voidAndRefundOrder(db, outletId, ownerId, paidRestock.order.id, {
+      ownerPin: '1234',
+      reason: 'Salah input gratis',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'CASH',
+    });
+    expect(voidRestock).toMatchObject({
+      id: null,
+      orderStatus: 'VOIDED',
+      amountRp: 0,
+      refundShiftId: null,
+    });
+    expect(getStock(db, coffee.id)).toBe(20);
+    expect(
+      recomputeProductAvailabilityForOutlet(db, outletId).products[latte.id].isAvailable,
+    ).toBe(true);
+    expect(
+      (db.prepare('SELECT status FROM orders WHERE id = ?').get(paidRestock.order.id) as { status: string }).status,
+    ).toBe('VOIDED');
+    expect(
+      (db.prepare('SELECT COUNT(*) as c FROM refunds WHERE order_id = ?').get(paidRestock.order.id) as { c: number }).c,
+    ).toBe(0);
+    expect(
+      (db.prepare('SELECT COUNT(*) as c FROM kds_tickets WHERE order_id = ?').get(paidRestock.order.id) as { c: number }).c,
+    ).toBe(0);
+
+    const voidWaste = voidAndRefundOrder(db, outletId, ownerId, paidWaste.order.id, {
+      ownerPin: '1234',
+      reason: 'Sudah diseduh',
+      restockDecision: 'WASTE',
+      refundMethod: 'CASH',
+    });
+    expect(voidWaste.orderStatus).toBe('VOIDED');
+    expect(getStock(db, coffee.id)).toBe(20);
+    const wasteMv = db
+      .prepare(
+        "SELECT movement_type, qty_delta, reference_type, reference_id FROM stock_movements WHERE reference_type = 'VOID_WASTE' AND reference_id = ?",
+      )
+      .get(paidWaste.order.id) as {
+      movement_type: string;
+      qty_delta: number;
+      reference_type: string;
+      reference_id: string;
+    };
+    expect(wasteMv).toEqual({
+      movement_type: 'WASTE',
+      qty_delta: 0,
+      reference_type: 'VOID_WASTE',
+      reference_id: paidWaste.order.id,
+    });
   });
 });

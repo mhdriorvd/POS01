@@ -9,6 +9,7 @@ import {
   ApiError,
   authApi,
   catalogApi,
+  ordersApi,
   setUnauthorizedHandler,
   shiftsApi,
   type CatalogResponseDto,
@@ -601,6 +602,165 @@ describe('PosPage IndexedDB cache & offline fallback', () => {
       expect(screen.getByText('Offline (1 antrean)')).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /Kopi Hitam/i })).toBeInTheDocument();
+  });
+
+  it('keeps header single-row flex-nowrap, refreshes silently on online event even when syncedCount === 0, and refreshes catalog after RESTOCK void', async () => {
+    await enqueueOfflineOrder({
+      orderType: 'TAKEAWAY',
+      items: [{ productId: 'p1', qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 22000 }],
+    });
+
+    const getCatalogSpy = vi
+      .spyOn(catalogApi, 'getCatalog')
+      .mockResolvedValue(liveShapeCatalog);
+    vi.spyOn(shiftsApi, 'getActive').mockResolvedValue({
+      shift: {
+        id: 'shift-1',
+        outletId: 'outlet-1',
+        openedByUserId: 'u-CASHIER',
+        closedByUserId: null,
+        openedAt: '2026-12-23T00:00:00.000Z',
+        closedAt: null,
+        openingCashRp: 100000,
+        expectedCashRp: 100000,
+        actualCashRp: null,
+        varianceRp: null,
+        status: 'OPEN',
+        notes: '',
+      },
+      summary: null,
+      cashMovements: [],
+    });
+    vi.spyOn(catalogApi, 'listTables').mockResolvedValue({ tables: [] });
+    vi.spyOn(catalogApi, 'listCoupons').mockResolvedValue({ coupons: [] });
+    vi.spyOn(ordersApi, 'syncOffline').mockResolvedValueOnce({
+      results: [
+        {
+          offlineClientId: 'other-id',
+          localOrderNumber: '#OFF-001',
+          ok: false,
+          duplicate: false,
+          hasStockAnomaly: false,
+          error: 'Gagal sementara',
+        },
+      ],
+    });
+    vi.spyOn(ordersApi, 'listOrders').mockResolvedValueOnce({
+      orders: [
+        {
+          id: 'ord-restock-1',
+          outletId: 'outlet-1',
+          orderNumber: '#050',
+          offlineClientId: null,
+          source: 'POS',
+          orderType: 'TAKEAWAY',
+          deliveryChannel: null,
+          externalOrderRef: null,
+          tableId: null,
+          shiftId: 'shift-1',
+          cashierId: 'u-CASHIER',
+          customerName: '',
+          queueNumber: null,
+          status: 'PAID',
+          subtotalRp: 20000,
+          discountRp: 0,
+          couponId: null,
+          serviceChargePct: 0,
+          serviceChargeRp: 0,
+          taxPct: 10,
+          taxRp: 2000,
+          totalRp: 22000,
+          platformCommissionPct: 0,
+          platformCommissionRp: 0,
+          notes: '',
+          paidAt: '2026-12-23T01:00:00.000Z',
+          completedAt: null,
+          createdAt: '2026-12-23T01:00:00.000Z',
+          updatedAt: '2026-12-23T01:00:00.000Z',
+          items: [],
+          payments: [
+            {
+              id: 'pay-1',
+              orderId: 'ord-restock-1',
+              method: 'CASH',
+              amountRp: 22000,
+              cashReceivedRp: 22000,
+              cashChangeRp: 0,
+              referenceNo: null,
+              provider: 'MANUAL',
+              providerRef: null,
+              status: 'PAID',
+              confirmedByUserId: 'u-CASHIER',
+              paidAt: '2026-12-23T01:00:00.000Z',
+            },
+          ],
+          refund: null,
+        },
+      ],
+    });
+    vi.spyOn(ordersApi, 'voidRefund').mockResolvedValueOnce({
+      refund: {
+        id: 'ref-1',
+        outletId: 'outlet-1',
+        orderId: 'ord-restock-1',
+        orderStatus: 'REFUNDED',
+        refundShiftId: 'shift-1',
+        refundMethod: 'CASH',
+        amountRp: 22000,
+        reason: 'Restock test',
+        restockDecision: 'RESTOCK',
+        approvedByUserId: 'u-OWNER',
+        processedByUserId: 'u-CASHIER',
+        refundedAt: '2026-12-23T01:05:00.000Z',
+        createdAt: '2026-12-23T01:05:00.000Z',
+      },
+      order: {} as any,
+    });
+
+    render(
+      <MemoryRouter>
+        <PosPage currentUser={makeUser('CASHIER')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Kopi Hitam/i })).toBeInTheDocument();
+    });
+    const header = screen.getByRole('banner');
+    expect(header.className).toContain('flex-nowrap');
+    expect(header.className).toContain('h-14');
+
+    const callsAfterMount = getCatalogSpy.mock.calls.length;
+
+    // Fire online event while sync yields syncedCount === 0 => still refreshes catalog silently!
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => {
+      expect(getCatalogSpy.mock.calls.length).toBeGreaterThan(callsAfterMount);
+    });
+    expect(screen.getByRole('button', { name: /Kopi Hitam/i })).toBeInTheDocument();
+
+    const callsBeforeVoid = getCatalogSpy.mock.calls.length;
+
+    // Perform void/refund with RESTOCK => silently refreshes catalog
+    fireEvent.click(screen.getByRole('button', { name: 'Buka menu navigasi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Riwayat transaksi' }));
+    expect(await screen.findByText('#050')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Batal & Refund/i }));
+    fireEvent.change(screen.getByLabelText('PIN Owner / Supervisor'), {
+      target: { value: '1234' },
+    });
+    fireEvent.change(screen.getByLabelText('Alasan pembatalan'), {
+      target: { value: 'Restock test' },
+    });
+    fireEvent.click(screen.getByLabelText(/Belum dibuat \(kembalikan stok\)/i));
+    fireEvent.click(screen.getByRole('button', { name: /Konfirmasi batal & refund/i }));
+
+    await waitFor(() => {
+      expect(getCatalogSpy.mock.calls.length).toBeGreaterThan(callsBeforeVoid);
+    });
   });
 });
 

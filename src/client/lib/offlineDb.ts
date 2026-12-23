@@ -185,6 +185,9 @@ function getDb(): Promise<IDBPDatabase<PosOfflineDbSchema>> {
           db.createObjectStore('meta', { keyPath: 'key' });
         }
       },
+    }).catch((err) => {
+      dbPromise = null;
+      throw err;
     });
   }
   return dbPromise;
@@ -396,6 +399,23 @@ export function flushOfflineOutbox(
     () => undefined,
   );
   return run;
+}
+
+/** Removes a single offline order from the IndexedDB outbox by offlineClientId. */
+export async function removeOfflineOrder(
+  offlineClientId: string,
+): Promise<boolean> {
+  await flushQueueTail;
+  const db = await getDb();
+  const tx = db.transaction('outbox', 'readwrite');
+  const existing = await tx.store.get(offlineClientId);
+  if (!existing) {
+    await tx.done;
+    return false;
+  }
+  await tx.store.delete(offlineClientId);
+  await tx.done;
+  return true;
 }
 
 /** Clears all IndexedDB stores (`catalog`, `outbox`, `meta`) and resets sequence counters. */

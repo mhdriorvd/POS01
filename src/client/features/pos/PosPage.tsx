@@ -53,6 +53,7 @@ import {
 } from './CheckoutModal';
 import { CustomItemModal, type CustomItemSubmission } from './CustomItemModal';
 import { DraftsModal } from './DraftsModal';
+import { OfflineQueueModal } from './OfflineQueueModal';
 import { PosDrawer } from './PosDrawer';
 import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
 import {
@@ -203,6 +204,7 @@ export interface PosWorkspaceProps {
   onOfflineEnqueued?: () => void;
   onSyncOutbox?: () => void;
   onShiftChanged?: () => void;
+  onCatalogRefreshNeeded?: () => void;
   onOpenShiftSubmit?: (openingCashRp: number) => Promise<void>;
   onCashMovementSubmit?: (payload: {
     type: CashMovementType;
@@ -288,6 +290,7 @@ export function PosWorkspace({
   onOfflineEnqueued,
   onSyncOutbox,
   onShiftChanged,
+  onCatalogRefreshNeeded,
   onOpenShiftSubmit,
   onCashMovementSubmit,
   onCloseShiftSubmit,
@@ -384,6 +387,8 @@ export function PosWorkspace({
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
   const [switchPinOpen, setSwitchPinOpen] = useState(false);
   const [draftsModalOpen, setDraftsModalOpen] = useState(false);
+  const [offlineQueueModalOpen, setOfflineQueueModalOpen] = useState(false);
+  const [offlineQueueRefreshToken, setOfflineQueueRefreshToken] = useState(0);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [historyRefreshToken, setHistoryRefreshToken] = useState(0);
   const [voidRefundOrder, setVoidRefundOrder] = useState<OrderRecordDto | null>(null);
@@ -774,6 +779,14 @@ export function PosWorkspace({
     [activeChannelConfig?.commissionPct, activeTaxRule, appliedCoupon, cartItems],
   );
 
+  const isCouponEligible = Boolean(
+    appliedCoupon &&
+      (appliedCoupon.minSubtotalRp == null ||
+        totals.subtotalRp >= appliedCoupon.minSubtotalRp),
+  );
+  const isCouponBelowMinimum = Boolean(appliedCoupon && !isCouponEligible);
+  const effectiveCouponCode = isCouponEligible ? appliedCoupon?.code : undefined;
+
   const handleSaveDraftClick = useCallback(async () => {
     if (cartItems.length === 0 || savingDraft) return;
     const payload: PosSaveDraftPayload = {
@@ -783,7 +796,7 @@ export function PosWorkspace({
       externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
       tableId: orderType === 'DINE_IN' ? (selectedTable?.id ?? null) : null,
       customerName: customerName.trim(),
-      couponCode: appliedCoupon?.code ?? null,
+      couponCode: effectiveCouponCode ?? null,
       notes: orderNotes.trim(),
       items: cartItems,
     };
@@ -828,10 +841,10 @@ export function PosWorkspace({
     }
   }, [
     activeDraftId,
-    appliedCoupon?.code,
     cartItems,
     customerName,
     deliveryChannel,
+    effectiveCouponCode,
     externalOrderRef,
     isOnline,
     onSaveDraft,
@@ -921,7 +934,7 @@ export function PosWorkspace({
             externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
             tableId: orderType === 'DINE_IN' ? (selectedTable?.id ?? null) : null,
             customerName: customerName.trim(),
-            couponCode: appliedCoupon?.code ?? null,
+            couponCode: effectiveCouponCode ?? null,
             notes: orderNotes.trim(),
             items: offlineItemInputs,
             payments: paymentInputs,
@@ -933,6 +946,7 @@ export function PosWorkspace({
           } else {
             setDisplayPendingCount((prev) => prev + 1);
           }
+          setOfflineQueueRefreshToken((prev) => prev + 1);
           setReceiptModal({
             mode: 'offline',
             orderNumber: enqueued.localOrderNumber,
@@ -951,7 +965,7 @@ export function PosWorkspace({
           externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
           tableId: orderType === 'DINE_IN' ? (selectedTable?.id ?? null) : null,
           customerName: customerName.trim(),
-          couponCode: appliedCoupon?.code ?? null,
+          couponCode: effectiveCouponCode ?? null,
           notes: orderNotes.trim(),
           items: onlineItemInputs,
           payments: paymentInputs,
@@ -981,11 +995,11 @@ export function PosWorkspace({
     [
       activeDraftId,
       activeShift,
-      appliedCoupon?.code,
       cartItems,
       checkoutSubmitting,
       customerName,
       deliveryChannel,
+      effectiveCouponCode,
       externalOrderRef,
       isOnline,
       onOfflineEnqueued,
@@ -1006,14 +1020,23 @@ export function PosWorkspace({
       try {
         await ordersApi.voidRefund(voidRefundOrder.id, input);
         const orderNumber = voidRefundOrder.orderNumber;
+        const wasZeroAmount = voidRefundOrder.totalRp === 0;
         setVoidRefundOrder(null);
         setHistoryRefreshToken((prev) => prev + 1);
         if (reopenHistoryAfterVoidRef.current) {
           reopenHistoryAfterVoidRef.current = false;
           setHistoryModalOpen(true);
         }
-        onShiftChanged?.();
-        showNotice(`Pesanan ${orderNumber} berhasil dibatalkan dan di-refund.`);
+        if (onCatalogRefreshNeeded) {
+          onCatalogRefreshNeeded();
+        } else {
+          onShiftChanged?.();
+        }
+        showNotice(
+          wasZeroAmount
+            ? `Pesanan ${orderNumber} berhasil dibatalkan.`
+            : `Pesanan ${orderNumber} berhasil dibatalkan dan di-refund.`,
+        );
       } catch (err) {
         setVoidError(
           err instanceof ApiError
@@ -1024,7 +1047,7 @@ export function PosWorkspace({
         setVoidSubmitting(false);
       }
     },
-    [onShiftChanged, showNotice, voidRefundOrder, voidSubmitting],
+    [onCatalogRefreshNeeded, onShiftChanged, showNotice, voidRefundOrder, voidSubmitting],
   );
 
   const displayOutlet = outletName.trim().length > 0 ? outletName.trim() : '[LOGO KAFE]';
@@ -1039,8 +1062,8 @@ export function PosWorkspace({
 
       {/* Left 64% Column: Header + Catalog (AUD-01) */}
       <div className="flex min-w-0 flex-1 flex-col lg:min-h-0 lg:w-[64%]">
-        <header className="flex min-h-[56px] flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-2">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <header className="flex h-14 min-h-[56px] shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-[var(--color-border-divider)] bg-[var(--color-surface)] px-3 py-1">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <button
               ref={navTriggerRef}
               type="button"
@@ -1052,24 +1075,26 @@ export function PosWorkspace({
               <List size={22} weight="regular" aria-hidden="true" />
             </button>
 
-            <div className="min-w-0">
-              <h1 className="truncate text-[1rem] font-semibold leading-snug text-[var(--color-text-primary)]">
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-[0.9375rem] font-semibold leading-tight text-[var(--color-text-primary)]">
                 {displayOutlet}
               </h1>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.8125rem] text-[var(--color-text-secondary)]">
-                <span>Kasir: {displayCashier}</span>
+              <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[0.8125rem] leading-tight text-[var(--color-text-secondary)]">
+                <span className="min-w-0 truncate">Kasir: {displayCashier}</span>
                 {activeShift ? (
-                  <span className="font-medium text-[var(--color-text-primary)]">Shift aktif</span>
+                  <span className="shrink-0 font-medium text-[var(--color-text-primary)]">
+                    Shift aktif
+                  </span>
                 ) : (
-                  <span className="font-medium text-[var(--color-warning-text)]">
-                    Shift belum dibuka
+                  <span className="shrink-0 font-medium text-[var(--color-warning-text)]">
+                    Shift tutup
                   </span>
                 )}
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-nowrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -1080,59 +1105,63 @@ export function PosWorkspace({
                   setSwitchPinOpen(true);
                 }
               }}
-              className="pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+              className="pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-2.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
             >
               <UserSwitch size={18} weight="regular" aria-hidden="true" />
               <span>Ganti kasir</span>
             </button>
 
-            <div
-              role="status"
+            <button
+              type="button"
               aria-live="polite"
-              className={`inline-flex min-h-[48px] items-center gap-2 rounded-full px-3.5 text-[0.875rem] font-semibold ${
+              aria-label={
                 isOnline
+                  ? displayPendingCount > 0
+                    ? `Antrean offline (${displayPendingCount} menunggu sinkronisasi)`
+                    : 'Status Online. Lihat antrean offline'
+                  : `Status Offline (${displayPendingCount} antrean). Lihat antrean offline`
+              }
+              onClick={() => {
+                setOfflineQueueRefreshToken((prev) => prev + 1);
+                setOfflineQueueModalOpen(true);
+              }}
+              className={`pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[0.875rem] font-semibold tabular-nums ${
+                isOnline && displayPendingCount === 0
                   ? 'bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
-                  : 'bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
+                  : 'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
               }`}
             >
-              {isOnline ? (
+              {isOnline && displayPendingCount === 0 ? (
                 <>
                   <span
                     aria-hidden="true"
-                    className="h-2.5 w-2.5 rounded-full bg-[var(--color-status-online-dot)]"
+                    className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--color-status-online-dot)]"
                   />
                   <span>Online</span>
                 </>
+              ) : isOnline ? (
+                <>
+                  <ArrowsClockwise size={16} weight="bold" aria-hidden="true" className="shrink-0" />
+                  <span>
+                    {syncingOutbox
+                      ? 'Menyinkronkan...'
+                      : `Antrean (${displayPendingCount})`}
+                  </span>
+                </>
               ) : (
                 <>
-                  <Warning size={16} weight="fill" aria-hidden="true" />
-                  <span className="tabular-nums">Offline ({displayPendingCount} antrean)</span>
+                  <Warning size={16} weight="fill" aria-hidden="true" className="shrink-0" />
+                  <span>Offline ({displayPendingCount} antrean)</span>
                 </>
               )}
-            </div>
-
-            {displayPendingCount > 0 && isOnline ? (
-              <button
-                type="button"
-                disabled={syncingOutbox}
-                onClick={() => onSyncOutbox?.()}
-                className="pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3 text-[0.875rem] font-semibold text-[var(--color-warning-text)] disabled:opacity-60"
-              >
-                <ArrowsClockwise size={18} weight="bold" aria-hidden="true" />
-                <span>
-                  {syncingOutbox
-                    ? 'Menyinkronkan...'
-                    : `Sinkronkan antrean (${displayPendingCount})`}
-                </span>
-              </button>
-            ) : null}
+            </button>
 
             <button
               ref={qrTriggerRef}
               type="button"
               aria-expanded={qrDrawerOpen}
               onClick={() => setQrDrawerOpen(true)}
-              className="pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+              className="pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-2.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
             >
               <QrCode size={18} weight="regular" aria-hidden="true" />
               <span>QR Masuk{qrQueueCount > 0 ? ` (${qrQueueCount})` : ''}</span>
@@ -1236,6 +1265,8 @@ export function PosWorkspace({
         totals={totals}
         taxRule={activeTaxRule}
         appliedCouponCode={appliedCoupon?.code ?? null}
+        appliedCouponMinSubtotalRp={appliedCoupon?.minSubtotalRp ?? null}
+        isCouponBelowMinimum={isCouponBelowMinimum}
         onOpenCoupon={() => {
           setCouponCodeDraft(appliedCoupon?.code ?? '');
           setCouponError('');
@@ -1255,7 +1286,7 @@ export function PosWorkspace({
               selectedTable,
               customerName,
               orderNotes,
-              appliedCoupon,
+              appliedCoupon: isCouponEligible ? appliedCoupon : null,
               totals,
             });
             return;
@@ -1387,6 +1418,20 @@ export function PosWorkspace({
             >
               <ShieldCheck size={20} weight="regular" aria-hidden="true" />
               <span>Shift kasir</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setNavOpen(false);
+                setOfflineQueueRefreshToken((prev) => prev + 1);
+                setOfflineQueueModalOpen(true);
+              }}
+              className={DRAWER_ITEM_CLASS}
+            >
+              <ArrowsClockwise size={20} weight="regular" aria-hidden="true" />
+              <span className="tabular-nums">
+                Antrean offline{displayPendingCount > 0 ? ` (${displayPendingCount})` : ''}
+              </span>
             </button>
           </div>
 
@@ -1575,6 +1620,25 @@ export function PosWorkspace({
         }}
       />
 
+      <OfflineQueueModal
+        open={offlineQueueModalOpen}
+        isOnline={isOnline}
+        syncing={syncingOutbox}
+        refreshToken={offlineQueueRefreshToken}
+        onClose={() => setOfflineQueueModalOpen(false)}
+        onSyncNow={() => onSyncOutbox?.()}
+        onQueueChanged={() => {
+          if (onOfflineEnqueued) {
+            onOfflineEnqueued();
+          } else {
+            void getPendingOfflineOrders()
+              .then((items) => setDisplayPendingCount(items.length))
+              .catch(() => undefined);
+          }
+          setOfflineQueueRefreshToken((prev) => prev + 1);
+        }}
+      />
+
       <VoidRefundModal
         open={voidRefundOrder !== null}
         orderNumber={voidRefundOrder?.orderNumber ?? ''}
@@ -1683,7 +1747,7 @@ export function PosWorkspace({
         onCloseReceiptModal={() => setReceiptModal(null)}
         onReprintReceipt={(receipt) => {
           showNotice(
-            `Perintah cetak ulang struk ${receipt.orderNumber} dikirim ke antrean printer.`,
+            `Cetak ulang struk ${receipt.orderNumber} memerlukan jembatan printer Bluetooth Android yang belum terhubung di browser ini.`,
           );
         }}
       />
@@ -1721,8 +1785,19 @@ export function PosPage({
     null,
   );
   const noticeSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const hasLoadedRef = useRef(false);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const emitNotice = useCallback((message: string) => {
+    if (!isMountedRef.current) return;
     noticeSeqRef.current += 1;
     setExternalNotice({ id: noticeSeqRef.current, message });
   }, []);
@@ -1730,10 +1805,14 @@ export function PosPage({
   const refreshPendingCount = useCallback(async () => {
     try {
       const pending = await getPendingOfflineOrders();
-      setPendingOfflineCount(pending.length);
+      if (isMountedRef.current) {
+        setPendingOfflineCount(pending.length);
+      }
       return pending.length;
     } catch {
-      setPendingOfflineCount(0);
+      if (isMountedRef.current) {
+        setPendingOfflineCount(0);
+      }
       return 0;
     }
   }, []);
@@ -1741,6 +1820,7 @@ export function PosPage({
   const refreshShiftState = useCallback(async () => {
     try {
       const res = await shiftsApi.getActive();
+      if (!isMountedRef.current) return;
       setActiveShift(res.shift);
       setShiftSummary(res.summary);
       setCashMovements(res.cashMovements ?? []);
@@ -1749,87 +1829,111 @@ export function PosPage({
     }
   }, []);
 
-  const loadPosData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    await refreshPendingCount();
+  const loadPosData = useCallback(
+    async (options?: { silent?: boolean }) => {
+      const loadSeq = ++loadSeqRef.current;
+      const isStale = () => !isMountedRef.current || loadSeq !== loadSeqRef.current;
+      const isSilent = options?.silent === true;
 
-    const [catalogRes, shiftRes, tablesRes, couponsRes] = await Promise.allSettled([
-      catalogApi.getCatalog(false),
-      shiftsApi.getActive(),
-      catalogApi.listTables(false),
-      catalogApi.listCoupons(false),
-    ]);
-
-    const priorCached = await getCachedCatalogSnapshot().catch(() => null);
-    const mergedTables =
-      tablesRes.status === 'fulfilled'
-        ? tablesRes.value.tables
-        : priorCached?.tables;
-    const mergedCoupons =
-      couponsRes.status === 'fulfilled'
-        ? couponsRes.value.coupons
-        : priorCached?.coupons;
-
-    if (mergedTables) {
-      setTables(mergedTables);
-    }
-    if (mergedCoupons) {
-      setCoupons(mergedCoupons);
-    }
-    if (shiftRes.status === 'fulfilled') {
-      setActiveShift(shiftRes.value.shift);
-      setShiftSummary(shiftRes.value.summary);
-      setCashMovements(shiftRes.value.cashMovements ?? []);
-    }
-
-    if (catalogRes.status === 'fulfilled') {
-      setCatalog(catalogRes.value);
-      setIsOnline(true);
-      try {
-        await cacheCatalogSnapshot({
-          categories: catalogRes.value.categories,
-          products: catalogRes.value.products,
-          deliveryChannels: catalogRes.value.deliveryChannels,
-          taxRules: catalogRes.value.taxRules,
-          ...(mergedTables !== undefined ? { tables: mergedTables } : {}),
-          ...(mergedCoupons !== undefined ? { coupons: mergedCoupons } : {}),
-        });
-      } catch {
-        // Kegagalan cache lokal tidak menghalangi kasir bekerja saat online
+      if (!isSilent && !hasLoadedRef.current) {
+        setLoading(true);
       }
+      setError(null);
+      await refreshPendingCount();
+      if (isStale()) return;
+
+      const [catalogRes, shiftRes, tablesRes, couponsRes] = await Promise.allSettled([
+        catalogApi.getCatalog(false),
+        shiftsApi.getActive(),
+        catalogApi.listTables(false),
+        catalogApi.listCoupons(false),
+      ]);
+      if (isStale()) return;
+
+      const priorCached = await getCachedCatalogSnapshot().catch(() => null);
+      if (isStale()) return;
+
+      const mergedTables =
+        tablesRes.status === 'fulfilled'
+          ? tablesRes.value.tables
+          : priorCached?.tables;
+      const mergedCoupons =
+        couponsRes.status === 'fulfilled'
+          ? couponsRes.value.coupons
+          : priorCached?.coupons;
+
+      if (mergedTables) {
+        setTables(mergedTables);
+      }
+      if (mergedCoupons) {
+        setCoupons(mergedCoupons);
+      }
+      if (shiftRes.status === 'fulfilled') {
+        setActiveShift(shiftRes.value.shift);
+        setShiftSummary(shiftRes.value.summary);
+        setCashMovements(shiftRes.value.cashMovements ?? []);
+      }
+
+      if (catalogRes.status === 'fulfilled') {
+        hasLoadedRef.current = true;
+        setCatalog(catalogRes.value);
+        setIsOnline(true);
+        try {
+          await cacheCatalogSnapshot({
+            categories: catalogRes.value.categories,
+            products: catalogRes.value.products,
+            deliveryChannels: catalogRes.value.deliveryChannels,
+            taxRules: catalogRes.value.taxRules,
+            ...(mergedTables !== undefined ? { tables: mergedTables } : {}),
+            ...(mergedCoupons !== undefined ? { coupons: mergedCoupons } : {}),
+          });
+        } catch {
+          // Kegagalan cache lokal tidak menghalangi kasir bekerja saat online
+        }
+        if (!isStale()) {
+          setLoading(false);
+        }
+        return;
+      }
+
+      if (priorCached) {
+        hasLoadedRef.current = true;
+        setCatalog({
+          categories: priorCached.categories,
+          products: priorCached.products,
+          deliveryChannels: priorCached.deliveryChannels,
+          taxRules: priorCached.taxRules,
+        });
+        setIsOnline(false);
+        setLoading(false);
+        return;
+      }
+
+      if (isSilent && hasLoadedRef.current) {
+        setIsOnline(false);
+        setLoading(false);
+        return;
+      }
+
+      const reason = catalogRes.reason;
+      setError(
+        reason instanceof ApiError
+          ? reason.message
+          : 'Periksa koneksi jaringan lalu coba muat ulang katalog.',
+      );
       setLoading(false);
-      return;
-    }
+    },
+    [refreshPendingCount],
+  );
 
-    if (priorCached) {
-      setCatalog({
-        categories: priorCached.categories,
-        products: priorCached.products,
-        deliveryChannels: priorCached.deliveryChannels,
-        taxRules: priorCached.taxRules,
-      });
-      setIsOnline(false);
-      setLoading(false);
-      return;
-    }
-
-    const reason = catalogRes.reason;
-    setError(
-      reason instanceof ApiError
-        ? reason.message
-        : 'Periksa koneksi jaringan lalu coba muat ulang katalog.',
-    );
-    setLoading(false);
-  }, [refreshPendingCount]);
-
-  const handleSyncOutbox = useCallback(async () => {
+  const handleSyncOutbox = useCallback(async (): Promise<FlushOfflineOutboxResult> => {
     setSyncingOutbox(true);
     try {
       const result = await syncOfflineOutboxBatched();
       await refreshPendingCount();
+      if (!isMountedRef.current) return result;
       if (result.syncedCount > 0) {
-        await loadPosData();
+        await loadPosData({ silent: true });
       }
       if (result.error && result.syncedCount > 0) {
         emitNotice(
@@ -1846,8 +1950,11 @@ export function PosPage({
       } else if (result.syncedCount > 0) {
         emitNotice(`${result.syncedCount} pesanan offline berhasil disinkronkan.`);
       }
+      return result;
     } finally {
-      setSyncingOutbox(false);
+      if (isMountedRef.current) {
+        setSyncingOutbox(false);
+      }
     }
   }, [emitNotice, loadPosData, refreshPendingCount]);
 
@@ -1858,11 +1965,15 @@ export function PosPage({
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      void refreshPendingCount().then((count) => {
+      void refreshPendingCount().then(async (count) => {
+        if (!isMountedRef.current) return;
         if (count > 0) {
-          void handleSyncOutbox();
+          const syncResult = await handleSyncOutbox();
+          if (isMountedRef.current && syncResult.syncedCount === 0) {
+            await loadPosData({ silent: true });
+          }
         } else {
-          void loadPosData();
+          await loadPosData({ silent: true });
         }
       });
     };
@@ -1896,10 +2007,11 @@ export function PosPage({
       initialCoupons={coupons}
       onUserSwitched={onUserSwitched}
       onLogout={onLogout}
-      onOrderCompleted={() => void loadPosData()}
+      onOrderCompleted={() => void loadPosData({ silent: true })}
       onOfflineEnqueued={() => void refreshPendingCount()}
       onSyncOutbox={() => void handleSyncOutbox()}
       onShiftChanged={() => void refreshShiftState()}
+      onCatalogRefreshNeeded={() => void loadPosData({ silent: true })}
       onOpenShiftSubmit={async (openingCashRp) => {
         const res = await shiftsApi.open(openingCashRp);
         setActiveShift(res.shift);

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Minus, Package, Plus, Warning } from '@phosphor-icons/react';
-import { resolveUnitPriceRp } from '../../../shared/pricing';
+import { calculateLineTotalRp, resolveUnitPriceRp } from '../../../shared/pricing';
 import type { DeliveryChannelCode, OrderType, Station } from '../../../shared/types';
 import type { VariantGroupDto } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
@@ -216,27 +216,40 @@ export function VariantComboModal({
   const [notes, setNotes] = useState('');
   const [qty, setQty] = useState(1);
 
+  const productRef = useRef(product);
+  productRef.current = product;
+  const existingItemRef = useRef(existingItem);
+  existingItemRef.current = existingItem;
+  const productsByIdRef = useRef(productsById);
+  productsByIdRef.current = productsById;
+
+  const productId = product?.id ?? null;
+  const existingLineId = existingItem?.lineId ?? null;
+
   useEffect(() => {
-    if (!open || !product) {
+    const currentProduct = productRef.current;
+    if (!open || !currentProduct) {
       return;
     }
 
-    const parentUnavailable = new Set(product.unavailableVariantIds);
-    if (existingItem) {
+    const currentExistingItem = existingItemRef.current;
+    const currentProductsById = productsByIdRef.current;
+    const parentUnavailable = new Set(currentProduct.unavailableVariantIds);
+    if (currentExistingItem) {
       const groupedParent: Record<string, string[]> = {};
-      for (const group of product.variantGroups) {
-        groupedParent[group.id] = existingItem.selectedVariants
+      for (const group of currentProduct.variantGroups) {
+        groupedParent[group.id] = currentExistingItem.selectedVariants
           .filter((v) => v.groupId === group.id)
           .map((v) => v.variantId);
       }
       setParentSelections(groupedParent);
 
       const comboMap: Record<string, Record<string, string[]>> = {};
-      for (const comp of product.comboItems) {
+      for (const comp of currentProduct.comboItems) {
         if (!comp.allowVariantSelection) continue;
-        const compProduct = productsById.get(comp.productId);
+        const compProduct = currentProductsById.get(comp.productId);
         if (!compProduct) continue;
-        const savedComp = existingItem.comboSelections.find(
+        const savedComp = currentExistingItem.comboSelections.find(
           (sel) => sel.componentProductId === comp.productId,
         );
         const savedVariantSet = new Set(savedComp?.variantIds ?? []);
@@ -249,16 +262,18 @@ export function VariantComboModal({
         comboMap[comp.productId] = groupMap;
       }
       setComboVariantSelections(comboMap);
-      setNotes(existingItem.notes);
-      setQty(existingItem.qty);
+      setNotes(currentExistingItem.notes);
+      setQty(currentExistingItem.qty);
       return;
     }
 
-    setParentSelections(buildInitialGroupSelections(product.variantGroups, parentUnavailable));
+    setParentSelections(
+      buildInitialGroupSelections(currentProduct.variantGroups, parentUnavailable),
+    );
     const comboDefaults: Record<string, Record<string, string[]>> = {};
-    for (const comp of product.comboItems) {
+    for (const comp of currentProduct.comboItems) {
       if (!comp.allowVariantSelection) continue;
-      const compProduct = productsById.get(comp.productId);
+      const compProduct = currentProductsById.get(comp.productId);
       if (!compProduct) continue;
       comboDefaults[comp.productId] = buildInitialGroupSelections(
         compProduct.variantGroups,
@@ -268,7 +283,7 @@ export function VariantComboModal({
     setComboVariantSelections(comboDefaults);
     setNotes('');
     setQty(1);
-  }, [open, product, existingItem, productsById]);
+  }, [open, productId, existingLineId]);
 
   const sortedComboItems = useMemo(() => {
     if (!product) return [];
@@ -430,7 +445,11 @@ export function VariantComboModal({
     });
   };
 
-  const itemTotalRp = (baseUnitPriceRp + computedSummary.variantsDeltaRp) * qty;
+  const itemTotalRp = calculateLineTotalRp(
+    baseUnitPriceRp,
+    computedSummary.variantsDeltaRp,
+    qty,
+  );
   const canSubmit = computedSummary.validationErrors.length === 0;
   const activeNoteTokens = new Set(parseNoteTokens(notes).map((t) => t.toLowerCase()));
 

@@ -112,6 +112,19 @@ function computeCouponDiscountRp(
 }
 
 /**
+ * Calculates the non-negative integer Rupiah line total for a cart/order item,
+ * clamping unitPriceRp + variantsDeltaRp at 0 so negative variant deltas never
+ * yield negative line totals or subtotals.
+ */
+export function calculateLineTotalRp(
+  unitPriceRp: number,
+  variantsDeltaRp: number,
+  qty: number,
+): number {
+  return roundRp(Math.max(0, unitPriceRp + variantsDeltaRp) * qty);
+}
+
+/**
  * Calculates integer Rupiah order totals following the 7-step PRD §5.3 pipeline:
  * subtotal -> coupon discount (clamped) -> taxable base -> service charge ->
  * PB1 tax -> total -> ojol platform commission.
@@ -121,7 +134,8 @@ export function calculateOrderTotals(
 ): OrderPricingResult {
   const subtotalRp = roundRp(
     input.items.reduce(
-      (sum, item) => sum + (item.unitPriceRp + item.variantsDeltaRp) * item.qty,
+      (sum, item) =>
+        sum + calculateLineTotalRp(item.unitPriceRp, item.variantsDeltaRp, item.qty),
       0,
     ),
   );

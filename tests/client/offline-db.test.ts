@@ -8,6 +8,7 @@ import {
   flushOfflineOutbox,
   getCachedCatalogSnapshot,
   getPendingOfflineOrders,
+  removeOfflineOrder,
   type CatalogSnapshot,
   type SyncOfflineFn,
 } from '../../src/client/lib/offlineDb';
@@ -302,5 +303,51 @@ describe('Offline IndexedDB cache & outbox', () => {
       payments: [{ method: 'GRABFOOD_SETTLEMENT', amountRp: 35000 }],
     });
     expect(ok.localOrderNumber).toBe('#OFF-001');
+  });
+
+  it('removes a single failed outbox entry via removeOfflineOrder without touching others', async () => {
+    const first = await enqueueOfflineOrder({
+      orderType: 'TAKEAWAY',
+      items: [{ productId: 'p1', qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 15000 }],
+    });
+    const second = await enqueueOfflineOrder({
+      orderType: 'TAKEAWAY',
+      items: [{ productId: 'p2', qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 25000 }],
+    });
+
+    expect(await removeOfflineOrder('missing-id')).toBe(false);
+    expect(await removeOfflineOrder(first.offlineClientId)).toBe(true);
+
+    const remaining = await getPendingOfflineOrders();
+    expect(remaining.map((item) => item.offlineClientId)).toEqual([second.offlineClientId]);
+  });
+
+  it('clears cached dbPromise after an openDB failure so subsequent calls retry cleanly', async () => {
+    vi.resetModules();
+    let callCount = 0;
+    const mockDb = {
+      get: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.doMock('idb', () => ({
+      openDB: vi.fn(async () => {
+        callCount += 1;
+        if (callCount === 1) {
+          throw new Error('IndexedDB sementara terkunci');
+        }
+        return mockDb;
+      }),
+    }));
+
+    const isolatedOfflineDb = await import('../../src/client/lib/offlineDb');
+    await expect(isolatedOfflineDb.getCachedCatalogSnapshot()).rejects.toThrow(
+      'IndexedDB sementara terkunci',
+    );
+    await expect(isolatedOfflineDb.getCachedCatalogSnapshot()).resolves.toBeNull();
+    expect(callCount).toBe(2);
+
+    vi.doUnmock('idb');
+    vi.resetModules();
   });
 });

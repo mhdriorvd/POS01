@@ -7,6 +7,7 @@ import {
   type VariantRecipeRule,
 } from '../../shared/bom';
 import {
+  calculateLineTotalRp,
   calculateOrderTotals,
   resolveUnitPriceRp,
   type CouponPricingInput,
@@ -212,6 +213,22 @@ export interface RefundRecord {
   id: string;
   outletId: string;
   orderId: string;
+  refundShiftId: string | null;
+  refundMethod: PaymentMethod;
+  amountRp: number;
+  reason: string;
+  restockDecision: RestockDecision;
+  approvedByUserId: string;
+  processedByUserId: string;
+  refundedAt: string;
+  createdAt: string;
+}
+
+export interface VoidRefundResult {
+  id: string | null;
+  outletId: string;
+  orderId: string;
+  orderStatus: 'VOIDED' | 'REFUNDED';
   refundShiftId: string | null;
   refundMethod: PaymentMethod;
   amountRp: number;
@@ -550,6 +567,8 @@ interface ResolvedOrderContext {
   taxPct: number;
   taxRp: number;
   totalRp: number;
+  serverTotalRp: number;
+  hasCatalogPriceDrift: boolean;
   platformCommissionPct: number;
   platformCommissionRp: number;
 }
@@ -832,7 +851,11 @@ function resolveCouponForOrder(
   source: 'POS' | 'QR',
   subtotalRp: number,
   strict: boolean,
-  options?: { isOfflineSync?: boolean; referenceTimeMs?: number },
+  options?: {
+    isOfflineSync?: boolean;
+    referenceTimeMs?: number;
+    onCouponBelowMinimum?: (code: string, minOrderAmountRp: number) => void;
+  },
 ): CouponRow | null {
   if (!couponCode || !couponCode.trim()) {
     return null;
@@ -901,6 +924,10 @@ function resolveCouponForOrder(
       );
     }
     if (subtotalRp < row.min_order_amount) {
+      if (isOfflineSync) {
+        options?.onCouponBelowMinimum?.(normalized, row.min_order_amount);
+        return null;
+      }
       throw new OrderError(
         400,
         'COUPON_MIN_ORDER',
@@ -964,6 +991,13 @@ function resolveOrderContext(
   );
 
   const preparedItems: PreparedOrderItem[] = [];
+  const serverPricingItems: Array<{
+    unitPriceRp: number;
+    variantsDeltaRp: number;
+    qty: number;
+  }> = [];
+  const catalogPriceDriftItems: string[] = [];
+  const offlineAuditNotes: string[] = [];
   for (const item of input.items) {
     if (!Number.isInteger(item.qty) || item.qty <= 0) {
       throw new OrderError(
@@ -1015,6 +1049,11 @@ function resolveOrderContext(
         variants: [],
         comboChildren: [],
       });
+      serverPricingItems.push({
+        unitPriceRp: item.unitPriceRp,
+        variantsDeltaRp: 0,
+        qty: item.qty,
+      });
       continue;
     }
 
@@ -1055,20 +1094,30 @@ function resolveOrderContext(
       channelOverrides[r.channel_code] = r.override_price;
     }
 
-    // Offline sync honors client-recorded unitPriceRp snapshot when provided so price
-    // edits made before reconnection do not drop already-collected offline transactions.
-    const unitPriceRp =
+    const serverUnitPriceRp = resolveUnitPriceRp(
+      { priceRp: product.base_price, channelOverrides },
+      input.orderType,
+      channelCfg.deliveryChannel ?? undefined,
+      channelCfg.defaultMarkupPct,
+    );
+    const hasClientUnitPriceSnapshot =
       isOfflineSync &&
       item.unitPriceRp !== undefined &&
       Number.isSafeInteger(item.unitPriceRp) &&
-      item.unitPriceRp >= 0
-        ? item.unitPriceRp
-        : resolveUnitPriceRp(
-            { priceRp: product.base_price, channelOverrides },
-            input.orderType,
-            channelCfg.deliveryChannel ?? undefined,
-            channelCfg.defaultMarkupPct,
-          );
+      item.unitPriceRp >= 0;
+
+    // Offline sync honors client-recorded unitPriceRp snapshot when provided so price
+    // edits made before reconnection do not drop already-collected offline transactions,
+    // while auditing any mismatch against the live server catalog price.
+    const unitPriceRp = hasClientUnitPriceSnapshot
+      ? item.unitPriceRp!
+      : serverUnitPriceRp;
+
+    if (hasClientUnitPriceSnapshot && unitPriceRp !== serverUnitPriceRp) {
+      catalogPriceDriftItems.push(
+        `${product.name} (${item.qty}x: offline Rp ${unitPriceRp.toLocaleString('id-ID')} vs server Rp ${serverUnitPriceRp.toLocaleString('id-ID')})`,
+      );
+    }
 
     const parentVariants = validateAndResolveVariants(
       db,
@@ -1144,7 +1193,11 @@ function resolveOrderContext(
       }
     }
 
-    const lineTotalRp = (unitPriceRp + variantTotalDeltaRp) * item.qty;
+    const lineTotalRp = calculateLineTotalRp(
+      unitPriceRp,
+      variantTotalDeltaRp,
+      item.qty,
+    );
     preparedItems.push({
       isCustom: false,
       productId: product.id,
@@ -1157,6 +1210,11 @@ function resolveOrderContext(
       notes: cleanNotes,
       variants: parentVariants,
       comboChildren,
+    });
+    serverPricingItems.push({
+      unitPriceRp: serverUnitPriceRp,
+      variantsDeltaRp: variantTotalDeltaRp,
+      qty: item.qty,
     });
   }
 
@@ -1184,8 +1242,21 @@ function resolveOrderContext(
     options.source,
     rawSubtotal,
     options.strict,
-    { isOfflineSync, referenceTimeMs: options.referenceTimeMs },
+    {
+      isOfflineSync,
+      referenceTimeMs: options.referenceTimeMs,
+      onCouponBelowMinimum: (code, minOrderAmountRp) => {
+        offlineAuditNotes.push(
+          `[KUPON_TIDAK_MEMENUHI_MIN: ${code} (min. Rp ${minOrderAmountRp.toLocaleString('id-ID')}, subtotal Rp ${rawSubtotal.toLocaleString('id-ID')})]`,
+        );
+      },
+    },
   );
+  if (catalogPriceDriftItems.length > 0) {
+    offlineAuditNotes.push(
+      `[HARGA_OFFLINE_BERBEDA: ${catalogPriceDriftItems.join('; ')}]`,
+    );
+  }
   const couponPricing: CouponPricingInput | null = coupon
     ? {
         discountType: coupon.discount_type,
@@ -1206,13 +1277,28 @@ function resolveOrderContext(
     platformCommissionPct: channelCfg.commissionPct,
   });
 
+  const hasCatalogPriceDrift = catalogPriceDriftItems.length > 0;
+  const serverTotalRp = hasCatalogPriceDrift
+    ? calculateOrderTotals({
+        items: serverPricingItems,
+        taxRule,
+        coupon: couponPricing,
+        platformCommissionPct: channelCfg.commissionPct,
+      }).totalRp
+    : totals.totalRp;
+
+  const baseNotes = (input.notes ?? '').trim();
+  const combinedNotes = [baseNotes, ...offlineAuditNotes]
+    .filter((segment) => segment.length > 0)
+    .join(' | ');
+
   return {
     orderType: input.orderType,
     deliveryChannel: channelCfg.deliveryChannel,
     externalOrderRef: input.externalOrderRef?.trim() || null,
     tableId,
     customerName: (input.customerName ?? '').trim(),
-    notes: (input.notes ?? '').trim(),
+    notes: combinedNotes,
     items: preparedItems,
     coupon,
     subtotalRp: totals.subtotalRp,
@@ -1222,6 +1308,8 @@ function resolveOrderContext(
     taxPct: taxRule.taxPct,
     taxRp: totals.taxRp,
     totalRp: totals.totalRp,
+    serverTotalRp,
+    hasCatalogPriceDrift,
     platformCommissionPct: channelCfg.commissionPct,
     platformCommissionRp: totals.platformCommissionRp,
   };
@@ -2652,7 +2740,9 @@ export function syncOfflineOrders(
             orderNumber: existingOrder.orderNumber,
             order: existingOrder,
             hasStockAnomaly: Boolean(anomalyRow),
-            hasPricingDrift: existingOrder.notes.includes('[SELISIH_SINKRON:'),
+            hasPricingDrift:
+              existingOrder.notes.includes('[SELISIH_SINKRON:') ||
+              existingOrder.notes.includes('[HARGA_OFFLINE_BERBEDA:'),
           };
         }
 
@@ -2793,6 +2883,11 @@ export function syncOfflineOrders(
           confirmedByUserId: userId,
         });
 
+        const hasPricingDrift = driftRp !== 0 || ctx.hasCatalogPriceDrift;
+        const pricingDriftRp = ctx.hasCatalogPriceDrift
+          ? paymentSumRp - ctx.serverTotalRp
+          : driftRp;
+
         return {
           offlineClientId,
           localOrderNumber: localOrderNumber || finalized.order.orderNumber,
@@ -2803,8 +2898,8 @@ export function syncOfflineOrders(
           order: finalized.order,
           hasStockAnomaly: finalized.hasStockAnomaly,
           negativeStockIngredients: finalized.negativeStockIngredients,
-          hasPricingDrift: driftRp !== 0,
-          pricingDriftRp: driftRp,
+          hasPricingDrift,
+          pricingDriftRp,
         };
       });
       results.push(result);
@@ -2839,7 +2934,7 @@ export function voidAndRefundOrder(
   userId: string,
   orderId: string,
   input: VoidRefundOrderInput,
-): RefundRecord {
+): VoidRefundResult {
   const cleanReason = typeof input.reason === 'string' ? input.reason.trim() : '';
   if (!cleanReason) {
     throw new OrderError(
@@ -2911,48 +3006,56 @@ export function voidAndRefundOrder(
       );
     }
 
-    if (orderRow.total_amount <= 0) {
-      throw new OrderError(
-        409,
-        'ZERO_AMOUNT_REFUND_UNSUPPORTED',
-        'Pesanan bernilai Rp 0 tidak dapat dicatat ke tabel refund.',
+    const isZeroAmount = orderRow.total_amount === 0;
+    let refundId: string | null = null;
+    let refundShiftId: string | null = null;
+
+    if (isZeroAmount) {
+      // Rp0 orders (RF-2.4) cannot be inserted into refunds (CHECK amount > 0);
+      // transition directly to VOIDED without requiring an active cash shift.
+      const voidNote = `[VOID: ${cleanReason} (${input.restockDecision})]`;
+      const baseNotes = (orderRow.notes ?? '').trim();
+      const nextNotes = baseNotes ? `${baseNotes} | ${voidNote}` : voidNote;
+      db.prepare(
+        `UPDATE orders SET status = 'VOIDED', notes = ?, updated_at = datetime('now')
+         WHERE id = ? AND outlet_id = ?`,
+      ).run(nextNotes, orderId, outletId);
+    } else {
+      const activeShift = getActiveShift(db, outletId);
+      if (input.refundMethod === 'CASH' && !activeShift) {
+        throw new OrderError(
+          409,
+          'NO_ACTIVE_SHIFT',
+          'Tidak ada shift aktif saat ini. Buka shift terlebih dahulu untuk refund tunai.',
+        );
+      }
+      refundShiftId = activeShift?.id ?? null;
+
+      refundId = randomUUID();
+      db.prepare(
+        `INSERT INTO refunds (
+           id, outlet_id, order_id, refund_shift_id, refund_method, amount,
+           reason, restock_decision, approved_by_user_id, processed_by_user_id, refunded_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      ).run(
+        refundId,
+        outletId,
+        orderId,
+        refundShiftId,
+        input.refundMethod,
+        orderRow.total_amount,
+        cleanReason,
+        input.restockDecision,
+        approvedByOwnerId,
+        userId,
       );
+
+      // Preserve orders.shift_id and payments.status so closed shift history stays immutable (RF-2.3)
+      db.prepare(
+        `UPDATE orders SET status = 'REFUNDED', updated_at = datetime('now')
+         WHERE id = ? AND outlet_id = ?`,
+      ).run(orderId, outletId);
     }
-
-    const activeShift = getActiveShift(db, outletId);
-    if (input.refundMethod === 'CASH' && !activeShift) {
-      throw new OrderError(
-        409,
-        'NO_ACTIVE_SHIFT',
-        'Tidak ada shift aktif saat ini. Buka shift terlebih dahulu untuk refund tunai.',
-      );
-    }
-    const refundShiftId = activeShift?.id ?? null;
-
-    const refundId = randomUUID();
-    db.prepare(
-      `INSERT INTO refunds (
-         id, outlet_id, order_id, refund_shift_id, refund_method, amount,
-         reason, restock_decision, approved_by_user_id, processed_by_user_id, refunded_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-    ).run(
-      refundId,
-      outletId,
-      orderId,
-      refundShiftId,
-      input.refundMethod,
-      orderRow.total_amount,
-      cleanReason,
-      input.restockDecision,
-      approvedByOwnerId,
-      userId,
-    );
-
-    // Preserve orders.shift_id and payments.status so closed shift history stays immutable (RF-2.3)
-    db.prepare(
-      `UPDATE orders SET status = 'REFUNDED', updated_at = datetime('now')
-       WHERE id = ? AND outlet_id = ?`,
-    ).run(orderId, outletId);
 
     // Cancel open KDS tickets (QUEUED or PREPARING)
     db.prepare(
@@ -2960,6 +3063,7 @@ export function voidAndRefundOrder(
        WHERE order_id = ? AND outlet_id = ? AND kds_status IN ('QUEUED', 'PREPARING')`,
     ).run(orderId, outletId);
 
+    const stockRefId = refundId ?? orderId;
     const saleMovements = db
       .prepare(
         `SELECT ingredient_id, qty_delta, unit_cost_micros, total_cost
@@ -2997,7 +3101,7 @@ export function voidAndRefundOrder(
           nextBalance,
           mv.unit_cost_micros,
           mv.total_cost,
-          refundId,
+          stockRefId,
           cleanReason,
           userId,
         );
@@ -3022,16 +3126,35 @@ export function voidAndRefundOrder(
           ing.current_stock,
           mv.unit_cost_micros,
           mv.total_cost,
-          refundId,
+          stockRefId,
           cleanReason,
           userId,
         );
       }
     }
 
+    if (isZeroAmount || !refundId) {
+      const nowIso = new Date().toISOString();
+      return {
+        id: null,
+        outletId,
+        orderId,
+        orderStatus: 'VOIDED',
+        refundShiftId: null,
+        refundMethod: input.refundMethod,
+        amountRp: 0,
+        reason: cleanReason,
+        restockDecision: input.restockDecision,
+        approvedByUserId: approvedByOwnerId,
+        processedByUserId: userId,
+        refundedAt: nowIso,
+        createdAt: nowIso,
+      };
+    }
+
     const row = db
       .prepare('SELECT * FROM refunds WHERE id = ? AND outlet_id = ?')
       .get(refundId, outletId) as unknown as RefundRow;
-    return toRefundRecord(row);
+    return { ...toRefundRecord(row), orderStatus: 'REFUNDED' };
   });
 }

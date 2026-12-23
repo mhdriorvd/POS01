@@ -643,9 +643,7 @@ export function PosInlineModals({
           <ul className="space-y-3">
             {historyOrders.map((order) => {
               const canRefund =
-                REFUNDABLE_STATUSES.has(order.status) &&
-                !order.refund &&
-                order.totalRp > 0;
+                REFUNDABLE_STATUSES.has(order.status) && !order.refund;
               const paymentLabel =
                 order.payments.length > 0
                   ? order.payments

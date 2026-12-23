@@ -12,8 +12,13 @@ import {
   User,
   FloppyDisk,
   Table,
+  Warning,
 } from '@phosphor-icons/react';
-import type { OrderPricingResult, OrderTaxRuleInput } from '../../../shared/pricing';
+import {
+  calculateLineTotalRp,
+  type OrderPricingResult,
+  type OrderTaxRuleInput,
+} from '../../../shared/pricing';
 import type { DeliveryChannelCode, OrderType, Station } from '../../../shared/types';
 import { formatPct, type TableDto } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
@@ -83,6 +88,8 @@ export interface CartPanelProps {
   totals: OrderPricingResult;
   taxRule: OrderTaxRuleInput;
   appliedCouponCode: string | null;
+  appliedCouponMinSubtotalRp?: number | null;
+  isCouponBelowMinimum?: boolean;
   onOpenCoupon: () => void;
   onSaveDraft: () => void;
   savingDraft?: boolean;
@@ -122,6 +129,8 @@ export function CartPanel({
   totals,
   taxRule,
   appliedCouponCode,
+  appliedCouponMinSubtotalRp = null,
+  isCouponBelowMinimum = false,
   onOpenCoupon,
   onSaveDraft,
   savingDraft = false,
@@ -395,7 +404,11 @@ export function CartPanel({
           ) : (
             <ul className="divide-y divide-[var(--color-border-divider)]">
               {items.map((item) => {
-                const lineTotalRp = (item.unitPriceRp + item.variantsDeltaRp) * item.qty;
+                const lineTotalRp = calculateLineTotalRp(
+                  item.unitPriceRp,
+                  item.variantsDeltaRp,
+                  item.qty,
+                );
                 return (
                   <li key={item.lineId} className="py-3">
                     <div className="flex items-start justify-between gap-2">
@@ -414,7 +427,9 @@ export function CartPanel({
                           .map((variant) =>
                             variant.priceDeltaRp > 0
                               ? `${variant.name} (+${formatRupiah(variant.priceDeltaRp)})`
-                              : variant.name,
+                              : variant.priceDeltaRp < 0
+                                ? `${variant.name} (-${formatRupiah(Math.abs(variant.priceDeltaRp))})`
+                                : variant.name,
                           )
                           .join(', ')}
                       </p>
@@ -524,6 +539,19 @@ export function CartPanel({
             </div>
           ) : null}
 
+          {appliedCouponCode && isCouponBelowMinimum ? (
+            <div
+              role="status"
+              className="flex items-start gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2.5 py-2 text-[0.8125rem] font-medium text-[var(--color-warning-text)]"
+            >
+              <Warning size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+              <span>
+                Kupon {appliedCouponCode} belum aktif (min. belanja{' '}
+                {formatRupiah(appliedCouponMinSubtotalRp ?? 0)})
+              </span>
+            </div>
+          ) : null}
+
           {totals.serviceChargeRp > 0 ? (
             <div className="flex items-center justify-between gap-2">
               <dt className="text-[var(--color-text-secondary)]">
@@ -567,9 +595,11 @@ export function CartPanel({
             type="button"
             onClick={onOpenCoupon}
             className={`pressable inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] border px-2 text-[0.875rem] font-semibold ${
-              appliedCouponCode
-                ? 'border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+              appliedCouponCode && isCouponBelowMinimum
+                ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
+                : appliedCouponCode
+                  ? 'border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
+                  : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
             }`}
           >
             <Tag size={18} weight="regular" aria-hidden="true" />

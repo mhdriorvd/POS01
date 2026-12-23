@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { CheckoutModal } from '../../src/client/features/pos/CheckoutModal';
 import { CustomItemModal } from '../../src/client/features/pos/CustomItemModal';
 import { DraftsModal } from '../../src/client/features/pos/DraftsModal';
+import { OfflineQueueModal } from '../../src/client/features/pos/OfflineQueueModal';
 import { PosInlineModals } from '../../src/client/features/pos/PosInlineModals';
 import { PosWorkspace, syncOfflineOutboxBatched } from '../../src/client/features/pos/PosPage';
 import { ShiftModal } from '../../src/client/features/pos/ShiftModal';
@@ -18,6 +19,7 @@ import {
   authApi,
   catalogApi,
   ordersApi,
+  type CouponDto,
   type OrderRecordDto,
   type ShiftDto,
   type ShiftSummaryDto,
@@ -1325,5 +1327,336 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(batchSizes).toEqual([100, 5]);
     expect(result).toEqual({ syncedCount: 105, failedCount: 0 });
     expect(await getPendingOfflineOrders()).toHaveLength(0);
+  });
+
+  it('shows below-minimum coupon warning in CartPanel and omits couponCode on online and offline checkout', async () => {
+    const minCoupon: CouponDto = {
+      id: 'cp-min',
+      outletId: 'outlet-1',
+      code: 'MIN50',
+      name: 'Diskon Min 50rb',
+      discountType: 'FIXED',
+      discountValue: 10000,
+      maxDiscountAmount: null,
+      minOrderAmount: 50000,
+      channelScope: 'POS',
+      quota: null,
+      usedCount: 0,
+      validFrom: null,
+      validUntil: null,
+      isActive: true,
+      createdAt: '2026-12-23T00:00:00.000Z',
+      updatedAt: '2026-12-23T00:00:00.000Z',
+    };
+    const checkoutSpy = vi.spyOn(ordersApi, 'checkout').mockResolvedValueOnce({
+      order: {
+        ...sampleDraft,
+        id: 'ord-min-1',
+        orderNumber: '#099',
+        status: 'PAID',
+        subtotalRp: 28000,
+        discountRp: 0,
+        serviceChargeRp: 1400,
+        taxRp: 2940,
+        totalRp: 32340,
+        payments: [],
+      },
+      kdsTickets: [],
+      printJobs: [],
+      hasStockAnomaly: false,
+      negativeStockIngredients: [],
+    });
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={{
+            categories: [{ id: 'c1', name: 'Kopi', sortOrder: 1 }],
+            products: [sampleDrinkProduct],
+            deliveryChannels: [],
+            taxRules: {
+              DINE_IN: { serviceChargePct: 5, taxPct: 10, taxIncludesService: true },
+              TAKEAWAY: { serviceChargePct: 0, taxPct: 10, taxIncludesService: true },
+              DELIVERY: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+            },
+          }}
+          activeShift={sampleActiveShift}
+          shiftSummary={sampleShiftSummary}
+          initialCoupons={[minCoupon]}
+          isOnlineOverride
+          outletName="Kopi Nusantara"
+        />
+      </MemoryRouter>,
+    );
+
+    // Add 2 Caffe Latte (56.000) so MIN50 applies cleanly
+    fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
+    const vDialog = screen.getByRole('dialog');
+    fireEvent.click(within(vDialog).getByRole('button', { name: 'Tambah jumlah item' }));
+    fireEvent.click(within(vDialog).getByRole('button', { name: /Tambah ke keranjang/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kupon' }));
+    fireEvent.change(screen.getByLabelText('Kode kupon'), { target: { value: 'MIN50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gunakan kupon' }));
+
+    // Decrement qty 2 -> 1 (subtotal drops to 28.000 < 50.000)
+    fireEvent.click(screen.getByRole('button', { name: 'Kurangi jumlah Caffe Latte' }));
+
+    expect(
+      screen.getByText(/Kupon MIN50 belum aktif \(min\. belanja Rp50\.000\)/i),
+    ).toBeInTheDocument();
+
+    // Online checkout omits couponCode
+    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp32\.340/i }));
+    const onlineDialog = screen.getByRole('dialog');
+    fireEvent.click(within(onlineDialog).getByRole('button', { name: /Selesaikan pembayaran/i }));
+
+    await waitFor(() => {
+      expect(checkoutSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(checkoutSpy.mock.calls[0][0].couponCode).toBeNull();
+
+    // Also test honest Cetak ulang struk copy while receipt modal is open!
+    expect(await screen.findByText('#099')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Cetak ulang struk/i }));
+    expect(
+      screen.getByText(/memerlukan jembatan printer Bluetooth Android/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/dikirim ke antrean printer/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Pesanan baru' }));
+
+    // Offline checkout with dropped-below-min coupon also omits couponCode
+    rerender(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={{
+            categories: [{ id: 'c1', name: 'Kopi', sortOrder: 1 }],
+            products: [sampleDrinkProduct],
+            deliveryChannels: [],
+            taxRules: {
+              DINE_IN: { serviceChargePct: 5, taxPct: 10, taxIncludesService: true },
+              TAKEAWAY: { serviceChargePct: 0, taxPct: 10, taxIncludesService: true },
+              DELIVERY: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+            },
+          }}
+          activeShift={sampleActiveShift}
+          shiftSummary={sampleShiftSummary}
+          initialCoupons={[minCoupon]}
+          isOnlineOverride={false}
+          outletName="Kopi Nusantara"
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
+    const vDialog2 = screen.getByRole('dialog');
+    fireEvent.click(within(vDialog2).getByRole('button', { name: 'Tambah jumlah item' }));
+    fireEvent.click(within(vDialog2).getByRole('button', { name: /Tambah ke keranjang/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kupon' }));
+    fireEvent.change(screen.getByLabelText('Kode kupon'), { target: { value: 'MIN50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gunakan kupon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kurangi jumlah Caffe Latte' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp32\.340/i }));
+    const offDialog = screen.getByRole('dialog');
+    fireEvent.click(within(offDialog).getByRole('button', { name: /Selesaikan pembayaran/i }));
+
+    await waitFor(async () => {
+      const pending = await getPendingOfflineOrders();
+      expect(pending).toHaveLength(1);
+      expect(pending[0].couponCode).toBeNull();
+    });
+  });
+
+  it('displays failed #OFF-xxx orders in OfflineQueueModal with retry and inline-confirmed remove', async () => {
+    const enqueued = await enqueueOfflineOrder({
+      orderType: 'TAKEAWAY',
+      items: [{ productId: 'p-roti', qty: 2, unitPriceRp: 18000 }],
+      payments: [{ method: 'CASH', amountRp: 39600 }],
+    });
+    vi.spyOn(ordersApi, 'syncOffline').mockResolvedValueOnce({
+      results: [
+        {
+          offlineClientId: enqueued.offlineClientId,
+          localOrderNumber: enqueued.localOrderNumber,
+          ok: false,
+          duplicate: false,
+          hasStockAnomaly: false,
+          error: 'Produk tidak ditemukan di server',
+        },
+      ],
+    });
+    await syncOfflineOutboxBatched();
+
+    const onSyncNow = vi.fn();
+    const onQueueChanged = vi.fn();
+    render(
+      <OfflineQueueModal
+        open
+        isOnline
+        onClose={vi.fn()}
+        onSyncNow={onSyncNow}
+        onQueueChanged={onQueueChanged}
+      />,
+    );
+
+    expect(await screen.findByText('#OFF-001')).toBeInTheDocument();
+    expect(screen.getByText('Produk tidak ditemukan di server')).toBeInTheDocument();
+    expect(screen.getByText('Gagal (1x)')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Coba sinkronkan/i }));
+    expect(onSyncNow).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Hapus antrean gagal/i }));
+    expect(screen.getByText(/Yakin hapus #OFF-001\?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus antrean/i }));
+
+    await waitFor(() => {
+      expect(onQueueChanged).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByText('Tidak ada antrean offline.')).toBeInTheDocument();
+    expect(await getPendingOfflineOrders()).toHaveLength(0);
+  });
+
+  it('preserves cashier VariantComboModal selections when productsById reference refreshes while open', () => {
+    const initialMap = new Map<string, NormalizedPosProduct>([
+      [sampleDrinkProduct.id, sampleDrinkProduct],
+    ]);
+    const refreshedMap = new Map<string, NormalizedPosProduct>([
+      [sampleDrinkProduct.id, { ...sampleDrinkProduct }],
+    ]);
+
+    const { rerender } = render(
+      <VariantComboModal
+        open
+        product={sampleDrinkProduct}
+        productsById={initialMap}
+        orderType="DINE_IN"
+        deliveryChannel={null}
+        channelMarkupPct={0}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Soy Milk/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah jumlah item' }));
+    fireEvent.change(screen.getByLabelText('Catatan tambahan (opsional)'), {
+      target: { value: 'Tanpa sedotan' },
+    });
+
+    rerender(
+      <VariantComboModal
+        open
+        product={{ ...sampleDrinkProduct }}
+        productsById={refreshedMap}
+        orderType="DINE_IN"
+        deliveryChannel={null}
+        channelMarkupPct={0}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /Soy Milk/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(screen.getByLabelText('Catatan tambahan (opsional)')).toHaveValue('Tanpa sedotan');
+  });
+
+  it('enables Batal & Refund for totalRp === 0 orders in Riwayat transaksi and allows VoidRefundModal without active shift', async () => {
+    const zeroOrder: OrderRecordDto = {
+      ...sampleDraft,
+      id: 'ord-zero-1',
+      orderNumber: '#015',
+      status: 'PAID',
+      subtotalRp: 20000,
+      discountRp: 20000,
+      totalRp: 0,
+      payments: [],
+    };
+    vi.spyOn(ordersApi, 'listOrders').mockResolvedValueOnce({ orders: [zeroOrder] });
+
+    const { unmount } = render(
+      <PosInlineModals
+        orderType="TAKEAWAY"
+        isOnline
+        qtyEditItem={null}
+        qtyInputValue=""
+        onQtyInputChange={vi.fn()}
+        onQtySubmit={vi.fn()}
+        onCloseQtyModal={vi.fn()}
+        customerModalOpen={false}
+        customerDraft=""
+        onCustomerDraftChange={vi.fn()}
+        onSaveCustomer={vi.fn()}
+        onCloseCustomerModal={vi.fn()}
+        orderNotesModalOpen={false}
+        orderNotesDraft=""
+        onOrderNotesDraftChange={vi.fn()}
+        onSaveOrderNotes={vi.fn()}
+        onCloseOrderNotesModal={vi.fn()}
+        editItemTarget={null}
+        editItemNoteDraft=""
+        onEditItemNoteDraftChange={vi.fn()}
+        onSaveItemNote={vi.fn()}
+        onCloseEditItemModal={vi.fn()}
+        clearConfirmOpen={false}
+        onConfirmClearCart={vi.fn()}
+        onCloseClearConfirm={vi.fn()}
+        couponModalOpen={false}
+        coupons={[]}
+        appliedCoupon={null}
+        couponCodeDraft=""
+        couponError=""
+        onCouponCodeDraftChange={vi.fn()}
+        onApplyCoupon={vi.fn()}
+        onRemoveCoupon={vi.fn()}
+        onCloseCouponModal={vi.fn()}
+        qrTableModalOpen={false}
+        tables={sampleTables}
+        selectedTable={null}
+        onCloseQrTableModal={vi.fn()}
+        historyModalOpen
+        historyRefreshToken={0}
+        onCloseHistoryModal={vi.fn()}
+        onRequestVoidRefund={vi.fn()}
+        receiptModal={null}
+        onCloseReceiptModal={vi.fn()}
+        onReprintReceipt={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('#015')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Batal & Refund/i })).not.toBeDisabled();
+    unmount();
+
+    const onSubmit = vi.fn();
+    render(
+      <VoidRefundModal
+        open
+        orderNumber="#015"
+        totalRp={0}
+        hasActiveShift={false}
+        isOnline
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    );
+    expect(screen.getByText(/tidak memerlukan shift kasir aktif/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Konfirmasi batal & refund/i })).not.toBeDisabled();
+    fireEvent.change(screen.getByLabelText('PIN Owner / Supervisor'), {
+      target: { value: '1234' },
+    });
+    fireEvent.change(screen.getByLabelText('Alasan pembatalan'), {
+      target: { value: 'Salah input kupon' },
+    });
+    fireEvent.click(screen.getByLabelText(/Belum dibuat \(kembalikan stok\)/i));
+    fireEvent.click(screen.getByRole('button', { name: /Konfirmasi batal & refund/i }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ ownerPin: '1234', restockDecision: 'RESTOCK' }),
+    );
   });
 });

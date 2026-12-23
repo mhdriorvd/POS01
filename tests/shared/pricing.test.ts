@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { resolveUnitPriceRp, calculateOrderTotals } from '../../src/shared/pricing';
+import {
+  resolveUnitPriceRp,
+  calculateLineTotalRp,
+  calculateOrderTotals,
+} from '../../src/shared/pricing';
 
 describe('Pricing, Service Charge per order_type, Ojol markup & Commission', () => {
   it('applies 5% Service + 10% PB1 on DINE_IN, drops Service on TAKEAWAY, and applies GoFood price + 20% commission on DELIVERY (RF-2.2)', () => {
@@ -195,5 +199,25 @@ describe('Pricing, Service Charge per order_type, Ojol markup & Commission', () 
       totalRp: 0,
       platformCommissionRp: 0,
     });
+  });
+
+  it('clamps negative variant deltas so line totals, subtotal, and commission never go negative', () => {
+    expect(calculateLineTotalRp(10000, -15000, 2)).toBe(0);
+    expect(calculateLineTotalRp(10000, -3000, 2)).toBe(14000);
+
+    const res = calculateOrderTotals({
+      items: [
+        { unitPriceRp: 10000, variantsDeltaRp: -25000, qty: 2 },
+        { unitPriceRp: 20000, variantsDeltaRp: -5000, qty: 1 },
+      ],
+      taxRule: { serviceChargePct: 5, taxPct: 10, taxIncludesService: true },
+      coupon: null,
+      platformCommissionPct: 20,
+    });
+    expect(res.subtotalRp).toBe(15000);
+    expect(res.serviceChargeRp).toBe(750);
+    expect(res.taxRp).toBe(1575);
+    expect(res.totalRp).toBe(17325);
+    expect(res.platformCommissionRp).toBe(3000);
   });
 });

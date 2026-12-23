@@ -71,7 +71,8 @@ export function VoidRefundModal({
     setLocalError('');
   }, [open, orderNumber, defaultRefundMethod]);
 
-  const cashBlockedNoShift = refundMethod === 'CASH' && !hasActiveShift;
+  const isZeroAmount = totalRp === 0;
+  const cashBlockedNoShift = !isZeroAmount && refundMethod === 'CASH' && !hasActiveShift;
   const submitDisabled = !isOnline || submitting || cashBlockedNoShift;
 
   const handleSubmit = () => {
@@ -232,27 +233,39 @@ export function VoidRefundModal({
           </label>
         </fieldset>
 
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="void-refund-method"
-            className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+        {isZeroAmount ? (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] p-3 text-[0.875rem] font-medium text-[var(--color-text-secondary)]"
           >
-            Metode pengembalian dana
-          </label>
-          <select
-            id="void-refund-method"
-            disabled={!isOnline || submitting}
-            value={refundMethod}
-            onChange={(event) => setRefundMethod(event.target.value as PaymentMethod)}
-            className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)] disabled:opacity-60"
-          >
-            {REFUND_METHODS.map((method) => (
-              <option key={method} value={method}>
-                {PAYMENT_METHOD_LABELS[method]}
-              </option>
-            ))}
-          </select>
-        </div>
+            <span>
+              Pesanan bernilai Rp0 (kupon 100%). Tidak ada pengembalian dana tunai atau
+              non-tunai dan tidak memerlukan shift kasir aktif.
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="void-refund-method"
+              className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+            >
+              Metode pengembalian dana
+            </label>
+            <select
+              id="void-refund-method"
+              disabled={!isOnline || submitting}
+              value={refundMethod}
+              onChange={(event) => setRefundMethod(event.target.value as PaymentMethod)}
+              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)] disabled:opacity-60"
+            >
+              {REFUND_METHODS.map((method) => (
+                <option key={method} value={method}>
+                  {PAYMENT_METHOD_LABELS[method]}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {cashBlockedNoShift ? (
           <div

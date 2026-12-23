@@ -7,6 +7,7 @@ import {
   WarningCircle,
   XCircle,
 } from '@phosphor-icons/react';
+import type { ReceiptPrintData } from '../../../shared/escpos';
 import type { OrderStatus, OrderType, PaymentMethod } from '../../../shared/types';
 import {
   ApiError,
@@ -35,6 +36,7 @@ export interface ReceiptModalState {
   paymentSummary: string;
   hasStockAnomaly?: boolean;
   negativeStockIngredients?: NegativeStockIngredientDto[];
+  printData?: ReceiptPrintData;
 }
 
 const REFUNDABLE_STATUSES = new Set<OrderStatus>([

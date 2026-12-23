@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowsClockwise,
@@ -15,12 +15,26 @@ import { Button } from '../../components/ui/Button';
 import { StateView } from '../../components/ui/StateView';
 import {
   kdsApi,
+  settingsApi,
   type KdsQueueStatusFilter,
   type KdsStationFilter,
   type KdsTicketViewDto,
   type PublicUserDto,
 } from '../../lib/api';
 import { useChimePreference } from '../../lib/chime';
+import {
+  androidBridge,
+  type AndroidHardwareBridge,
+} from '../../lib/hardware/androidBridge';
+import { PrintErrorToast } from '../../lib/hardware/PrintErrorToast';
+import {
+  createPrintQueue,
+  enqueueKdsRelayTicketPrint,
+  loadDevicePrinterConfig,
+  type PrinterConfig,
+  type PrintJobFailure,
+} from '../../lib/hardware/printQueue';
+import { kdsTicketViewToPrintData } from '../../lib/hardware/receiptFormat';
 import { useRealtime } from '../../lib/useRealtime';
 import { KdsTicketCard } from './KdsTicketCard';
 
@@ -50,9 +64,17 @@ export interface KdsPageProps {
   currentUser: PublicUserDto;
   outletName?: string;
   onLogout: () => void;
+  hardwareBridge?: AndroidHardwareBridge;
+  printerConfig?: PrinterConfig;
 }
 
-export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps) {
+export function KdsPage({
+  currentUser,
+  outletName = '',
+  onLogout,
+  hardwareBridge,
+  printerConfig,
+}: KdsPageProps) {
   const [activeTab, setActiveTab] = useState<KdsTabId>(() => getDefaultTab(currentUser.role));
   const [tickets, setTickets] = useState<KdsTicketViewDto[]>([]);
   const [slaWarnMinutes, setSlaWarnMinutes] = useState(10);
@@ -62,6 +84,32 @@ export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const activeBridge = hardwareBridge ?? androidBridge;
+  const [loadedPrinterConfig, setLoadedPrinterConfig] = useState<PrinterConfig>(() =>
+    printerConfig ?? loadDevicePrinterConfig(),
+  );
+  useEffect(() => {
+    if (printerConfig) {
+      setLoadedPrinterConfig(printerConfig);
+    }
+  }, [printerConfig]);
+  const activePrinterConfig = printerConfig ?? loadedPrinterConfig;
+  const activePrinterConfigRef = useRef<PrinterConfig>(activePrinterConfig);
+  activePrinterConfigRef.current = activePrinterConfig;
+
+  const printQueue = useMemo(() => createPrintQueue(activeBridge), [activeBridge]);
+  const [failedPrintJobs, setFailedPrintJobs] = useState<PrintJobFailure[]>([]);
+  useEffect(() => {
+    setFailedPrintJobs(printQueue.getFailedJobs());
+    return printQueue.subscribe(() => {
+      setFailedPrintJobs(printQueue.getFailedJobs());
+    });
+  }, [printQueue]);
+
+  const printedRelayTicketIdsRef = useRef<Set<string>>(new Set());
+  const initializedRelayRef = useRef(false);
+  const pendingRelayPrintRef = useRef(false);
 
   const chime = useChimePreference();
   const chimePlayRef = useRef(chime.play);
@@ -76,10 +124,20 @@ export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps
   useEffect(() => {
     isMountedRef.current = true;
     document.title = 'Layar Dapur dan Bar | POS01';
+    if (!printerConfig) {
+      void settingsApi
+        .getSettings()
+        .then((res) => {
+          if (isMountedRef.current) {
+            setLoadedPrinterConfig(loadDevicePrinterConfig(res.outlet.printerConfig));
+          }
+        })
+        .catch(() => undefined);
+    }
     return () => {
       isMountedRef.current = false;
     };
-  }, []);
+  }, [printerConfig]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -105,6 +163,27 @@ export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps
         setTickets(res.tickets);
         setSlaWarnMinutes(res.slaWarnMinutes);
         setSlaCriticalMinutes(res.slaCriticalMinutes);
+
+        if (activeBridge.isNativeAndroid() && tabConfig.status === 'ACTIVE') {
+          if (pendingRelayPrintRef.current) {
+            pendingRelayPrintRef.current = false;
+            initializedRelayRef.current = true;
+            for (const ticket of res.tickets) {
+              if (ticket.status === 'READY') continue;
+              void enqueueKdsRelayTicketPrint(
+                printQueue,
+                activePrinterConfigRef.current,
+                kdsTicketViewToPrintData(ticket),
+                printedRelayTicketIdsRef.current,
+              );
+            }
+          } else if (!initializedRelayRef.current) {
+            initializedRelayRef.current = true;
+            for (const ticket of res.tickets) {
+              printedRelayTicketIdsRef.current.add(ticket.id);
+            }
+          }
+        }
       } catch {
         if (!isMountedRef.current || seq !== reqSeqRef.current) return;
         setError(
@@ -116,7 +195,7 @@ export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps
         }
       }
     },
-    [tabConfig.station, tabConfig.status],
+    [activeBridge, printQueue, tabConfig.station, tabConfig.status],
   );
 
   useEffect(() => {
@@ -129,6 +208,7 @@ export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps
   const { connected } = useRealtime('/api/events?channel=kds', {
     'kds.ticket.created': () => {
       chimePlayRef.current();
+      pendingRelayPrintRef.current = true;
       void loadTickets({ silent: true });
     },
     'kds.ticket.updated': () => {
@@ -417,6 +497,16 @@ export function KdsPage({ currentUser, outletName = '', onLogout }: KdsPageProps
           </section>
         )}
       </main>
+
+      <PrintErrorToast
+        failedJobs={failedPrintJobs}
+        onRetry={(jobId) => {
+          void printQueue.retryJob(jobId);
+        }}
+        onDismiss={(jobId) => {
+          printQueue.dismissFailedJob(jobId);
+        }}
+      />
     </div>
   );
 }

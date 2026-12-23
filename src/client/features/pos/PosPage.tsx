@@ -21,6 +21,7 @@ import {
   catalogApi,
   ordersApi,
   posQrApi,
+  settingsApi,
   shiftsApi,
   type CashMovementDto,
   type CashMovementType,
@@ -37,6 +38,27 @@ import {
   type ShiftSummaryDto,
   type TableDto,
 } from '../../lib/api';
+import {
+  androidBridge,
+  openBrowserReceiptPrint,
+  type AndroidHardwareBridge,
+} from '../../lib/hardware/androidBridge';
+import { PrinterModal } from '../../lib/hardware/PrinterModal';
+import { PrintErrorToast } from '../../lib/hardware/PrintErrorToast';
+import {
+  createPrintQueue,
+  enqueuePosPaidOrderPrint,
+  loadDevicePrinterConfig,
+  saveDevicePrinterConfig,
+  type PrinterConfig,
+  type PrintJobFailure,
+} from '../../lib/hardware/printQueue';
+import {
+  buildReceiptPrintDataFromOffline,
+  buildReceiptPrintDataFromOrder,
+  buildStationTicketsFromOffline,
+  buildStationTicketsFromOrder,
+} from '../../lib/hardware/receiptFormat';
 import { useChimePreference } from '../../lib/chime';
 import { formatRupiah } from '../../lib/format';
 import { useRealtime } from '../../lib/useRealtime';
@@ -177,6 +199,11 @@ export interface PosWorkspaceProps {
   cashMovements?: CashMovementDto[];
   currentUser?: PublicUserDto | null;
   outletName?: string;
+  outletAddress?: string;
+  outletPhone?: string;
+  hardwareBridge?: AndroidHardwareBridge;
+  printerConfig?: PrinterConfig;
+  onSavePrinterConfig?: (next: PrinterConfig) => void;
   isOnlineOverride?: boolean;
   pendingOfflineCount?: number;
   qrQueueCount?: number;
@@ -289,6 +316,11 @@ export function PosWorkspace({
   cashMovements = [],
   currentUser = null,
   outletName = '',
+  outletAddress = '',
+  outletPhone = '',
+  hardwareBridge,
+  printerConfig,
+  onSavePrinterConfig,
   isOnlineOverride,
   pendingOfflineCount = 0,
   qrQueueCount = 0,
@@ -426,6 +458,35 @@ export function PosWorkspace({
   const [voidSubmitting, setVoidSubmitting] = useState(false);
   const [voidError, setVoidError] = useState('');
   const [receiptModal, setReceiptModal] = useState<ReceiptModalState | null>(null);
+  const [printerModalOpen, setPrinterModalOpen] = useState(false);
+
+  const activeBridge = hardwareBridge ?? androidBridge;
+  const [localPrinterConfig, setLocalPrinterConfig] = useState<PrinterConfig>(() =>
+    printerConfig ?? loadDevicePrinterConfig(),
+  );
+  useEffect(() => {
+    if (printerConfig) {
+      setLocalPrinterConfig(printerConfig);
+    }
+  }, [printerConfig]);
+  const activePrinterConfig = printerConfig ?? localPrinterConfig;
+  const printQueue = useMemo(() => createPrintQueue(activeBridge), [activeBridge]);
+  const [failedPrintJobs, setFailedPrintJobs] = useState<PrintJobFailure[]>([]);
+  useEffect(() => {
+    setFailedPrintJobs(printQueue.getFailedJobs());
+    return printQueue.subscribe(() => {
+      setFailedPrintJobs(printQueue.getFailedJobs());
+    });
+  }, [printQueue]);
+
+  const handleSavePrinterConfig = useCallback(
+    (next: PrinterConfig) => {
+      saveDevicePrinterConfig(next);
+      setLocalPrinterConfig(next);
+      onSavePrinterConfig?.(next);
+    },
+    [onSavePrinterConfig],
+  );
 
   const navTriggerRef = useRef<HTMLButtonElement>(null);
   const qrTriggerRef = useRef<HTMLButtonElement>(null);
@@ -956,6 +1017,29 @@ export function PosWorkspace({
       setCheckoutError('');
       try {
         if (!isOnline) {
+          const createdAtIso = new Date().toISOString();
+          const receiptPrintData = buildReceiptPrintDataFromOffline({
+            outlet: { name: outletName, address: outletAddress, phone: outletPhone },
+            orderNumber: 'OFFLINE-TEMP',
+            createdAt: createdAtIso,
+            cashierName: currentUser?.name,
+            orderType,
+            deliveryChannel: orderType === 'DELIVERY' ? deliveryChannel : null,
+            externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
+            tableLabel: orderType === 'DINE_IN' ? (selectedTable?.label ?? null) : null,
+            customerName: customerName.trim(),
+            orderNotes: orderNotes.trim(),
+            items: cartItems,
+            subtotalRp: totals.subtotalRp,
+            discountRp: totals.discountRp,
+            serviceChargeRp: totals.serviceChargeRp,
+            serviceChargePct: activeTaxRule.serviceChargePct,
+            taxRp: totals.taxRp,
+            taxPct: activeTaxRule.taxPct,
+            totalRp: totals.totalRp,
+            payments,
+            changeRp,
+          });
           const offlineItemInputs = toOrderItemInputs(cartItems, {
             includeUnitPriceSnapshot: true,
           });
@@ -970,6 +1054,29 @@ export function PosWorkspace({
             items: offlineItemInputs,
             payments: paymentInputs,
           });
+          const finalOfflineReceipt = {
+            ...receiptPrintData,
+            orderNumber: enqueued.localOrderNumber,
+          };
+          const offlineStationTickets = buildStationTicketsFromOffline({
+            orderNumber: enqueued.localOrderNumber,
+            createdAt: createdAtIso,
+            orderType,
+            deliveryChannel: orderType === 'DELIVERY' ? deliveryChannel : null,
+            externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
+            tableLabel: orderType === 'DINE_IN' ? (selectedTable?.label ?? null) : null,
+            customerName: customerName.trim(),
+            orderNotes: orderNotes.trim(),
+            items: cartItems,
+          });
+          if (activeBridge.isNativeAndroid()) {
+            void enqueuePosPaidOrderPrint(
+              printQueue,
+              activePrinterConfig,
+              finalOfflineReceipt,
+              offlineStationTickets,
+            );
+          }
           resetCartState();
           setCheckoutModalOpen(false);
           if (onOfflineEnqueued) {
@@ -984,6 +1091,7 @@ export function PosWorkspace({
             totalRp: totals.totalRp,
             changeRp,
             paymentSummary,
+            printData: finalOfflineReceipt,
           });
           return;
         }
@@ -1001,6 +1109,27 @@ export function PosWorkspace({
           items: onlineItemInputs,
           payments: paymentInputs,
         });
+        const onlineTableLabel =
+          orderType === 'DINE_IN' ? (selectedTable?.label ?? null) : null;
+        const receiptPrintData = buildReceiptPrintDataFromOrder(
+          result.order,
+          { name: outletName, address: outletAddress, phone: outletPhone },
+          currentUser?.name,
+          onlineTableLabel,
+        );
+        if (activeBridge.isNativeAndroid()) {
+          const stationTickets = buildStationTicketsFromOrder(
+            result.order,
+            result.kdsTickets,
+            onlineTableLabel,
+          );
+          void enqueuePosPaidOrderPrint(
+            printQueue,
+            activePrinterConfig,
+            receiptPrintData,
+            stationTickets,
+          );
+        }
         resetCartState();
         setCheckoutModalOpen(false);
         setReceiptModal({
@@ -1011,6 +1140,7 @@ export function PosWorkspace({
           paymentSummary,
           hasStockAnomaly: result.hasStockAnomaly,
           negativeStockIngredients: result.negativeStockIngredients,
+          printData: receiptPrintData,
         });
         onOrderCompleted?.(result);
       } catch (err) {
@@ -1024,10 +1154,15 @@ export function PosWorkspace({
       }
     },
     [
+      activeBridge,
       activeDraftId,
+      activePrinterConfig,
       activeShift,
+      activeTaxRule.serviceChargePct,
+      activeTaxRule.taxPct,
       cartItems,
       checkoutSubmitting,
+      currentUser?.name,
       customerName,
       deliveryChannel,
       effectiveCouponCode,
@@ -1037,8 +1172,17 @@ export function PosWorkspace({
       onOrderCompleted,
       orderNotes,
       orderType,
+      outletAddress,
+      outletName,
+      outletPhone,
+      printQueue,
       resetCartState,
       selectedTable?.id,
+      selectedTable?.label,
+      totals.discountRp,
+      totals.serviceChargeRp,
+      totals.subtotalRp,
+      totals.taxRp,
       totals.totalRp,
     ],
   );
@@ -1494,9 +1638,7 @@ export function PosWorkspace({
               type="button"
               onClick={() => {
                 setNavOpen(false);
-                showNotice(
-                  'Printer Bluetooth belum terhubung. Pengaturan perangkat tersedia pada menu Pengaturan di Admin.',
-                );
+                setPrinterModalOpen(true);
               }}
               className={DRAWER_ITEM_CLASS}
             >
@@ -1521,10 +1663,34 @@ export function PosWorkspace({
         onRefresh={() => onRefreshQrQueue?.()}
         onLoadProof={onLoadQrProof}
         onConfirmOrder={
-          onConfirmQrOrder ??
-          (async () => {
-            throw new Error('Layanan konfirmasi QR belum terhubung.');
-          })
+          onConfirmQrOrder
+            ? async (orderId, opts) => {
+                const pendingMeta = qrQueuePendingOrders.find((o) => o.id === orderId);
+                const result = await onConfirmQrOrder(orderId, opts);
+                if (result && 'order' in result && activeBridge.isNativeAndroid()) {
+                  const receiptPrintData = buildReceiptPrintDataFromOrder(
+                    result.order,
+                    { name: outletName, address: outletAddress, phone: outletPhone },
+                    currentUser?.name,
+                    pendingMeta?.tableLabel ?? null,
+                  );
+                  const stationTickets = buildStationTicketsFromOrder(
+                    result.order,
+                    result.kdsTickets,
+                    pendingMeta?.tableLabel ?? null,
+                  );
+                  void enqueuePosPaidOrderPrint(
+                    printQueue,
+                    activePrinterConfig,
+                    receiptPrintData,
+                    stationTickets,
+                  );
+                }
+                return result;
+              }
+            : async () => {
+                throw new Error('Layanan konfirmasi QR belum terhubung.');
+              }
         }
         onRejectOrder={
           onRejectQrOrder ??
@@ -1780,9 +1946,65 @@ export function PosWorkspace({
         receiptModal={receiptModal}
         onCloseReceiptModal={() => setReceiptModal(null)}
         onReprintReceipt={(receipt) => {
+          if (activeBridge.isNativeAndroid()) {
+            if (
+              activePrinterConfig.receipt.enabled &&
+              activePrinterConfig.receipt.macAddress.trim() &&
+              receipt.printData
+            ) {
+              void enqueuePosPaidOrderPrint(
+                printQueue,
+                {
+                  ...activePrinterConfig,
+                  bar: { ...activePrinterConfig.bar, enabled: false },
+                  kitchen: { ...activePrinterConfig.kitchen, enabled: false },
+                },
+                receipt.printData,
+                [],
+              );
+              showNotice(
+                `Struk ${receipt.orderNumber} dikirim ulang ke printer kasir.`,
+              );
+            } else {
+              showNotice(
+                'Alamat MAC printer kasir belum diatur. Buka menu Printer Bluetooth untuk menghubungkan printer.',
+              );
+            }
+            return;
+          }
+          if (receipt.printData) {
+            openBrowserReceiptPrint(receipt.printData, activePrinterConfig.paperWidth);
+          }
           showNotice(
             `Cetak ulang struk ${receipt.orderNumber} memerlukan jembatan printer Bluetooth Android yang belum terhubung di browser ini.`,
           );
+        }}
+      />
+
+      <PrinterModal
+        open={printerModalOpen}
+        onClose={() => setPrinterModalOpen(false)}
+        bridge={activeBridge}
+        printQueue={printQueue}
+        config={activePrinterConfig}
+        failedJobs={failedPrintJobs}
+        outletName={outletName}
+        onSaveConfig={handleSavePrinterConfig}
+        onRetryJob={(jobId) => {
+          void printQueue.retryJob(jobId);
+        }}
+        onDismissJob={(jobId) => {
+          printQueue.dismissFailedJob(jobId);
+        }}
+      />
+
+      <PrintErrorToast
+        failedJobs={failedPrintJobs}
+        onRetry={(jobId) => {
+          void printQueue.retryJob(jobId);
+        }}
+        onDismiss={(jobId) => {
+          printQueue.dismissFailedJob(jobId);
         }}
       />
     </div>
@@ -1810,6 +2032,11 @@ export function PosPage({
   const [cashMovements, setCashMovements] = useState<CashMovementDto[]>([]);
   const [tables, setTables] = useState<TableDto[]>([]);
   const [coupons, setCoupons] = useState<CouponDto[]>([]);
+  const [outletAddress, setOutletAddress] = useState('');
+  const [outletPhone, setOutletPhone] = useState('');
+  const [printerConfig, setPrinterConfig] = useState<PrinterConfig>(() =>
+    loadDevicePrinterConfig(),
+  );
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
@@ -2027,6 +2254,15 @@ export function PosPage({
   useEffect(() => {
     void loadPosData();
     void refreshQrQueue();
+    void settingsApi
+      .getSettings()
+      .then((res) => {
+        if (!isMountedRef.current) return;
+        setOutletAddress(res.outlet.address ?? '');
+        setOutletPhone(res.outlet.phone ?? '');
+        setPrinterConfig(loadDevicePrinterConfig(res.outlet.printerConfig));
+      })
+      .catch(() => undefined);
   }, [loadPosData, refreshQrQueue]);
 
   const { connected: sseConnected } = useRealtime(
@@ -2108,6 +2344,13 @@ export function PosPage({
       cashMovements={cashMovements}
       currentUser={currentUser}
       outletName={outletName}
+      outletAddress={outletAddress}
+      outletPhone={outletPhone}
+      printerConfig={printerConfig}
+      onSavePrinterConfig={(next) => {
+        saveDevicePrinterConfig(next);
+        setPrinterConfig(next);
+      }}
       isOnlineOverride={isOnline}
       pendingOfflineCount={pendingOfflineCount}
       qrQueueCount={qrPendingOrders.length}

@@ -1,9 +1,13 @@
 import type {
   DeliveryChannelCode,
   IngredientType,
+  KdsStatus,
+  OrderStatus,
   OrderType,
+  PaymentMethod,
   ProductType,
   RecipeRuleType,
+  RestockDecision,
   Role,
   Station,
   TableStatus,
@@ -96,6 +100,7 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     const pathname = path.split('?')[0];
     if (
       response.status === 401 &&
+      (code === 'UNAUTHORIZED' || code === 'SESSION_EXPIRED') &&
       pathname !== '/api/auth/login' &&
       pathname !== '/api/auth/me'
     ) {
@@ -171,6 +176,18 @@ export const authApi = {
   },
   me(): Promise<{ user: PublicUserDto }> {
     return apiRequest<{ user: PublicUserDto }>('/api/auth/me');
+  },
+  switchPin(pin: string): Promise<AuthTokenDto> {
+    return apiRequest<AuthTokenDto>('/api/auth/switch-pin', {
+      method: 'POST',
+      body: { pin },
+    });
+  },
+  verifyOwnerPin(pin: string): Promise<{ valid: boolean; ownerId?: string }> {
+    return apiRequest<{ valid: boolean; ownerId?: string }>('/api/auth/verify-owner-pin', {
+      method: 'POST',
+      body: { pin },
+    });
   },
   listUsers(): Promise<{ users: PublicUserDto[] }> {
     return apiRequest<{ users: PublicUserDto[] }>('/api/auth/users');
@@ -888,3 +905,371 @@ export function formatPct(value: number): string {
     maximumFractionDigits: 2,
   }).format(safe)}%`;
 }
+
+// Shifts DTOs & API
+export type ShiftStatus = 'OPEN' | 'CLOSED';
+export type CashMovementType = 'CASH_IN' | 'CASH_OUT';
+
+export interface ShiftDto {
+  id: string;
+  outletId: string;
+  openedByUserId: string;
+  closedByUserId: string | null;
+  openingCashRp: number;
+  expectedCashRp: number | null;
+  actualCashRp: number | null;
+  varianceRp: number | null;
+  notes: string;
+  status: ShiftStatus;
+  openedAt: string;
+  closedAt: string | null;
+}
+
+export interface ShiftSummaryDto extends Omit<ShiftDto, 'expectedCashRp'> {
+  cashSalesRp: number;
+  cashInRp: number;
+  cashOutRp: number;
+  cashRefundsRp: number;
+  expectedCashRp: number;
+  openedByName: string | null;
+  closedByName: string | null;
+}
+
+export interface CashMovementDto {
+  id: string;
+  outletId: string;
+  shiftId: string;
+  userId: string;
+  userName: string | null;
+  type: CashMovementType;
+  amountRp: number;
+  note: string;
+  createdAt: string;
+}
+
+export interface ActiveShiftResponseDto {
+  shift: ShiftDto | null;
+  summary: ShiftSummaryDto | null;
+  cashMovements: CashMovementDto[];
+}
+
+export const shiftsApi = {
+  getActive(): Promise<ActiveShiftResponseDto> {
+    return apiRequest<ActiveShiftResponseDto>('/api/shifts/active');
+  },
+  open(openingCashRp: number): Promise<{ shift: ShiftDto; summary: ShiftSummaryDto }> {
+    return apiRequest<{ shift: ShiftDto; summary: ShiftSummaryDto }>('/api/shifts/open', {
+      method: 'POST',
+      body: { openingCashRp },
+    });
+  },
+  recordCashMovement(payload: {
+    type: CashMovementType;
+    amountRp: number;
+    note: string;
+  }): Promise<{ movement: CashMovementDto; summary: ShiftSummaryDto }> {
+    return apiRequest<{ movement: CashMovementDto; summary: ShiftSummaryDto }>(
+      '/api/shifts/cash-movement',
+      {
+        method: 'POST',
+        body: payload,
+      },
+    );
+  },
+  close(actualCashRp: number, notes?: string): Promise<{ shift: ShiftDto }> {
+    return apiRequest<{ shift: ShiftDto }>('/api/shifts/close', {
+      method: 'POST',
+      body: notes !== undefined ? { actualCashRp, notes } : { actualCashRp },
+    });
+  },
+  history(limit?: number): Promise<{ shifts: ShiftSummaryDto[] }> {
+    const query = buildQuery({ limit });
+    return apiRequest<{ shifts: ShiftSummaryDto[] }>(`/api/shifts/history${query}`);
+  },
+};
+
+// Orders DTOs & API
+export interface OrderItemComboSelectionInputDto {
+  componentProductId: string;
+  variantIds?: string[];
+}
+
+export interface OrderItemInputDto {
+  productId?: string | null;
+  isCustom?: boolean;
+  name?: string;
+  unitPriceRp?: number;
+  station?: Station;
+  qty: number;
+  variantIds?: string[];
+  comboSelections?: OrderItemComboSelectionInputDto[];
+  notes?: string;
+}
+
+export interface OrderPaymentInputDto {
+  method: PaymentMethod;
+  amountRp: number;
+  tenderRp?: number;
+  cashReceivedRp?: number;
+  referenceNo?: string | null;
+}
+
+export interface SaveDraftPayload {
+  draftId?: string;
+  orderType: OrderType;
+  deliveryChannel?: DeliveryChannelCode | null;
+  externalOrderRef?: string | null;
+  tableId?: string | null;
+  customerName?: string;
+  couponCode?: string | null;
+  notes?: string;
+  items: OrderItemInputDto[];
+}
+
+export interface CheckoutPosPayload {
+  draftId?: string;
+  orderType: OrderType;
+  deliveryChannel?: DeliveryChannelCode | null;
+  externalOrderRef?: string | null;
+  tableId?: string | null;
+  customerName?: string;
+  couponCode?: string | null;
+  notes?: string;
+  items: OrderItemInputDto[];
+  payments: OrderPaymentInputDto[];
+}
+
+export interface OfflineOrderSyncItemDto {
+  offlineClientId: string;
+  localOrderNumber: string;
+  createdAt: string;
+  orderType: OrderType;
+  deliveryChannel?: DeliveryChannelCode | null;
+  externalOrderRef?: string | null;
+  tableId?: string | null;
+  customerName?: string;
+  couponCode?: string | null;
+  notes?: string;
+  items: OrderItemInputDto[];
+  payments: OrderPaymentInputDto[];
+}
+
+export interface OrderItemVariantDto {
+  id: string;
+  variantId: string | null;
+  groupName: string;
+  name: string;
+  priceDeltaRp: number;
+}
+
+export interface OrderItemDto {
+  id: string;
+  orderId: string;
+  productId: string | null;
+  comboParentItemId: string | null;
+  isCustom: boolean;
+  productName: string;
+  station: Station;
+  qty: number;
+  unitPriceRp: number;
+  variantTotalDeltaRp: number;
+  lineTotalRp: number;
+  unitCogsSnapshot?: number;
+  notes: string;
+  variants: OrderItemVariantDto[];
+}
+
+export interface PaymentRecordDto {
+  id: string;
+  orderId: string;
+  method: PaymentMethod;
+  amountRp: number;
+  cashReceivedRp: number | null;
+  cashChangeRp: number | null;
+  referenceNo: string | null;
+  provider: string;
+  providerRef: string | null;
+  status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
+  confirmedByUserId: string | null;
+  paidAt: string;
+}
+
+export interface RefundRecordDto {
+  id: string;
+  outletId: string;
+  orderId: string;
+  refundShiftId: string | null;
+  refundMethod: PaymentMethod;
+  amountRp: number;
+  reason: string;
+  restockDecision: RestockDecision;
+  approvedByUserId: string;
+  processedByUserId: string;
+  refundedAt: string;
+  createdAt: string;
+}
+
+export interface KdsTicketItemDto {
+  orderItemId: string;
+  productName: string;
+  displayName: string;
+  comboParentName: string | null;
+  qty: number;
+  variants: string[];
+  notes: string;
+}
+
+export interface KdsTicketDto {
+  id: string;
+  outletId: string;
+  orderId: string;
+  station: 'BAR' | 'KITCHEN';
+  kdsStatus: KdsStatus;
+  items: KdsTicketItemDto[];
+  startedAt: string | null;
+  readyAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PrintJobDto {
+  id: string;
+  outletId: string;
+  orderId: string | null;
+  shiftId: string | null;
+  target: 'RECEIPT' | 'BAR' | 'KITCHEN' | 'SHIFT_SUMMARY';
+  payload: Record<string, unknown>;
+  status: 'PENDING' | 'SENT' | 'PRINTED' | 'FAILED';
+  attempts: number;
+  createdAt: string;
+}
+
+export interface NegativeStockIngredientDto {
+  ingredientId: string;
+  name: string;
+  balanceAfter: number;
+  baseUnit: string;
+}
+
+export interface OrderRecordDto {
+  id: string;
+  outletId: string;
+  orderNumber: string;
+  offlineClientId: string | null;
+  source: 'POS' | 'QR';
+  orderType: OrderType;
+  deliveryChannel: DeliveryChannelCode | null;
+  externalOrderRef: string | null;
+  tableId: string | null;
+  shiftId: string | null;
+  cashierId: string | null;
+  customerName: string;
+  queueNumber: string | null;
+  status: OrderStatus;
+  subtotalRp: number;
+  discountRp: number;
+  couponId: string | null;
+  serviceChargePct: number;
+  serviceChargeRp: number;
+  taxPct: number;
+  taxRp: number;
+  totalRp: number;
+  platformCommissionPct: number;
+  platformCommissionRp: number;
+  totalCogsSnapshot?: number;
+  notes: string;
+  paidAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: OrderItemDto[];
+  payments: PaymentRecordDto[];
+  refund: RefundRecordDto | null;
+}
+
+export interface PaidOrderResultDto {
+  order: OrderRecordDto;
+  kdsTickets: KdsTicketDto[];
+  printJobs: PrintJobDto[];
+  hasStockAnomaly: boolean;
+  negativeStockIngredients: NegativeStockIngredientDto[];
+}
+
+export interface SyncOfflineResultDto {
+  offlineClientId: string;
+  localOrderNumber: string;
+  ok: boolean;
+  duplicate: boolean;
+  orderId?: string;
+  orderNumber?: string;
+  order?: OrderRecordDto;
+  hasStockAnomaly: boolean;
+  negativeStockIngredients?: NegativeStockIngredientDto[];
+  hasPricingDrift?: boolean;
+  pricingDriftRp?: number;
+  error?: string;
+  code?: string;
+}
+
+export interface VoidRefundPayload {
+  ownerPin: string;
+  reason: string;
+  restockDecision: RestockDecision;
+  refundMethod: PaymentMethod;
+}
+
+export const ordersApi = {
+  listDrafts(): Promise<{ drafts: OrderRecordDto[] }> {
+    return apiRequest<{ drafts: OrderRecordDto[] }>('/api/orders/drafts');
+  },
+  saveDraft(payload: SaveDraftPayload): Promise<{ draft: OrderRecordDto }> {
+    return apiRequest<{ draft: OrderRecordDto }>('/api/orders/drafts', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+  deleteDraft(id: string): Promise<{ ok: boolean; id: string }> {
+    return apiRequest<{ ok: boolean; id: string }>(
+      `/api/orders/drafts/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      },
+    );
+  },
+  checkout(payload: CheckoutPosPayload): Promise<PaidOrderResultDto> {
+    return apiRequest<PaidOrderResultDto>('/api/orders/checkout', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+  syncOffline(orders: OfflineOrderSyncItemDto[]): Promise<{ results: SyncOfflineResultDto[] }> {
+    return apiRequest<{ results: SyncOfflineResultDto[] }>('/api/orders/sync-offline', {
+      method: 'POST',
+      body: { orders },
+    });
+  },
+  listOrders(params?: {
+    status?: Exclude<OrderStatus, 'DRAFT'>;
+    shiftId?: string;
+    limit?: number;
+  }): Promise<{ orders: OrderRecordDto[] }> {
+    const query = buildQuery({
+      status: params?.status,
+      shiftId: params?.shiftId,
+      limit: params?.limit,
+    });
+    return apiRequest<{ orders: OrderRecordDto[] }>(`/api/orders${query}`);
+  },
+  voidRefund(
+    orderId: string,
+    payload: VoidRefundPayload,
+  ): Promise<{ refund: RefundRecordDto; order: OrderRecordDto }> {
+    return apiRequest<{ refund: RefundRecordDto; order: OrderRecordDto }>(
+      `/api/orders/${encodeURIComponent(orderId)}/void-refund`,
+      {
+        method: 'POST',
+        body: payload,
+      },
+    );
+  },
+};

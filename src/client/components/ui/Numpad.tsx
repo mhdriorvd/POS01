@@ -8,6 +8,7 @@ export interface NumpadProps {
   submitLabel?: string;
   maxLength?: number;
   disabled?: boolean;
+  submitDisabled?: boolean;
 }
 
 const DIGIT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
@@ -19,6 +20,7 @@ export function Numpad({
   submitLabel = 'Terapkan',
   maxLength,
   disabled = false,
+  submitDisabled = false,
 }: NumpadProps) {
   const appendDigit = (digit: string) => {
     if (disabled) {
@@ -93,7 +95,7 @@ export function Numpad({
         variant="primary"
         size="lg"
         fullWidth
-        disabled={disabled}
+        disabled={disabled || submitDisabled}
         onClick={onSubmit}
       >
         {submitLabel}

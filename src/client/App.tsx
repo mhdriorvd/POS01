@@ -16,6 +16,7 @@ import { InventoryBatchPage } from './features/admin/InventoryBatchPage';
 import { MenuRecipePage } from './features/admin/MenuRecipePage';
 import { TableQrPage } from './features/admin/TableQrPage';
 import { LoginPage } from './features/auth/LoginPage';
+import { PosPage } from './features/pos/PosPage';
 import {
   ApiError,
   authApi,
@@ -95,6 +96,103 @@ function ReportsPlaceholder() {
         </Link>
       </div>
     </div>
+  );
+}
+
+export function PosGuard({
+  user,
+  checking,
+  authError,
+  outletName,
+  onRetry,
+  onUserSwitched,
+  onLogout,
+}: {
+  user: PublicUserDto | null;
+  checking: boolean;
+  authError: string;
+  outletName: string;
+  onRetry: () => void;
+  onUserSwitched: (nextUser: PublicUserDto) => void;
+  onLogout: () => void;
+}) {
+  const location = useLocation();
+
+  useEffect(() => {
+    if (checking) {
+      document.title = 'Memeriksa sesi | POS01';
+    } else if (authError) {
+      document.title = 'Gagal memeriksa sesi | POS01';
+    } else if (user && user.role !== 'OWNER' && user.role !== 'CASHIER') {
+      document.title = 'Akses ditolak | POS01';
+    }
+  }, [checking, authError, user]);
+
+  if (checking) {
+    return (
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
+      >
+        <div className="w-full">
+          <StateView status="loading" title="Memeriksa sesi masuk..." />
+        </div>
+      </main>
+    );
+  }
+
+  if (authError) {
+    return (
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
+      >
+        <div className="w-full">
+          <StateView
+            status="error"
+            title="Sesi kasir gagal diperiksa."
+            description={authError}
+            actionLabel="Coba lagi"
+            onAction={onRetry}
+          />
+        </div>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+
+  if (user.role !== 'OWNER' && user.role !== 'CASHIER') {
+    return (
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
+      >
+        <div className="w-full space-y-4">
+          <StateView
+            status="error"
+            title="Akses khusus Kasir dan Pemilik kafe."
+            description={`Akun ${user.name} tidak memiliki izin untuk membuka layar kasir.`}
+            actionLabel="Keluar"
+            onAction={onLogout}
+          />
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <PosPage
+      currentUser={user}
+      outletName={outletName}
+      onUserSwitched={onUserSwitched}
+      onLogout={onLogout}
+    />
   );
 }
 
@@ -274,11 +372,14 @@ function AppRoutes() {
       <Route
         path="/pos"
         element={
-          <RoutePlaceholder
-            docTitle="Layar Kasir | POS01"
-            title="Layar Kasir"
-            description="Segera tersedia: Modul kasir layar sentuh belum diaktifkan pada tahap ini."
-            showLoginLink
+          <PosGuard
+            user={user}
+            checking={checking}
+            authError={authError}
+            outletName={outletName}
+            onRetry={() => void loadSession()}
+            onUserSwitched={setUser}
+            onLogout={() => void handleLogout()}
           />
         }
       />

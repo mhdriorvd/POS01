@@ -1,0 +1,255 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Warning, WarningCircle } from '@phosphor-icons/react';
+import type { OrderType } from '../../../shared/types';
+import { ApiError, ordersApi, type OrderRecordDto } from '../../lib/api';
+import { formatDateTimeWib, formatRupiah } from '../../lib/format';
+import { Button } from '../../components/ui/Button';
+import { Modal } from '../../components/ui/Modal';
+import { StateView } from '../../components/ui/StateView';
+
+const ORDER_TYPE_LABELS: Record<OrderType, string> = {
+  DINE_IN: 'Makan di Tempat',
+  TAKEAWAY: 'Bungkus',
+  DELIVERY: 'Antar',
+};
+
+export interface DraftsModalProps {
+  open: boolean;
+  isOnline: boolean;
+  onClose: () => void;
+  onResumeDraft: (draft: OrderRecordDto) => void;
+  onDraftDeleted?: (draftId: string) => void;
+  fetchDrafts?: () => Promise<{ drafts: OrderRecordDto[] }>;
+  deleteDraft?: (draftId: string) => Promise<{ ok: boolean; id: string }>;
+}
+
+export function DraftsModal({
+  open,
+  isOnline,
+  onClose,
+  onResumeDraft,
+  onDraftDeleted,
+  fetchDrafts,
+  deleteDraft,
+}: DraftsModalProps) {
+  const [drafts, setDrafts] = useState<OrderRecordDto[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const loadDrafts = useCallback(async () => {
+    if (!isOnline) {
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const response = fetchDrafts ? await fetchDrafts() : await ordersApi.listDrafts();
+      setDrafts(response.drafts);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Daftar draf pesanan gagal dimuat dari server.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchDrafts, isOnline]);
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmDeleteId(null);
+      return;
+    }
+    if (isOnline) {
+      void loadDrafts();
+    } else {
+      setLoading(false);
+      setError('');
+    }
+  }, [open, isOnline, loadDrafts]);
+
+  const handleConfirmDelete = async (draftId: string) => {
+    if (!isOnline || deletingId) return;
+    setDeletingId(draftId);
+    setError('');
+    try {
+      if (deleteDraft) {
+        await deleteDraft(draftId);
+      } else {
+        await ordersApi.deleteDraft(draftId);
+      }
+      setDrafts((prev) => prev.filter((item) => item.id !== draftId));
+      setConfirmDeleteId(null);
+      onDraftDeleted?.(draftId);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Draf pesanan gagal dihapus dari server.',
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      title="Draf tersimpan"
+      onClose={onClose}
+      maxWidthClass="max-w-2xl"
+      footer={
+        <>
+          <Button
+            variant="secondary"
+            disabled={!isOnline || loading}
+            onClick={() => void loadDrafts()}
+          >
+            Muat ulang
+          </Button>
+          <Button variant="secondary" onClick={onClose}>
+            Tutup
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {!isOnline ? (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+          >
+            <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+            <span>
+              Daftar draf tersimpan memerlukan koneksi internet. Muat ulang saat jaringan kembali
+              tersambung.
+            </span>
+          </div>
+        ) : loading ? (
+          <StateView status="loading" title="Memuat daftar draf tersimpan..." />
+        ) : error && drafts.length === 0 ? (
+          <StateView
+            status="error"
+            title="Draf tersimpan gagal dimuat."
+            description={error}
+            actionLabel="Coba lagi"
+            onAction={() => void loadDrafts()}
+          />
+        ) : drafts.length === 0 ? (
+          <StateView
+            status="empty"
+            title="Belum ada draf pesanan tersimpan."
+            description="Tekan tombol Simpan di keranjang untuk menahan pesanan sementara sebelum dibayar."
+          />
+        ) : (
+          <ul className="space-y-3">
+            {drafts.map((draft) => {
+              const topItems = draft.items.filter((i) => i.comboParentItemId === null);
+              const totalQty = topItems.reduce((sum, i) => sum + i.qty, 0);
+              const previewText = topItems
+                .slice(0, 3)
+                .map((i) => `${i.qty}x ${i.productName}`)
+                .join(', ');
+              const isConfirming = confirmDeleteId === draft.id;
+              const isDeleting = deletingId === draft.id;
+
+              return (
+                <li
+                  key={draft.id}
+                  className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono-code text-[1rem] font-bold text-[var(--color-text-primary)]">
+                          {draft.orderNumber}
+                        </span>
+                        <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                          {ORDER_TYPE_LABELS[draft.orderType]}
+                        </span>
+                      </div>
+                      <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        {formatDateTimeWib(draft.updatedAt)}
+                        {draft.customerName ? ` | ${draft.customerName}` : ''}
+                        {draft.deliveryChannel ? ` | ${draft.deliveryChannel}` : ''}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[1.0625rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+                        {formatRupiah(draft.totalRp)}
+                      </p>
+                      <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        {totalQty} item
+                      </p>
+                    </div>
+                  </div>
+
+                  {previewText ? (
+                    <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+                      {previewText}
+                      {topItems.length > 3 ? ` +${topItems.length - 3} item lainnya` : ''}
+                    </p>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {isConfirming ? (
+                      <>
+                        <span className="mr-auto text-[0.875rem] font-medium text-[var(--color-destructive-text)]">
+                          Hapus draf ini secara permanen?
+                        </span>
+                        <Button
+                          variant="secondary"
+                          disabled={isDeleting}
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Batal
+                        </Button>
+                        <Button
+                          variant="danger"
+                          disabled={isDeleting}
+                          onClick={() => void handleConfirmDelete(draft.id)}
+                        >
+                          {isDeleting ? 'Menghapus...' : 'Ya, hapus'}
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Button
+                          variant="danger"
+                          disabled={!isOnline || Boolean(deletingId)}
+                          onClick={() => setConfirmDeleteId(draft.id)}
+                        >
+                          Hapus draf
+                        </Button>
+                        <Button
+                          variant="primary"
+                          disabled={!isOnline || Boolean(deletingId)}
+                          onClick={() => onResumeDraft(draft)}
+                        >
+                          Lanjutkan
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {error && drafts.length > 0 ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+          >
+            <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+        ) : null}
+      </div>
+    </Modal>
+  );
+}

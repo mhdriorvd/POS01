@@ -561,9 +561,16 @@ export function buildStationTicketEscPos(
       writer.pushLines(wrapText(badge, cols));
     }
 
+    // PRD 4.3.3: item lines in large letters. Double height only (normal width) keeps the
+    // 32/48 column count; reserve 4 chars for the GS ! + ESC E identifiers on the block edges.
     const qty = normalizeQty(item.qty);
-    const itemHeading = wrapText(`${qty}x ${item.name}`, Math.max(1, cols - 2));
-    writeWrappedBlockWithCmds(writer, itemHeading, [CMD_BOLD_ON], [CMD_BOLD_OFF]);
+    const itemHeading = wrapText(`${qty}x ${item.name}`, doubleHeightCols);
+    writeWrappedBlockWithCmds(
+      writer,
+      itemHeading,
+      [CMD_SIZE_DOUBLE_HEIGHT, CMD_BOLD_ON],
+      [CMD_BOLD_OFF, CMD_SIZE_NORMAL],
+    );
 
     if (item.details) {
       for (const detail of item.details) {

@@ -310,6 +310,68 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
     expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(32);
   });
 
+  it('prints station ticket item lines (qty + name) in double height and resets to normal size after (PRD 4.3.3)', () => {
+    const longName = 'Nasi Goreng Kampung Spesial Telur Mata Sapi Ekstra Pedas Level Lima';
+    for (const paperWidth of [58, 80] as const) {
+      const cols = paperWidth === 80 ? 48 : 32;
+      const bytes = buildStationTicketEscPos(
+        {
+          station: 'KITCHEN',
+          orderNumber: '#077',
+          locationLabel: 'Meja 07',
+          timestampLabel: '12:30',
+          items: [
+            { name: 'Es Kopi Susu', qty: 2, details: ['Less Ice'], note: 'Pisah gula' },
+            { name: longName, qty: 1, comboTag: 'Paket Hemat' },
+          ],
+        },
+        paperWidth,
+      );
+
+      const decoded = new TextDecoder('latin1').decode(bytes);
+      const lines = decoded.split('\n');
+
+      // The item line carries GS ! 0x01 (double height, normal width) and the reset GS ! 0x00 before LF
+      const itemLine = lines.find((l) => l.includes('2x Es Kopi Susu'));
+      expect(itemLine).toBeDefined();
+      expect(itemLine).toContain('\x1d\x21\x01');
+      expect(itemLine).toContain('\x1d\x21\x00');
+      expect(itemLine!.indexOf('\x1d\x21\x01')).toBeLessThan(itemLine!.indexOf('2x Es Kopi Susu'));
+      expect(itemLine!.lastIndexOf('\x1d\x21\x00')).toBeGreaterThan(
+        itemLine!.indexOf('2x Es Kopi Susu'),
+      );
+
+      // Details, notes and combo badge stay at normal size (no double-height command on those lines)
+      for (const marker of ['Less Ice', 'Pisah gula', '[Paket Hemat]']) {
+        const line = lines.find((l) => l.includes(marker));
+        expect(line).toBeDefined();
+        expect(line).not.toContain('\x1d\x21\x01');
+      }
+
+      // A wrapped long item name keeps double height across all its lines, reset only after the last
+      const longStart = lines.findIndex((l) => l.includes('1x Nasi Goreng'));
+      expect(longStart).toBeGreaterThan(-1);
+      expect(lines[longStart]).toContain('\x1d\x21\x01');
+      let longEnd = longStart;
+      while (!lines[longEnd].includes('\x1d\x21\x00')) {
+        longEnd += 1;
+      }
+      expect(longEnd).toBeGreaterThan(longStart);
+      const joinedLong = lines
+        .slice(longStart, longEnd + 1)
+        .join(' ')
+        .replace(/\x1d\x21[\x00\x01]|\x1b\x45[\x00\x01]/g, '');
+      expect(joinedLong.replace(/\s+/g, ' ')).toContain(`1x ${longName}`);
+      for (const line of lines.slice(longStart + 1, longEnd + 1)) {
+        expect(line).not.toContain('\x1d\x21\x01');
+      }
+
+      // Column widths still hold after stripping control bytes
+      const stripped = decoded.replace(/[\x00-\x09\x0b-\x1f\x7f]/g, '').split('\n');
+      expect(Math.max(...stripped.map((l) => l.length))).toBeLessThanOrEqual(cols);
+    }
+  });
+
   it('encodes Uint8Array to base64 accurately including large buffers', () => {
     expect(uint8ToBase64(new Uint8Array([]))).toBe('');
     expect(uint8ToBase64(new Uint8Array([0x1b, 0x40]))).toBe('G0A=');

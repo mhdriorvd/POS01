@@ -12,6 +12,7 @@ export interface PosDrawerProps {
   children: ReactNode;
   footer?: ReactNode;
   widthClass?: string;
+  suspendFocusTrap?: boolean;
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -40,6 +41,7 @@ export function PosDrawer({
   children,
   footer,
   widthClass = 'w-80 max-w-[85vw]',
+  suspendFocusTrap = false,
 }: PosDrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -47,6 +49,8 @@ export function PosDrawer({
   const wasOpenRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const suspendFocusTrapRef = useRef(suspendFocusTrap);
+  suspendFocusTrapRef.current = suspendFocusTrap;
 
   useEffect(() => {
     if (!open) {
@@ -73,6 +77,10 @@ export function PosDrawer({
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (suspendFocusTrapRef.current) {
+        return;
+      }
+
       if (event.key === 'Escape') {
         event.preventDefault();
         onCloseRef.current();

@@ -93,13 +93,25 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
   if (!response.ok) {
     let message = defaultErrorMessage(response.status);
     let code = 'REQUEST_FAILED';
+    let details: Record<string, unknown> | undefined;
     try {
-      const payload = (await response.json()) as { error?: unknown; code?: unknown };
+      const payload = (await response.json()) as {
+        error?: unknown;
+        code?: unknown;
+        details?: unknown;
+      };
       if (typeof payload.error === 'string' && payload.error.trim().length > 0) {
         message = payload.error;
       }
       if (typeof payload.code === 'string' && payload.code.trim().length > 0) {
         code = payload.code;
+      }
+      if (
+        typeof payload.details === 'object' &&
+        payload.details !== null &&
+        !Array.isArray(payload.details)
+      ) {
+        details = payload.details as Record<string, unknown>;
       }
     } catch {
       // Gunakan pesan default berbahasa Indonesia
@@ -113,7 +125,7 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     ) {
       unauthorizedHandler?.();
     }
-    throw new ApiError(response.status, code, message);
+    throw new ApiError(response.status, code, message, details);
   }
 
   if (options.responseType === 'text') {
@@ -1631,6 +1643,166 @@ export const qrPublicApi = {
     return publicApiRequest<PublicQrOrderTrackingDto>(
       `/api/qr/orders/${encodeURIComponent(orderId)}/track${query}`,
       { signal },
+    );
+  },
+};
+
+// Kasir QR Verification Queue DTOs & API
+export interface QrQueuePendingOrderDto extends OrderRecordDto {
+  tableLabel: string | null;
+  tableCode: string | null;
+  tableArea: string | null;
+  paymentProofUrl: string | null;
+  rejectionReason: string | null;
+  expiresAt: string | null;
+}
+
+export interface OccupiedTableOrderSummaryDto {
+  id: string;
+  orderNumber: string;
+  source: 'POS' | 'QR';
+  status: OrderStatus;
+  customerName: string;
+  totalRp: number;
+  createdAt: string;
+  paidAt: string | null;
+  stations: PublicQrOrderStationStatusDto[];
+}
+
+export interface OccupiedTableSummaryDto {
+  id: string;
+  area: string;
+  code: string;
+  label: string;
+  capacity: number;
+  status: TableStatus;
+  orders: OccupiedTableOrderSummaryDto[];
+}
+
+export interface QrVerificationQueueDto {
+  pendingOrders: QrQueuePendingOrderDto[];
+  occupiedTables: OccupiedTableSummaryDto[];
+}
+
+export interface ReleasedTableDto {
+  id: string;
+  outletId: string;
+  area: string;
+  code: string;
+  label: string;
+  capacity: number;
+  status: TableStatus;
+  isActive: boolean;
+  updatedAt: string;
+}
+
+export const posQrApi = {
+  getQueue(): Promise<QrVerificationQueueDto> {
+    return apiRequest<QrVerificationQueueDto>('/api/pos/qr-queue');
+  },
+  confirmOrder(
+    orderId: string,
+    opts?: { allowNegativeStock?: boolean },
+  ): Promise<PaidOrderResultDto> {
+    return apiRequest<PaidOrderResultDto>(
+      `/api/pos/qr-queue/${encodeURIComponent(orderId)}/confirm`,
+      {
+        method: 'POST',
+        body: { allowNegativeStock: Boolean(opts?.allowNegativeStock) },
+      },
+    );
+  },
+  rejectOrder(
+    orderId: string,
+    reason: string,
+  ): Promise<{ order: OrderRecordDto & { rejectionReason?: string } }> {
+    return apiRequest<{ order: OrderRecordDto & { rejectionReason?: string } }>(
+      `/api/pos/qr-queue/${encodeURIComponent(orderId)}/reject`,
+      {
+        method: 'POST',
+        body: { reason },
+      },
+    );
+  },
+  releaseTable(tableId: string): Promise<{ table: ReleasedTableDto }> {
+    return apiRequest<{ table: ReleasedTableDto }>(
+      `/api/pos/tables/${encodeURIComponent(tableId)}/release`,
+      {
+        method: 'POST',
+      },
+    );
+  },
+};
+
+// KDS DTOs & API
+export type KdsStationFilter = 'ALL' | 'BAR' | 'KITCHEN';
+export type KdsQueueStatusFilter = 'ACTIVE' | 'READY';
+
+export interface KdsTicketItemViewDto {
+  orderItemId: string;
+  name: string;
+  qty: number;
+  comboTag: string | null;
+  variants: string[];
+  variantsText: string;
+  note: string;
+}
+
+export interface KdsTicketViewDto {
+  id: string;
+  outletId: string;
+  orderId: string;
+  orderNumber: string;
+  source: 'POS' | 'QR';
+  orderType: OrderType;
+  deliveryChannel: DeliveryChannelCode | null;
+  externalOrderRef: string | null;
+  locationLabel: string;
+  station: 'BAR' | 'KITCHEN';
+  status: KdsStatus;
+  orderStatus: OrderStatus;
+  createdAt: string;
+  startedAt: string | null;
+  readyAt: string | null;
+  updatedAt: string;
+  items: KdsTicketItemViewDto[];
+}
+
+export interface KdsTicketsResponseDto {
+  tickets: KdsTicketViewDto[];
+  slaWarnMinutes: number;
+  slaCriticalMinutes: number;
+}
+
+export const kdsApi = {
+  listTickets(params?: {
+    station?: KdsStationFilter;
+    status?: KdsQueueStatusFilter;
+  }): Promise<KdsTicketsResponseDto> {
+    const query = buildQuery({
+      station: params?.station,
+      status: params?.status,
+    });
+    return apiRequest<KdsTicketsResponseDto>(`/api/kds/tickets${query}`);
+  },
+  updateTicketStatus(
+    ticketId: string,
+    status: 'PREPARING' | 'READY',
+  ): Promise<{ ticket: KdsTicketViewDto }> {
+    return apiRequest<{ ticket: KdsTicketViewDto }>(
+      `/api/kds/tickets/${encodeURIComponent(ticketId)}/status`,
+      {
+        method: 'POST',
+        body: { status },
+      },
+    );
+  },
+  undoTicket(ticketId: string): Promise<{ ticket: KdsTicketViewDto }> {
+    return apiRequest<{ ticket: KdsTicketViewDto }>(
+      `/api/kds/tickets/${encodeURIComponent(ticketId)}/undo`,
+      {
+        method: 'POST',
+      },
     );
   },
 };

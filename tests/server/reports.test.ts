@@ -532,6 +532,189 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
     expect(day2.refundsRp).toBe(49_100); // 23.100 + 26.000
   });
 
+  it('reverses refunded and voided items in getProductPerformance (RESTOCK vs WASTE, cross-day immutability)', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    openShift(db, outletId, ownerId, 100_000);
+
+    const coffee = createIngredient(db, outletId, {
+      name: 'Kopi',
+      sku: 'K-PERF',
+      ingredientType: 'RAW',
+      baseUnit: 'g',
+      minStock: 10,
+    });
+    recordStockIn(db, outletId, ownerId, {
+      ingredientId: coffee.id,
+      qtyBase: 500,
+      totalCostRp: 100_000, // Rp200/g
+    });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const americano = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Americano',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20_000,
+      baseRecipe: [{ ingredientId: coffee.id, qty: 20 }], // COGS Rp4.000
+    });
+    const latte = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Latte',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 25_000,
+      baseRecipe: [{ ingredientId: coffee.id, qty: 20 }], // COGS Rp4.000
+    });
+    createCoupon(db, outletId, {
+      code: 'FREEAMERICANO',
+      name: 'Gratis Americano',
+      discountType: 'FIXED',
+      discountValue: 20_000,
+    });
+
+    // Day 1: 1 Americano (refunded Day 2 with RESTOCK), 1 Latte (refunded Day 2 with WASTE), 1 Rp0 Americano (voided Day 2 with RESTOCK)
+    const oRes = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      items: [{ productId: americano.id, qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 22_000 }],
+    });
+    const oWaste = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      items: [{ productId: latte.id, qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 27_500 }],
+    });
+    const oZeroRes = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      couponCode: 'FREEAMERICANO',
+      items: [{ productId: americano.id, qty: 1 }],
+      payments: [],
+    });
+    for (const id of [oRes.order.id, oWaste.order.id, oZeroRes.order.id]) {
+      db.prepare(`UPDATE orders SET paid_at = '2026-12-10 03:00:00' WHERE id = ?`).run(
+        id,
+      );
+    }
+
+    // Refund/void all three on Day 2
+    voidAndRefundOrder(db, outletId, ownerId, oRes.order.id, {
+      ownerPin: '1234',
+      reason: 'Refund restock',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'CASH',
+    });
+    voidAndRefundOrder(db, outletId, ownerId, oWaste.order.id, {
+      ownerPin: '1234',
+      reason: 'Refund waste',
+      restockDecision: 'WASTE',
+      refundMethod: 'CASH',
+    });
+    voidAndRefundOrder(db, outletId, ownerId, oZeroRes.order.id, {
+      ownerPin: '1234',
+      reason: 'Void gratis restock',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'CASH',
+    });
+    db.prepare(
+      `UPDATE refunds SET refunded_at = '2026-12-11 04:00:00' WHERE order_id IN (?, ?)`,
+    ).run(oRes.order.id, oWaste.order.id);
+    db.prepare(
+      `UPDATE stock_movements SET created_at = '2026-12-11 04:00:00'
+       WHERE reference_type = 'ORDER_REFUND' AND movement_type = 'VOID_RESTOCK' AND reference_id = ?`,
+    ).run(oZeroRes.order.id);
+
+    // Day 1 remains immutable
+    const day1 = getProductPerformance(db, outletId, {
+      fromIso: '2026-12-10T00:00:00.000+07:00',
+      toIso: '2026-12-10T23:59:59.999+07:00',
+    });
+    expect(day1.items.find((i) => i.productId === americano.id)).toMatchObject({
+      qtySold: 2,
+      grossSalesRp: 40_000,
+      totalCogsRp: 8_000,
+      grossProfitRp: 32_000,
+    });
+    expect(day1.items.find((i) => i.productId === latte.id)).toMatchObject({
+      qtySold: 1,
+      grossSalesRp: 25_000,
+      totalCogsRp: 4_000,
+      grossProfitRp: 21_000,
+    });
+
+    // Day 2 shows exact negative reversals (WASTE retains COGS so totalCogsRp is 0 on Day 2)
+    const day2 = getProductPerformance(db, outletId, {
+      fromIso: '2026-12-11T00:00:00.000+07:00',
+      toIso: '2026-12-11T23:59:59.999+07:00',
+    });
+    expect(day2.items.find((i) => i.productId === americano.id)).toMatchObject({
+      qtySold: -2,
+      grossSalesRp: -40_000,
+      totalCogsRp: -8_000,
+      grossProfitRp: -32_000,
+    });
+    expect(day2.items.find((i) => i.productId === latte.id)).toMatchObject({
+      qtySold: -1,
+      grossSalesRp: -25_000,
+      totalCogsRp: 0,
+      grossProfitRp: -25_000,
+    });
+
+    // Combined Day 1 + Day 2: Americano (all RESTOCK) nets to 0 and is omitted; Latte (WASTE) retains COGS loss
+    const combined = getProductPerformance(db, outletId, {
+      fromIso: '2026-12-10T00:00:00.000+07:00',
+      toIso: '2026-12-11T23:59:59.999+07:00',
+    });
+    expect(combined.items.find((i) => i.productId === americano.id)).toBeUndefined();
+    expect(combined.items).toEqual([
+      {
+        productId: latte.id,
+        productName: 'Latte',
+        productType: 'REGULAR',
+        qtySold: 0,
+        grossSalesRp: 0,
+        totalCogsRp: 4_000,
+        grossProfitRp: -4_000,
+        marginPct: 0,
+      },
+    ]);
+
+    // Same-day Rp0 WASTE void reverses qty & sales while retaining COGS
+    const oZeroWaste = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      couponCode: 'FREEAMERICANO',
+      items: [{ productId: americano.id, qty: 1 }],
+      payments: [],
+    });
+    db.prepare(`UPDATE orders SET paid_at = '2026-12-12 03:00:00' WHERE id = ?`).run(
+      oZeroWaste.order.id,
+    );
+    voidAndRefundOrder(db, outletId, ownerId, oZeroWaste.order.id, {
+      ownerPin: '1234',
+      reason: 'Tumpah gratis',
+      restockDecision: 'WASTE',
+      refundMethod: 'CASH',
+    });
+    db.prepare(
+      `UPDATE stock_movements SET created_at = '2026-12-12 04:00:00'
+       WHERE reference_type = 'VOID_WASTE' AND movement_type = 'WASTE' AND reference_id = ?`,
+    ).run(oZeroWaste.order.id);
+    const sameDayZeroWaste = getProductPerformance(db, outletId, {
+      fromIso: '2026-12-12T00:00:00.000+07:00',
+      toIso: '2026-12-12T23:59:59.999+07:00',
+    });
+    expect(sameDayZeroWaste.items).toEqual([
+      {
+        productId: americano.id,
+        productName: 'Americano',
+        productType: 'REGULAR',
+        qtySold: 0,
+        grossSalesRp: 0,
+        totalCogsRp: 4_000,
+        grossProfitRp: -4_000,
+        marginPct: 0,
+      },
+    ]);
+  });
+
   it('returns honest zeros and empty hourlyOrderCounts on a fresh outlet', () => {
     const { db, outletId } = setupEnv();
     const summary = getFinancialSummary(db, outletId, {

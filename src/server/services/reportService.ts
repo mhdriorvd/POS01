@@ -711,6 +711,49 @@ export function getFinancialSummary(
   };
 }
 
+interface ZeroOrderVoidMovementRow {
+  order_id: string;
+  movement_type: 'VOID_RESTOCK' | 'WASTE';
+  created_at: string;
+}
+
+function loadZeroOrderVoidIdsInRange(
+  db: DatabaseSync,
+  outletId: string,
+  fromMs: number,
+  toMs: number,
+): { restockedIds: Set<string>; wastedIds: Set<string> } {
+  // Rp0 VOIDED orders have no row in `refunds` (CHECK amount > 0); detect them via stock_movements.
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT sm.reference_id AS order_id, sm.movement_type, sm.created_at
+       FROM stock_movements sm
+       INNER JOIN orders o ON o.id = sm.reference_id AND o.outlet_id = sm.outlet_id
+       WHERE sm.outlet_id = ?
+         AND (
+           (sm.movement_type = 'VOID_RESTOCK' AND sm.reference_type = 'ORDER_REFUND')
+           OR (sm.movement_type = 'WASTE' AND sm.reference_type = 'VOID_WASTE')
+         )
+         AND o.status = 'VOIDED'
+         AND o.total_amount = 0`,
+    )
+    .all(outletId) as unknown as ZeroOrderVoidMovementRow[];
+
+  const restockedIds = new Set<string>();
+  const wastedIds = new Set<string>();
+  for (const row of rows) {
+    if (!isInRange(row.created_at, fromMs, toMs)) {
+      continue;
+    }
+    if (row.movement_type === 'VOID_RESTOCK') {
+      restockedIds.add(row.order_id);
+    } else {
+      wastedIds.add(row.order_id);
+    }
+  }
+  return { restockedIds, wastedIds };
+}
+
 export function getProductPerformance(
   db: DatabaseSync,
   outletId: string,
@@ -720,7 +763,46 @@ export function getProductPerformance(
   const paidOrders = loadPaidOrdersInRange(db, outletId, resolved.fromMs, resolved.toMs);
   const paidOrderIds = new Set(paidOrders.map((o) => o.id));
 
-  if (paidOrderIds.size === 0) {
+  // Reverse refunded/voided top-level items in their refund/void window so prior days stay immutable.
+  const allRefunds = db
+    .prepare(
+      `SELECT order_id, restock_decision, refunded_at
+       FROM refunds
+       WHERE outlet_id = ?`,
+    )
+    .all(outletId) as unknown as Array<{
+    order_id: string;
+    restock_decision: 'RESTOCK' | 'WASTE';
+    refunded_at: string;
+  }>;
+
+  const refundedOrderIds = new Set<string>();
+  const restockedOrderIds = new Set<string>();
+  for (const refund of allRefunds) {
+    if (!isInRange(refund.refunded_at, resolved.fromMs, resolved.toMs)) {
+      continue;
+    }
+    refundedOrderIds.add(refund.order_id);
+    if (refund.restock_decision === 'RESTOCK') {
+      restockedOrderIds.add(refund.order_id);
+    }
+  }
+
+  const zeroOrderVoids = loadZeroOrderVoidIdsInRange(
+    db,
+    outletId,
+    resolved.fromMs,
+    resolved.toMs,
+  );
+  for (const orderId of zeroOrderVoids.restockedIds) {
+    refundedOrderIds.add(orderId);
+    restockedOrderIds.add(orderId);
+  }
+  for (const orderId of zeroOrderVoids.wastedIds) {
+    refundedOrderIds.add(orderId);
+  }
+
+  if (paidOrderIds.size === 0 && refundedOrderIds.size === 0) {
     return {
       fromIso: resolved.fromIso,
       toIso: resolved.toIso,
@@ -759,7 +841,9 @@ export function getProductPerformance(
   >();
 
   for (const row of itemRows) {
-    if (!paidOrderIds.has(row.order_id)) {
+    const isPaid = paidOrderIds.has(row.order_id);
+    const isRefunded = refundedOrderIds.has(row.order_id);
+    if (!isPaid && !isRefunded) {
       continue;
     }
     const key = row.product_id
@@ -776,13 +860,29 @@ export function getProductPerformance(
       grossSalesRp: 0,
       totalCogsRp: 0,
     };
-    existing.qtySold += row.quantity;
-    existing.grossSalesRp += row.line_total;
-    existing.totalCogsRp += row.unit_cogs_snapshot * row.quantity;
+    if (isPaid) {
+      existing.qtySold += row.quantity;
+      existing.grossSalesRp += row.line_total;
+      existing.totalCogsRp += row.unit_cogs_snapshot * row.quantity;
+    }
+    if (isRefunded) {
+      existing.qtySold -= row.quantity;
+      existing.grossSalesRp -= row.line_total;
+      // WASTE refunds/voids retain COGS because ingredients were consumed/wasted.
+      if (restockedOrderIds.has(row.order_id)) {
+        existing.totalCogsRp -= row.unit_cogs_snapshot * row.quantity;
+      }
+    }
     grouped.set(key, existing);
   }
 
   const items: ProductPerformanceItem[] = Array.from(grouped.values())
+    .filter(
+      (entry) =>
+        entry.qtySold !== 0 ||
+        entry.grossSalesRp !== 0 ||
+        entry.totalCogsRp !== 0,
+    )
     .map((entry) => {
       const grossProfitRp = entry.grossSalesRp - entry.totalCogsRp;
       const marginPct =

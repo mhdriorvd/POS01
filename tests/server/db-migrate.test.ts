@@ -1,0 +1,367 @@
+import { describe, it, expect } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openDb, withTransaction } from '../../src/server/db/client';
+import { runMigrations } from '../../src/server/db/migrate';
+import { seedDefaultOutlet } from '../../src/server/db/seed';
+import { hashSecret, verifySecret } from '../../src/server/lib/crypto';
+import { createApp } from '../../src/server/app';
+
+const REQUIRED_TABLES = [
+  'outlets',
+  'users',
+  'sessions',
+  'shifts',
+  'cash_movements',
+  'tables',
+  'categories',
+  'products',
+  'product_channel_prices',
+  'combo_items',
+  'variant_groups',
+  'variants',
+  'delivery_channels',
+  'ingredients',
+  'sub_recipe_formulas',
+  'batch_productions',
+  'product_recipes',
+  'variant_recipe_rules',
+  'stock_movements',
+  'stock_opnames',
+  'coupons',
+  'coupon_usages',
+  'order_type_tax_rules',
+  'orders',
+  'order_items',
+  'order_item_variants',
+  'payments',
+  'refunds',
+  'kds_tickets',
+  'print_jobs',
+] as const;
+
+describe('Database migrations and seed', () => {
+  it('applies 001_initial.sql idempotently with all PRD tables containing outlet_id', () => {
+    const db = openDb(':memory:');
+    runMigrations(db);
+    runMigrations(db); // idempotent second run
+
+    const tables = (
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table'")
+        .all() as { name: string }[]
+    ).map((r) => r.name);
+
+    for (const required of REQUIRED_TABLES) {
+      expect(tables).toContain(required);
+      if (required !== 'outlets') {
+        const cols = (
+          db.prepare(`PRAGMA table_info(${required})`).all() as {
+            name: string;
+          }[]
+        ).map((c) => c.name);
+        expect(cols).toContain('outlet_id');
+      }
+    }
+
+    const outletCols = (
+      db.prepare('PRAGMA table_info(outlets)').all() as { name: string }[]
+    ).map((c) => c.name);
+    for (const col of [
+      'static_qris_url',
+      'demo_payment_enabled',
+      'kds_sla_warn_min',
+      'kds_sla_critical_min',
+      'printer_config_json',
+      'language',
+    ]) {
+      expect(outletCols).toContain(col);
+    }
+
+    const ingredientCols = (
+      db.prepare('PRAGMA table_info(ingredients)').all() as { name: string }[]
+    ).map((c) => c.name);
+    expect(ingredientCols).toContain('wac_cost_micros');
+    expect(ingredientCols).toContain('sub_recipe_yield_qty');
+
+    const formulaCols = (
+      db.prepare('PRAGMA table_info(sub_recipe_formulas)').all() as {
+        name: string;
+      }[]
+    ).map((c) => c.name);
+    expect(formulaCols).not.toContain('batch_yield_qty');
+
+    const migrationCount = (
+      db.prepare('SELECT COUNT(*) as c FROM _migrations').get() as { c: number }
+    ).c;
+    expect(migrationCount).toBe(1);
+
+    db.close();
+  });
+
+  it('enables foreign_keys on all DBs and WAL on file DBs, and rolls back failed transactions', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pos01-db-'));
+    const dbPath = join(dir, 'test.db');
+    try {
+      const fileDb = openDb(dbPath);
+      const fk = fileDb.prepare('PRAGMA foreign_keys').get() as {
+        foreign_keys: number;
+      };
+      const jm = fileDb.prepare('PRAGMA journal_mode').get() as {
+        journal_mode: string;
+      };
+      expect(fk.foreign_keys).toBe(1);
+      expect(jm.journal_mode.toLowerCase()).toBe('wal');
+
+      runMigrations(fileDb);
+
+      expect(() =>
+        withTransaction(fileDb, () => {
+          fileDb
+            .prepare("INSERT INTO outlets (id, name) VALUES (?, ?)")
+            .run('out-rollback', 'Outlet Uji');
+          throw new Error('force rollback');
+        }),
+      ).toThrow('force rollback');
+
+      const count = (
+        fileDb
+          .prepare('SELECT COUNT(*) as c FROM outlets WHERE id = ?')
+          .get('out-rollback') as { c: number }
+      ).c;
+      expect(count).toBe(0);
+
+      fileDb.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces UNIQUE(outlet_id, offline_client_id) and enum CHECK constraints', () => {
+    const db = openDb(':memory:');
+    runMigrations(db);
+    const { outletId } = seedDefaultOutlet(db);
+
+    db.prepare(
+      `INSERT INTO orders (id, outlet_id, order_number, offline_client_id, source, order_type, status)
+       VALUES (?, ?, ?, ?, 'POS', 'TAKEAWAY', 'DRAFT')`,
+    ).run('ord-1', outletId, '#OFF-001', 'uuid-dup-1');
+
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO orders (id, outlet_id, order_number, offline_client_id, source, order_type, status)
+           VALUES (?, ?, ?, ?, 'POS', 'TAKEAWAY', 'DRAFT')`,
+        )
+        .run('ord-2', outletId, '#OFF-002', 'uuid-dup-1'),
+    ).toThrow();
+
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO users (id, outlet_id, name, role) VALUES (?, ?, ?, ?)`,
+        )
+        .run('usr-bad', outletId, 'Invalid', 'SUPERADMIN'),
+    ).toThrow();
+
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO ingredients (id, outlet_id, sku, name, ingredient_type, base_unit, purchase_unit)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run('ing-bad', outletId, 'SKU-BAD', 'Bad', 'UNKNOWN', 'g', 'kg'),
+    ).toThrow();
+
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO ingredients (id, outlet_id, sku, name, ingredient_type, base_unit, purchase_unit, sub_recipe_yield_qty)
+           VALUES (?, ?, ?, ?, 'SUB_RECIPE', 'ml', 'ml', 0)`,
+        )
+        .run('ing-bad-yield', outletId, 'SKU-BAD-YIELD', 'Sirup Invalid'),
+    ).toThrow();
+
+    // Valid sub_recipe_yield_qty (> 0) and NULL for RAW ingredients are accepted.
+    db.prepare(
+      `INSERT INTO ingredients (id, outlet_id, sku, name, ingredient_type, base_unit, purchase_unit, sub_recipe_yield_qty)
+       VALUES (?, ?, ?, ?, 'RAW', 'g', 'kg', NULL)`,
+    ).run('ing-raw-ok', outletId, 'SKU-RAW-OK', 'Biji Kopi');
+    db.prepare(
+      `INSERT INTO ingredients (id, outlet_id, sku, name, ingredient_type, base_unit, purchase_unit, sub_recipe_yield_qty)
+       VALUES (?, ?, ?, ?, 'SUB_RECIPE', 'ml', 'ml', 1000)`,
+    ).run('ing-sub-ok', outletId, 'SKU-SUB-OK', 'Sirup Gula');
+
+    db.close();
+  });
+
+  it('seeds 1 outlet, Owner account, default tax rules (Service Charge DINE_IN only), and 3 ojol channels with zero fake menus or orders', () => {
+    const db = openDb(':memory:');
+    runMigrations(db);
+    const first = seedDefaultOutlet(db, {
+      ownerEmail: 'owner@kafe.test',
+      ownerPassword: 'password-uji-123',
+      ownerPin: '246810',
+    });
+    const second = seedDefaultOutlet(db, {
+      ownerEmail: 'owner@kafe.test',
+      ownerPassword: 'password-uji-123',
+      ownerPin: '246810',
+    });
+    expect(second.outletId).toBe(first.outletId);
+    expect(second.ownerId).toBe(first.ownerId);
+
+    const { outletId, ownerId } = first;
+    const ownerRow = db
+      .prepare(
+        'SELECT role, email, password_hash, pin_hash, is_active FROM users WHERE id = ?',
+      )
+      .get(ownerId) as {
+      role: string;
+      email: string;
+      password_hash: string;
+      pin_hash: string;
+      is_active: number;
+    };
+    expect(ownerRow.role).toBe('OWNER');
+    expect(ownerRow.email).toBe('owner@kafe.test');
+    expect(ownerRow.is_active).toBe(1);
+    expect(ownerRow.password_hash).toMatch(/^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/);
+    expect(ownerRow.pin_hash).toMatch(/^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/);
+    expect(verifySecret('password-uji-123', ownerRow.password_hash)).toBe(true);
+    expect(verifySecret('salah', ownerRow.password_hash)).toBe(false);
+    expect(verifySecret('246810', ownerRow.pin_hash)).toBe(true);
+    expect(verifySecret('000000', ownerRow.pin_hash)).toBe(false);
+
+    const taxRules = db
+      .prepare(
+        'SELECT order_type, service_charge_pct, tax_pct, tax_includes_service FROM order_type_tax_rules WHERE outlet_id = ?',
+      )
+      .all(outletId) as {
+      order_type: string;
+      service_charge_pct: number;
+      tax_pct: number;
+      tax_includes_service: number;
+    }[];
+    expect(taxRules).toHaveLength(3);
+    expect(
+      taxRules.find((r) => r.order_type === 'DINE_IN')?.service_charge_pct,
+    ).toBe(5);
+    expect(taxRules.find((r) => r.order_type === 'DINE_IN')?.tax_pct).toBe(10);
+    expect(
+      taxRules.find((r) => r.order_type === 'TAKEAWAY')?.service_charge_pct,
+    ).toBe(0);
+    expect(taxRules.find((r) => r.order_type === 'TAKEAWAY')?.tax_pct).toBe(10);
+    expect(
+      taxRules.find((r) => r.order_type === 'DELIVERY')?.service_charge_pct,
+    ).toBe(0);
+    expect(taxRules.find((r) => r.order_type === 'DELIVERY')?.tax_pct).toBe(0);
+
+    const channels = db
+      .prepare(
+        'SELECT channel_code FROM delivery_channels WHERE outlet_id = ? ORDER BY channel_code',
+      )
+      .all(outletId) as { channel_code: string }[];
+    expect(channels.map((c) => c.channel_code)).toEqual([
+      'GOFOOD',
+      'GRABFOOD',
+      'SHOPEEFOOD',
+    ]);
+
+    const productCount = (
+      db.prepare('SELECT COUNT(*) as c FROM products').get() as { c: number }
+    ).c;
+    const orderCount = (
+      db.prepare('SELECT COUNT(*) as c FROM orders').get() as { c: number }
+    ).c;
+    expect(productCount).toBe(0);
+    expect(orderCount).toBe(0);
+
+    db.close();
+  });
+
+  it('requires explicit owner password and PIN in production when no owner exists yet', () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevPassword = process.env.SEED_OWNER_PASSWORD;
+    const prevPin = process.env.SEED_OWNER_PIN;
+    const db = openDb(':memory:');
+    runMigrations(db);
+
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.SEED_OWNER_PASSWORD;
+      delete process.env.SEED_OWNER_PIN;
+
+      expect(() => seedDefaultOutlet(db)).toThrow(/SEED_OWNER_PASSWORD|SEED_OWNER_PIN/);
+
+      // Missing only PIN or only password must also fail in production.
+      process.env.SEED_OWNER_PASSWORD = 'prod-only-password';
+      expect(() => seedDefaultOutlet(db)).toThrow(/SEED_OWNER_PIN/);
+      delete process.env.SEED_OWNER_PASSWORD;
+
+      process.env.SEED_OWNER_PIN = '654321';
+      expect(() => seedDefaultOutlet(db)).toThrow(/SEED_OWNER_PASSWORD/);
+      delete process.env.SEED_OWNER_PIN;
+
+      const outletCount = (
+        db.prepare('SELECT COUNT(*) as c FROM outlets').get() as { c: number }
+      ).c;
+      const userCount = (
+        db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }
+      ).c;
+      expect(outletCount).toBe(0);
+      expect(userCount).toBe(0);
+
+      // Env vars in production allow seeding, and subsequent restarts stay idempotent without env vars.
+      process.env.SEED_OWNER_PASSWORD = 'prod-strong-password';
+      process.env.SEED_OWNER_PIN = '987654';
+      const seeded = seedDefaultOutlet(db);
+      delete process.env.SEED_OWNER_PASSWORD;
+      delete process.env.SEED_OWNER_PIN;
+
+      const restarted = seedDefaultOutlet(db);
+      expect(restarted.outletId).toBe(seeded.outletId);
+      expect(restarted.ownerId).toBe(seeded.ownerId);
+    } finally {
+      if (prevNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = prevNodeEnv;
+      }
+      if (prevPassword === undefined) {
+        delete process.env.SEED_OWNER_PASSWORD;
+      } else {
+        process.env.SEED_OWNER_PASSWORD = prevPassword;
+      }
+      if (prevPin === undefined) {
+        delete process.env.SEED_OWNER_PIN;
+      } else {
+        process.env.SEED_OWNER_PIN = prevPin;
+      }
+      db.close();
+    }
+  });
+
+  it('hashes and verifies secrets cleanly with unique salts', () => {
+    const h1 = hashSecret('123456');
+    const h2 = hashSecret('123456');
+    expect(h1).not.toBe(h2);
+    expect(h1).toMatch(/^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$/);
+    expect(verifySecret('123456', h1)).toBe(true);
+    expect(verifySecret('654321', h1)).toBe(false);
+    expect(verifySecret('123456', 'invalid-hash')).toBe(false);
+  });
+
+  it('serves GET /api/health returning { ok: true }', async () => {
+    const db = openDb(':memory:');
+    runMigrations(db);
+    const app = createApp(db);
+
+    const res = await app.request('/api/health');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+
+    db.close();
+  });
+});

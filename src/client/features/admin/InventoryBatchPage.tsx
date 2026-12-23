@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   CheckCircle,
   PencilSimple,
@@ -89,8 +90,18 @@ function getErrorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
 
+function parseInventoryTab(value: string | null): InventoryTab {
+  const match = TABS.find((tab) => tab.id === value);
+  return match ? match.id : 'ingredients';
+}
+
 export function InventoryBatchPage() {
-  const [activeTab, setActiveTab] = useState<InventoryTab>('ingredients');
+  // Deep link from the dashboard / reports "Stok Masuk" buttons: ?tab=stock-in&ingredientId=<id>
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<InventoryTab>(() =>
+    parseInventoryTab(searchParams.get('tab')),
+  );
+  const requestedStockInIngredientIdRef = useRef(searchParams.get('ingredientId')?.trim() ?? '');
   const tabRefs = useRef<Partial<Record<InventoryTab, HTMLButtonElement | null>>>({});
   const [ingredients, setIngredients] = useState<IngredientDto[]>([]);
 
@@ -228,7 +239,19 @@ export function InventoryBatchPage() {
   // Reconcile selected defaults whenever ingredients reload (handles deactivation/deletion)
   useEffect(() => {
     const nextActiveId = activeIngredients[0]?.id ?? '';
-    if (
+    // Apply the deep-linked ingredient once, as soon as the active ingredient list is loaded
+    const requestedId = requestedStockInIngredientIdRef.current;
+    if (requestedId && activeIngredients.length > 0) {
+      requestedStockInIngredientIdRef.current = '';
+      if (
+        requestedId !== stockInIngredientId &&
+        activeIngredients.some((item) => item.id === requestedId)
+      ) {
+        setStockInIngredientId(requestedId);
+      } else if (!activeIngredients.some((item) => item.id === stockInIngredientId)) {
+        setStockInIngredientId(nextActiveId);
+      }
+    } else if (
       activeIngredients.length === 0
         ? stockInIngredientId !== ''
         : !activeIngredients.some((item) => item.id === stockInIngredientId)

@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import {
   DailyDecisionDashboard,
   DailyDecisionDashboardView,
 } from '../../src/client/features/admin/DailyDecisionDashboard';
 import { ReportsPage } from '../../src/client/features/admin/ReportsPage';
 import { AdminShell } from '../../src/client/features/admin/AdminShell';
+import { InventoryBatchPage } from '../../src/client/features/admin/InventoryBatchPage';
 import type {
   FinancialSummaryDto,
+  IngredientDto,
   InventoryReportDto,
   ProductPerformanceReportDto,
   ShiftReportDto,
@@ -284,11 +286,11 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
     expect(screen.getByText(/60%/)).toBeInTheDocument();
     expect(screen.queryByText(/\+\d+%/)).not.toBeInTheDocument();
 
-    // Low stock actionable row with link to /admin/inventory
+    // Low stock actionable row links straight to the Stok Masuk tab with the ingredient preselected
     expect(screen.getByText('Susu Oat Barista')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Stok Masuk/i })).toHaveAttribute(
       'href',
-      '/admin/inventory',
+      '/admin/inventory?tab=stock-in&ingredientId=ing-1',
     );
 
     // Active shift status
@@ -491,6 +493,10 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
     expect(invTab).toHaveFocus();
     expect(screen.getByText('Sirup Gula Aren')).toBeInTheDocument();
     expect(screen.getByText('Tumpah saat steaming')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Stok Masuk/i })).toHaveAttribute(
+      'href',
+      '/admin/inventory?tab=stock-in&ingredientId=ing-1',
+    );
 
     fireEvent.keyDown(invTab, { key: 'ArrowRight' });
     const shiftTab = screen.getByRole('tab', { name: 'Riwayat Shift Kasir' });
@@ -562,6 +568,92 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
       expect(screen.getByRole('alert')).toHaveTextContent(/Laporan gagal dihitung/i);
     });
     expect(screen.getByRole('button', { name: /Muat ulang laporan/i })).toBeInTheDocument();
+  });
+});
+
+describe('Stok Masuk deep link from the dashboard into InventoryBatchPage', () => {
+  function makeIngredient(id: string, name: string, sku: string): IngredientDto {
+    return {
+      id,
+      outletId: 'outlet-1',
+      sku,
+      name,
+      ingredientType: 'RAW',
+      baseUnit: 'ml',
+      purchaseUnit: 'liter',
+      purchaseConversion: 1000,
+      currentStock: 250,
+      minStock: 1000,
+      wacCostMicros: 35000,
+      subRecipeYieldQty: null,
+      isActive: true,
+      createdAt: '2026-12-23T00:00:00.000Z',
+      updatedAt: '2026-12-23T00:00:00.000Z',
+    };
+  }
+
+  it('opens the Stok Masuk tab with the low-stock ingredient preselected from ?tab=stock-in&ingredientId=', async () => {
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/inventory/ingredients')) {
+        return Promise.resolve(
+          jsonResponse({
+            ingredients: [
+              makeIngredient('ing-0', 'Kopi Arabika', 'RAW-KOPI'),
+              makeIngredient('ing-1', 'Susu Oat Barista', 'RAW-OAT'),
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory?tab=stock-in&ingredientId=ing-1']}>
+        <Routes>
+          <Route path="/admin/inventory" element={<InventoryBatchPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const stockInTab = screen.getByRole('tab', { name: 'Stok Masuk' });
+    expect(stockInTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Daftar Bahan' })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    );
+
+    const select = await screen.findByLabelText('Pilih bahan');
+    expect(select).toHaveValue('ing-1');
+    expect(screen.getByRole('heading', { name: 'Catat Stok Masuk' })).toBeInTheDocument();
+  });
+
+  it('falls back to the Daftar Bahan tab and the first ingredient for an unknown tab or ingredient', async () => {
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/inventory/ingredients')) {
+        return Promise.resolve(
+          jsonResponse({ ingredients: [makeIngredient('ing-0', 'Kopi Arabika', 'RAW-KOPI')] }),
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory?tab=tidak-ada&ingredientId=ing-hilang']}>
+        <Routes>
+          <Route path="/admin/inventory" element={<InventoryBatchPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('tab', { name: 'Daftar Bahan' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(await screen.findByText('Kopi Arabika')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Stok Masuk' }));
+    expect(await screen.findByLabelText('Pilih bahan')).toHaveValue('ing-0');
   });
 });
 

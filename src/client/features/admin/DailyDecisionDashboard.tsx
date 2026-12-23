@@ -645,7 +645,7 @@ export function DailyDecisionDashboardView({
                     </td>
                     <td className="px-3 py-3 text-right">
                       <Link
-                        to="/admin/inventory"
+                        to={`/admin/inventory?tab=stock-in&ingredientId=${encodeURIComponent(item.id)}`}
                         className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                       >
                         Stok Masuk

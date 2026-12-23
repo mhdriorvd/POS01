@@ -624,7 +624,9 @@ describe('Stok Masuk deep link from the dashboard into InventoryBatchPage', () =
     );
 
     const select = await screen.findByLabelText('Pilih bahan');
-    expect(select).toHaveValue('ing-1');
+    // The select first renders with the default first option; the reconcile effect
+    // then applies the deep-linked ingredient, so wait for it instead of asserting once.
+    await waitFor(() => expect(select).toHaveValue('ing-1'));
     expect(screen.getByRole('heading', { name: 'Catat Stok Masuk' })).toBeInTheDocument();
   });
 

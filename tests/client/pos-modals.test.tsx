@@ -14,6 +14,7 @@ import { TablePickerModal } from '../../src/client/features/pos/TablePickerModal
 import { VariantComboModal } from '../../src/client/features/pos/VariantComboModal';
 import { VoidRefundModal } from '../../src/client/features/pos/VoidRefundModal';
 import type { NormalizedPosProduct } from '../../src/client/features/pos/CatalogPanel';
+import type { AndroidHardwareBridge } from '../../src/client/lib/hardware/androidBridge';
 import {
   ApiError,
   authApi,
@@ -1051,6 +1052,88 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(pending[0].payments).toEqual([
       { method: 'CASH', amountRp: 32340, tenderRp: 50000, cashReceivedRp: 50000 },
     ]);
+  });
+
+  it('prints offline combo components on separate Bar and Dapur backup tickets, each tagged with the combo', async () => {
+    const printRaw = vi.fn<(macAddress: string, base64Bytes: string) => Promise<void>>()
+      .mockResolvedValue(undefined);
+    const nativeBridge: AndroidHardwareBridge = {
+      isNativeAndroid: () => true,
+      enableKioskMode: vi.fn().mockResolvedValue(undefined),
+      disableKioskMode: vi.fn().mockResolvedValue(undefined),
+      listPairedBluetoothPrinters: vi.fn().mockResolvedValue([]),
+      printEscPosRaw: printRaw,
+    };
+
+    render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={{
+            categories: [{ id: 'c1', name: 'Kopi', sortOrder: 1 }],
+            products: [sampleDrinkProduct, sampleSnackProduct, sampleComboProduct],
+            deliveryChannels: [],
+            taxRules: {
+              DINE_IN: { serviceChargePct: 5, taxPct: 10, taxIncludesService: true },
+              TAKEAWAY: { serviceChargePct: 0, taxPct: 10, taxIncludesService: true },
+              DELIVERY: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+            },
+          }}
+          activeShift={sampleActiveShift}
+          shiftSummary={sampleShiftSummary}
+          initialTables={sampleTables}
+          isOnlineOverride={false}
+          outletName="Kopi Nusantara"
+          hardwareBridge={nativeBridge}
+          printerConfig={{
+            paperWidth: 58,
+            receipt: { enabled: true, macAddress: 'AA:BB:CC:DD:EE:01', name: 'Kasir' },
+            bar: { enabled: true, macAddress: 'AA:BB:CC:DD:EE:02', name: 'Bar', relayMode: 'POS' },
+            kitchen: {
+              enabled: true,
+              macAddress: 'AA:BB:CC:DD:EE:03',
+              name: 'Dapur',
+              relayMode: 'POS',
+            },
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Paket Pagi/i }));
+    const comboDialog = screen.getByRole('dialog');
+    fireEvent.click(within(comboDialog).getByRole('button', { name: /Soy Milk/i }));
+    fireEvent.click(within(comboDialog).getByRole('button', { name: /Tambah ke keranjang/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp78\.540/i }));
+    const checkoutDialog = screen.getByRole('dialog');
+    fireEvent.click(within(checkoutDialog).getByRole('button', { name: 'Rp100.000' }));
+    fireEvent.click(within(checkoutDialog).getByRole('button', { name: /Selesaikan pembayaran/i }));
+
+    expect(await screen.findByText('#OFF-001')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(printRaw).toHaveBeenCalledTimes(3);
+    });
+
+    const decodeCall = (mac: string): string => {
+      const call = printRaw.mock.calls.find((c) => c[0] === mac);
+      expect(call).toBeDefined();
+      return Buffer.from(call![1], 'base64').toString('latin1');
+    };
+    const barText = decodeCall('AA:BB:CC:DD:EE:02');
+    const kitchenText = decodeCall('AA:BB:CC:DD:EE:03');
+
+    expect(barText).toContain('BAR MINUMAN');
+    expect(barText).toContain('#OFF-001');
+    expect(barText).toContain('[Paket Pagi]');
+    expect(barText).toContain('2x Caffe Latte');
+    expect(barText).toContain('Soy Milk');
+    expect(barText).not.toContain('Roti Bakar');
+
+    expect(kitchenText).toContain('DAPUR MAKANAN');
+    expect(kitchenText).toContain('#OFF-001');
+    expect(kitchenText).toContain('[Paket Pagi]');
+    expect(kitchenText).toContain('1x Roti Bakar');
+    expect(kitchenText).not.toContain('Caffe Latte');
   });
 
   it('closes Riwayat transaksi before opening VoidRefundModal and restores it on Escape', async () => {

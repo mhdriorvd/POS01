@@ -25,15 +25,73 @@ const ORDER_TYPE_LABELS: Record<OrderType, string> = {
   DELIVERY: 'Antar',
 };
 
+export interface OfflineComboComponentPrintItem {
+  componentProductId?: string;
+  componentName: string;
+  variantLabels: string[];
+  /** Component's own station, resolved from the catalog (see resolveOfflineComboComponentStations). */
+  station?: Station;
+  /** Units of this component inside one combo (combo_items.quantity). */
+  qtyPerCombo?: number;
+}
+
 export interface OfflineCartPrintItem {
+  productId?: string | null;
   name: string;
   station: Station;
   qty: number;
   unitPriceRp: number;
   variantsDeltaRp: number;
   selectedVariants: { name: string }[];
-  comboSelections: { componentName: string; variantLabels: string[] }[];
+  comboSelections: OfflineComboComponentPrintItem[];
   notes: string;
+}
+
+/** Minimal catalog shape needed to route offline combo components to their stations. */
+export interface ComboStationCatalogProduct {
+  station: Station;
+  comboItems: { productId: string; componentStation: Station; qty: number }[];
+}
+
+/**
+ * Same shape as the server KDS view (`kdsService.formatComboTag`): "Paket <name>", or the name as-is
+ * when it already starts with "Paket". The ESC/POS builder wraps it once as "[Paket ...]".
+ */
+export function formatStationComboTag(comboName: string | null | undefined): string | null {
+  const trimmed = typeof comboName === 'string' ? comboName.trim() : '';
+  if (!trimmed) return null;
+  return /^paket\b/i.test(trimmed) ? trimmed : `Paket ${trimmed}`;
+}
+
+/**
+ * Offline cart combo components carry no station. Resolve each component's station (and its
+ * per-combo quantity) from catalog product data by componentProductId, the way the server
+ * expands combos (`products.station`, `combo_items.quantity`).
+ */
+export function resolveOfflineComboComponentStations(
+  items: OfflineCartPrintItem[],
+  productsById: ReadonlyMap<string, ComboStationCatalogProduct>,
+): OfflineCartPrintItem[] {
+  return items.map((item) => {
+    if (item.comboSelections.length === 0) return item;
+    const comboProduct = item.productId ? productsById.get(item.productId) : undefined;
+    return {
+      ...item,
+      comboSelections: item.comboSelections.map((selection) => {
+        const comboItem = selection.componentProductId
+          ? comboProduct?.comboItems.find((ci) => ci.productId === selection.componentProductId)
+          : undefined;
+        const componentProduct = selection.componentProductId
+          ? productsById.get(selection.componentProductId)
+          : undefined;
+        return {
+          ...selection,
+          station: componentProduct?.station ?? comboItem?.componentStation ?? 'NONE',
+          qtyPerCombo: comboItem?.qty ?? 1,
+        };
+      }),
+    };
+  });
 }
 
 export interface OfflinePaymentPrintInput {
@@ -232,9 +290,10 @@ export function buildStationTicketsFromOrder(
       customerName: order.customerName.trim() || undefined,
       orderNote: order.notes.trim() || undefined,
       items: ticket.items.map<StationTicketItem>((it) => ({
-        name: it.displayName || it.productName,
+        // displayName already embeds "[Paket X]"; print the plain name and the tag once
+        name: it.productName || it.displayName,
         qty: it.qty,
-        comboTag: it.comboParentName ? `Paket: ${it.comboParentName}` : null,
+        comboTag: formatStationComboTag(it.comboParentName),
         details: it.variants.length > 0 ? it.variants : undefined,
         note: it.notes.trim() || undefined,
       })),
@@ -277,23 +336,38 @@ export function buildStationTicketsFromOffline(params: {
   items: OfflineCartPrintItem[];
 }): StationTicketPrintData[] {
   const byStation = new Map<'BAR' | 'KITCHEN', StationTicketItem[]>();
+  const pushToStation = (station: Station | undefined, ticketItem: StationTicketItem) => {
+    if (station !== 'BAR' && station !== 'KITCHEN') return;
+    const list = byStation.get(station) ?? [];
+    list.push(ticketItem);
+    byStation.set(station, list);
+  };
+
   for (const item of params.items) {
-    if (item.station !== 'BAR' && item.station !== 'KITCHEN') continue;
-    const list = byStation.get(item.station) ?? [];
+    if (item.comboSelections.length > 0) {
+      // Match the online server path: the combo parent is not printed; each component goes to
+      // its own station (NONE skipped), tagged with the combo name.
+      const comboTag = formatStationComboTag(item.name);
+      for (const component of item.comboSelections) {
+        pushToStation(component.station, {
+          name: component.componentName,
+          qty: item.qty * (component.qtyPerCombo ?? 1),
+          comboTag,
+          details: component.variantLabels.length > 0 ? [...component.variantLabels] : undefined,
+          note: undefined,
+        });
+      }
+      continue;
+    }
+
     const details: string[] = [];
     for (const v of item.selectedVariants) details.push(v.name);
-    for (const combo of item.comboSelections) {
-      const varSuffix =
-        combo.variantLabels.length > 0 ? ` (${combo.variantLabels.join(', ')})` : '';
-      details.push(`${combo.componentName}${varSuffix}`);
-    }
-    list.push({
+    pushToStation(item.station, {
       name: item.name,
       qty: item.qty,
       details: details.length > 0 ? details : undefined,
       note: item.notes.trim() || undefined,
     });
-    byStation.set(item.station, list);
   }
 
   const locationLabel = resolveLocationLabel(

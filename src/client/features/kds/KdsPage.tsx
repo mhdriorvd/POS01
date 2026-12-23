@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowsClockwise,
   CashRegister,
+  Printer,
   ShieldCheck,
   SignOut,
   SpeakerHigh,
@@ -27,10 +28,13 @@ import {
   type AndroidHardwareBridge,
 } from '../../lib/hardware/androidBridge';
 import { PrintErrorToast } from '../../lib/hardware/PrintErrorToast';
+import { PrinterModal } from '../../lib/hardware/PrinterModal';
 import {
   createPrintQueue,
   enqueueKdsRelayTicketPrint,
   loadDevicePrinterConfig,
+  normalizePrinterConfig,
+  saveDevicePrinterConfig,
   type PrinterConfig,
   type PrintJobFailure,
 } from '../../lib/hardware/printQueue';
@@ -115,6 +119,16 @@ export function KdsPage({
     }
   }, [printerConfig]);
 
+  const [printerModalOpen, setPrinterModalOpen] = useState(false);
+  const handleSavePrinterConfig = useCallback((next: PrinterConfig) => {
+    // Same device config as the POS PrinterModal; relay picks it up without a reload
+    saveDevicePrinterConfig(next);
+    const normalized = normalizePrinterConfig(next);
+    activePrinterConfigRef.current = normalized;
+    printerConfigLoadedRef.current = true;
+    setLoadedPrinterConfig(normalized);
+  }, []);
+
   const printQueue = useMemo(() => createPrintQueue(activeBridge), [activeBridge]);
   const [failedPrintJobs, setFailedPrintJobs] = useState<PrintJobFailure[]>([]);
   useEffect(() => {
@@ -154,7 +168,7 @@ export function KdsPage({
   }, []);
 
   const drainPendingRelayFromTickets = useCallback(
-    (ticketList: KdsTicketViewDto[], queriedStation?: 'ALL' | 'BAR' | 'KITCHEN') => {
+    (ticketList: KdsTicketViewDto[], requestSnapshotIds?: ReadonlySet<string>) => {
       if (
         !activeBridge.isNativeAndroid() ||
         !printerConfigLoadedRef.current ||
@@ -177,11 +191,12 @@ export function KdsPage({
         );
       }
 
-      if (queriedStation) {
-        for (const [ticketId, station] of pendingRelayTicketIdsRef.current.entries()) {
-          if (queriedStation === 'ALL' || station === queriedStation) {
-            pendingRelayTicketIdsRef.current.delete(ticketId);
-          }
+      // Only IDs that were already pending (and in the queried station scope) when the request
+      // started are confirmed absent by this response. IDs announced while it was in flight stay
+      // pending for the queued refetch.
+      if (requestSnapshotIds) {
+        for (const ticketId of requestSnapshotIds) {
+          pendingRelayTicketIdsRef.current.delete(ticketId);
         }
       }
     },
@@ -215,6 +230,14 @@ export function KdsPage({
         }
       }
 
+      // Snapshot the pending IDs this request can resolve, taken before it is sent
+      const requestSnapshotIds = new Set<string>();
+      for (const [ticketId, station] of pendingRelayTicketIdsRef.current.entries()) {
+        if (queryStation === 'ALL' || station === queryStation) {
+          requestSnapshotIds.add(ticketId);
+        }
+      }
+
       relayFetchInFlightRef.current = true;
       try {
         const res = await kdsApi.listTickets({
@@ -222,7 +245,7 @@ export function KdsPage({
           status: 'ACTIVE',
         });
         if (!isMountedRef.current) return;
-        drainPendingRelayFromTickets(res.tickets, queryStation);
+        drainPendingRelayFromTickets(res.tickets, requestSnapshotIds);
       } catch {
         // Biarkan pendingRelayTicketIdsRef tetap ada untuk dicoba saat penyegaran berikutnya
       } finally {
@@ -534,6 +557,15 @@ export function KdsPage({
 
             <Button
               variant="secondary"
+              aria-haspopup="dialog"
+              onClick={() => setPrinterModalOpen(true)}
+            >
+              <Printer size={18} weight="regular" aria-hidden="true" />
+              <span>Printer Bluetooth</span>
+            </Button>
+
+            <Button
+              variant="secondary"
               disabled={loading}
               onClick={() => void loadTickets()}
             >
@@ -669,6 +701,24 @@ export function KdsPage({
         )}
       </main>
 
+      <PrinterModal
+        mode="stations"
+        open={printerModalOpen}
+        onClose={() => setPrinterModalOpen(false)}
+        bridge={activeBridge}
+        printQueue={printQueue}
+        config={activePrinterConfig}
+        failedJobs={failedPrintJobs}
+        outletName={outletName}
+        onSaveConfig={handleSavePrinterConfig}
+        onRetryJob={(jobId) => {
+          void printQueue.retryJob(jobId);
+        }}
+        onDismissJob={(jobId) => {
+          printQueue.dismissFailedJob(jobId);
+        }}
+      />
+
       <PrintErrorToast
         failedJobs={failedPrintJobs}
         onRetry={(jobId) => {
@@ -676,6 +726,9 @@ export function KdsPage({
         }}
         onDismiss={(jobId) => {
           printQueue.dismissFailedJob(jobId);
+        }}
+        onDismissAll={() => {
+          printQueue.dismissAllFailedJobs();
         }}
       />
     </div>

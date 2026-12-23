@@ -58,6 +58,7 @@ import {
   buildReceiptPrintDataFromOrder,
   buildStationTicketsFromOffline,
   buildStationTicketsFromOrder,
+  resolveOfflineComboComponentStations,
 } from '../../lib/hardware/receiptFormat';
 import { useChimePreference } from '../../lib/chime';
 import { formatRupiah } from '../../lib/format';
@@ -1067,7 +1068,9 @@ export function PosWorkspace({
             tableLabel: orderType === 'DINE_IN' ? (selectedTable?.label ?? null) : null,
             customerName: customerName.trim(),
             orderNotes: orderNotes.trim(),
-            items: cartItems,
+            // Offline combo components carry no station: resolve them from the catalog so
+            // Bar/Dapur still get their backup tickets (PRD G3 + G5).
+            items: resolveOfflineComboComponentStations(cartItems, productsById),
           });
           if (activeBridge.isNativeAndroid()) {
             void enqueuePosPaidOrderPrint(
@@ -1176,6 +1179,7 @@ export function PosWorkspace({
       outletName,
       outletPhone,
       printQueue,
+      productsById,
       resetCartState,
       selectedTable?.id,
       selectedTable?.label,
@@ -2005,6 +2009,9 @@ export function PosWorkspace({
         }}
         onDismiss={(jobId) => {
           printQueue.dismissFailedJob(jobId);
+        }}
+        onDismissAll={() => {
+          printQueue.dismissAllFailedJobs();
         }}
       />
     </div>

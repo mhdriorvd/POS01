@@ -148,6 +148,7 @@ export interface PrintQueue {
   drain(): Promise<void>;
   retryJob(jobId: string): Promise<boolean>;
   dismissFailedJob(jobId: string): void;
+  dismissAllFailedJobs(): void;
   getFailedJobs(): PrintJobFailure[];
   getPendingCount(): number;
   subscribe(listener: () => void): () => void;
@@ -284,6 +285,13 @@ export function createPrintQueue(
 
     dismissFailedJob(jobId: string): void {
       if (failedJobs.delete(jobId)) {
+        notify();
+      }
+    },
+
+    dismissAllFailedJobs(): void {
+      if (failedJobs.size > 0) {
+        failedJobs.clear();
         notify();
       }
     },

@@ -20,6 +20,12 @@ import type {
   StationRelayMode,
 } from './printQueue';
 
+/**
+ * `full`: cashier tablet (receipt + Bar + Dapur). `stations`: dedicated KDS relay tablet, only the
+ * Bar and Dapur printers with their relay mode; the customer receipt is left untouched on save.
+ */
+export type PrinterModalMode = 'full' | 'stations';
+
 export interface PrinterModalProps {
   open: boolean;
   onClose: () => void;
@@ -31,6 +37,7 @@ export interface PrinterModalProps {
   onSaveConfig: (next: PrinterConfig) => void;
   onRetryJob: (jobId: string) => void;
   onDismissJob: (jobId: string) => void;
+  mode?: PrinterModalMode;
 }
 
 type StationTargetKey = 'receipt' | 'bar' | 'kitchen';
@@ -52,8 +59,10 @@ export function PrinterModal({
   onSaveConfig,
   onRetryJob,
   onDismissJob,
+  mode = 'full',
 }: PrinterModalProps) {
   const isNative = bridge.isNativeAndroid();
+  const stationsOnly = mode === 'stations';
   const [draft, setDraft] = useState<PrinterConfig>(config);
   const [pairedPrinters, setPairedPrinters] = useState<PairedBluetoothPrinter[]>([]);
   const [scanning, setScanning] = useState(false);
@@ -336,10 +345,12 @@ export function PrinterModal({
           <Button variant="secondary" onClick={onClose}>
             Tutup
           </Button>
-          <Button variant="secondary" onClick={() => void handleTestPrint()}>
-            <Printer size={18} weight="regular" aria-hidden="true" />
-            <span>Tes cetak kasir</span>
-          </Button>
+          {stationsOnly ? null : (
+            <Button variant="secondary" onClick={() => void handleTestPrint()}>
+              <Printer size={18} weight="regular" aria-hidden="true" />
+              <span>Tes cetak kasir</span>
+            </Button>
+          )}
           <Button variant="primary" onClick={handleSave}>
             Simpan pengaturan
           </Button>
@@ -421,7 +432,15 @@ export function PrinterModal({
           </Button>
         </div>
 
-        {renderEndpointSection('receipt')}
+        {stationsOnly ? (
+          <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+            Tablet KDS ini hanya mencetak tiket Bar dan Dapur. Pilih printer yang dekat dengan
+            tablet ini, lalu pilih Relay Tablet KDS. Atur stasiun yang sama ke Relay Tablet KDS
+            juga di tablet kasir agar tiket tidak tercetak dua kali.
+          </p>
+        ) : (
+          renderEndpointSection('receipt')
+        )}
         {renderEndpointSection('bar')}
         {renderEndpointSection('kitchen')}
 

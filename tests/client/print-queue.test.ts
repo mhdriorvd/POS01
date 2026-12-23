@@ -18,7 +18,18 @@ import {
   normalizePrinterConfig,
   saveDevicePrinterConfig,
   type PrinterConfig,
+  type PrintJobFailure,
 } from '../../src/client/lib/hardware/printQueue';
+import { PrintErrorToast } from '../../src/client/lib/hardware/PrintErrorToast';
+import {
+  buildStationTicketsFromOffline,
+  buildStationTicketsFromOrder,
+  resolveOfflineComboComponentStations,
+} from '../../src/client/lib/hardware/receiptFormat';
+import {
+  buildStationTicketEscPos,
+  type StationTicketPrintData,
+} from '../../src/shared/escpos';
 import { PosWorkspace } from '../../src/client/features/pos/PosPage';
 import { KdsPage } from '../../src/client/features/kds/KdsPage';
 import {
@@ -26,6 +37,7 @@ import {
   ordersApi,
   settingsApi,
   type KdsTicketViewDto,
+  type OrderRecordDto,
   type PaidOrderResultDto,
   type PublicUserDto,
   type ShiftDto,
@@ -243,6 +255,27 @@ describe('Non-blocking Bluetooth print queue (RF-4.3)', () => {
     unsub();
   });
 
+  it('dismisses every failed job at once with dismissAllFailedJobs and notifies subscribers once', async () => {
+    const printRaw = vi.fn().mockRejectedValue(new Error('BLUETOOTH_DISCONNECTED'));
+    const queue = createPrintQueue({ printEscPosRaw: printRaw });
+    await queue.enqueue({ label: 'Tiket Bar #1', macAddress: 'AA:BB:CC:DD:EE:02', base64Bytes: 'G0A=' });
+    await queue.enqueue({ label: 'Tiket Bar #2', macAddress: 'AA:BB:CC:DD:EE:02', base64Bytes: 'G0A=' });
+    await queue.enqueue({ label: 'Struk #3', macAddress: 'AA:BB:CC:DD:EE:01', base64Bytes: 'G0A=' });
+    await queue.drain();
+    expect(queue.getFailedJobs()).toHaveLength(3);
+
+    const listener = vi.fn();
+    const unsub = queue.subscribe(listener);
+    queue.dismissAllFailedJobs();
+    expect(queue.getFailedJobs()).toHaveLength(0);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // Nothing left: a second call does not notify again
+    queue.dismissAllFailedJobs();
+    expect(listener).toHaveBeenCalledTimes(1);
+    unsub();
+  });
+
   it('keeps a PRINTER_PAPER_OUT rejection from the native plugin retryable, never throws, and does not block other printers', async () => {
     expect(PRINTER_PAPER_OUT_CODE).toBe('PRINTER_PAPER_OUT');
     const paperOutMessage = 'Kertas printer habis. Isi ulang kertas lalu tekan Coba cetak ulang.';
@@ -303,6 +336,76 @@ describe('Non-blocking Bluetooth print queue (RF-4.3)', () => {
       macAddress: 'AA:BB:CC:DD:EE:01',
       base64Bytes: 'G0A=',
     });
+  });
+});
+
+describe('PrintErrorToast placement and Tutup semua', () => {
+  function makeFailure(index: number): PrintJobFailure {
+    return {
+      jobId: `print-${index}`,
+      label: `Tiket Bar POS-00${index}`,
+      macAddress: 'AA:BB:CC:DD:EE:02',
+      base64Bytes: 'G0A=',
+      target: 'BAR',
+      error: 'BLUETOOTH_DISCONNECTED',
+      failedAt: '2026-12-23T03:00:00.000Z',
+      attempts: 1,
+    };
+  }
+
+  it('sits at the top-left of the viewport, away from the cart footer (Bayar) and KDS ticket actions, and stays non-blocking', () => {
+    render(
+      createElement(PrintErrorToast, {
+        failedJobs: [makeFailure(1)],
+        onRetry: vi.fn(),
+        onDismiss: vi.fn(),
+        onDismissAll: vi.fn(),
+      }),
+    );
+
+    const alert = screen.getByRole('alert');
+    const classes = alert.className.split(/\s+/);
+    expect(classes).toContain('fixed');
+    expect(classes).toContain('left-4');
+    expect(classes).toContain('top-[calc(12px+env(safe-area-inset-top))]');
+    // Never anchored to the bottom or the right edge, where the POS cart footer and the
+    // bottom-right KDS ticket card's action buttons live at 1280x800 landscape
+    expect(classes.some((c) => /^(bottom|right|inset|inset-x|inset-y)-/.test(c))).toBe(false);
+    // Non-blocking: no overlay or modal semantics, no focus trap
+    expect(alert).not.toHaveAttribute('aria-modal');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(document.body);
+
+    // A single failure has no Tutup semua; retry and dismiss stay >= 48px
+    expect(screen.queryByRole('button', { name: 'Tutup semua' })).not.toBeInTheDocument();
+    for (const button of within(alert).getAllByRole('button')) {
+      expect(button.className).toContain('min-h-[48px]');
+    }
+  });
+
+  it('shows Tutup semua when more than one failed job is queued and calls onDismissAll', () => {
+    const onDismiss = vi.fn();
+    const onDismissAll = vi.fn();
+    const onRetry = vi.fn();
+    render(
+      createElement(PrintErrorToast, {
+        failedJobs: [makeFailure(1), makeFailure(2), makeFailure(3)],
+        onRetry,
+        onDismiss,
+        onDismissAll,
+      }),
+    );
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Gagal mencetak: Tiket Bar POS-003 (+2 antrean lain)');
+    const dismissAll = within(alert).getByRole('button', { name: 'Tutup semua' });
+    expect(dismissAll.className).toContain('min-h-[48px]');
+    expect(within(alert).getByRole('button', { name: 'Coba cetak ulang' })).toBeInTheDocument();
+
+    fireEvent.click(dismissAll);
+    expect(onDismissAll).toHaveBeenCalledTimes(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(onRetry).not.toHaveBeenCalled();
   });
 });
 
@@ -451,6 +554,201 @@ describe('Printer config & station routing', () => {
     expect(duplicateKitchen).toBeNull();
     expect(printRaw).toHaveBeenCalledTimes(1);
     expect(printRaw.mock.calls[0][0]).toBe('AA:BB:CC:DD:EE:03');
+  });
+});
+
+describe('Station ticket builders: combo tag and offline combo routing', () => {
+  function decodeTicket(ticket: StationTicketPrintData): string {
+    return new TextDecoder('latin1').decode(buildStationTicketEscPos(ticket, 58));
+  }
+
+  function makeOrderRecord(overrides: Partial<OrderRecordDto> = {}): OrderRecordDto {
+    return {
+      id: 'ord-combo',
+      outletId: 'outlet-1',
+      orderNumber: 'POS-200',
+      offlineClientId: null,
+      source: 'POS',
+      orderType: 'DINE_IN',
+      deliveryChannel: null,
+      externalOrderRef: null,
+      tableId: null,
+      shiftId: 'shift-1',
+      cashierId: 'u-1',
+      customerName: '',
+      queueNumber: null,
+      status: 'PAID',
+      subtotalRp: 60000,
+      discountRp: 0,
+      couponId: null,
+      serviceChargePct: 0,
+      serviceChargeRp: 0,
+      taxPct: 0,
+      taxRp: 0,
+      totalRp: 60000,
+      platformCommissionPct: 0,
+      platformCommissionRp: 0,
+      notes: '',
+      paidAt: '2026-12-23T03:00:00.000Z',
+      completedAt: null,
+      createdAt: '2026-12-23T03:00:00.000Z',
+      updatedAt: '2026-12-23T03:00:00.000Z',
+      items: [],
+      payments: [],
+      refund: null,
+      ...overrides,
+    };
+  }
+
+  it('prints the combo tag once on POS-printed online station tickets, same shape as the KDS relay', () => {
+    const tickets = buildStationTicketsFromOrder(
+      makeOrderRecord(),
+      [
+        {
+          id: 'kds-bar-200',
+          outletId: 'outlet-1',
+          orderId: 'ord-combo',
+          station: 'BAR',
+          kdsStatus: 'QUEUED',
+          items: [
+            {
+              orderItemId: 'oi-2',
+              productName: 'Caffe Latte',
+              displayName: 'Caffe Latte [Paket Paket Pagi]',
+              comboParentName: 'Paket Pagi',
+              qty: 2,
+              variants: ['Soy Milk'],
+              notes: '',
+            },
+            {
+              orderItemId: 'oi-4',
+              productName: 'Es Teh',
+              displayName: 'Es Teh [Paket Hemat]',
+              comboParentName: 'Hemat',
+              qty: 1,
+              variants: [],
+              notes: '',
+            },
+            {
+              orderItemId: 'oi-5',
+              productName: 'Americano',
+              displayName: 'Americano',
+              comboParentName: null,
+              qty: 1,
+              variants: [],
+              notes: '',
+            },
+          ],
+          startedAt: null,
+          readyAt: null,
+          createdAt: '2026-12-23T03:00:00.000Z',
+          updatedAt: '2026-12-23T03:00:00.000Z',
+        },
+      ],
+      'Meja 01',
+    );
+
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0].items).toEqual([
+      { name: 'Caffe Latte', qty: 2, comboTag: 'Paket Pagi', details: ['Soy Milk'], note: undefined },
+      { name: 'Es Teh', qty: 1, comboTag: 'Paket Hemat', details: undefined, note: undefined },
+      { name: 'Americano', qty: 1, comboTag: null, details: undefined, note: undefined },
+    ]);
+
+    const text = decodeTicket(tickets[0]);
+    expect(text.match(/Paket Pagi/g)).toHaveLength(1);
+    expect(text.match(/Paket Hemat/g)).toHaveLength(1);
+    expect(text).toContain('[Paket Pagi]');
+    expect(text).toContain('[Paket Hemat]');
+    expect(text).not.toContain('Paket:');
+    expect(text).toContain('2x Caffe Latte');
+  });
+
+  it('splits an offline combo into one BAR and one KITCHEN ticket using catalog stations, each tagged with the combo', () => {
+    const productsById = new Map([
+      [
+        'p-combo',
+        {
+          station: 'BAR' as const,
+          comboItems: [
+            { productId: 'p-latte', componentStation: 'BAR' as const, qty: 2 },
+            { productId: 'p-roti', componentStation: 'KITCHEN' as const, qty: 1 },
+            { productId: 'p-sedotan', componentStation: 'NONE' as const, qty: 1 },
+          ],
+        },
+      ],
+      ['p-latte', { station: 'BAR' as const, comboItems: [] }],
+      ['p-roti', { station: 'KITCHEN' as const, comboItems: [] }],
+      ['p-sedotan', { station: 'NONE' as const, comboItems: [] }],
+    ]);
+
+    const items = resolveOfflineComboComponentStations(
+      [
+        {
+          productId: 'p-combo',
+          name: 'Paket Pagi',
+          // The combo's own station must not decide routing of its components
+          station: 'BAR',
+          qty: 1,
+          unitPriceRp: 60000,
+          variantsDeltaRp: 4000,
+          selectedVariants: [],
+          comboSelections: [
+            {
+              componentProductId: 'p-latte',
+              componentName: 'Caffe Latte',
+              variantLabels: ['Soy Milk'],
+            },
+            { componentProductId: 'p-roti', componentName: 'Roti Bakar', variantLabels: [] },
+            { componentProductId: 'p-sedotan', componentName: 'Sedotan', variantLabels: [] },
+          ],
+          notes: '',
+        },
+        {
+          productId: 'p-latte',
+          name: 'Caffe Latte',
+          station: 'BAR',
+          qty: 1,
+          unitPriceRp: 28000,
+          variantsDeltaRp: 0,
+          selectedVariants: [{ name: 'Fresh Milk' }],
+          comboSelections: [],
+          notes: 'Less Sugar',
+        },
+      ],
+      productsById,
+    );
+
+    const tickets = buildStationTicketsFromOffline({
+      orderNumber: '#OFF-007',
+      createdAt: '2026-12-23T03:00:00.000Z',
+      orderType: 'DINE_IN',
+      tableLabel: 'Meja 03',
+      items,
+    });
+
+    expect(tickets.map((t) => t.station)).toEqual(['BAR', 'KITCHEN']);
+    const bar = tickets[0];
+    const kitchen = tickets[1];
+    expect(bar.items).toEqual([
+      { name: 'Caffe Latte', qty: 2, comboTag: 'Paket Pagi', details: ['Soy Milk'], note: undefined },
+      { name: 'Caffe Latte', qty: 1, details: ['Fresh Milk'], note: 'Less Sugar' },
+    ]);
+    expect(kitchen.items).toEqual([
+      { name: 'Roti Bakar', qty: 1, comboTag: 'Paket Pagi', details: undefined, note: undefined },
+    ]);
+
+    const barText = decodeTicket(bar);
+    const kitchenText = decodeTicket(kitchen);
+    expect(barText).toContain('[Paket Pagi]');
+    expect(barText.match(/Paket Pagi/g)).toHaveLength(1);
+    expect(barText).toContain('2x Caffe Latte');
+    expect(barText).not.toContain('Roti Bakar');
+    expect(barText).not.toContain('Sedotan');
+    expect(kitchenText).toContain('[Paket Pagi]');
+    expect(kitchenText).toContain('1x Roti Bakar');
+    expect(kitchenText).not.toContain('Caffe Latte');
+    expect(kitchenText).not.toContain('Sedotan');
   });
 });
 
@@ -728,6 +1026,9 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(/Struk POS-099/i);
     expect(alert).toHaveTextContent(/BLUETOOTH_DISCONNECTED/i);
+    // Top-left placement keeps the cart footer (Bayar) uncovered
+    expect(alert).toHaveClass('fixed', 'left-4', 'top-[calc(12px+env(safe-area-inset-top))]');
+    expect(alert.className).not.toMatch(/(^|\s)(bottom|right)-/);
 
     fireEvent.click(within(alert).getByRole('button', { name: 'Coba cetak ulang' }));
     await waitFor(() => {
@@ -969,6 +1270,227 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     ]);
   });
 
+  it('lets a KITCHEN user configure relay printing from /kds in a station-only Printer Bluetooth modal, picked up without reload', async () => {
+    const kitchenTicket: KdsTicketViewDto = {
+      id: 'kds-kit-relay',
+      outletId: 'outlet-1',
+      orderId: 'ord-500',
+      orderNumber: 'POS-500',
+      source: 'POS',
+      orderType: 'DINE_IN',
+      deliveryChannel: null,
+      externalOrderRef: null,
+      locationLabel: 'Meja 09',
+      station: 'KITCHEN',
+      status: 'QUEUED',
+      orderStatus: 'PAID',
+      createdAt: '2026-12-23T03:00:00.000Z',
+      startedAt: null,
+      readyAt: null,
+      updatedAt: '2026-12-23T03:00:00.000Z',
+      items: [
+        {
+          orderItemId: 'oi-500',
+          name: 'Ayam Geprek',
+          qty: 1,
+          comboTag: null,
+          variants: [],
+          variantsText: '',
+          note: '',
+        },
+      ],
+    };
+    let visible: KdsTicketViewDto[] = [];
+    vi.spyOn(kdsApi, 'listTickets').mockImplementation(() =>
+      Promise.resolve({ tickets: visible, slaWarnMinutes: 10, slaCriticalMinutes: 15 }),
+    );
+    const printRaw = vi.fn().mockResolvedValue(undefined);
+    const bridge = makeFakeNativeBridge(printRaw);
+    const kitchenUser: PublicUserDto = {
+      id: 'u-kit',
+      outlet_id: 'outlet-1',
+      name: 'Sari',
+      email: null,
+      role: 'KITCHEN',
+      is_active: true,
+      has_pin: true,
+      created_at: '2026-12-23T00:00:00.000Z',
+      updated_at: '2026-12-23T00:00:00.000Z',
+    };
+
+    // No printerConfig prop: the page uses the device config like on a real relay tablet
+    render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(KdsPage, {
+          currentUser: kitchenUser,
+          outletName: 'Kopi Nusantara',
+          onLogout: () => undefined,
+          hardwareBridge: bridge,
+        }),
+      ),
+    );
+
+    expect(
+      await screen.findByText('Semua pesanan di stasiun Dapur Makanan sudah selesai.'),
+    ).toBeInTheDocument();
+
+    const openButton = screen.getByRole('button', { name: 'Printer Bluetooth' });
+    expect(openButton.className).toContain('min-h-[48px]');
+    fireEvent.click(openButton);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByRole('heading', { name: /Pengaturan printer Bluetooth/i }),
+    ).toBeInTheDocument();
+    // Station-only: no customer receipt section and no receipt test print
+    expect(within(dialog).queryByRole('heading', { name: 'Printer Struk Kasir' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /Tes cetak kasir/i })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: 'Printer Bar Minuman' })).toBeInTheDocument();
+    const kitchenSection = within(dialog)
+      .getByRole('heading', { name: 'Printer Dapur Makanan' })
+      .closest('section') as HTMLElement;
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Cari printer terpasang/i }));
+    const pairedSelect = await within(kitchenSection).findByLabelText('Pilih printer terpasang');
+    fireEvent.change(pairedSelect, { target: { value: 'AA:BB:CC:DD:EE:02' } });
+    fireEvent.click(within(kitchenSection).getByRole('button', { name: 'Relay Tablet KDS' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Simpan pengaturan' }));
+
+    const saved = loadDevicePrinterConfig();
+    expect(saved.kitchen).toEqual({
+      enabled: true,
+      macAddress: 'AA:BB:CC:DD:EE:02',
+      name: 'Bar 58',
+      relayMode: 'KDS',
+    });
+    expect(saved.receipt).toEqual({ enabled: true, macAddress: '', name: '' });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tutup' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // The new relay config applies immediately: the next KITCHEN ticket prints to the chosen printer
+    visible = [kitchenTicket];
+    const es = FakeEventSource.instances[0];
+    act(() => {
+      es.emitOpen();
+      es.emitMessage('kds.ticket.created', { ticketId: 'kds-kit-relay', station: 'KITCHEN' });
+    });
+    await waitFor(() => {
+      expect(printRaw).toHaveBeenCalledTimes(1);
+    });
+    expect(printRaw.mock.calls[0][0]).toBe('AA:BB:CC:DD:EE:02');
+    expect(Buffer.from(String(printRaw.mock.calls[0][1]), 'base64').toString('latin1')).toContain(
+      'POS-500',
+    );
+  });
+
+  it('KDS print failure toast stays top-left and Tutup semua clears every queued failure at once', async () => {
+    const makeBarTicket = (id: string, orderNumber: string): KdsTicketViewDto => ({
+      id,
+      outletId: 'outlet-1',
+      orderId: `ord-${id}`,
+      orderNumber,
+      source: 'POS',
+      orderType: 'DINE_IN',
+      deliveryChannel: null,
+      externalOrderRef: null,
+      locationLabel: 'Meja 05',
+      station: 'BAR',
+      status: 'QUEUED',
+      orderStatus: 'PAID',
+      createdAt: '2026-12-23T03:00:00.000Z',
+      startedAt: null,
+      readyAt: null,
+      updatedAt: '2026-12-23T03:00:00.000Z',
+      items: [
+        {
+          orderItemId: `oi-${id}`,
+          name: `Kopi ${orderNumber}`,
+          qty: 1,
+          comboTag: null,
+          variants: [],
+          variantsText: '',
+          note: '',
+        },
+      ],
+    });
+    const ticketA = makeBarTicket('kds-bar-a', 'POS-401');
+    const ticketB = makeBarTicket('kds-bar-b', 'POS-402');
+    let visible: KdsTicketViewDto[] = [];
+    vi.spyOn(kdsApi, 'listTickets').mockImplementation(() =>
+      Promise.resolve({ tickets: visible, slaWarnMinutes: 10, slaCriticalMinutes: 15 }),
+    );
+
+    const printRaw = vi.fn().mockRejectedValue(new Error('BLUETOOTH_DISCONNECTED'));
+    const bridge = makeFakeNativeBridge(printRaw);
+    const barista: PublicUserDto = {
+      id: 'u-bar',
+      outlet_id: 'outlet-1',
+      name: 'Raka',
+      email: null,
+      role: 'BARISTA',
+      is_active: true,
+      has_pin: true,
+      created_at: '2026-12-23T00:00:00.000Z',
+      updated_at: '2026-12-23T00:00:00.000Z',
+    };
+
+    render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(KdsPage, {
+          currentUser: barista,
+          outletName: 'Kopi Nusantara',
+          onLogout: () => undefined,
+          hardwareBridge: bridge,
+          printerConfig: makeSamplePrinterConfig({
+            bar: {
+              enabled: true,
+              macAddress: 'AA:BB:CC:DD:EE:02',
+              name: 'Bar 58',
+              relayMode: 'KDS',
+            },
+          }),
+        }),
+      ),
+    );
+
+    expect(
+      await screen.findByText('Semua pesanan di stasiun Bar Minuman sudah selesai.'),
+    ).toBeInTheDocument();
+    const es = FakeEventSource.instances[0];
+    visible = [ticketA];
+    act(() => {
+      es.emitOpen();
+      es.emitMessage('kds.ticket.created', { ticketId: 'kds-bar-a', station: 'BAR' });
+    });
+    await waitFor(() => {
+      expect(printRaw).toHaveBeenCalledTimes(1);
+    });
+    visible = [ticketA, ticketB];
+    act(() => {
+      es.emitMessage('kds.ticket.created', { ticketId: 'kds-bar-b', station: 'BAR' });
+    });
+
+    const alert = await screen.findByText(/\(\+1 antrean lain\)/);
+    const toast = alert.closest('[role="alert"]') as HTMLElement;
+    expect(toast).toHaveClass('fixed', 'left-4', 'top-[calc(12px+env(safe-area-inset-top))]');
+    expect(toast.className).not.toMatch(/(^|\s)(bottom|right)-/);
+    // Ticket action buttons stay reachable while the toast is shown
+    expect(screen.getAllByRole('button', { name: /Mulai buat/i })).toHaveLength(2);
+
+    fireEvent.click(within(toast).getByRole('button', { name: 'Tutup semua' }));
+    await waitFor(() => {
+      expect(screen.queryByText(/Gagal mencetak/)).not.toBeInTheDocument();
+    });
+    expect(printRaw).toHaveBeenCalledTimes(2);
+  });
+
   it('prints only the ticketId from kds.ticket.created without reprinting boot or tab-switch backlog', async () => {
     const bootBarTicket: KdsTicketViewDto = {
       id: 'kds-bar-backlog',
@@ -1040,18 +1562,15 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
       slaWarnMinutes: number;
       slaCriticalMinutes: number;
     }>();
-    let kitchenCalls = 0;
 
     vi.spyOn(kdsApi, 'listTickets').mockImplementation((params) => {
       if (params?.station === 'BAR') {
         return initialListDeferred.promise;
       }
-      kitchenCalls += 1;
+      // The announced ticket already exists server-side, so the very first KITCHEN fetch
+      // (the cross-station relay fetch) returns it together with the unseen backlog ticket.
       return Promise.resolve({
-        tickets:
-          kitchenCalls === 1
-            ? [kitchenBacklogTicket]
-            : [kitchenBacklogTicket, kitchenNewTicket],
+        tickets: [kitchenBacklogTicket, kitchenNewTicket],
         slaWarnMinutes: 10,
         slaCriticalMinutes: 15,
       });
@@ -1098,6 +1617,9 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
       ),
     );
 
+    const printedText = (callIndex: number): string =>
+      Buffer.from(String(printRaw.mock.calls[callIndex][1]), 'base64').toString('latin1');
+
     const es = FakeEventSource.instances[0];
     // New kitchen ticket arrives before initial BAR list finishes
     act(() => {
@@ -1108,6 +1630,15 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
       });
     });
 
+    // The announced ticket is found and printed on the first (cross-station) fetch
+    await waitFor(() => {
+      expect(printRaw).toHaveBeenCalledTimes(1);
+    });
+    expect(printRaw.mock.calls[0][0]).toBe('AA:BB:CC:DD:EE:03');
+    expect(printedText(0)).toContain('POS-003');
+    expect(printedText(0)).toContain('Nasi Goreng Baru');
+    expect(printedText(0)).not.toContain('Roti Bakar Lama');
+
     // Resolve boot BAR list with backlog ticket: backlog MUST NOT be printed
     await act(async () => {
       initialListDeferred.resolve({
@@ -1116,25 +1647,154 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
         slaCriticalMinutes: 15,
       });
     });
+    expect(await screen.findByText('Americano Lama')).toBeInTheDocument();
 
     // Switch tab BAR -> KITCHEN (kitchenBacklogTicket is unseen on tab switch)
     fireEvent.click(screen.getByRole('tab', { name: 'Dapur Makanan' }));
     expect(await screen.findByText('Roti Bakar Lama')).toBeInTheDocument();
+    expect(screen.getByText('Nasi Goreng Baru')).toBeInTheDocument();
 
-    // Emit kds.ticket.created for ONLY kds-kit-new
-    kitchenCalls = 2;
+    // A duplicate kds.ticket.created for the same ticket must not reprint it
     act(() => {
       es.emitMessage('kds.ticket.created', {
         ticketId: 'kds-kit-new',
         station: 'KITCHEN',
       });
     });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(printRaw).toHaveBeenCalledTimes(1);
+  });
 
-    expect(await screen.findByText('Nasi Goreng Baru')).toBeInTheDocument();
-    await waitFor(() => {
-      expect(printRaw).toHaveBeenCalledTimes(1);
+  it('keeps a same-station ticket announced while a relay fetch is in flight and prints both exactly once', async () => {
+    const makeKitchenTicket = (id: string, orderNumber: string, name: string): KdsTicketViewDto => ({
+      id,
+      outletId: 'outlet-1',
+      orderId: `ord-${id}`,
+      orderNumber,
+      source: 'POS',
+      orderType: 'DINE_IN',
+      deliveryChannel: null,
+      externalOrderRef: null,
+      locationLabel: 'Meja 02',
+      station: 'KITCHEN',
+      status: 'QUEUED',
+      orderStatus: 'PAID',
+      createdAt: '2026-12-23T03:00:00.000Z',
+      startedAt: null,
+      readyAt: null,
+      updatedAt: '2026-12-23T03:00:00.000Z',
+      items: [
+        {
+          orderItemId: `oi-${id}`,
+          name,
+          qty: 1,
+          comboTag: null,
+          variants: [],
+          variantsText: '',
+          note: '',
+        },
+      ],
     });
-    expect(printRaw.mock.calls[0][0]).toBe('AA:BB:CC:DD:EE:03');
+    const firstTicket = makeKitchenTicket('kds-kit-a', 'POS-301', 'Mie Goreng Pertama');
+    const secondTicket = makeKitchenTicket('kds-kit-b', 'POS-302', 'Nasi Uduk Kedua');
+
+    // First KITCHEN relay fetch is held in flight; it was answered before ticket B existed
+    const firstKitchenFetch = makeDeferred<{
+      tickets: KdsTicketViewDto[];
+      slaWarnMinutes: number;
+      slaCriticalMinutes: number;
+    }>();
+    let kitchenCalls = 0;
+    vi.spyOn(kdsApi, 'listTickets').mockImplementation((params) => {
+      if (params?.station === 'BAR') {
+        return Promise.resolve({ tickets: [], slaWarnMinutes: 10, slaCriticalMinutes: 15 });
+      }
+      kitchenCalls += 1;
+      if (kitchenCalls === 1) {
+        return firstKitchenFetch.promise;
+      }
+      return Promise.resolve({
+        tickets: [firstTicket, secondTicket],
+        slaWarnMinutes: 10,
+        slaCriticalMinutes: 15,
+      });
+    });
+
+    const printRaw = vi.fn().mockResolvedValue(undefined);
+    const bridge = makeFakeNativeBridge(printRaw);
+    const barista: PublicUserDto = {
+      id: 'u-bar',
+      outlet_id: 'outlet-1',
+      name: 'Raka',
+      email: null,
+      role: 'BARISTA',
+      is_active: true,
+      has_pin: true,
+      created_at: '2026-12-23T00:00:00.000Z',
+      updated_at: '2026-12-23T00:00:00.000Z',
+    };
+
+    render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(KdsPage, {
+          currentUser: barista,
+          outletName: 'Kopi Nusantara',
+          onLogout: () => undefined,
+          hardwareBridge: bridge,
+          printerConfig: makeSamplePrinterConfig({
+            kitchen: {
+              enabled: true,
+              macAddress: 'AA:BB:CC:DD:EE:03',
+              name: 'Dapur 58',
+              relayMode: 'KDS',
+            },
+          }),
+        }),
+      ),
+    );
+
+    expect(
+      await screen.findByText('Semua pesanan di stasiun Bar Minuman sudah selesai.'),
+    ).toBeInTheDocument();
+
+    const es = FakeEventSource.instances[0];
+    act(() => {
+      es.emitOpen();
+      es.emitMessage('kds.ticket.created', { ticketId: 'kds-kit-a', station: 'KITCHEN' });
+    });
+    await waitFor(() => {
+      expect(kitchenCalls).toBe(1);
+    });
+
+    // Second same-station ticket is announced while the first relay fetch is still in flight
+    act(() => {
+      es.emitMessage('kds.ticket.created', { ticketId: 'kds-kit-b', station: 'KITCHEN' });
+    });
+
+    await act(async () => {
+      firstKitchenFetch.resolve({
+        tickets: [firstTicket],
+        slaWarnMinutes: 10,
+        slaCriticalMinutes: 15,
+      });
+    });
+
+    await waitFor(() => {
+      expect(printRaw).toHaveBeenCalledTimes(2);
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(printRaw).toHaveBeenCalledTimes(2);
+
+    const printedTexts = printRaw.mock.calls.map((call) =>
+      Buffer.from(String(call[1]), 'base64').toString('latin1'),
+    );
+    expect(printRaw.mock.calls.every((call) => call[0] === 'AA:BB:CC:DD:EE:03')).toBe(true);
+    expect(printedTexts.filter((t) => t.includes('POS-301'))).toHaveLength(1);
+    expect(printedTexts.filter((t) => t.includes('POS-302'))).toHaveLength(1);
+    // The visible BAR tab is not clobbered by the relay fetches
+    expect(screen.queryByText('Nasi Uduk Kedua')).not.toBeInTheDocument();
   });
 
   it('prints cross-station KDS relay tickets without clobbering the active BAR tab view', async () => {

@@ -9,6 +9,7 @@ import {
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { Numpad } from '../../components/ui/Numpad';
+import { countLabel } from '../../lib/format';
 
 export interface SwitchPinModalProps {
   open: boolean;
@@ -41,7 +42,7 @@ export function SwitchPinModal({
   const handleSubmit = async () => {
     if (!isOnline || submitting) return;
     if (!/^\d{4,8}$/.test(pin)) {
-      setError('PIN harus terdiri dari 4 sampai 8 digit angka.');
+      setError('The PIN must be 4 to 8 digits.');
       return;
     }
 
@@ -57,7 +58,7 @@ export function SwitchPinModal({
       setError(
         err instanceof ApiError
           ? err.message
-          : 'Gagal mengganti kasir. Periksa PIN lalu coba lagi.',
+          : "Couldn't switch cashier. Check the PIN and try again.",
       );
     } finally {
       setSubmitting(false);
@@ -67,18 +68,18 @@ export function SwitchPinModal({
   return (
     <Modal
       open={open}
-      title="Ganti kasir"
+      title="Switch cashier"
       onClose={onClose}
       maxWidthClass="max-w-sm"
       footer={
         <Button variant="secondary" disabled={submitting} onClick={onClose}>
-          Batal
+          Cancel
         </Button>
       }
     >
       <div className="space-y-4">
         <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-          Kasir aktif saat ini:{' '}
+          Current cashier:{' '}
           <span className="font-semibold text-[var(--color-text-primary)]">
             {activeCashierName}
           </span>
@@ -90,17 +91,17 @@ export function SwitchPinModal({
             className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
-            <span>Ganti kasir dengan PIN memerlukan koneksi internet.</span>
+            <span>Switching cashier by PIN needs an internet connection.</span>
           </div>
         ) : null}
 
         <div
-          aria-label="PIN kasir"
+          aria-label="Cashier PIN"
           aria-live="polite"
           className="flex min-h-[56px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] px-4"
         >
           {pin.length > 0 ? (
-            <span className="flex items-center gap-2.5" aria-label={`${pin.length} digit dimasukkan`}>
+            <span className="flex items-center gap-2.5" aria-label={`${countLabel(pin.length, 'digit')} entered`}>
               {Array.from({ length: pin.length }).map((_, index) => (
                 <span
                   key={index}
@@ -111,7 +112,7 @@ export function SwitchPinModal({
             </span>
           ) : (
             <span className="text-[0.875rem] text-[var(--color-text-secondary)]">
-              Masukkan 4 sampai 8 digit PIN
+              Enter a 4 to 8 digit PIN
             </span>
           )}
         </div>
@@ -123,7 +124,7 @@ export function SwitchPinModal({
             setPin(nextValue.replace(/[^\d]/g, '').slice(0, 8));
           }}
           onSubmit={() => void handleSubmit()}
-          submitLabel={submitting ? 'Memverifikasi...' : 'Ganti kasir'}
+          submitLabel={submitting ? 'Verifying...' : 'Switch cashier'}
           maxLength={8}
           disabled={!isOnline || submitting}
         />

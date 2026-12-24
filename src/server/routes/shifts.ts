@@ -15,34 +15,34 @@ import { formatZodErrorId } from './catalog';
 
 const openShiftSchema = z.object({
   openingCashRp: z
-    .number({ message: 'Kas awal wajib diisi dengan angka.' })
-    .int('Kas awal harus berupa bilangan bulat Rupiah.')
-    .min(0, 'Kas awal tidak boleh negatif.'),
+    .number({ message: 'Enter the opening cash as a number.' })
+    .int('Opening cash must be a whole Rupiah amount.')
+    .min(0, "Opening cash can't be negative."),
 });
 
 const cashMovementSchema = z.object({
   type: z.enum(['CASH_IN', 'CASH_OUT'], {
-    message: 'Tipe kas harus Kas Masuk (CASH_IN) atau Kas Keluar (CASH_OUT).',
+    message: 'The cash type must be cash in (CASH_IN) or cash out (CASH_OUT).',
   }),
   amountRp: z
-    .number({ message: 'Nominal kas wajib diisi dengan angka.' })
-    .int('Nominal kas harus berupa bilangan bulat Rupiah.')
-    .positive('Nominal kas harus lebih besar dari 0.'),
+    .number({ message: 'Enter the cash amount as a number.' })
+    .int('The cash amount must be a whole Rupiah amount.')
+    .positive('The cash amount must be greater than 0.'),
   note: z
-    .string({ message: 'Catatan kas wajib diisi.' })
+    .string({ message: 'Enter a cash note.' })
     .trim()
-    .min(1, 'Catatan kas wajib diisi.')
-    .max(240, 'Catatan kas maksimal 240 karakter.'),
+    .min(1, 'Enter a cash note.')
+    .max(240, 'The cash note can be at most 240 characters.'),
 });
 
 const closeShiftSchema = z.object({
   actualCashRp: z
-    .number({ message: 'Kas fisik wajib diisi dengan angka.' })
-    .int('Kas fisik harus berupa bilangan bulat Rupiah.')
-    .min(0, 'Kas fisik tidak boleh negatif.'),
+    .number({ message: 'Enter the counted cash as a number.' })
+    .int('Counted cash must be a whole Rupiah amount.')
+    .min(0, "Counted cash can't be negative."),
   notes: z
-    .string({ message: 'Catatan tutup shift tidak valid.' })
-    .max(500, 'Catatan tutup shift maksimal 500 karakter.')
+    .string({ message: 'Invalid shift closing note.' })
+    .max(500, 'The shift closing note can be at most 500 characters.')
     .optional(),
 });
 
@@ -56,7 +56,7 @@ async function readJsonBody(
     return {
       ok: false,
       response: c.json(
-        { error: 'Format JSON tidak valid.', code: 'INVALID_JSON' },
+        { error: 'Invalid JSON format.', code: 'INVALID_JSON' },
         400,
       ),
     };
@@ -96,7 +96,7 @@ export function createShiftRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Data buka shift tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid shift opening data.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -130,7 +130,7 @@ export function createShiftRoutes(): Hono<AppEnv> {
           {
             error: formatZodErrorId(
               parsed.error,
-              'Data mutasi kas tidak valid.',
+              'Invalid cash movement data.',
             ),
             code: 'VALIDATION_ERROR',
           },
@@ -163,7 +163,7 @@ export function createShiftRoutes(): Hono<AppEnv> {
         {
           error: formatZodErrorId(
             parsed.error,
-            'Data tutup shift tidak valid.',
+            'Invalid shift closing data.',
           ),
           code: 'VALIDATION_ERROR',
         },
@@ -194,7 +194,7 @@ export function createShiftRoutes(): Hono<AppEnv> {
       if (!Number.isInteger(parsed) || parsed <= 0) {
         return c.json(
           {
-            error: 'Parameter batas riwayat harus berupa bilangan bulat positif.',
+            error: 'The history limit must be a positive whole number.',
             code: 'VALIDATION_ERROR',
           },
           400,

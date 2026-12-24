@@ -40,14 +40,14 @@ export interface CheckoutModalProps {
 }
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  CASH: 'Tunai',
-  QRIS_POS: 'QRIS Statis',
-  QRIS_TABLE: 'QRIS Meja',
-  CARD: 'Kartu Debit/Kredit',
-  TRANSFER: 'Transfer Bank',
-  GOFOOD_SETTLEMENT: 'Settlement GoFood',
-  GRABFOOD_SETTLEMENT: 'Settlement GrabFood',
-  SHOPEEFOOD_SETTLEMENT: 'Settlement ShopeeFood',
+  CASH: 'Cash',
+  QRIS_POS: 'Static QRIS',
+  QRIS_TABLE: 'Table QRIS',
+  CARD: 'Debit/credit card',
+  TRANSFER: 'Bank transfer',
+  GOFOOD_SETTLEMENT: 'GoFood settlement',
+  GRABFOOD_SETTLEMENT: 'GrabFood settlement',
+  SHOPEEFOOD_SETTLEMENT: 'ShopeeFood settlement',
 };
 
 const OFFLINE_BLOCKED_METHODS = new Set<PaymentMethod>(['QRIS_POS', 'QRIS_TABLE', 'TRANSFER']);
@@ -210,15 +210,15 @@ export function CheckoutModal({
         amount2,
         tender1,
         tender2,
-        error: 'Nominal kedua metode pembayaran harus lebih dari Rp0.',
+        error: 'Both payment amounts must be more than Rp0.',
       };
     }
     if (sum !== totalRp) {
       const diff = totalRp - sum;
       const detail =
         diff > 0
-          ? `kurang ${formatRupiah(diff)}`
-          : `lebih ${formatRupiah(Math.abs(diff))}`;
+          ? `${formatRupiah(diff)} short`
+          : `${formatRupiah(Math.abs(diff))} over`;
       return {
         valid: false,
         sum,
@@ -226,7 +226,7 @@ export function CheckoutModal({
         amount2,
         tender1,
         tender2,
-        error: `Total pembayaran terpisah harus sama dengan ${formatRupiah(totalRp)} (${detail}).`,
+        error: `The split payments must add up to ${formatRupiah(totalRp)} (${detail}).`,
       };
     }
     if (
@@ -240,7 +240,7 @@ export function CheckoutModal({
         amount2,
         tender1,
         tender2,
-        error: 'Metode QRIS dan Transfer Bank tidak tersedia saat offline.',
+        error: "QRIS and bank transfer aren't available offline.",
       };
     }
     if (leg1.method === 'CASH' && tender1 < amount1) {
@@ -251,7 +251,7 @@ export function CheckoutModal({
         amount2,
         tender1,
         tender2,
-        error: 'Uang tunai diterima pada metode 1 kurang dari nominal bagiannya.',
+        error: 'Cash received for method 1 is less than its share.',
       };
     }
     if (leg2.method === 'CASH' && tender2 < amount2) {
@@ -262,7 +262,7 @@ export function CheckoutModal({
         amount2,
         tender1,
         tender2,
-        error: 'Uang tunai diterima pada metode 2 kurang dari nominal bagiannya.',
+        error: 'Cash received for method 2 is less than its share.',
       };
     }
 
@@ -272,10 +272,10 @@ export function CheckoutModal({
   const singleValidationError = useMemo(() => {
     if (totalRp === 0) return '';
     if (!isOnline && OFFLINE_BLOCKED_METHODS.has(selectedMethod)) {
-      return 'Metode ini memerlukan koneksi internet.';
+      return 'This method needs an internet connection.';
     }
     if (selectedMethod === 'CASH' && singleCashTenderRp < totalRp) {
-      return `Uang tunai diterima kurang ${formatRupiah(totalRp - singleCashTenderRp)}.`;
+      return `Cash received is short by ${formatRupiah(totalRp - singleCashTenderRp)}.`;
     }
     return '';
   }, [totalRp, isOnline, selectedMethod, singleCashTenderRp]);
@@ -355,21 +355,21 @@ export function CheckoutModal({
   return (
     <Modal
       open={open}
-      title="Pembayaran pesanan"
+      title="Order payment"
       onClose={onClose}
       maxWidthClass={isSingleCashMode ? 'max-w-3xl' : 'max-w-xl'}
       footer={
         <>
           <Button variant="secondary" disabled={submitting} onClick={onClose}>
-            Batal
+            Cancel
           </Button>
           {isSingleCashMode ? null : (
-            <Button variant="primary" disabled={!canSubmit} onClick={handleSubmit}>
+            <Button variant="pay" disabled={!canSubmit} onClick={handleSubmit}>
               {submitting
-                ? 'Memproses pembayaran...'
+                ? 'Processing payment...'
                 : totalRp === 0
-                  ? 'Selesaikan pesanan Rp0'
-                  : 'Selesaikan pembayaran'}
+                  ? 'Complete Rp0 order'
+                  : 'Complete payment'}
             </Button>
           )}
         </>
@@ -379,7 +379,7 @@ export function CheckoutModal({
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-3">
           <div>
             <p className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
-              Total tagihan
+              Total due
             </p>
             <p className="text-[1.375rem] font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(totalRp)}
@@ -399,7 +399,7 @@ export function CheckoutModal({
                   : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
               }`}
             >
-              Bayar terpisah
+              Split payment
             </button>
           ) : null}
         </div>
@@ -411,8 +411,7 @@ export function CheckoutModal({
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
-              Mode offline aktif. Hanya Tunai, Kartu/EDC, dan Settlement Ojol yang tersedia.
-              Pesanan disimpan ke antrean lokal.
+              Offline mode is on. Only cash, card/EDC, and delivery app settlements are available. The order is saved to the local queue.
             </span>
           </div>
         ) : null}
@@ -426,8 +425,7 @@ export function CheckoutModal({
               className="mt-0.5 shrink-0 text-[var(--color-accent-pay)]"
             />
             <p className="leading-relaxed">
-              Total tagihan Rp0 (terpotong penuh oleh kupon atau diskon). Tidak ada pembayaran
-              yang perlu diterima.
+              The total is Rp0 (fully covered by a coupon or discount). No payment needs to be collected.
             </p>
           </div>
         ) : splitMode ? (
@@ -448,7 +446,7 @@ export function CheckoutModal({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
-                      Metode {idx}
+                      Method {idx}
                     </h3>
                     <button
                       type="button"
@@ -460,7 +458,7 @@ export function CheckoutModal({
                       }
                       className="pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.8125rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                     >
-                      Isi sisa
+                      Fill remaining
                     </button>
                   </div>
 
@@ -470,11 +468,11 @@ export function CheckoutModal({
                         htmlFor={`split-method-${idx}`}
                         className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
                       >
-                        Metode pembayaran {idx}
+                        Payment method {idx}
                       </label>
                       <select
                         id={`split-method-${idx}`}
-                        aria-label={`Metode pembayaran ${idx}`}
+                        aria-label={`Payment method ${idx}`}
                         value={state.method}
                         onChange={(event) => {
                           const nextMethod = event.target.value as PaymentMethod;
@@ -498,7 +496,7 @@ export function CheckoutModal({
                               disabled={disabledOffline}
                             >
                               {PAYMENT_METHOD_LABELS[method]}
-                              {disabledOffline ? ' (Perlu koneksi online)' : ''}
+                              {disabledOffline ? ' (needs a connection)' : ''}
                             </option>
                           );
                         })}
@@ -507,7 +505,7 @@ export function CheckoutModal({
 
                     <LabeledInput
                       id={`split-amount-${idx}`}
-                      label={`Nominal metode ${idx} (Rp)`}
+                      label={`Method ${idx} amount (Rp)`}
                       type="text"
                       inputMode="numeric"
                       value={state.amountStr}
@@ -525,15 +523,15 @@ export function CheckoutModal({
                     <div className="space-y-1.5">
                       <LabeledInput
                         id={`split-tender-${idx}`}
-                        label={`Uang diterima metode ${idx} (Rp)`}
+                        label={`Method ${idx} cash received (Rp)`}
                         type="text"
                         inputMode="numeric"
                         value={state.tenderStr}
                         placeholder={String(legAmount)}
                         hint={
                           legChange >= 0
-                            ? `Kembalian: ${formatRupiah(legChange)}`
-                            : `Kurang: ${formatRupiah(Math.abs(legChange))}`
+                            ? `Change: ${formatRupiah(legChange)}`
+                            : `Short: ${formatRupiah(Math.abs(legChange))}`
                         }
                         onChange={(event) =>
                           setState((prev) => ({
@@ -549,9 +547,9 @@ export function CheckoutModal({
                   {state.method === 'CARD' || state.method === 'TRANSFER' ? (
                     <LabeledInput
                       id={`split-ref-${idx}`}
-                      label={`No. referensi EDC metode ${idx}`}
+                      label={`Method ${idx} EDC reference no.`}
                       value={state.referenceNo}
-                      placeholder="Opsional"
+                      placeholder="Optional"
                       onChange={(event) =>
                         setState((prev) => ({ ...prev, referenceNo: event.target.value }))
                       }
@@ -563,7 +561,7 @@ export function CheckoutModal({
 
             <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-3 text-[0.9375rem]">
               <span className="font-medium text-[var(--color-text-secondary)]">
-                Total teralokasi
+                Total allocated
               </span>
               <span className="font-bold tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(splitValidation.sum)} / {formatRupiah(totalRp)}
@@ -575,7 +573,7 @@ export function CheckoutModal({
             <div className="space-y-4">
               <div className="space-y-2">
                 <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-                  Metode pembayaran
+                  Payment method
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   {availableMethods.map((method) => {
@@ -609,7 +607,7 @@ export function CheckoutModal({
                         </span>
                         {disabledOffline ? (
                           <span className="text-[0.8125rem] font-normal text-[var(--color-warning-text)]">
-                            Perlu koneksi online
+                            Needs a connection
                           </span>
                         ) : null}
                       </button>
@@ -621,7 +619,7 @@ export function CheckoutModal({
               {selectedMethod === 'CASH' ? (
                 <div className="space-y-2">
                   <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-                    Nominal cepat
+                    Quick amounts
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -629,7 +627,7 @@ export function CheckoutModal({
                       onClick={() => setCashTenderStr(String(totalRp))}
                       className="pressable min-h-[48px] rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                     >
-                      Uang pas ({formatRupiah(totalRp)})
+                      Exact ({formatRupiah(totalRp)})
                     </button>
                     {quickCashTenders.map((amount) => (
                       <button
@@ -648,23 +646,22 @@ export function CheckoutModal({
               {selectedMethod === 'CARD' || selectedMethod === 'TRANSFER' ? (
                 <LabeledInput
                   id="checkout-reference-no"
-                  label="Nomor referensi EDC (opsional)"
+                  label="EDC reference number (optional)"
                   value={referenceNo}
-                  placeholder="Contoh: 004281"
+                  placeholder="e.g. 004281"
                   onChange={(event) => setReferenceNo(event.target.value)}
                 />
               ) : null}
 
               {selectedMethod === 'QRIS_POS' ? (
                 <p className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
-                  Pastikan pelanggan sudah menyelesaikan pemindaian QRIS statis sebelum menekan
-                  tombol selesai.
+                  Make sure the customer has finished scanning the static QRIS before you press complete.
                 </p>
               ) : null}
 
               {OJOL_SETTLEMENT_METHODS.includes(selectedMethod) ? (
                 <p className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
-                  Pembayaran dicatat sebagai piutang settlement platform ojol terkait.
+                  The payment is recorded as a receivable from the delivery app's settlement.
                 </p>
               ) : null}
             </div>
@@ -674,7 +671,7 @@ export function CheckoutModal({
                 <div className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] p-3">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-[0.875rem] font-medium text-[var(--color-text-secondary)]">
-                      Uang diterima
+                      Cash received
                     </span>
                     <span className="text-[1.125rem] font-bold tabular-nums text-[var(--color-text-primary)]">
                       {formatRupiah(singleCashTenderRp)}
@@ -683,7 +680,7 @@ export function CheckoutModal({
                   <div className="my-2 border-t border-dashed border-[var(--color-border-control)]" />
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-                      {singleCashDiffRp >= 0 ? 'Kembalian' : 'Kurang bayar'}
+                      {singleCashDiffRp >= 0 ? 'Change' : 'Still owed'}
                     </span>
                     <span
                       className={`text-[1.375rem] font-extrabold tabular-nums ${
@@ -702,10 +699,11 @@ export function CheckoutModal({
                   onChange={setCashTenderStr}
                   onSubmit={handleSubmit}
                   submitLabel={
-                    submitting ? 'Memproses pembayaran...' : 'Selesaikan pembayaran'
+                    submitting ? 'Processing payment...' : 'Complete payment'
                   }
                   disabled={submitting}
                   submitDisabled={!canSubmit}
+                  submitVariant="pay"
                   maxLength={9}
                 />
               </div>

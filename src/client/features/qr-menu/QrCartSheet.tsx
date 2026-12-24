@@ -151,12 +151,12 @@ export function QrCartSheet({
   return (
     <Modal
       open={open}
-      title={`Keranjang ${tableLabel}`}
+      title={`${tableLabel} cart`}
       onClose={onClose}
       maxWidthClass="max-w-lg"
       footer={
         <Button
-          variant="primary"
+          variant="pay"
           size="lg"
           fullWidth
           disabled={items.length === 0 || submitting || isClosed}
@@ -164,10 +164,10 @@ export function QrCartSheet({
         >
           <span>
             {items.length === 0
-              ? 'Pilih menu dulu'
+              ? 'Add a menu item first'
               : submitting
-                ? 'Memeriksa stok & membuat pesanan...'
-                : `Lanjut bayar • ${formatRupiah(displayTotals.totalRp)}`}
+                ? 'Checking stock & placing your order...'
+                : `Checkout • ${formatRupiah(displayTotals.totalRp)}`}
           </span>
         </Button>
       }
@@ -188,8 +188,8 @@ export function QrCartSheet({
               <div className="space-y-1">
                 <p className="font-bold">
                   {stockShortages.length > 0
-                    ? 'Stok tidak mencukupi untuk pesanan ini'
-                    : 'Pesanan belum dapat diproses'}
+                    ? 'Not enough stock for this order'
+                    : "We can't process this order yet"}
                 </p>
                 {checkoutError ? (
                   <p className="text-[var(--color-text-primary)]">{checkoutError}</p>
@@ -200,23 +200,23 @@ export function QrCartSheet({
               <ul className="list-disc space-y-1 pl-7 text-[0.8125rem] font-medium text-[var(--color-text-primary)]">
                 {stockShortages.map((s) => (
                   <li key={s.ingredientId}>
-                    {s.name}: butuh {s.neededQty} {s.baseUnit}, sisa {s.availableQty} {s.baseUnit}
+                    {s.name}: needs {s.neededQty} {s.baseUnit}, available {s.availableQty} {s.baseUnit}
                   </li>
                 ))}
               </ul>
             ) : null}
             <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-              Keranjang Anda tetap tersimpan. Ubah jumlah atau ganti varian untuk lanjut bayar.
+              Your cart is still saved. Change the quantity or variant to continue to payment.
             </p>
           </div>
         ) : null}
 
         {items.length === 0 ? (
           <p className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4 text-center text-[0.875rem] text-[var(--color-text-secondary)]">
-            Keranjang masih kosong. Tutup panel ini untuk memilih menu.
+            Your cart is empty. Close this panel to choose from the menu.
           </p>
         ) : (
-          <ul aria-label="Daftar item keranjang" className="divide-y divide-[var(--color-border-divider)]">
+          <ul aria-label="Cart items" className="divide-y divide-[var(--color-border-divider)]">
             {items.map((item) => {
               const delta = getItemVariantDelta(item);
               const lineTotalRp = calculateLineTotalRp(item.unitPriceRp, delta, item.qty);
@@ -240,17 +240,17 @@ export function QrCartSheet({
                       </p>
                       {variantSummary ? (
                         <p className="mt-0.5 text-[0.8125rem] text-[var(--color-text-secondary)]">
-                          Varian: {variantSummary}
+                          Variant: {variantSummary}
                         </p>
                       ) : null}
                       {comboSummary ? (
                         <p className="mt-0.5 text-[0.8125rem] text-[var(--color-text-secondary)]">
-                          Isi paket: {comboSummary}
+                          Combo includes: {comboSummary}
                         </p>
                       ) : null}
                       {item.notes ? (
                         <p className="mt-0.5 text-[0.8125rem] text-[var(--color-text-secondary)]">
-                          Catatan: {item.notes}
+                          Note: {item.notes}
                         </p>
                       ) : null}
                     </div>
@@ -263,7 +263,7 @@ export function QrCartSheet({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        aria-label={`Kurangi jumlah ${item.productName}`}
+                        aria-label={`Decrease ${item.productName} quantity`}
                         onClick={() => onUpdateQty(item.lineId, -1)}
                         disabled={submitting}
                         className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60"
@@ -271,14 +271,14 @@ export function QrCartSheet({
                         <Minus size={18} weight="bold" aria-hidden="true" />
                       </button>
                       <span
-                        aria-label={`Jumlah ${item.productName}: ${item.qty}`}
+                        aria-label={`${item.productName} quantity: ${item.qty}`}
                         className="min-w-[32px] text-center text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]"
                       >
                         {item.qty}
                       </span>
                       <button
                         type="button"
-                        aria-label={`Tambah jumlah ${item.productName}`}
+                        aria-label={`Increase ${item.productName} quantity`}
                         onClick={() => onUpdateQty(item.lineId, 1)}
                         disabled={submitting}
                         className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60"
@@ -289,7 +289,7 @@ export function QrCartSheet({
 
                     <button
                       type="button"
-                      aria-label={`Hapus ${item.productName}`}
+                      aria-label={`Remove ${item.productName}`}
                       onClick={() => onRemoveItem(item.lineId)}
                       disabled={submitting}
                       className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[#FEE2E2] disabled:opacity-60"
@@ -309,7 +309,7 @@ export function QrCartSheet({
               htmlFor={customerNameId}
               className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
             >
-              Nama pemesan (opsional)
+              Your name (optional)
             </label>
             <input
               id={customerNameId}
@@ -317,7 +317,7 @@ export function QrCartSheet({
               value={customerName}
               onChange={(e) => onCustomerNameChange(e.target.value)}
               onFocus={handleFocusScroll}
-              placeholder="Contoh: Raka"
+              placeholder="e.g. Raka"
               maxLength={120}
               disabled={submitting}
               className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
@@ -329,7 +329,7 @@ export function QrCartSheet({
               htmlFor={orderNotesId}
               className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
             >
-              Catatan pesanan (opsional)
+              Order note (optional)
             </label>
             <textarea
               id={orderNotesId}
@@ -338,7 +338,7 @@ export function QrCartSheet({
               onFocus={handleFocusScroll}
               rows={2}
               maxLength={500}
-              placeholder="Contoh: Antar minuman lebih dulu"
+              placeholder="e.g. Bring the drinks first"
               disabled={submitting}
               className="min-h-[68px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
             />
@@ -349,7 +349,7 @@ export function QrCartSheet({
               htmlFor={couponId}
               className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
             >
-              Kode kupon (opsional)
+              Coupon code (optional)
             </label>
             <div className="flex items-stretch gap-2">
               <input
@@ -358,7 +358,7 @@ export function QrCartSheet({
                 value={couponCodeInput}
                 onChange={(e) => onCouponCodeChange(e.target.value.toUpperCase())}
                 onFocus={handleFocusScroll}
-                placeholder="Masukkan kode kupon"
+                placeholder="Coupon code"
                 maxLength={40}
                 disabled={submitting || couponLoading}
                 className="min-h-[48px] min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] font-semibold uppercase text-[var(--color-text-primary)] placeholder:font-normal placeholder:normal-case placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
@@ -375,7 +375,7 @@ export function QrCartSheet({
                 className="shrink-0"
               >
                 <Tag size={16} weight="bold" aria-hidden="true" />
-                <span>{couponLoading ? 'Cek...' : 'Terapkan'}</span>
+                <span>{couponLoading ? 'Checking...' : 'Apply'}</span>
               </Button>
             </div>
             {couponError ? (
@@ -390,11 +390,11 @@ export function QrCartSheet({
             {appliedCoupon ? (
               <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
                 <span>
-                  Kupon {appliedCoupon.coupon.code} aktif ({appliedCoupon.coupon.name}): -{formatRupiah(appliedCoupon.discountRp)}
+                  Coupon {appliedCoupon.coupon.code} applied ({appliedCoupon.coupon.name}): -{formatRupiah(appliedCoupon.discountRp)}
                 </span>
                 <button
                   type="button"
-                  aria-label="Hapus kupon"
+                  aria-label="Remove coupon"
                   onClick={onRemoveCoupon}
                   disabled={submitting}
                   className="pressable inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-status-online-text)] hover:bg-[#D1FAE5]"
@@ -407,7 +407,7 @@ export function QrCartSheet({
         </div>
 
         <section
-          aria-label="Ringkasan harga"
+          aria-label="Price summary"
           className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4 text-[0.875rem]"
         >
           <div className="flex items-center justify-between text-[var(--color-text-primary)]">
@@ -419,7 +419,7 @@ export function QrCartSheet({
           {displayTotals.discountRp > 0 ? (
             <div className="flex items-center justify-between text-[var(--color-status-online-text)]">
               <span>
-                Diskon{appliedCoupon ? ` (${appliedCoupon.coupon.code})` : ''}
+                Discount{appliedCoupon ? ` (${appliedCoupon.coupon.code})` : ''}
               </span>
               <span className="font-semibold tabular-nums">
                 -{formatRupiah(displayTotals.discountRp)}
@@ -428,7 +428,7 @@ export function QrCartSheet({
           ) : null}
           {displayTotals.serviceChargePct > 0 ? (
             <div className="flex items-center justify-between text-[var(--color-text-secondary)]">
-              <span>Layanan ({displayTotals.serviceChargePct}%)</span>
+              <span>Service ({displayTotals.serviceChargePct}%)</span>
               <span className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(displayTotals.serviceChargeRp)}
               </span>
@@ -436,7 +436,7 @@ export function QrCartSheet({
           ) : null}
           {displayTotals.taxPct > 0 ? (
             <div className="flex items-center justify-between text-[var(--color-text-secondary)]">
-              <span>Pajak PB1 ({displayTotals.taxPct}%)</span>
+              <span>PB1 tax ({displayTotals.taxPct}%)</span>
               <span className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(displayTotals.taxRp)}
               </span>

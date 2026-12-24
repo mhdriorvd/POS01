@@ -42,21 +42,21 @@ export interface QrOrderTrackerProps {
 }
 
 const STATION_LABEL: Record<'BAR' | 'KITCHEN', string> = {
-  BAR: 'Bar Minuman',
-  KITCHEN: 'Dapur Makanan',
+  BAR: 'Bar (drinks)',
+  KITCHEN: 'Kitchen (food)',
 };
 
 const KDS_STATUS_LABEL: Record<KdsStatus, string> = {
-  QUEUED: 'Antre',
-  PREPARING: 'Sedang dibuat',
-  READY: 'Siap',
+  QUEUED: 'Queued',
+  PREPARING: 'Being made',
+  READY: 'Ready',
 };
 
 const TRACKER_STEPS: ReadonlyArray<{ key: string; label: string }> = [
-  { key: 'verify', label: 'Menunggu verifikasi bayar' },
-  { key: 'paid', label: 'Pesanan diterima (Antre)' },
-  { key: 'preparing', label: 'Sedang dibuat' },
-  { key: 'ready', label: 'Siap diantar / Selesai' },
+  { key: 'verify', label: 'Waiting for payment verification' },
+  { key: 'paid', label: 'Order received (queued)' },
+  { key: 'preparing', label: 'Being made' },
+  { key: 'ready', label: 'Ready to serve / done' },
 ];
 
 function getOrderStepIndex(status: OrderStatus): number {
@@ -84,49 +84,49 @@ function getOrderStatusBadge(status: OrderStatus): {
   switch (status) {
     case 'AWAITING_PAYMENT':
       return {
-        label: 'Menunggu pembayaran',
+        label: 'Waiting for payment',
         className:
           'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]',
         kind: 'waiting',
       };
     case 'AWAITING_VERIFICATION':
       return {
-        label: 'Menunggu verifikasi bayar',
+        label: 'Waiting for payment verification',
         className:
           'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]',
         kind: 'waiting',
       };
     case 'PAID':
       return {
-        label: 'Pesanan diterima (Antre)',
+        label: 'Order received (queued)',
         className:
           'border border-[var(--color-border-control)] bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)]',
         kind: 'active',
       };
     case 'IN_PROGRESS':
       return {
-        label: 'Sedang dibuat',
+        label: 'Being made',
         className:
           'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]',
         kind: 'active',
       };
     case 'READY':
       return {
-        label: 'Siap diantar / Selesai',
+        label: 'Ready to serve / done',
         className:
           'border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
         kind: 'done',
       };
     case 'COMPLETED':
       return {
-        label: 'Pesanan selesai',
+        label: 'Order completed',
         className:
           'border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
         kind: 'done',
       };
     case 'REFUNDED':
       return {
-        label: 'Dana dikembalikan',
+        label: 'Refunded',
         className:
           'border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]',
         kind: 'cancelled',
@@ -135,7 +135,7 @@ function getOrderStatusBadge(status: OrderStatus): {
     case 'CANCELLED':
     default:
       return {
-        label: 'Pesanan dibatalkan',
+        label: 'Order cancelled',
         className:
           'border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]',
         kind: 'cancelled',
@@ -171,14 +171,14 @@ export function QrOrderTracker({
 
   return (
     <section
-      aria-label="Pelacak status pesanan"
+      aria-label="Order status tracker"
       className="mx-auto w-full max-w-xl space-y-4"
     >
       <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-5">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-[var(--color-border-control)] pb-4">
           <div className="space-y-1">
             <p className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-              Nomor pesanan
+              Order number
             </p>
             <p className="font-mono-code text-[1.5rem] font-bold tracking-tight text-[var(--color-text-primary)] tabular-nums">
               {order.orderNumber}
@@ -191,7 +191,7 @@ export function QrOrderTracker({
               ) : null}
               {order.queueNumber ? (
                 <span className="font-mono-code font-semibold text-[var(--color-text-primary)]">
-                  Antrean {order.queueNumber}
+                  Queue {order.queueNumber}
                 </span>
               ) : null}
             </div>
@@ -225,7 +225,7 @@ export function QrOrderTracker({
                 ) : (
                   <WifiSlash size={14} weight="bold" aria-hidden="true" />
                 )}
-                <span>{connected ? 'Terhubung langsung' : 'Menyambungkan ulang'}</span>
+                <span>{connected ? 'Live' : 'Reconnecting'}</span>
               </span>
             ) : null}
           </div>
@@ -245,11 +245,11 @@ export function QrOrderTracker({
               />
               <div className="space-y-1">
                 <p className="text-[0.9375rem] font-bold">
-                  Pesanan tidak dapat diproses
+                  We couldn't process this order
                 </p>
                 <p className="text-[0.875rem] leading-relaxed text-[var(--color-text-primary)]">
                   {order.rejectionReason ??
-                    'Pesanan dibatalkan atau waktu pembayaran sudah habis.'}
+                    'The order was cancelled or the payment time ran out.'}
                 </p>
               </div>
             </div>
@@ -260,12 +260,12 @@ export function QrOrderTracker({
                 onClick={onReorder ?? onOrderMore}
               >
                 <ArrowCounterClockwise size={18} weight="bold" aria-hidden="true" />
-                <span>Pesan ulang</span>
+                <span>Order again</span>
               </Button>
             ) : null}
           </div>
         ) : (
-          <ol aria-label="Tahapan pesanan" className="mt-4 space-y-2.5">
+          <ol aria-label="Order steps" className="mt-4 space-y-2.5">
             {TRACKER_STEPS.map((step, index) => {
               const isCompleted = currentStep > index;
               const isCurrent = currentStep === index;
@@ -315,7 +315,7 @@ export function QrOrderTracker({
         {order.stations.length > 0 ? (
           <div className="mt-5 space-y-2">
             <h2 className="text-[0.875rem] font-bold text-[var(--color-text-primary)]">
-              Progres stasiun
+              Station progress
             </h2>
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               {order.stations.map((st) => {
@@ -340,7 +340,7 @@ export function QrOrderTracker({
 
         <div className="mt-5 flex items-center justify-between border-t border-dashed border-[var(--color-border-control)] pt-4">
           <span className="text-[0.875rem] font-semibold text-[var(--color-text-secondary)]">
-            Total pesanan
+            Order total
           </span>
           <span className="text-[1.25rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
             {formatRupiah(order.totalRp)}
@@ -357,13 +357,13 @@ export function QrOrderTracker({
             onClick={onReorder ?? onOrderMore}
           >
             <ArrowCounterClockwise size={20} weight="bold" aria-hidden="true" />
-            <span>Pesan ulang</span>
+            <span>Order again</span>
           </Button>
         ) : (
           <>
             {order.status === 'AWAITING_PAYMENT' && onBackToPayment ? (
-              <Button variant="primary" size="lg" fullWidth onClick={onBackToPayment}>
-                <span>Lanjutkan pembayaran</span>
+              <Button variant="pay" size="lg" fullWidth onClick={onBackToPayment}>
+                <span>Continue payment</span>
               </Button>
             ) : null}
             <Button
@@ -373,7 +373,7 @@ export function QrOrderTracker({
               onClick={onOrderMore}
             >
               <Plus size={20} weight="bold" aria-hidden="true" />
-              <span>Pesan tambahan</span>
+              <span>Order more</span>
             </Button>
           </>
         )}
@@ -384,8 +384,8 @@ export function QrOrderTracker({
             order.status === 'IN_PROGRESS' ||
             order.status === 'READY' ||
             order.status === 'COMPLETED'
-              ? 'Lihat e-struk'
-              : 'Lihat rincian pesanan'}
+              ? 'View e-receipt'
+              : 'View order details'}
           </span>
         </Button>
       </div>

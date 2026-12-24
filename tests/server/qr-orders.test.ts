@@ -325,7 +325,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
           isRequired: true,
           isMultiSelect: false,
           variants: [
-            { name: 'Reguler', priceDeltaRp: 0, isDefault: true, rules: [] },
+            { name: 'Regular', priceDeltaRp: 0, isDefault: true, rules: [] },
             {
               name: 'Oat',
               priceDeltaRp: 6000,
@@ -606,7 +606,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     });
     createCoupon(env.db, env.outletId, {
       code: 'POSONLY',
-      name: 'Khusus Kasir',
+      name: 'Cashier only',
       discountType: 'FIXED',
       discountValue: 5000,
       channelScope: 'POS',
@@ -1188,7 +1188,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     expect(releaseEvents.some((e) => e.event === 'table.updated')).toBe(true);
 
     // Confirm fails with 409 NO_ACTIVE_SHIFT if shift closed
-    closeShift(env.db, env.outletId, env.ownerId, 100_000, 'Tutup');
+    closeShift(env.db, env.outletId, env.ownerId, 100_000, 'Close');
     openShift(env.db, env.outletId, env.ownerId, 100_000);
     const o3 = await createQrOrder(env.db, hub, {
       tableCode: 'meja-06',

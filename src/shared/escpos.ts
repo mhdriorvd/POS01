@@ -386,16 +386,16 @@ export function buildCustomerReceiptEscPos(
   writer.pushLine(divider);
 
   // Order metadata
-  writer.pushLines(wrapText(`No     : ${data.orderNumber}`, cols));
-  writer.pushLines(wrapText(`Waktu  : ${data.timestampLabel}`, cols));
+  writer.pushLines(wrapText(`Order   : ${data.orderNumber}`, cols));
+  writer.pushLines(wrapText(`Time    : ${data.timestampLabel}`, cols));
   if (data.cashierName) {
-    writer.pushLines(wrapText(`Kasir  : ${data.cashierName}`, cols));
+    writer.pushLines(wrapText(`Cashier : ${data.cashierName}`, cols));
   }
   if (data.locationLabel) {
-    writer.pushLines(wrapText(`Lokasi : ${data.locationLabel}`, cols));
+    writer.pushLines(wrapText(`Location: ${data.locationLabel}`, cols));
   }
   if (data.customerName) {
-    writer.pushLines(wrapText(`Tamu   : ${data.customerName}`, cols));
+    writer.pushLines(wrapText(`Guest   : ${data.customerName}`, cols));
   }
 
   writer.pushLine(divider);
@@ -418,7 +418,7 @@ export function buildCustomerReceiptEscPos(
     }
 
     if (item.note) {
-      writer.pushLines(wrapPrefixed('  Catatan: ', '    ', item.note, cols));
+      writer.pushLines(wrapPrefixed('  Note: ', '    ', item.note, cols));
     }
   }
 
@@ -431,7 +431,7 @@ export function buildCustomerReceiptEscPos(
   if (discountRp > 0) {
     writer.pushLines(
       formatTwoColumns(
-        data.discountLabel || 'Diskon',
+        data.discountLabel || 'Discount',
         formatRupiahAscii(-discountRp),
         cols,
       ),
@@ -442,7 +442,7 @@ export function buildCustomerReceiptEscPos(
   if (serviceChargeRp > 0) {
     writer.pushLines(
       formatTwoColumns(
-        data.serviceChargeLabel || 'Layanan',
+        data.serviceChargeLabel || 'Service',
         formatRupiahAscii(serviceChargeRp),
         cols,
       ),
@@ -452,7 +452,7 @@ export function buildCustomerReceiptEscPos(
   const taxRp = data.taxRp ?? 0;
   if (taxRp > 0) {
     writer.pushLines(
-      formatTwoColumns(data.taxLabel || 'Pajak PB1', formatRupiahAscii(taxRp), cols),
+      formatTwoColumns(data.taxLabel || 'PB1 tax', formatRupiahAscii(taxRp), cols),
     );
   }
 
@@ -477,12 +477,12 @@ export function buildCustomerReceiptEscPos(
 
   const changeRp = data.changeRp ?? 0;
   if (changeRp > 0) {
-    writer.pushLines(formatTwoColumns('Kembalian', formatRupiahAscii(changeRp), cols));
+    writer.pushLines(formatTwoColumns('Change', formatRupiahAscii(changeRp), cols));
   }
 
   if (data.notes) {
     const noteLines = splitAndSanitizeLines(data.notes).flatMap((l, idx) =>
-      wrapPrefixed(idx === 0 ? 'Catatan: ' : '  ', '  ', l, cols),
+      wrapPrefixed(idx === 0 ? 'Note: ' : '  ', '  ', l, cols),
     );
     if (noteLines.length > 0) {
       writer.pushLine(divider);
@@ -490,7 +490,7 @@ export function buildCustomerReceiptEscPos(
     }
   }
 
-  const footerSource = data.footerText !== undefined ? data.footerText : 'Terima kasih';
+  const footerSource = data.footerText !== undefined ? data.footerText : 'Thank you';
   const footerLines = splitAndSanitizeLines(footerSource).flatMap((l) =>
     wrapText(l, Math.max(1, cols - 2)),
   );
@@ -518,10 +518,10 @@ export function buildStationTicketEscPos(
 
   const stationHeader =
     data.station === 'BAR'
-      ? 'BAR MINUMAN'
+      ? 'BAR (DRINKS)'
       : data.station === 'KITCHEN'
-        ? 'DAPUR MAKANAN'
-        : sanitizeAscii(String(data.station)).toUpperCase() || 'STASIUN';
+        ? 'KITCHEN (FOOD)'
+        : sanitizeAscii(String(data.station)).toUpperCase() || 'STATION';
 
   // Reserve 5 chars for init/align/bold identifiers
   writeWrappedBlockWithCmds(
@@ -548,9 +548,9 @@ export function buildStationTicketEscPos(
     [CMD_BOLD_OFF, CMD_SIZE_NORMAL],
   );
 
-  writer.pushLines(wrapText(`Waktu: ${data.timestampLabel}`, cols));
+  writer.pushLines(wrapText(`Time : ${data.timestampLabel}`, cols));
   if (data.customerName) {
-    writer.pushLines(wrapText(`Tamu : ${data.customerName}`, cols));
+    writer.pushLines(wrapText(`Guest: ${data.customerName}`, cols));
   }
 
   writer.pushLine(divider);
@@ -579,13 +579,13 @@ export function buildStationTicketEscPos(
     }
 
     if (item.note) {
-      writer.pushLines(wrapPrefixed('  Catatan: ', '    ', item.note, cols));
+      writer.pushLines(wrapPrefixed('  Note: ', '    ', item.note, cols));
     }
   }
 
   if (data.orderNote) {
     const noteLines = splitAndSanitizeLines(data.orderNote).flatMap((l, idx) =>
-      wrapPrefixed(idx === 0 ? 'Catatan Order: ' : '  ', '  ', l, cols),
+      wrapPrefixed(idx === 0 ? 'Order note: ' : '  ', '  ', l, cols),
     );
     if (noteLines.length > 0) {
       writer.pushLine(divider);

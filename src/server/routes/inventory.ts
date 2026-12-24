@@ -31,39 +31,39 @@ const createIngredientSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(1, 'Nama bahan wajib diisi.')
-    .max(120, 'Nama bahan maksimal 120 karakter.'),
+    .min(1, 'Enter an ingredient name.')
+    .max(120, 'The ingredient name can be at most 120 characters.'),
   sku: z
     .string()
     .trim()
-    .min(1, 'SKU bahan wajib diisi.')
-    .max(60, 'SKU bahan maksimal 60 karakter.'),
+    .min(1, 'Enter an ingredient SKU.')
+    .max(60, 'The ingredient SKU can be at most 60 characters.'),
   ingredientType: ingredientTypeSchema,
   baseUnit: z
     .string()
     .trim()
-    .min(1, 'Satuan dasar wajib diisi.')
-    .max(30, 'Satuan dasar maksimal 30 karakter.'),
+    .min(1, 'Enter a base unit.')
+    .max(30, 'The base unit can be at most 30 characters.'),
   purchaseUnit: z
     .string()
     .trim()
-    .min(1, 'Satuan pembelian wajib diisi.')
-    .max(30, 'Satuan pembelian maksimal 30 karakter.')
+    .min(1, 'Enter a purchase unit.')
+    .max(30, 'The purchase unit can be at most 30 characters.')
     .optional(),
   purchaseConversion: z
     .number()
-    .finite('Konversi pembelian tidak valid.')
-    .positive('Konversi pembelian harus lebih besar dari 0.')
+    .finite('Invalid purchase conversion.')
+    .positive('The purchase conversion must be greater than 0.')
     .optional(),
   minStock: z
     .number()
-    .finite('Stok minimum tidak valid.')
-    .min(0, 'Stok minimum tidak boleh negatif.')
+    .finite('Invalid minimum stock.')
+    .min(0, "Minimum stock can't be negative.")
     .optional(),
   subRecipeYieldQty: z
     .number()
-    .finite('Hasil produksi tidak valid.')
-    .positive('Hasil produksi sub-resep harus lebih besar dari 0.')
+    .finite('Invalid production yield.')
+    .positive('The sub-recipe production yield must be greater than 0.')
     .optional()
     .nullable(),
   isActive: z.boolean().optional(),
@@ -73,41 +73,41 @@ const updateIngredientSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(1, 'Nama bahan wajib diisi.')
-    .max(120, 'Nama bahan maksimal 120 karakter.')
+    .min(1, 'Enter an ingredient name.')
+    .max(120, 'The ingredient name can be at most 120 characters.')
     .optional(),
   sku: z
     .string()
     .trim()
-    .min(1, 'SKU bahan wajib diisi.')
-    .max(60, 'SKU bahan maksimal 60 karakter.')
+    .min(1, 'Enter an ingredient SKU.')
+    .max(60, 'The ingredient SKU can be at most 60 characters.')
     .optional(),
   baseUnit: z
     .string()
     .trim()
-    .min(1, 'Satuan dasar wajib diisi.')
-    .max(30, 'Satuan dasar maksimal 30 karakter.')
+    .min(1, 'Enter a base unit.')
+    .max(30, 'The base unit can be at most 30 characters.')
     .optional(),
   purchaseUnit: z
     .string()
     .trim()
-    .min(1, 'Satuan pembelian wajib diisi.')
-    .max(30, 'Satuan pembelian maksimal 30 karakter.')
+    .min(1, 'Enter a purchase unit.')
+    .max(30, 'The purchase unit can be at most 30 characters.')
     .optional(),
   purchaseConversion: z
     .number()
-    .finite('Konversi pembelian tidak valid.')
-    .positive('Konversi pembelian harus lebih besar dari 0.')
+    .finite('Invalid purchase conversion.')
+    .positive('The purchase conversion must be greater than 0.')
     .optional(),
   minStock: z
     .number()
-    .finite('Stok minimum tidak valid.')
-    .min(0, 'Stok minimum tidak boleh negatif.')
+    .finite('Invalid minimum stock.')
+    .min(0, "Minimum stock can't be negative.")
     .optional(),
   subRecipeYieldQty: z
     .number()
-    .finite('Hasil produksi tidak valid.')
-    .positive('Hasil produksi sub-resep harus lebih besar dari 0.')
+    .finite('Invalid production yield.')
+    .positive('The sub-recipe production yield must be greater than 0.')
     .optional()
     .nullable(),
   isActive: z.boolean().optional(),
@@ -115,95 +115,95 @@ const updateIngredientSchema = z.object({
 
 const stockInSchema = z
   .object({
-    ingredientId: z.string().trim().min(1, 'Bahan wajib dipilih.'),
+    ingredientId: z.string().trim().min(1, 'Choose an ingredient.'),
     qtyBase: z
       .number()
-      .finite('Jumlah satuan dasar tidak valid.')
-      .positive('Jumlah satuan dasar harus lebih besar dari 0.')
+      .finite('Invalid base unit quantity.')
+      .positive('The base unit quantity must be greater than 0.')
       .optional(),
     purchaseQty: z
       .number()
-      .finite('Jumlah pembelian tidak valid.')
-      .positive('Jumlah pembelian harus lebih besar dari 0.')
+      .finite('Invalid purchase quantity.')
+      .positive('The purchase quantity must be greater than 0.')
       .optional(),
     totalCostRp: z
       .number()
-      .finite('Total biaya tidak valid.')
-      .int('Total biaya harus berupa bilangan bulat.')
-      .min(0, 'Total biaya tidak boleh negatif.'),
-    note: z.string().max(300, 'Catatan maksimal 300 karakter.').optional(),
+      .finite('Invalid total cost.')
+      .int('The total cost must be a whole number.')
+      .min(0, "The total cost can't be negative."),
+    note: z.string().max(300, 'The note can be at most 300 characters.').optional(),
   })
   .refine(
     (data) => data.qtyBase !== undefined || data.purchaseQty !== undefined,
-    { message: 'Jumlah stok masuk wajib diisi.' },
+    { message: 'Enter the stock-in quantity.' },
   )
   .refine(
     (data) => !(data.qtyBase !== undefined && data.purchaseQty !== undefined),
     {
       message:
-        'Isi salah satu antara jumlah satuan dasar atau jumlah pembelian.',
+        'Fill in either the base unit quantity or the purchase quantity.',
     },
   );
 
 const saveFormulaSchema = z.object({
   yieldQty: z
     .number()
-    .finite('Hasil teoritis tidak valid.')
-    .positive('Hasil teoritis sub-resep harus lebih besar dari 0.'),
+    .finite('Invalid expected yield.')
+    .positive('The sub-recipe expected yield must be greater than 0.'),
   lines: z
     .array(
       z.object({
-        ingredientId: z.string().trim().min(1, 'Bahan formula wajib dipilih.'),
+        ingredientId: z.string().trim().min(1, 'Choose a formula ingredient.'),
         qty: z
           .number()
-          .finite('Takaran bahan tidak valid.')
-          .positive('Takaran bahan formula harus lebih besar dari 0.'),
+          .finite('Invalid ingredient amount.')
+          .positive('Formula ingredient amounts must be greater than 0.'),
       }),
     )
-    .min(1, 'Formula sub-resep minimal memiliki satu bahan.'),
+    .min(1, 'A sub-recipe formula needs at least one ingredient.'),
 });
 
 const produceBatchSchema = z.object({
-  subRecipeId: z.string().trim().min(1, 'Sub-resep wajib dipilih.'),
+  subRecipeId: z.string().trim().min(1, 'Choose a sub-recipe.'),
   batchMultiplier: z
     .number()
-    .finite('Pengali batch tidak valid.')
-    .positive('Pengali batch harus lebih besar dari 0.'),
+    .finite('Invalid batch multiplier.')
+    .positive('The batch multiplier must be greater than 0.'),
   actualYieldQty: z
     .number()
-    .finite('Hasil aktual tidak valid.')
-    .positive('Hasil aktual produksi harus lebih besar dari 0.')
+    .finite('Invalid actual yield.')
+    .positive('The actual production yield must be greater than 0.')
     .optional(),
-  note: z.string().max(300, 'Catatan maksimal 300 karakter.').optional(),
+  note: z.string().max(300, 'The note can be at most 300 characters.').optional(),
 });
 
 const opnameSchema = z.object({
   items: z
     .array(
       z.object({
-        ingredientId: z.string().trim().min(1, 'Bahan wajib dipilih.'),
+        ingredientId: z.string().trim().min(1, 'Choose an ingredient.'),
         physicalStock: z
           .number()
-          .finite('Stok fisik tidak valid.')
-          .min(0, 'Stok fisik tidak boleh negatif.'),
-        note: z.string().max(300, 'Catatan maksimal 300 karakter.').optional(),
+          .finite('Invalid counted stock.')
+          .min(0, "Counted stock can't be negative."),
+        note: z.string().max(300, 'The note can be at most 300 characters.').optional(),
       }),
     )
-    .min(1, 'Minimal satu bahan harus dimasukkan untuk stok opname.'),
+    .min(1, 'Enter at least one ingredient for the stock count.'),
 });
 
 const wasteSchema = z.object({
-  ingredientId: z.string().trim().min(1, 'Bahan wajib dipilih.'),
+  ingredientId: z.string().trim().min(1, 'Choose an ingredient.'),
   qtyBase: z
     .number()
-    .finite('Jumlah bahan terbuang tidak valid.')
-    .positive('Jumlah bahan terbuang harus lebih besar dari 0.'),
+    .finite('Invalid wasted quantity.')
+    .positive('The wasted quantity must be greater than 0.'),
   reason: z
     .string()
     .trim()
-    .min(1, 'Alasan pembuangan wajib diisi.')
-    .max(120, 'Alasan pembuangan maksimal 120 karakter.'),
-  note: z.string().max(300, 'Catatan maksimal 300 karakter.').optional(),
+    .min(1, 'Enter a waste reason.')
+    .max(120, 'The waste reason can be at most 120 characters.'),
+  note: z.string().max(300, 'The note can be at most 300 characters.').optional(),
 });
 
 const listLedgerQuerySchema = z.object({
@@ -211,9 +211,9 @@ const listLedgerQuerySchema = z.object({
   movementType: movementTypeSchema.optional(),
   limit: z.coerce
     .number()
-    .int('Batas data harus berupa bilangan bulat.')
-    .min(1, 'Batas data minimal 1.')
-    .max(500, 'Batas data maksimal 500.')
+    .int('The data limit must be a whole number.')
+    .min(1, 'The data limit must be at least 1.')
+    .max(500, 'The data limit can be at most 500.')
     .optional(),
 });
 
@@ -227,7 +227,7 @@ async function readJsonBody(
     return {
       ok: false,
       response: c.json(
-        { error: 'Format JSON tidak valid.', code: 'INVALID_JSON' },
+        { error: 'Invalid JSON format.', code: 'INVALID_JSON' },
         400,
       ),
     };
@@ -251,7 +251,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
       const parsedType = ingredientTypeSchema.safeParse(typeParam);
       if (!parsedType.success) {
         return c.json(
-          { error: 'Tipe bahan tidak valid.', code: 'VALIDATION_ERROR' },
+          { error: 'Invalid ingredient type.', code: 'VALIDATION_ERROR' },
           400,
         );
       }
@@ -287,7 +287,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Data bahan tidak valid.',
+          error: parsed.error.issues[0]?.message ?? 'Invalid ingredient data.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -316,7 +316,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Data bahan tidak valid.',
+          error: parsed.error.issues[0]?.message ?? 'Invalid ingredient data.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -334,7 +334,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
       parsed.data.isActive === undefined
     ) {
       return c.json(
-        { error: 'Tidak ada data yang diubah.', code: 'EMPTY_UPDATE' },
+        { error: 'Nothing was changed.', code: 'EMPTY_UPDATE' },
         400,
       );
     }
@@ -364,7 +364,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
       return c.json(
         {
           error:
-            parsed.error.issues[0]?.message ?? 'Data stok masuk tidak valid.',
+            parsed.error.issues[0]?.message ?? 'Invalid stock-in data.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -411,7 +411,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
         {
           error:
             parsed.error.issues[0]?.message ??
-            'Data formula sub-resep tidak valid.',
+            'Invalid sub-recipe formula data.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -444,7 +444,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
         {
           error:
             parsed.error.issues[0]?.message ??
-            'Data produksi batch tidak valid.',
+            'Invalid batch production data.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -475,7 +475,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
       return c.json(
         {
           error:
-            parsed.error.issues[0]?.message ?? 'Data stok opname tidak valid.',
+            parsed.error.issues[0]?.message ?? 'Invalid stock count data.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -506,7 +506,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
       return c.json(
         {
           error:
-            parsed.error.issues[0]?.message ?? 'Data waste tidak valid.',
+            parsed.error.issues[0]?.message ?? 'Invalid waste data.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -537,7 +537,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
       return c.json(
         {
           error:
-            parsed.error.issues[0]?.message ?? 'Parameter ledger tidak valid.',
+            parsed.error.issues[0]?.message ?? 'Invalid ledger parameters.',
           code: 'VALIDATION_ERROR',
         },
         400,

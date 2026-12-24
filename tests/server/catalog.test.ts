@@ -409,7 +409,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         priceRp: 15000,
         comboItems: [{ productId: regular.id, qty: 1 }],
       }),
-    ).toThrow(/Produk reguler/);
+    ).toThrow(/regular product/);
 
     expect(() =>
       createProduct(db, outletId, {
@@ -419,7 +419,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         priceRp: 15000,
         baseRecipe: [{ ingredientId: ing.id, qty: 5 }],
       }),
-    ).toThrow(/Menu paket/);
+    ).toThrow(/combo uses product components/);
 
     const comboA = createProduct(db, outletId, {
       name: 'Paket A',
@@ -448,21 +448,21 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
       updateProduct(db, outletId, comboA.id, {
         comboItems: [{ productId: comboA.id, qty: 1 }],
       }),
-    ).toThrow(/dirinya sendiri/);
+    ).toThrow(/contain itself/);
 
     // 2-node cycle A -> B -> A
     expect(() =>
       updateProduct(db, outletId, comboA.id, {
         comboItems: [{ productId: comboB.id, qty: 1 }],
       }),
-    ).toThrow(/siklus/);
+    ).toThrow(/cycle/);
 
     // 3-node cycle A -> C -> B -> A
     expect(() =>
       updateProduct(db, outletId, comboA.id, {
         comboItems: [{ productId: comboC.id, qty: 1 }],
       }),
-    ).toThrow(/siklus/);
+    ).toThrow(/cycle/);
   });
 
   it('supports manual available override, category delete protection, coupon normalization, and outlet isolation', () => {
@@ -477,7 +477,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     expect(otherCat.outletId).toBe(other.outletId);
     expect(() =>
       createCategory(db, outletId, { name: 'Kopi', sortOrder: 2 }),
-    ).toThrow(/sudah digunakan/);
+    ).toThrow(/already used/);
 
     const updatedCat = updateCategory(db, outletId, cat.id, {
       name: 'Kopi Nusantara',
@@ -486,7 +486,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     expect(updatedCat.name).toBe('Kopi Nusantara');
 
     const emptyCat = createCategory(db, outletId, {
-      name: 'Kosong',
+      name: 'Free',
       sortOrder: 9,
     });
     deleteCategory(db, outletId, emptyCat.id);
@@ -515,7 +515,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         priceRp: 30000,
         baseRecipe: [{ ingredientId: otherIng.id, qty: 5 }],
       }),
-    ).toThrow(/Bahan tidak ditemukan/);
+    ).toThrow(/Ingredient not found/);
 
     const matcha = createProduct(db, outletId, {
       categoryId: cat.id,
@@ -529,7 +529,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
 
     // Category referenced by product cannot be deleted
     expect(() => deleteCategory(db, outletId, cat.id)).toThrow(
-      /masih digunakan/,
+      /still used/,
     );
 
     const overridden = setManualOverride(db, outletId, matcha.id, true);
@@ -543,7 +543,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     // Cross-outlet table isolation
     const t1 = createTable(db, outletId, { code: 'meja-01', label: 'Meja 01' });
     expect(() => updateTable(db, other.outletId, t1.id, { label: 'X' })).toThrow(
-      /Meja tidak ditemukan/,
+      /Table not found/,
     );
     expect(listTables(db, other.outletId)).toHaveLength(0);
 
@@ -569,7 +569,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         discountType: 'FIXED',
         discountValue: 5000,
       }),
-    ).toThrow(/sudah digunakan/);
+    ).toThrow(/already used/);
 
     expect(() =>
       createCoupon(db, outletId, {
@@ -589,7 +589,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         validFrom: '2026-12-20',
         validUntil: '2026-12-10',
       }),
-    ).toThrow(/sebelum tanggal mulai/);
+    ).toThrow(/can't be before the start date/);
 
     const fixedCoupon = createCoupon(db, outletId, {
       code: 'potong5rb',
@@ -640,12 +640,12 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
 
     expect(() =>
       updateOutletProfile(db, outletId, { kdsSlaCriticalMin: 8 }),
-    ).toThrow(/kritis/i);
+    ).toThrow(/critical/i);
     expect(() =>
       updateOutletProfile(db, outletId, {
         staticQrisUrl: 'javascript:alert(1)',
       }),
-    ).toThrow(/tidak valid/i);
+    ).toThrow(/invalid/i);
 
     const rules = updateTaxRules(db, outletId, [
       {
@@ -776,7 +776,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         baseRecipe: [{ ingredientId: ingredient.id, qty: 30 }],
         variantGroups: [
           {
-            name: 'Takaran',
+            name: 'Amount',
             isRequired: false,
             variants: [
               {
@@ -891,7 +891,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         await app.request('/api/settings/outlet', {
           method: 'PATCH',
           headers: cashierHeaders,
-          body: JSON.stringify({ name: 'Ubah' }),
+          body: JSON.stringify({ name: 'Edit' }),
         })
       ).status,
     ).toBe(403);
@@ -1186,7 +1186,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
           },
         ],
       }),
-    ).toThrow(/Menu paket tidak boleh memiliki grup varian langsung/);
+    ).toThrow(/A combo can't have its own variant groups/);
 
     const validCombo = createProduct(db, outletId, {
       name: 'Paket Valid',
@@ -1205,7 +1205,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
           },
         ],
       }),
-    ).toThrow(/Menu paket tidak boleh memiliki grup varian langsung/);
+    ).toThrow(/A combo can't have its own variant groups/);
   });
 
   it('validates coupon ISO dates strictly and compares timezone-aware timestamps', () => {
@@ -1219,7 +1219,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         discountValue: 5000,
         validFrom: 'besok',
       }),
-    ).toThrow(/Tanggal mulai kupon tidak valid/);
+    ).toThrow(/Coupon start date is invalid/);
 
     expect(() =>
       createCoupon(db, outletId, {
@@ -1229,7 +1229,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         discountValue: 5000,
         validUntil: '2026-02-30',
       }),
-    ).toThrow(/Tanggal berakhir kupon tidak valid/);
+    ).toThrow(/Coupon end date is invalid/);
 
     expect(() =>
       createCoupon(db, outletId, {
@@ -1239,7 +1239,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         discountValue: 5000,
         validFrom: '2026-02-30T10:00:00Z',
       }),
-    ).toThrow(/Tanggal mulai kupon tidak valid/);
+    ).toThrow(/Coupon start date is invalid/);
 
     // 2026-12-01T10:00:00+07:00 is 03:00Z, which is earlier than 09:00Z
     const tzCoupon = createCoupon(db, outletId, {
@@ -1262,7 +1262,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
         validFrom: '2026-12-01T10:00:00Z',
         validUntil: '2026-12-01T16:00:00+07:00',
       }),
-    ).toThrow(/sebelum tanggal mulai/);
+    ).toThrow(/can't be before the start date/);
   });
 
   it('returns Indonesian validation messages without leaking English Zod defaults', async () => {
@@ -1287,8 +1287,8 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     expect(badTypeRes.status).toBe(400);
     const badTypeBody = (await badTypeRes.json()) as { error: string; code: string };
     expect(badTypeBody.code).toBe('VALIDATION_ERROR');
-    expect(badTypeBody.error).toMatch(/harga produk/i);
-    expect(badTypeBody.error).not.toMatch(/Invalid|expected|received|Too small|Too big/i);
+    expect(badTypeBody.error).toMatch(/product price/i);
+    expect(badTypeBody.error).not.toMatch(/Invalid input|expected \w+, received|Too small|Too big/i);
 
     const badEnumRes = await app.request('/api/catalog/products', {
       method: 'POST',
@@ -1303,8 +1303,8 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     expect(badEnumRes.status).toBe(400);
     const badEnumBody = (await badEnumRes.json()) as { error: string; code: string };
     expect(badEnumBody.code).toBe('VALIDATION_ERROR');
-    expect(badEnumBody.error).toMatch(/Stasiun tidak valid/i);
-    expect(badEnumBody.error).not.toMatch(/Invalid|expected|received/i);
+    expect(badEnumBody.error).toMatch(/Invalid station/i);
+    expect(badEnumBody.error).not.toMatch(/Invalid input|expected \w+, received|Too small|Too big/i);
 
     const badTaxRes = await app.request('/api/settings/tax-rules', {
       method: 'PUT',
@@ -1322,8 +1322,8 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     });
     expect(badTaxRes.status).toBe(400);
     const badTaxBody = (await badTaxRes.json()) as { error: string };
-    expect(badTaxBody.error).toMatch(/Tipe pesanan tidak valid/i);
-    expect(badTaxBody.error).not.toMatch(/Invalid|expected|received/i);
+    expect(badTaxBody.error).toMatch(/order type/i);
+    expect(badTaxBody.error).not.toMatch(/Invalid input|expected \w+, received|Too small|Too big/i);
 
     const badChannelRes = await app.request('/api/settings/delivery-channels', {
       method: 'PUT',
@@ -1342,7 +1342,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     });
     expect(badChannelRes.status).toBe(400);
     const badChannelBody = (await badChannelRes.json()) as { error: string };
-    expect(badChannelBody.error).toMatch(/maksimal 60 karakter/i);
-    expect(badChannelBody.error).not.toMatch(/Invalid|expected|received|Too big/i);
+    expect(badChannelBody.error).toMatch(/at most 60 characters/i);
+    expect(badChannelBody.error).not.toMatch(/Invalid input|expected \w+, received|Too small|Too big/i);
   });
 });

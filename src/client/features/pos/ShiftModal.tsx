@@ -91,7 +91,7 @@ export function ShiftModal({
     if (!isOnline || submitting) return;
     const parsed = parseNonNegativeInt(openingCashStr);
     if (parsed === null) {
-      setError('Masukkan nominal modal awal yang valid.');
+      setError('Enter a valid opening cash amount.');
       return;
     }
     setSubmitting(true);
@@ -99,9 +99,9 @@ export function ShiftModal({
     setSuccessNotice('');
     try {
       await onOpenShift(parsed);
-      setSuccessNotice('Shift kasir berhasil dibuka.');
+      setSuccessNotice('Cashier shift opened.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membuka shift kasir.');
+      setError(err instanceof Error ? err.message : "Couldn't open the cashier shift.");
     } finally {
       setSubmitting(false);
     }
@@ -111,12 +111,12 @@ export function ShiftModal({
     if (!isOnline || submitting) return;
     const amountRp = parseNonNegativeInt(movementAmountStr);
     if (amountRp === null || amountRp <= 0) {
-      setError('Nominal kas harus lebih dari Rp0.');
+      setError('The cash amount must be more than Rp0.');
       return;
     }
     const cleanNote = movementNote.trim();
     if (!cleanNote) {
-      setError('Catatan kas masuk atau keluar wajib diisi.');
+      setError('Enter a note for the cash in or out.');
       return;
     }
     setSubmitting(true);
@@ -132,11 +132,11 @@ export function ShiftModal({
       setMovementNote('');
       setSuccessNotice(
         movementType === 'CASH_IN'
-          ? 'Kas masuk berhasil dicatat.'
-          : 'Kas keluar berhasil dicatat.',
+          ? 'Cash in recorded.'
+          : 'Cash out recorded.',
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mencatat pergerakan kas.');
+      setError(err instanceof Error ? err.message : "Couldn't record the cash movement.");
     } finally {
       setSubmitting(false);
     }
@@ -145,7 +145,7 @@ export function ShiftModal({
   const handleCloseShift = async () => {
     if (!isOnline || submitting) return;
     if (actualCashRp === null) {
-      setError('Masukkan nominal kas fisik di laci.');
+      setError('Enter the counted cash in the drawer.');
       return;
     }
     setSubmitting(true);
@@ -155,7 +155,7 @@ export function ShiftModal({
       await onCloseShift(actualCashRp, closeNotes.trim());
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menutup shift kasir.');
+      setError(err instanceof Error ? err.message : "Couldn't close the cashier shift.");
     } finally {
       setSubmitting(false);
     }
@@ -164,12 +164,12 @@ export function ShiftModal({
   return (
     <Modal
       open={open}
-      title={activeShift ? 'Shift kasir aktif' : 'Buka shift kasir'}
+      title={activeShift ? 'Cashier shift open' : 'Open cashier shift'}
       onClose={onClose}
       maxWidthClass="max-w-2xl"
       footer={
         <Button variant="secondary" disabled={submitting} onClick={onClose}>
-          Tutup
+          Close
         </Button>
       }
     >
@@ -181,7 +181,7 @@ export function ShiftModal({
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
-              Buka/Tutup shift dan kas masuk/keluar memerlukan koneksi internet.
+              Opening or closing a shift and cash in/out need an internet connection.
             </span>
           </div>
         ) : null}
@@ -189,13 +189,13 @@ export function ShiftModal({
         {!activeShift ? (
           <div className="space-y-4">
             <p className="text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
-              Masukkan modal uang tunai awal di laci kasir
-              {cashierName ? ` (${cashierName})` : ''} sebelum mulai menerima pembayaran.
+              Enter the opening cash in the drawer
+              {cashierName ? ` (${cashierName})` : ''} before you start taking payments.
             </p>
 
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] px-4 py-3 text-center">
               <p className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
-                Modal awal laci
+                Opening drawer cash
               </p>
               <p className="text-[1.375rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(parseNonNegativeInt(openingCashStr) ?? 0)}
@@ -220,7 +220,7 @@ export function ShiftModal({
               value={openingCashStr}
               onChange={setOpeningCashStr}
               onSubmit={() => void handleOpenShift()}
-              submitLabel={submitting ? 'Membuka shift...' : 'Buka shift'}
+              submitLabel={submitting ? 'Opening shift...' : 'Open shift'}
               disabled={!isOnline || submitting}
               maxLength={9}
             />
@@ -229,13 +229,13 @@ export function ShiftModal({
           <div className="space-y-4">
             <div
               role="tablist"
-              aria-label="Menu shift kasir"
+              aria-label="Cashier shift menu"
               className="grid grid-cols-3 gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1"
             >
               {[
-                { key: 'summary' as const, label: 'Ringkasan' },
-                { key: 'cash' as const, label: 'Kas masuk / keluar' },
-                { key: 'close' as const, label: 'Tutup shift' },
+                { key: 'summary' as const, label: 'Summary' },
+                { key: 'cash' as const, label: 'Cash in / out' },
+                { key: 'close' as const, label: 'Close shift' },
               ].map((item) => {
                 const isActive = tab === item.key;
                 return (
@@ -265,40 +265,40 @@ export function ShiftModal({
               <div className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[0.8125rem] text-[var(--color-text-secondary)]">
                   {activeShift.openedAt ? (
-                    <span>Dibuka: {formatDateTimeWib(activeShift.openedAt)}</span>
+                    <span>Opened: {formatDateTimeWib(activeShift.openedAt)}</span>
                   ) : null}
                   {shiftSummary?.openedByName ? (
-                    <span>Oleh: {shiftSummary.openedByName}</span>
+                    <span>By: {shiftSummary.openedByName}</span>
                   ) : null}
                 </div>
 
                 <dl className="space-y-2 text-[0.9375rem]">
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[var(--color-text-secondary)]">Modal awal</dt>
+                    <dt className="text-[var(--color-text-secondary)]">Opening cash</dt>
                     <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                       {formatRupiah(shiftSummary?.openingCashRp ?? activeShift.openingCashRp ?? 0)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[var(--color-text-secondary)]">Penjualan tunai</dt>
+                    <dt className="text-[var(--color-text-secondary)]">Cash sales</dt>
                     <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                       {formatRupiah(shiftSummary?.cashSalesRp ?? 0)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[var(--color-text-secondary)]">Kas masuk</dt>
+                    <dt className="text-[var(--color-text-secondary)]">Cash in</dt>
                     <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                       {formatRupiah(shiftSummary?.cashInRp ?? 0)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[var(--color-text-secondary)]">Kas keluar</dt>
+                    <dt className="text-[var(--color-text-secondary)]">Cash out</dt>
                     <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                       -{formatRupiah(shiftSummary?.cashOutRp ?? 0)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[var(--color-text-secondary)]">Refund tunai</dt>
+                    <dt className="text-[var(--color-text-secondary)]">Cash refunds</dt>
                     <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                       -{formatRupiah(shiftSummary?.cashRefundsRp ?? 0)}
                     </dd>
@@ -311,7 +311,7 @@ export function ShiftModal({
 
                   <div className="flex items-baseline justify-between gap-2">
                     <dt className="text-[1rem] font-bold text-[var(--color-text-primary)]">
-                      Ekspektasi kas laci
+                      Expected cash in drawer
                     </dt>
                     <dd className="text-[1.375rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
                       {formatRupiah(expectedCashRp)}
@@ -336,7 +336,7 @@ export function ShiftModal({
                     }`}
                   >
                     <ArrowDownLeft size={18} weight="bold" aria-hidden="true" />
-                    <span>Kas masuk</span>
+                    <span>Cash in</span>
                   </button>
                   <button
                     type="button"
@@ -350,14 +350,14 @@ export function ShiftModal({
                     }`}
                   >
                     <ArrowUpRight size={18} weight="bold" aria-hidden="true" />
-                    <span>Kas keluar</span>
+                    <span>Cash out</span>
                   </button>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <LabeledInput
                     id="shift-movement-amount"
-                    label="Nominal (Rp)"
+                    label="Amount (Rp)"
                     type="text"
                     inputMode="numeric"
                     disabled={!isOnline || submitting}
@@ -365,16 +365,16 @@ export function ShiftModal({
                     onChange={(event) =>
                       setMovementAmountStr(event.target.value.replace(/[^\d]/g, ''))
                     }
-                    placeholder="Contoh: 50000"
+                    placeholder="e.g. 50000"
                     className="tabular-nums"
                   />
                   <LabeledInput
                     id="shift-movement-note"
-                    label="Catatan"
+                    label="Note"
                     disabled={!isOnline || submitting}
                     value={movementNote}
                     onChange={(event) => setMovementNote(event.target.value)}
-                    placeholder="Contoh: Tukar uang receh"
+                    placeholder="e.g. Change for small bills"
                   />
                 </div>
 
@@ -385,15 +385,15 @@ export function ShiftModal({
                   onClick={() => void handleRecordMovement()}
                 >
                   {submitting
-                    ? 'Menyimpan...'
+                    ? 'Saving...'
                     : movementType === 'CASH_IN'
-                      ? 'Catat kas masuk'
-                      : 'Catat kas keluar'}
+                      ? 'Record cash in'
+                      : 'Record cash out'}
                 </Button>
 
                 <div className="space-y-2">
                   <h3 className="text-[0.875rem] font-bold text-[var(--color-text-primary)]">
-                    Riwayat pergerakan kas shift ini
+                    This shift's cash movements
                   </h3>
                   {cashMovements.length === 0 ? (
                     <div className="flex flex-col items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-6 text-center">
@@ -404,7 +404,7 @@ export function ShiftModal({
                         className="text-[var(--color-text-secondary)]"
                       />
                       <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                        Belum ada catatan kas masuk atau keluar pada shift ini.
+                        No cash in or out recorded this shift yet.
                       </p>
                     </div>
                   ) : (
@@ -418,7 +418,7 @@ export function ShiftModal({
                           >
                             <div className="min-w-0">
                               <p className="font-semibold text-[var(--color-text-primary)]">
-                                {isIn ? 'Kas masuk' : 'Kas keluar'}: {mov.note}
+                                {isIn ? 'Cash in' : 'Cash out'}: {mov.note}
                               </p>
                               <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
                                 {formatDateTimeWib(mov.createdAt)}
@@ -448,7 +448,7 @@ export function ShiftModal({
               <div className="space-y-4">
                 <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-3">
                   <p className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
-                    Ekspektasi kas laci
+                    Expected cash in drawer
                   </p>
                   <p className="text-[1.25rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
                     {formatRupiah(expectedCashRp)}
@@ -457,7 +457,7 @@ export function ShiftModal({
 
                 <LabeledInput
                   id="shift-actual-cash"
-                  label="Kas fisik di laci (Rp)"
+                  label="Counted cash in drawer (Rp)"
                   type="text"
                   inputMode="numeric"
                   disabled={!isOnline || submitting}
@@ -465,7 +465,7 @@ export function ShiftModal({
                   onChange={(event) =>
                     setActualCashStr(event.target.value.replace(/[^\d]/g, ''))
                   }
-                  placeholder="Hitung seluruh uang tunai di laci"
+                  placeholder="Count all the cash in the drawer"
                   className="tabular-nums"
                 />
 
@@ -483,17 +483,17 @@ export function ShiftModal({
                     {varianceRp === 0 ? (
                       <>
                         <CheckCircle size={20} weight="fill" aria-hidden="true" />
-                        <span>Selisih Rp0 (Pas)</span>
+                        <span>Difference Rp0 (exact)</span>
                       </>
                     ) : varianceRp > 0 ? (
                       <>
                         <Warning size={20} weight="fill" aria-hidden="true" />
-                        <span>Lebih {formatRupiah(varianceRp)}</span>
+                        <span>Over {formatRupiah(varianceRp)}</span>
                       </>
                     ) : (
                       <>
                         <WarningCircle size={20} weight="fill" aria-hidden="true" />
-                        <span>Kurang {formatRupiah(Math.abs(varianceRp))}</span>
+                        <span>Short {formatRupiah(Math.abs(varianceRp))}</span>
                       </>
                     )}
                   </div>
@@ -504,7 +504,7 @@ export function ShiftModal({
                     htmlFor="shift-close-notes"
                     className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
                   >
-                    Catatan penutupan shift (opsional)
+                    Shift closing note (optional)
                   </label>
                   <textarea
                     id="shift-close-notes"
@@ -512,7 +512,7 @@ export function ShiftModal({
                     disabled={!isOnline || submitting}
                     value={closeNotes}
                     onChange={(event) => setCloseNotes(event.target.value)}
-                    placeholder="Contoh: Selisih karena pembulatan receh"
+                    placeholder="e.g. Difference from rounding small change"
                     className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-3 text-[0.9375rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
                   />
                 </div>
@@ -524,7 +524,7 @@ export function ShiftModal({
                   disabled={!isOnline || submitting || actualCashRp === null}
                   onClick={() => void handleCloseShift()}
                 >
-                  {submitting ? 'Menutup shift...' : 'Tutup shift dan cetak'}
+                  {submitting ? 'Closing shift...' : 'Close shift and print'}
                 </Button>
               </div>
             ) : null}

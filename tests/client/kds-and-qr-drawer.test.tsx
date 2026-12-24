@@ -131,7 +131,7 @@ const makePendingOrder = (
       unitPriceRp: 45000,
       variantTotalDeltaRp: 0,
       lineTotalRp: 45000,
-      notes: 'Less Ice',
+      notes: 'Less ice',
       variants: [
         {
           id: 'v-1',
@@ -221,7 +221,7 @@ describe('KdsTicketCard SLA and Combo tag', () => {
               qty: 1,
               comboTag: 'Paket Hemat',
               variantsText: 'Oat Milk',
-              note: 'Less Ice',
+              note: 'Less ice',
             },
           ],
         }}
@@ -232,10 +232,10 @@ describe('KdsTicketCard SLA and Combo tag', () => {
     );
     expect(screen.getByText('[Paket Hemat]')).toBeInTheDocument();
     expect(screen.getByText('[Paket Hemat]').className).toContain('text-[0.8125rem]');
-    expect(screen.getByText(/Lewat batas/i)).toBeInTheDocument();
-    expect(screen.getByText('Bar Minuman').className).toContain('text-[0.8125rem]');
-    expect(screen.getByText('Less Ice')).toBeInTheDocument();
-    const startBtn = screen.getByRole('button', { name: 'Mulai buat' });
+    expect(screen.getByText(/Overdue/i)).toBeInTheDocument();
+    expect(screen.getByText('Bar (drinks)').className).toContain('text-[0.8125rem]');
+    expect(screen.getByText('Less ice')).toBeInTheDocument();
+    const startBtn = screen.getByRole('button', { name: 'Start making' });
     expect(startBtn.className).toContain('min-h-[56px]');
     expect(startBtn.className).toContain('bg-[var(--color-nav-active)]');
     expect(startBtn.className).toContain('text-[var(--color-on-nav-active)]');
@@ -279,9 +279,9 @@ describe('KdsTicketCard SLA and Combo tag', () => {
       />,
     );
 
-    expect(screen.getByText(/Perlu perhatian/i)).toBeInTheDocument();
-    expect(screen.getByText(/12 mnt/i)).toBeInTheDocument();
-    const readyBtn = screen.getByRole('button', { name: 'Siap antar' });
+    expect(screen.getByText(/Needs attention/i)).toBeInTheDocument();
+    expect(screen.getByText(/12 min/i)).toBeInTheDocument();
+    const readyBtn = screen.getByRole('button', { name: 'Ready to serve' });
     expect(readyBtn.className).toContain('min-h-[56px]');
     fireEvent.click(readyBtn);
     expect(onAdvance).toHaveBeenCalledWith('t2', 'READY');
@@ -314,7 +314,7 @@ describe('KdsTicketCard SLA and Combo tag', () => {
       />,
     );
 
-    const undoBtn = screen.getByRole('button', { name: 'Kembalikan ke antrean' });
+    const undoBtn = screen.getByRole('button', { name: 'Back to queue' });
     expect(undoBtn.className).toContain('min-h-[56px]');
     fireEvent.click(undoBtn);
     expect(onUndo).toHaveBeenCalledWith('t2');
@@ -342,9 +342,9 @@ describe('KdsTicketCard SLA and Combo tag', () => {
       />,
     );
 
-    expect(screen.queryByText(/Perlu perhatian/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Lewat batas/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/4 mnt/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Needs attention/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Overdue/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/4 min/i)).toBeInTheDocument();
   });
 });
 
@@ -402,16 +402,16 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
     expect(screen.getByText('Rp51.975')).toBeInTheDocument();
 
     // Open proof photo preview and dismiss with Escape without closing drawer
-    fireEvent.click(screen.getByRole('button', { name: 'Lihat bukti bayar' }));
-    expect(screen.getByRole('dialog', { name: 'Bukti pembayaran' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'View payment proof' }));
+    expect(screen.getByRole('dialog', { name: 'Payment proof' })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Bukti pembayaran' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Payment proof' })).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
 
     // Trigger confirm -> server returns 409 STOCK_DEPLETED
-    fireEvent.click(screen.getByRole('button', { name: 'Konfirmasi lunas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm paid' }));
     const shortageDialog = await screen.findByRole('dialog', {
-      name: 'Stok bahan tidak mencukupi',
+      name: 'Not enough ingredient stock',
     });
     expect(within(shortageDialog).getByText('Susu Oat')).toBeInTheDocument();
     expect(within(shortageDialog).getByText(/360 ml/i)).toBeInTheDocument();
@@ -420,18 +420,18 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
     // Escape closes shortage dialog without closing the drawer
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(
-      screen.queryByRole('dialog', { name: 'Stok bahan tidak mencukupi' }),
+      screen.queryByRole('dialog', { name: 'Not enough ingredient stock' }),
     ).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
 
     // Re-open shortage dialog via second mock rejection
-    fireEvent.click(screen.getByRole('button', { name: 'Konfirmasi lunas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm paid' }));
     const overrideDialog = await screen.findByRole('dialog', {
-      name: 'Stok bahan tidak mencukupi',
+      name: 'Not enough ingredient stock',
     });
     fireEvent.click(
       within(overrideDialog).getByRole('button', {
-        name: 'Tetap konfirmasi (izinkan stok minus)',
+        name: 'Confirm anyway (allow negative stock)',
       }),
     );
 
@@ -475,32 +475,32 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Konfirmasi lunas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm paid' }));
     const shortageDialog = await screen.findByRole('dialog', {
-      name: 'Stok bahan tidak mencukupi',
+      name: 'Not enough ingredient stock',
     });
     fireEvent.click(
-      within(shortageDialog).getByRole('button', { name: 'Tolak dan refund manual' }),
+      within(shortageDialog).getByRole('button', { name: 'Reject and refund manually' }),
     );
 
-    const rejectDialog = await screen.findByRole('dialog', { name: 'Tolak pesanan QR' });
+    const rejectDialog = await screen.findByRole('dialog', { name: 'Reject QR order' });
     const stockRadio = within(rejectDialog).getByRole('radio', {
-      name: 'Stok mendadak habis',
+      name: 'Ran out of stock',
     });
     expect(stockRadio).toBeChecked();
 
     fireEvent.click(
-      within(rejectDialog).getByRole('button', { name: 'Konfirmasi tolak pesanan' }),
+      within(rejectDialog).getByRole('button', { name: 'Confirm rejection' }),
     );
     await waitFor(() => {
-      expect(onRejectOrder).toHaveBeenCalledWith('ord-qr-42', 'Stok mendadak habis');
+      expect(onRejectOrder).toHaveBeenCalledWith('ord-qr-42', 'Ran out of stock');
     });
 
     // Switch to Meja aktif tab and release table
-    fireEvent.click(screen.getByRole('tab', { name: 'Meja aktif (1)' }));
-    expect(screen.getByText('Bar Minuman')).toBeInTheDocument();
-    expect(screen.getByText('Dapur Makanan')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Kosongkan meja' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Occupied tables (1)' }));
+    expect(screen.getByText('Bar (drinks)')).toBeInTheDocument();
+    expect(screen.getByText('Kitchen (food)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear table' }));
     await waitFor(() => {
       expect(onReleaseTable).toHaveBeenCalledWith('tbl-4');
     });
@@ -521,18 +521,18 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
         onReleaseTable={onReleaseTable}
       />,
     );
-    expect(screen.getByText(/memerlukan koneksi online/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Kosongkan meja' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('tab', { name: 'Menunggu verifikasi (1)' }));
-    expect(screen.getByRole('button', { name: 'Konfirmasi lunas' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Tolak pesanan' })).toBeDisabled();
+    expect(screen.getByText(/needs? an internet connection/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear table' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('tab', { name: 'Awaiting verification (1)' }));
+    expect(screen.getByRole('button', { name: 'Confirm paid' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reject order' })).toBeDisabled();
   });
 
   it('validates empty Alasan lainnya inline and surfaces reject API errors inside the open Tolak pesanan QR modal', async () => {
     const onRejectOrder = vi
       .fn()
       .mockRejectedValueOnce(
-        new ApiError(409, 'ORDER_EXPIRED', 'Waktu pembayaran pesanan telah habis (15 menit).'),
+        new ApiError(409, 'ORDER_EXPIRED', 'The payment time for this order ran out (15 minutes).'),
       );
 
     render(
@@ -551,32 +551,32 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tolak pesanan' }));
-    const rejectDialog = await screen.findByRole('dialog', { name: 'Tolak pesanan QR' });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject order' }));
+    const rejectDialog = await screen.findByRole('dialog', { name: 'Reject QR order' });
 
-    fireEvent.click(within(rejectDialog).getByRole('radio', { name: 'Alasan lainnya' }));
+    fireEvent.click(within(rejectDialog).getByRole('radio', { name: 'Other reason' }));
     fireEvent.click(
-      within(rejectDialog).getByRole('button', { name: 'Konfirmasi tolak pesanan' }),
+      within(rejectDialog).getByRole('button', { name: 'Confirm rejection' }),
     );
 
     expect(within(rejectDialog).getByRole('alert')).toHaveTextContent(
-      /Pilih alasan penolakan atau isi alasan khusus/i,
+      /Choose a rejection reason or write your own/i,
     );
     expect(onRejectOrder).not.toHaveBeenCalled();
 
-    fireEvent.change(within(rejectDialog).getByLabelText(/Catatan alasan khusus/i), {
+    fireEvent.change(within(rejectDialog).getByLabelText(/Reason note/i), {
       target: { value: 'Bukti transfer buram' },
     });
     expect(within(rejectDialog).queryByRole('alert')).not.toBeInTheDocument();
 
     fireEvent.click(
-      within(rejectDialog).getByRole('button', { name: 'Konfirmasi tolak pesanan' }),
+      within(rejectDialog).getByRole('button', { name: 'Confirm rejection' }),
     );
 
     const apiAlert = await within(rejectDialog).findByRole('alert');
-    expect(apiAlert).toHaveTextContent(/Waktu pembayaran pesanan telah habis/i);
+    expect(apiAlert).toHaveTextContent(/The payment time for this order ran out/i);
     expect(onRejectOrder).toHaveBeenCalledWith('ord-qr-42', 'Bukti transfer buram');
-    expect(screen.getByRole('dialog', { name: 'Tolak pesanan QR' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Reject QR order' })).toBeInTheDocument();
   });
 
   it('loads proof photo on demand when hasPaymentProof is true and handles errors and unsafe URLs safely', async () => {
@@ -611,10 +611,10 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
     );
 
     // 1. Valid on-demand fetch
-    fireEvent.click(screen.getByRole('button', { name: 'Lihat bukti bayar' }));
-    const proofDialog = await screen.findByRole('dialog', { name: 'Bukti pembayaran' });
+    fireEvent.click(screen.getByRole('button', { name: 'View payment proof' }));
+    const proofDialog = await screen.findByRole('dialog', { name: 'Payment proof' });
     await waitFor(() => {
-      expect(within(proofDialog).getByRole('img', { name: /Bukti pembayaran #QR-042/i })).toHaveAttribute(
+      expect(within(proofDialog).getByRole('img', { name: /Payment proof #QR-042/i })).toHaveAttribute(
         'src',
         safeDataUrl,
       );
@@ -623,16 +623,16 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
     fireEvent.keyDown(document, { key: 'Escape' });
 
     // 2. Unsafe URL rejected
-    fireEvent.click(screen.getByRole('button', { name: 'Lihat bukti bayar' }));
-    const unsafeDialog = await screen.findByRole('dialog', { name: 'Bukti pembayaran' });
+    fireEvent.click(screen.getByRole('button', { name: 'View payment proof' }));
+    const unsafeDialog = await screen.findByRole('dialog', { name: 'Payment proof' });
     expect(await within(unsafeDialog).findByRole('alert')).toHaveTextContent(
-      /format gambar tidak valid/i,
+      /the image format is invalid/i,
     );
     fireEvent.keyDown(document, { key: 'Escape' });
 
     // 3. Network error displayed honestly
-    fireEvent.click(screen.getByRole('button', { name: 'Lihat bukti bayar' }));
-    const errorDialog = await screen.findByRole('dialog', { name: 'Bukti pembayaran' });
+    fireEvent.click(screen.getByRole('button', { name: 'View payment proof' }));
+    const errorDialog = await screen.findByRole('dialog', { name: 'Payment proof' });
     expect(await within(errorDialog).findByRole('alert')).toHaveTextContent(
       /Koneksi terputus saat memuat bukti/i,
     );
@@ -668,7 +668,7 @@ describe('KdsPage station filtering, SSE reload, chime mute, and KdsGuard RBAC',
               comboTag: 'Paket Hemat',
               variants: ['Oat Milk'],
               variantsText: 'Oat Milk',
-              note: 'Less Ice',
+              note: 'Less ice',
             },
           ],
         },
@@ -691,7 +691,7 @@ describe('KdsPage station filtering, SSE reload, chime mute, and KdsGuard RBAC',
     expect(FakeEventSource.instances[0].url).toBe('/api/events?channel=kds');
 
     act(() => FakeEventSource.instances[0].emitOpen());
-    expect(screen.getByText('Tersambung')).toBeInTheDocument();
+    expect(screen.getByText('Connected')).toBeInTheDocument();
 
     // SSE ticket created triggers silent refetch
     const callsBefore = listSpy.mock.calls.length;
@@ -703,23 +703,23 @@ describe('KdsPage station filtering, SSE reload, chime mute, and KdsGuard RBAC',
     });
 
     // Switch station filters
-    fireEvent.click(screen.getByRole('tab', { name: 'Dapur Makanan' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Kitchen (food)' }));
     await waitFor(() => {
       expect(listSpy).toHaveBeenCalledWith({ station: 'KITCHEN', status: 'ACTIVE' });
     });
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Selesai' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Done' }));
     await waitFor(() => {
       expect(listSpy).toHaveBeenCalledWith({ station: 'ALL', status: 'READY' });
     });
 
     // Mute chime toggle persists to localStorage
-    const muteBtn = screen.getByRole('button', { name: 'Bisukan bunyi notifikasi' });
+    const muteBtn = screen.getByRole('button', { name: 'Mute notification sound' });
     expect(muteBtn).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(muteBtn);
     expect(window.localStorage.getItem('pos01_chime_muted')).toBe('1');
     expect(
-      screen.getByRole('button', { name: 'Aktifkan bunyi notifikasi' }),
+      screen.getByRole('button', { name: 'Turn on notification sound' }),
     ).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -735,8 +735,8 @@ describe('KdsPage station filtering, SSE reload, chime mute, and KdsGuard RBAC',
     );
 
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText(/Sambungan real-time terputus/i)).toBeInTheDocument();
-    expect(within(alert).getByRole('button', { name: 'Muat ulang' })).toBeInTheDocument();
+    expect(within(alert).getByText(/Lost the real-time connection/i)).toBeInTheDocument();
+    expect(within(alert).getByRole('button', { name: 'Reload' })).toBeInTheDocument();
   });
 
   it('allows OWNER, CASHIER, BARISTA, KITCHEN in KdsGuard and redirects unauthenticated users to /login', async () => {
@@ -775,7 +775,7 @@ describe('KdsPage station filtering, SSE reload, chime mute, and KdsGuard RBAC',
     for (const role of ['OWNER', 'CASHIER', 'BARISTA', 'KITCHEN'] as const) {
       const view = renderGuard(makeUser(role));
       await waitFor(() => {
-        expect(screen.getByRole('heading', { name: 'Layar Dapur dan Bar' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Kitchen & bar screen' })).toBeInTheDocument();
       });
       view.unmount();
     }
@@ -894,8 +894,8 @@ describe('KdsPage station filtering, SSE reload, chime mute, and KdsGuard RBAC',
     expect(await screen.findByText('#QR-101')).toBeInTheDocument();
 
     // Trigger mutation on BAR, then switch immediately to KITCHEN before it resolves
-    fireEvent.click(screen.getByRole('button', { name: 'Mulai buat' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Dapur Makanan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start making' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Kitchen (food)' }));
     expect(await screen.findByText('#QR-202')).toBeInTheDocument();
 
     const callsBeforeResolve = listSpy.mock.calls.length;
@@ -949,7 +949,7 @@ describe('PosPage SSE wiring for QR queue badge, notice, and catalog refresh', (
     });
     const es = FakeEventSource.instances[0];
     expect(es.url).toBe('/api/events?channels=pos,catalog');
-    expect(screen.getByRole('button', { name: 'QR Masuk' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Incoming QR' })).toBeInTheDocument();
 
     const queueCallsBefore = getQueueSpy.mock.calls.length;
     act(() => {
@@ -958,9 +958,9 @@ describe('PosPage SSE wiring for QR queue badge, notice, and catalog refresh', (
 
     await waitFor(() => {
       expect(getQueueSpy.mock.calls.length).toBeGreaterThan(queueCallsBefore);
-      expect(screen.getByRole('button', { name: 'QR Masuk (1)' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Incoming QR (1)' })).toBeInTheDocument();
     });
-    expect(screen.getByText('Pesanan QR baru masuk dari Meja 04!')).toBeInTheDocument();
+    expect(screen.getByText('New QR order from Meja 04')).toBeInTheDocument();
 
     const catalogCallsBefore = getCatalogSpy.mock.calls.length;
     act(() => {

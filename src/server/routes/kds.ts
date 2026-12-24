@@ -16,19 +16,19 @@ const KDS_ROLES: Role[] = ['OWNER', 'CASHIER', 'BARISTA', 'KITCHEN'];
 const listTicketsQuerySchema = z.object({
   station: z
     .enum(['ALL', 'BAR', 'KITCHEN'], {
-      message: 'Filter stasiun harus ALL, BAR, atau KITCHEN.',
+      message: 'The station filter must be ALL, BAR, or KITCHEN.',
     })
     .optional(),
   status: z
     .enum(['ACTIVE', 'READY'], {
-      message: 'Filter status harus ACTIVE atau READY.',
+      message: 'The status filter must be ACTIVE or READY.',
     })
     .optional(),
 });
 
 const updateStatusBodySchema = z.object({
   status: z.enum(['PREPARING', 'READY'], {
-    message: 'Status tujuan harus PREPARING atau READY.',
+    message: 'The target status must be PREPARING or READY.',
   }),
 });
 
@@ -42,7 +42,7 @@ async function readJsonBody(
     return {
       ok: false,
       response: c.json(
-        { error: 'Format JSON tidak valid.', code: 'INVALID_JSON' },
+        { error: 'Invalid JSON format.', code: 'INVALID_JSON' },
         400,
       ),
     };
@@ -67,7 +67,7 @@ export function createKdsRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Parameter antrean KDS tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid KDS queue parameters.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -97,7 +97,7 @@ export function createKdsRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Status tiket KDS tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid KDS ticket status.'),
           code: 'VALIDATION_ERROR',
         },
         400,

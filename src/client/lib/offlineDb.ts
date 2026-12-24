@@ -33,14 +33,14 @@ export const OFFLINE_ALLOWED_PAYMENT_METHODS: ReadonlySet<PaymentMethod> =
   ]);
 
 const PAYMENT_METHOD_LABELS_ID: Record<PaymentMethod, string> = {
-  CASH: 'Tunai',
+  CASH: 'Cash',
   QRIS_POS: 'QRIS POS',
-  QRIS_TABLE: 'QRIS Meja',
-  CARD: 'Kartu / EDC',
-  TRANSFER: 'Transfer Bank',
-  GOFOOD_SETTLEMENT: 'Settlement GoFood',
-  GRABFOOD_SETTLEMENT: 'Settlement GrabFood',
-  SHOPEEFOOD_SETTLEMENT: 'Settlement ShopeeFood',
+  QRIS_TABLE: 'Table QRIS',
+  CARD: 'Card / EDC',
+  TRANSFER: 'Bank transfer',
+  GOFOOD_SETTLEMENT: 'GoFood settlement',
+  GRABFOOD_SETTLEMENT: 'GrabFood settlement',
+  SHOPEEFOOD_SETTLEMENT: 'ShopeeFood settlement',
 };
 
 export interface CatalogSnapshot {
@@ -216,7 +216,7 @@ function validateOfflinePayments(payments: OfflineOrderPaymentInput[]): void {
     if (!OFFLINE_ALLOWED_PAYMENT_METHODS.has(payment.method)) {
       const label = PAYMENT_METHOD_LABELS_ID[payment.method] ?? payment.method;
       throw new Error(
-        `Metode pembayaran ${label} (${payment.method}) tidak dapat digunakan saat offline. Gunakan Tunai, Kartu/EDC, atau Settlement Ojol.`,
+        `${label} (${payment.method}) can't be used offline. Use cash, card/EDC, or a delivery app settlement.`,
       );
     }
   }
@@ -326,7 +326,7 @@ async function runFlushOfflineOutbox(
     const errorMessage =
       err instanceof Error && err.message.trim().length > 0
         ? err.message
-        : 'Gagal menyinkronkan pesanan offline ke server.';
+        : "Couldn't sync offline orders to the server.";
 
     const db = await getDb();
     const tx = db.transaction('outbox', 'readwrite');
@@ -373,7 +373,7 @@ async function runFlushOfflineOutbox(
           retryCount: existing.retryCount + 1,
           lastError:
             ack?.error ??
-            'Pesanan belum dikonfirmasi oleh server saat sinkronisasi.',
+            "The server hasn't confirmed this order during sync.",
         });
       }
       failedCount += 1;

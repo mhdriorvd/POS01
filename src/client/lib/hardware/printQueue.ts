@@ -161,7 +161,7 @@ function getPrintErrorMessage(err: unknown): string {
   if (typeof err === 'string' && err.trim().length > 0) {
     return err.trim();
   }
-  return 'Koneksi printer Bluetooth terputus.';
+  return 'The Bluetooth printer disconnected.';
 }
 
 export function createPrintQueue(
@@ -338,7 +338,7 @@ export async function enqueuePosPaidOrderPrint(
   if (config.receipt.enabled && config.receipt.macAddress.trim()) {
     const receiptBytes = buildCustomerReceiptEscPos(receiptData, config.paperWidth);
     const id = await queue.enqueue({
-      label: `Struk ${receiptData.orderNumber}`,
+      label: `Receipt ${receiptData.orderNumber}`,
       macAddress: config.receipt.macAddress.trim(),
       base64Bytes: uint8ToBase64(receiptBytes),
       target: 'RECEIPT',
@@ -352,10 +352,10 @@ export async function enqueuePosPaidOrderPrint(
     if (!endpoint.enabled || endpoint.relayMode === 'KDS' || !endpoint.macAddress.trim()) {
       continue;
     }
-    const stationLabel = ticket.station === 'BAR' ? 'Bar' : 'Dapur';
+    const stationLabel = ticket.station === 'BAR' ? 'Bar' : 'Kitchen';
     const ticketBytes = buildStationTicketEscPos(ticket, config.paperWidth);
     const id = await queue.enqueue({
-      label: `Tiket ${stationLabel} ${ticket.orderNumber}`,
+      label: `${stationLabel} ticket ${ticket.orderNumber}`,
       macAddress: endpoint.macAddress.trim(),
       base64Bytes: uint8ToBase64(ticketBytes),
       target: ticket.station,
@@ -384,10 +384,10 @@ export async function enqueueKdsRelayTicketPrint(
     recordSeenTicketId(printedTicketIds, ticket.id);
   }
 
-  const stationLabel = ticket.station === 'BAR' ? 'Bar' : 'Dapur';
+  const stationLabel = ticket.station === 'BAR' ? 'Bar' : 'Kitchen';
   const ticketBytes = buildStationTicketEscPos(ticket, config.paperWidth);
   return queue.enqueue({
-    label: `Tiket ${stationLabel} ${ticket.orderNumber}`,
+    label: `${stationLabel} ticket ${ticket.orderNumber}`,
     macAddress: endpoint.macAddress.trim(),
     base64Bytes: uint8ToBase64(ticketBytes),
     target: ticket.station,

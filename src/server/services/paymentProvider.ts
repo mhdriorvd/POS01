@@ -5,7 +5,7 @@ import { getRealtimeHub, type RealtimeHub } from '../realtime/hub';
 
 export const QR_PAYMENT_WINDOW_MS = 15 * 60 * 1000;
 
-const DEFAULT_QR_EXPIRY_REASON = 'Waktu pembayaran habis (15 menit).';
+const DEFAULT_QR_EXPIRY_REASON = 'Payment time ran out (15 minutes).';
 
 const VALID_PAYMENT_STATUSES = new Set<PaymentStatusValue>([
   'PENDING',
@@ -168,21 +168,21 @@ function buildPaymentInstruction(
     throw new PaymentProviderError(
       400,
       'VALIDATION_ERROR',
-      'ID pesanan wajib diisi untuk membuat instruksi pembayaran.',
+      'An order ID is required to create payment instructions.',
     );
   }
   if (!ctx.orderNumber || ctx.orderNumber.trim().length === 0) {
     throw new PaymentProviderError(
       400,
       'VALIDATION_ERROR',
-      'Nomor pesanan wajib diisi untuk membuat instruksi pembayaran.',
+      'An order number is required to create payment instructions.',
     );
   }
   if (!Number.isSafeInteger(ctx.totalRp) || ctx.totalRp < 0) {
     throw new PaymentProviderError(
       400,
       'VALIDATION_ERROR',
-      'Total pembayaran harus berupa bilangan bulat Rupiah yang valid.',
+      'The payment total must be a valid whole Rupiah amount.',
     );
   }
 
@@ -191,7 +191,7 @@ function buildPaymentInstruction(
     throw new PaymentProviderError(
       400,
       'VALIDATION_ERROR',
-      'Timestamp pembayaran tidak valid.',
+      'Invalid payment timestamp.',
     );
   }
 
@@ -276,14 +276,14 @@ function confirmManualPayment(
     throw new PaymentProviderError(
       400,
       'VALIDATION_ERROR',
-      'ID pesanan wajib diisi untuk konfirmasi pembayaran.',
+      'An order ID is required to confirm payment.',
     );
   }
   if (!ctx.confirmedByUserId || ctx.confirmedByUserId.trim().length === 0) {
     throw new PaymentProviderError(
       400,
       'VALIDATION_ERROR',
-      'ID pengguna kasir wajib diisi untuk konfirmasi pembayaran.',
+      'A cashier user ID is required to confirm payment.',
     );
   }
 
@@ -325,7 +325,7 @@ function lookupPaymentStatus(
     throw new PaymentProviderError(
       400,
       'VALIDATION_ERROR',
-      'ID pembayaran wajib diisi.',
+      'A payment ID is required.',
     );
   }
 
@@ -428,7 +428,7 @@ export class MockPaymentProvider implements PaymentProvider {
       throw new PaymentProviderError(
         401,
         'INVALID_WEBHOOK_SIGNATURE',
-        'Tanda tangan webhook simulasi tidak valid.',
+        'Invalid simulated webhook signature.',
       );
     }
 
@@ -436,7 +436,7 @@ export class MockPaymentProvider implements PaymentProvider {
       throw new PaymentProviderError(
         400,
         'INVALID_WEBHOOK_PAYLOAD',
-        'Payload webhook simulasi harus berupa objek JSON.',
+        'The simulated webhook payload must be a JSON object.',
       );
     }
 
@@ -446,7 +446,7 @@ export class MockPaymentProvider implements PaymentProvider {
       throw new PaymentProviderError(
         400,
         'INVALID_WEBHOOK_PAYLOAD',
-        'Payload webhook simulasi wajib menyertakan orderId.',
+        'The simulated webhook payload must include orderId.',
       );
     }
 
@@ -458,7 +458,7 @@ export class MockPaymentProvider implements PaymentProvider {
       throw new PaymentProviderError(
         400,
         'INVALID_WEBHOOK_PAYLOAD',
-        'Status pembayaran pada webhook simulasi tidak valid.',
+        'Invalid payment status in the simulated webhook.',
       );
     }
     const status = rawStatus as PaymentStatusValue;
@@ -470,7 +470,7 @@ export class MockPaymentProvider implements PaymentProvider {
       throw new PaymentProviderError(
         400,
         'INVALID_WEBHOOK_PAYLOAD',
-        'Nominal amountRp pada webhook simulasi harus bilangan bulat positif.',
+        'amountRp in the simulated webhook must be a positive whole number.',
       );
     }
 
@@ -481,7 +481,7 @@ export class MockPaymentProvider implements PaymentProvider {
       throw new PaymentProviderError(
         400,
         'INVALID_WEBHOOK_PAYLOAD',
-        'paymentId pada webhook simulasi harus berupa string non-kosong.',
+        'paymentId in the simulated webhook must be a non-empty string.',
       );
     }
 
@@ -493,7 +493,7 @@ export class MockPaymentProvider implements PaymentProvider {
       throw new PaymentProviderError(
         400,
         'INVALID_WEBHOOK_PAYLOAD',
-        'referenceNo pada webhook simulasi harus berupa string atau null.',
+        'referenceNo in the simulated webhook must be a string or null.',
       );
     }
 
@@ -505,7 +505,7 @@ export class MockPaymentProvider implements PaymentProvider {
       throw new PaymentProviderError(
         400,
         'INVALID_WEBHOOK_PAYLOAD',
-        'paidAtIso pada webhook simulasi tidak valid.',
+        'Invalid paidAtIso in the simulated webhook.',
       );
     }
 
@@ -581,7 +581,7 @@ export function expireStaleQrOrders(
     throw new PaymentProviderError(
       400,
       'VALIDATION_ERROR',
-      'Timestamp nowIso tidak valid.',
+      'Invalid nowIso timestamp.',
     );
   }
 

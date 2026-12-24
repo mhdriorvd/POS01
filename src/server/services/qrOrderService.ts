@@ -52,7 +52,7 @@ import {
 import { getActiveShift } from './shiftService';
 
 const STOCK_EPSILON = 1e-9;
-const QR_EXPIRY_REASON = 'Waktu pembayaran habis (15 menit).';
+const QR_EXPIRY_REASON = 'Payment time ran out (15 minutes).';
 export const MAX_PROOF_DATA_URL_LENGTH = 2_000_000;
 export const MAX_PROOF_URL_LENGTH = 2048;
 const PROOF_DATA_IMAGE_RE =
@@ -545,7 +545,7 @@ function resolveActiveTableByCodeAndToken(
     throw new QrOrderError(
       404,
       'TABLE_NOT_FOUND',
-      'Meja tidak ditemukan atau sedang tidak aktif.',
+      'Table not found or inactive.',
     );
   }
 
@@ -557,7 +557,7 @@ function resolveActiveTableByCodeAndToken(
     throw new QrOrderError(
       404,
       'TABLE_NOT_FOUND',
-      'Meja tidak ditemukan atau sedang tidak aktif.',
+      'Table not found or inactive.',
     );
   }
 
@@ -566,7 +566,7 @@ function resolveActiveTableByCodeAndToken(
     throw new QrOrderError(
       403,
       'INVALID_QR_TOKEN',
-      'Token QR meja tidak valid.',
+      'Invalid table QR token.',
     );
   }
 
@@ -581,7 +581,7 @@ function resolveActiveTableByCodeAndToken(
     throw new QrOrderError(
       403,
       'INVALID_QR_TOKEN',
-      'Token QR meja tidak valid.',
+      'Invalid table QR token.',
     );
   }
 
@@ -598,7 +598,7 @@ function validatePaymentProofUrl(
     throw new QrOrderError(
       400,
       'INVALID_PAYMENT_PROOF',
-      'Bukti pembayaran harus berupa URL gambar yang valid.',
+      'The payment proof must be a valid image URL.',
     );
   }
   const trimmed = value.trim();
@@ -609,7 +609,7 @@ function validatePaymentProofUrl(
     throw new QrOrderError(
       400,
       'INVALID_PAYMENT_PROOF',
-      'Format bukti pembayaran tidak valid.',
+      'Invalid payment proof format.',
     );
   }
   if (trimmed.startsWith('/')) {
@@ -617,14 +617,14 @@ function validatePaymentProofUrl(
       throw new QrOrderError(
         400,
         'INVALID_PAYMENT_PROOF',
-        `URL bukti pembayaran terlalu panjang (maksimal ${MAX_PROOF_URL_LENGTH} karakter).`,
+        `The payment proof URL is too long (max ${MAX_PROOF_URL_LENGTH} characters).`,
       );
     }
     if (trimmed.startsWith('//') || trimmed.startsWith('/\\') || trimmed.includes('\\')) {
       throw new QrOrderError(
         400,
         'INVALID_PAYMENT_PROOF',
-        'URL bukti pembayaran tidak valid.',
+        'Invalid payment proof URL.',
       );
     }
     return trimmed;
@@ -637,7 +637,7 @@ function validatePaymentProofUrl(
       throw new QrOrderError(
         400,
         'INVALID_PAYMENT_PROOF',
-        'Bukti pembayaran harus berupa gambar PNG, JPEG, atau WEBP dengan ukuran yang sesuai.',
+        'The payment proof must be a PNG, JPEG, or WEBP image within the size limit.',
       );
     }
     return trimmed;
@@ -646,7 +646,7 @@ function validatePaymentProofUrl(
     throw new QrOrderError(
       400,
       'INVALID_PAYMENT_PROOF',
-      `URL bukti pembayaran terlalu panjang (maksimal ${MAX_PROOF_URL_LENGTH} karakter).`,
+      `The payment proof URL is too long (max ${MAX_PROOF_URL_LENGTH} characters).`,
     );
   }
   try {
@@ -655,7 +655,7 @@ function validatePaymentProofUrl(
       throw new QrOrderError(
         400,
         'INVALID_PAYMENT_PROOF',
-        'URL bukti pembayaran harus menggunakan http atau https.',
+        'The payment proof URL must use http or https.',
       );
     }
     return trimmed;
@@ -666,7 +666,7 @@ function validatePaymentProofUrl(
     throw new QrOrderError(
       400,
       'INVALID_PAYMENT_PROOF',
-      'Format bukti pembayaran tidak valid.',
+      'Invalid payment proof format.',
     );
   }
 }
@@ -752,7 +752,7 @@ function validateAndResolveVariants(
       throw new QrOrderError(
         400,
         'INVALID_VARIANT',
-        'Varian produk tidak ditemukan atau tidak valid.',
+        'Product variant not found or invalid.',
       );
     }
 
@@ -763,7 +763,7 @@ function validateAndResolveVariants(
         throw new QrOrderError(
           400,
           'INVALID_VARIANT',
-          'Varian produk tidak sesuai atau sedang tidak aktif.',
+          "The product variant doesn't match or is inactive.",
         );
       }
       const nextCount = (countByGroup.get(row.variant_group_id) ?? 0) + 1;
@@ -771,7 +771,7 @@ function validateAndResolveVariants(
         throw new QrOrderError(
           400,
           'INVALID_VARIANT',
-          `Grup varian "${row.group_name}" hanya boleh memilih 1 opsi.`,
+          `Variant group "${row.group_name}" allows only 1 option.`,
         );
       }
       countByGroup.set(row.variant_group_id, nextCount);
@@ -790,7 +790,7 @@ function validateAndResolveVariants(
         throw new QrOrderError(
           400,
           'REQUIRED_VARIANT_MISSING',
-          `Varian wajib "${group.name}" harus dipilih.`,
+          `Choose the required variant "${group.name}".`,
         );
       }
     }
@@ -824,21 +824,21 @@ function resolveQrCoupon(
     throw new QrOrderError(
       400,
       'COUPON_NOT_FOUND',
-      `Kode kupon "${normalized}" tidak ditemukan atau tidak valid.`,
+      `Coupon code "${normalized}" not found or invalid.`,
     );
   }
   if (row.is_active !== 1) {
     throw new QrOrderError(
       400,
       'COUPON_INACTIVE',
-      `Kupon "${normalized}" sedang tidak aktif.`,
+      `Coupon "${normalized}" is inactive.`,
     );
   }
   if (row.channel_scope !== 'BOTH' && row.channel_scope !== 'QR') {
     throw new QrOrderError(
       400,
       'COUPON_CHANNEL_MISMATCH',
-      `Kupon "${normalized}" tidak berlaku untuk pemesanan QR meja.`,
+      `Coupon "${normalized}" doesn't apply to table QR orders.`,
     );
   }
   const nowMs = Date.now();
@@ -848,7 +848,7 @@ function resolveQrCoupon(
       throw new QrOrderError(
         400,
         'COUPON_NOT_YET_VALID',
-        `Kupon "${normalized}" belum memasuki masa berlaku.`,
+        `Coupon "${normalized}" isn't valid yet.`,
       );
     }
   }
@@ -858,7 +858,7 @@ function resolveQrCoupon(
       throw new QrOrderError(
         400,
         'COUPON_EXPIRED',
-        `Kupon "${normalized}" sudah kedaluwarsa.`,
+        `Coupon "${normalized}" has expired.`,
       );
     }
   }
@@ -866,14 +866,14 @@ function resolveQrCoupon(
     throw new QrOrderError(
       409,
       'COUPON_QUOTA_EXCEEDED',
-      `Kuota kupon "${normalized}" sudah habis.`,
+      `The quota for coupon "${normalized}" is used up.`,
     );
   }
   if (subtotalRp < row.min_order_amount) {
     throw new QrOrderError(
       400,
       'COUPON_MIN_ORDER',
-      `Total belanja belum memenuhi minimum Rp ${row.min_order_amount.toLocaleString('id-ID')} untuk kupon "${normalized}".`,
+      `The order total hasn't reached the Rp ${row.min_order_amount.toLocaleString('id-ID')} minimum for coupon "${normalized}".`,
     );
   }
   return row;
@@ -917,7 +917,7 @@ function resolveQrOrderContext(
     throw new QrOrderError(
       400,
       'VALIDATION_ERROR',
-      'Minimal 1 item pesanan wajib dipilih.',
+      'Choose at least 1 item.',
     );
   }
 
@@ -935,21 +935,21 @@ function resolveQrOrderContext(
       throw new QrOrderError(
         400,
         'VALIDATION_ERROR',
-        'Item kustom tidak diizinkan pada pemesanan QR meja.',
+        "Custom items aren't allowed on table QR orders.",
       );
     }
     if (!Number.isInteger(rawItem.qty) || rawItem.qty <= 0) {
       throw new QrOrderError(
         400,
         'VALIDATION_ERROR',
-        'Jumlah item pesanan harus berupa bilangan bulat lebih dari 0.',
+        'Item quantities must be whole numbers greater than 0.',
       );
     }
     if (!rawItem.productId || typeof rawItem.productId !== 'string') {
       throw new QrOrderError(
         400,
         'VALIDATION_ERROR',
-        'ID produk wajib diisi untuk setiap item.',
+        'Every item needs a product ID.',
       );
     }
 
@@ -965,7 +965,7 @@ function resolveQrOrderContext(
       throw new QrOrderError(
         404,
         'PRODUCT_NOT_FOUND',
-        'Produk tidak ditemukan atau sedang tidak tersedia.',
+        'Product not found or unavailable.',
       );
     }
 
@@ -1009,7 +1009,7 @@ function resolveQrOrderContext(
         throw new QrOrderError(
           400,
           'INVALID_COMBO',
-          `Paket "${product.name}" belum memiliki komponen produk.`,
+          `Combo "${product.name}" has no product components yet.`,
         );
       }
 
@@ -1023,7 +1023,7 @@ function resolveQrOrderContext(
           throw new QrOrderError(
             400,
             'INVALID_COMBO',
-            `Komponen "${comp.component_name}" pada paket "${product.name}" sedang tidak aktif.`,
+            `Component "${comp.component_name}" in combo "${product.name}" is inactive.`,
           );
         }
         const requestedVariantIds =
@@ -1032,7 +1032,7 @@ function resolveQrOrderContext(
           throw new QrOrderError(
             400,
             'VARIANT_SELECTION_NOT_ALLOWED',
-            `Pemilihan varian tidak diizinkan untuk komponen "${comp.component_name}" pada paket "${product.name}".`,
+            `Variant choice isn't allowed for component "${comp.component_name}" in combo "${product.name}".`,
           );
         }
         const compVariants = validateAndResolveVariants(
@@ -1261,13 +1261,13 @@ function assertAccumulatedStockAvailable(
     const summary = shortages
       .map(
         (s) =>
-          `${s.name} (butuh ${s.neededQty} ${s.baseUnit}, sisa ${s.availableQty} ${s.baseUnit})`,
+          `${s.name} (needs ${s.neededQty} ${s.baseUnit}, ${s.availableQty} ${s.baseUnit} left)`,
       )
       .join(', ');
     throw new QrOrderError(
       409,
       'INSUFFICIENT_STOCK',
-      `Stok bahan tidak mencukupi: ${summary}.`,
+      `Not enough ingredient stock: ${summary}.`,
       `INSUFFICIENT_STOCK: ${summary}`,
       { shortages },
     );
@@ -1475,7 +1475,7 @@ function verifyQrOrderTrackingToken(
     throw new QrOrderError(
       403,
       'INVALID_TRACKING_TOKEN',
-      'Token pelacakan pesanan tidak valid.',
+      'Invalid order tracking token.',
     );
   }
   const row = db
@@ -1491,7 +1491,7 @@ function verifyQrOrderTrackingToken(
     throw new QrOrderError(
       403,
       'INVALID_TRACKING_TOKEN',
-      'Token pelacakan pesanan tidak valid.',
+      'Invalid order tracking token.',
     );
   }
 
@@ -1587,7 +1587,7 @@ function settleDemoOrderAtomically(
       throw new QrOrderError(
         403,
         'DEMO_PAYMENT_DISABLED',
-        'Pembayaran simulasi demo tidak diaktifkan untuk outlet ini.',
+        "Demo simulated payment isn't enabled for this outlet.",
       );
     }
 
@@ -1596,8 +1596,8 @@ function settleDemoOrderAtomically(
       throw new QrOrderError(
         503,
         'CAFE_CLOSED',
-        'Kafe sedang tutup. Silakan hubungi kasir untuk menyelesaikan pembayaran.',
-        'CAFE_CLOSED: Tidak ada shift aktif saat ini.',
+        'The cafe is closed. Ask the cashier to finish the payment.',
+        'CAFE_CLOSED: No shift is open right now.',
       );
     }
 
@@ -1610,7 +1610,7 @@ function settleDemoOrderAtomically(
       )
       .get(orderId, outletId) as unknown as OrderMetaRow | undefined;
     if (!current) {
-      throw new QrOrderError(404, 'ORDER_NOT_FOUND', 'Pesanan tidak ditemukan.');
+      throw new QrOrderError(404, 'ORDER_NOT_FOUND', 'Order not found.');
     }
     if (
       current.status !== 'AWAITING_PAYMENT' &&
@@ -1619,7 +1619,7 @@ function settleDemoOrderAtomically(
       throw new QrOrderError(
         409,
         'INVALID_ORDER_STATUS',
-        'Pesanan ini tidak dapat dibayar lagi.',
+        "This order can't be paid anymore.",
       );
     }
 
@@ -1743,7 +1743,7 @@ export function validateQrCoupon(
     throw new QrOrderError(
       400,
       'VALIDATION_ERROR',
-      'Kode kupon wajib diisi.',
+      'Enter a coupon code.',
     );
   }
   const ctx = resolveQrOrderContext(
@@ -1792,8 +1792,8 @@ export async function createQrOrder(
     throw new QrOrderError(
       503,
       'CAFE_CLOSED',
-      'Kafe sedang tutup. Menu tetap dapat dilihat, namun pemesanan belum tersedia.',
-      'CAFE_CLOSED: Tidak ada shift aktif saat ini.',
+      "The cafe is closed. You can still browse the menu, but ordering isn't open yet.",
+      'CAFE_CLOSED: No shift is open right now.',
     );
   }
 
@@ -1808,7 +1808,7 @@ export async function createQrOrder(
     )
     .get(outletId) as unknown as OutletMetaRow | undefined;
   if (!outletRow) {
-    throw new QrOrderError(404, 'OUTLET_NOT_FOUND', 'Outlet tidak ditemukan.');
+    throw new QrOrderError(404, 'OUTLET_NOT_FOUND', 'Outlet not found.');
   }
 
   const orderId = randomUUID();
@@ -1838,8 +1838,8 @@ export async function createQrOrder(
       throw new QrOrderError(
         503,
         'CAFE_CLOSED',
-        'Kafe sedang tutup. Menu tetap dapat dilihat, namun pemesanan belum tersedia.',
-        'CAFE_CLOSED: Tidak ada shift aktif saat ini.',
+        "The cafe is closed. You can still browse the menu, but ordering isn't open yet.",
+        'CAFE_CLOSED: No shift is open right now.',
       );
     }
 
@@ -1938,8 +1938,8 @@ export function markQrOrderSubmitted(
     throw new QrOrderError(
       409,
       'ORDER_EXPIRED',
-      'Waktu pembayaran pesanan telah habis (15 menit). Silakan buat pesanan baru.',
-      'ORDER_EXPIRED: Waktu pembayaran telah habis.',
+      'The payment time for this order ran out (15 minutes). Place a new order.',
+      'ORDER_EXPIRED: The payment time ran out.',
     );
   }
 
@@ -1979,7 +1979,7 @@ export function markQrOrderSubmitted(
       throw new QrOrderError(
         409,
         'INVALID_ORDER_STATUS',
-        'Status pesanan tidak memungkinkan konfirmasi pembayaran.',
+        "The order status doesn't allow payment confirmation.",
       );
     }
 
@@ -2055,8 +2055,8 @@ export async function settleQrOrderDemo(
     throw new QrOrderError(
       409,
       'ORDER_EXPIRED',
-      'Waktu pembayaran pesanan telah habis (15 menit). Silakan buat pesanan baru.',
-      'ORDER_EXPIRED: Waktu pembayaran telah habis.',
+      'The payment time for this order ran out (15 minutes). Place a new order.',
+      'ORDER_EXPIRED: The payment time ran out.',
     );
   }
 
@@ -2067,7 +2067,7 @@ export async function settleQrOrderDemo(
     throw new QrOrderError(
       403,
       'DEMO_PAYMENT_DISABLED',
-      'Pembayaran simulasi demo tidak diaktifkan untuk outlet ini.',
+      "Demo simulated payment isn't enabled for this outlet.",
     );
   }
 
@@ -2075,8 +2075,8 @@ export async function settleQrOrderDemo(
     throw new QrOrderError(
       503,
       'CAFE_CLOSED',
-      'Kafe sedang tutup. Silakan hubungi kasir untuk menyelesaikan pembayaran.',
-      'CAFE_CLOSED: Tidak ada shift aktif saat ini.',
+      'The cafe is closed. Ask the cashier to finish the payment.',
+      'CAFE_CLOSED: No shift is open right now.',
     );
   }
 
@@ -2331,7 +2331,7 @@ export function getQrOrderPaymentProof(
     | undefined;
 
   if (!row) {
-    throw new QrOrderError(404, 'ORDER_NOT_FOUND', 'Pesanan QR tidak ditemukan.');
+    throw new QrOrderError(404, 'ORDER_NOT_FOUND', 'QR order not found.');
   }
 
   return {
@@ -2361,14 +2361,14 @@ export function confirmQrOrderByCashier(
     .get(orderId, outletId) as unknown as OrderMetaRow | undefined;
 
   if (!preCheck) {
-    throw new QrOrderError(404, 'ORDER_NOT_FOUND', 'Pesanan QR tidak ditemukan.');
+    throw new QrOrderError(404, 'ORDER_NOT_FOUND', 'QR order not found.');
   }
   if (isOrderExpiredRow(preCheck, orderId, expiredIds)) {
     throw new QrOrderError(
       409,
       'ORDER_EXPIRED',
-      'Waktu pembayaran pesanan telah habis (15 menit).',
-      'ORDER_EXPIRED: Waktu pembayaran telah habis.',
+      'The payment time for this order ran out (15 minutes).',
+      'ORDER_EXPIRED: The payment time ran out.',
     );
   }
   if (
@@ -2378,7 +2378,7 @@ export function confirmQrOrderByCashier(
     throw new QrOrderError(
       409,
       'INVALID_ORDER_STATUS',
-      'Pesanan ini sudah diproses atau dibatalkan.',
+      'This order was already processed or cancelled.',
     );
   }
 
@@ -2387,8 +2387,8 @@ export function confirmQrOrderByCashier(
     throw new QrOrderError(
       409,
       'NO_ACTIVE_SHIFT',
-      'Tidak ada shift aktif saat ini. Buka shift terlebih dahulu sebelum konfirmasi pembayaran.',
-      'NO_ACTIVE_SHIFT: Tidak ada shift aktif saat ini.',
+      'No shift is open right now. Open a shift before confirming payment.',
+      'NO_ACTIVE_SHIFT: No shift is open right now.',
     );
   }
 
@@ -2403,7 +2403,7 @@ export function confirmQrOrderByCashier(
       .get(orderId, outletId) as unknown as OrderMetaRow | undefined;
 
     if (!current) {
-      throw new QrOrderError(404, 'ORDER_NOT_FOUND', 'Pesanan QR tidak ditemukan.');
+      throw new QrOrderError(404, 'ORDER_NOT_FOUND', 'QR order not found.');
     }
     if (
       current.status !== 'AWAITING_PAYMENT' &&
@@ -2412,7 +2412,7 @@ export function confirmQrOrderByCashier(
       throw new QrOrderError(
         409,
         'INVALID_ORDER_STATUS',
-        'Pesanan ini sudah diproses atau dibatalkan.',
+        'This order was already processed or cancelled.',
       );
     }
 
@@ -2479,14 +2479,14 @@ export function rejectQrOrderByCashier(
     throw new QrOrderError(
       400,
       'VALIDATION_ERROR',
-      'Alasan penolakan wajib diisi.',
+      'Enter a rejection reason.',
     );
   }
   if (cleanReason.length > 500) {
     throw new QrOrderError(
       400,
       'VALIDATION_ERROR',
-      'Alasan penolakan maksimal 500 karakter.',
+      'The rejection reason can be at most 500 characters.',
     );
   }
 
@@ -2503,7 +2503,7 @@ export function rejectQrOrderByCashier(
       .get(orderId, outletId) as unknown as OrderMetaRow | undefined;
 
     if (!current) {
-      throw new QrOrderError(404, 'ORDER_NOT_FOUND', 'Pesanan QR tidak ditemukan.');
+      throw new QrOrderError(404, 'ORDER_NOT_FOUND', 'QR order not found.');
     }
     if (
       current.status !== 'AWAITING_PAYMENT' &&
@@ -2512,7 +2512,7 @@ export function rejectQrOrderByCashier(
       throw new QrOrderError(
         409,
         'INVALID_ORDER_STATUS',
-        'Hanya pesanan QR yang belum diverifikasi yang dapat ditolak.',
+        'Only unverified QR orders can be rejected.',
       );
     }
 
@@ -2569,7 +2569,7 @@ export function releaseTable(
       .get(tableId, outletId) as unknown as TableRow | undefined;
 
     if (!existing) {
-      throw new QrOrderError(404, 'TABLE_NOT_FOUND', 'Meja tidak ditemukan.');
+      throw new QrOrderError(404, 'TABLE_NOT_FOUND', 'Table not found.');
     }
 
     db.prepare(

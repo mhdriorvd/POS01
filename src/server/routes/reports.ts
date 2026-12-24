@@ -108,7 +108,7 @@ export function createReportRoutes(): Hono<AppEnv> {
       return c.json(
         {
           error:
-            'Tipe ekspor CSV tidak valid. Gunakan: orders, products, inventory, waste, atau shifts.',
+            'Invalid CSV export type. Use: orders, products, inventory, waste, or shifts.',
           code: 'VALIDATION_ERROR',
         },
         400,

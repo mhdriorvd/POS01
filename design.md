@@ -20,7 +20,7 @@
 
 ### Liveliness Levers (Karakter yang Membedakan `POS01`)
 1. **Satu titik fokus per layar:** di `/pos` fokus tunggalnya tombol `Bayar • Rp...`; di `/m/:tableCode` tombol `Lanjut bayar`; di `/kds` kartu tiket dengan timer paling lama.
-2. **Satu aksen terarah:** Matcha Emerald (`#047857`) hanya dipakai di momen transaksi inti (tombol bayar utama, badge jumlah menu terpilih di katalog, dan status lunas). Tidak disebar ke ikon navigasi, link biasa, atau latar dekoratif.
+2. **Satu aksen terarah:** Matcha Emerald (`#047857`) hanya dipakai di momen transaksi inti (tombol bayar utama, badge jumlah menu terpilih di katalog, dan status lunas). Tidak disebar ke ikon navigasi, link biasa, atau latar dekoratif. Di kode, tombol hijau hanya `Button variant="pay"` (Bayar, Selesaikan pembayaran, Konfirmasi lunas, Tambah ke keranjang, Lanjut bayar/Saya sudah bayar di menu QR); tombol utama lain (simpan, tambah, masuk, terapkan) memakai Espresso `#292524` lewat `variant="primary"`. Status normal (`Aman`, `Tersedia`, `Kosong`, `Aktif`, `Terpasang`) tampil netral; warna dipakai untuk pengecualian (`Menipis`, `Habis`, `Terisi`) dan status hidup (`Online`, `Shift Aktif`, `Lunas`).
 3. **Motif identitas (*Receipt & Ticket Tactile Language*):** permukaan kanvas kertas hangat (`#F5F3EF`), garis pemisah putus-putus gaya struk antara rincian dan total, angka Rupiah rata kanan (`tabular-nums`), dan kepala tiket kontras pada KDS serta pelacak pesanan tamu. Jika nama kafe diganti, antarmuka ini tetap terbaca sebagai sistem kasir kedai kopi, bukan template dasbor generik.
 4. **Ruang kosong struktural:** jarak `12px` memisahkan kartu yang setara, `16px` memisahkan panel fungsional, dan `20px` mengamankan tepi bawah dari jepitan stand tablet.
 
@@ -74,7 +74,7 @@ Seluruh 12 temuan audit dari referensi kompetitor berikut menjadi syarat wajib a
 |---|---|---|---|
 | **AUD-09** | **Kartu tanpa batas jelas dan hirarki harga lemah:** foto mengambang di latar, bobot nama dan harga mirip, kapitalisasi acak (`Pepes ikan kembung` vs `Ayam Bakar`). | Bungkus tiap produk dalam kartu putih (`#FFFFFF`) dengan border terukur dan sudut `12px`. Gunakan `SemiBold 15px` untuk nama produk (sentence/title case konsisten) dan `Bold 15px tabular-nums` warna Emerald untuk harga. | Batas klik tiap kartu jelas dan harga langsung tertangkap mata saat memindai grid. |
 | **AUD-10** | **Navigasi kategori pakai panah `< >` dan pencarian tersembunyi:** panah mikro tidak ramah sentuh, ikon cari terlalu kecil di pojok. | Pasang kolom pencarian permanen (`height: 48px`, siap scan barcode) di atas katalog. Ubah kategori menjadi deretan pill horizontal yang bisa digeser dengan efek pudar di tepi kanan. | Pencarian dapat langsung diakses dalam 1 ketukan dan kategori dapat digeser tanpa tombol panah. |
-| **AUD-11** | **Bahasa campur aduk:** label Inggris (`Dine In`, `New Order`, `Coupon`, `Checkout`) bercampur Indonesia (`Varian`, `Lainnya`). | Gunakan 100% Bahasa Indonesia yang singkat dan konsisten pada seluruh antarmuka (disiapkan kamus i18n jika kelak butuh ganti bahasa). | Nol pencampuran bahasa pada tombol, label, maupun pesan status. |
+| **AUD-11** | **Bahasa campur aduk:** label Inggris (`Dine In`, `New Order`, `Coupon`, `Checkout`) bercampur Indonesia (`Varian`, `Lainnya`). | Seluruh teks antarmuka memakai Bahasa Inggris yang singkat dan konsisten (diputuskan 2026-12-24), sedangkan format tanggal, jam, dan angka tetap `id-ID` (`23 Des`, `07.00`, `Rp184.800`). Data demo (nama menu, bahan, kafe) tetap Bahasa Indonesia. | Nol pencampuran bahasa pada tombol, label, maupun pesan status. |
 | **AUD-12** | **Ringkasan harga tidak transparan:** potongan `SERVICE CHARGE` langsung ke `Total` tanpa `Subtotal` dan `PB1` jelas; selisih harga varian tidak terbaca. | Tampilkan urutan lengkap rata kanan (`tabular-nums`): `Subtotal`, `Diskon` (bila aktif), `Layanan (%)` (sesuai tipe pesanan), `Pajak PB1 (%)`, garis putus-putus, dan `Total`. Tampilkan selisih varian (`+Rp3.000`) dengan kontras penuh. | Kasir dan tamu dapat memeriksa hitungan struk langsung tanpa kalkulator. |
 
 ---
@@ -124,7 +124,7 @@ Seluruh 12 temuan audit dari referensi kompetitor berikut menjadi syarat wajib a
 ### 3.2 Spesifikasi Komponen Utama
 
 #### A. Header Bar Kiri (`height: 56px`)
-- Tombol menu drawer (`48×48px`, `aria-label="Buka menu navigasi"`): membuka navigasi terkelompok (`Operasional`: Kasir, Draf tersimpan, Riwayat transaksi, Shift kasir; `Layar lain`: KDS Bar/Dapur, Admin Back-Office; `Perangkat`: Printer Bluetooth, Bahasa). Tujuan yang aktif ditandai dengan bentuk latar dan teks tebal, bukan warna saja (R-24, R-25).
+- Tombol menu drawer (`48×48px`, `aria-label="Open navigation menu"`): membuka navigasi terkelompok (`Operations`: Cashier, Saved drafts, Transaction history, Cashier shift; `Other screens`: KDS bar/kitchen, Admin back office; `Device`: Bluetooth printer). Tujuan yang aktif ditandai dengan bentuk latar dan teks tebal, bukan warna saja (R-24, R-25).
 - Identitas outlet (`SemiBold 16px`, atau `[LOGO KAFE]` jika belum ada aset) + nama kasir aktif (`14px`, `#57534E`) + tombol `Ganti kasir` (PIN).
 - Pill status koneksi (`role="status"`):
   - Online: latar `#ECFDF5`, teks `#065F46`, titik solid `#047857` (tanpa glow dan tanpa animasi berdenyut, R-19) bertuliskan `Online`.
@@ -179,16 +179,16 @@ Setiap tampilan data di keempat modul wajib menyediakan 3 state yang menjelaskan
 
 | Layar / Komponen | Empty State (Penyebab + Aksi) | Loading State | Error State (Penyebab + Pemulihan) |
 |---|---|---|---|
-| **Katalog `/pos` (awal)** | `Belum ada menu aktif. Tambah menu di Admin untuk mulai bertransaksi.` + tombol `Buka Admin` (khusus Owner). | Skeleton grid 4 kolom dengan tinggi kartu terkunci + teks `Memuat daftar menu...`. | `Daftar menu gagal dimuat dari server.` + tombol `Coba lagi` (atau tampilkan cache lokal bila tersedia). |
-| **Hasil pencarian kosong** | `Menu "[kata kunci]" tidak ditemukan.` + tombol `Reset pencarian` dan `+ Item custom`. | Indikator teks ringkas `Mencari menu...` tanpa menggeser daftar. | `Pencarian terganggu.` + tombol `Muat ulang katalog`. |
-| **Keranjang `/pos` kosong** | `Keranjang masih kosong. Ketuk menu di sebelah kiri untuk membuat pesanan.` | Tidak berlaku (state lokal). | Validasi inline di bawah kolom terkait (misal `Kode kupon sudah kedaluwarsa.`). |
-| **Antrean QR Masuk** | `Belum ada pesanan QR yang menunggu verifikasi.` | `Memeriksa pesanan QR masuk...` | `Koneksi antrean QR terputus. Transaksi kasir manual tetap bisa berjalan.` + tombol `Sambungkan ulang`. |
-| **KDS (`/kds`)** | `Semua pesanan di stasiun [Bar/Dapur] sudah selesai.` | `Menyinkronkan antrean dapur...` | `Sambungan real-time terputus. Cek Wi-Fi kafe atau gunakan tiket printer cadangan.` + tombol `Muat ulang`. |
-| **QR Menu (`/m/:tableCode`)** | Kafe tutup: `Kafe belum buka. Anda tetap bisa melihat daftar menu di bawah.` | Skeleton kartu menu rasio `4:3` + teks `Memuat menu Meja 04...`. | Stok berubah saat checkout: `Susu Oat tinggal 1 porsi. Ubah pesanan atau ganti varian untuk lanjut bayar.` |
-| **Laporan `/admin`** | `Belum ada transaksi pada rentang tanggal ini. Ubah filter tanggal atau buka shift di kasir.` | Skeleton baris tabel sesuai kolom + teks `Menghitung laporan omzet dan HPP...`. | `Laporan gagal dihitung karena gangguan server.` + tombol `Muat ulang laporan`. |
+| **Katalog `/pos` (awal)** | `No active menus yet. Add menus in Admin to start selling.` + tombol `Open Admin` (khusus Owner). | Skeleton grid 4 kolom dengan tinggi kartu terkunci + teks `Loading menu...`. | `Couldn't load the menu from the server.` + tombol `Try again` (atau tampilkan cache lokal bila tersedia). |
+| **Hasil pencarian kosong** | `No menu matches "[keyword]".` + tombol `Reset search` dan `+ Custom item`. | Indikator teks ringkas `Searching menu...` tanpa menggeser daftar. | `Search isn't working right now.` + tombol `Reload catalog`. |
+| **Keranjang `/pos` kosong** | `The cart is empty. Tap a menu item on the left to start an order.` | Tidak berlaku (state lokal). | Validasi inline di bawah kolom terkait (misal `This coupon code has expired.`). |
+| **Antrean QR Masuk** | `No QR orders waiting for verification.` | `Checking incoming QR orders...` | `Lost the QR queue connection. Manual cashier sales still work.` + tombol `Reconnect`. |
+| **KDS (`/kds`)** | `Every order at the [Bar/Kitchen] station is done.` | `Syncing the kitchen queue...` | `Lost the real-time connection. Check the cafe Wi-Fi or use the backup printer tickets.` + tombol `Reload`. |
+| **QR Menu (`/m/:tableCode`)** | Kafe tutup: `The cafe isn't open yet. You can still browse the menu below.` | Skeleton kartu menu rasio `4:3` + teks `Loading the menu for Meja 04...`. | Stok berubah saat checkout: `Only 1 serving of Susu Oat left. Change the order or variant to continue to payment.` |
+| **Laporan `/admin`** | `No transactions in this date range. Change the date filter or open a shift at the cashier.` | Skeleton baris tabel sesuai kolom + teks `Calculating sales and cost of goods...`. | `Couldn't calculate the report because of a server problem.` + tombol `Reload report`. |
 
 ### Aturan Microcopy
-- Gunakan label CTA yang menjelaskan aksi spesifik: `Bayar • Rp136.290`, `Konfirmasi lunas`, `Mulai buat`, `Siap antar`, `Catat produksi batch`, `Tutup shift dan cetak` (bukan `Lanjut`, `Submit`, atau `OK`).
+- Gunakan label CTA yang menjelaskan aksi spesifik: `Pay • Rp136.290`, `Confirm paid`, `Start making`, `Ready to serve`, `Record batch production`, `Close shift and print` (bukan `Next`, `Submit`, atau `OK`).
 - Gunakan sentence case pada daftar, pesan, dan tombol sekunder; hindari kapital semua huruf di tengah kalimat dan hindari tanda hubung panjang em dash.
 - Hindari kata klise kosong (*seamless*, *optimal*, *revolusioner*, *tanpa hambatan*); tuliskan efek konkret yang terukur.
 
@@ -361,4 +361,4 @@ Sebelum antarmuka `POS01` dinyatakan siap dipakai di meja kasir, verifikasi selu
 - [ ] **UI States Lengkap (R-27):** empty, loading, dan error state tersedia pada katalog, keranjang, antrean QR, KDS, menu pelanggan, dan laporan admin dengan penyebab dan aksi lanjutan yang jelas.
 - [ ] **Zoom & Mobile Keyboard (R-03, R-35):** halaman web QR menu dan admin lolos pembesaran 200% tanpa teks terpotong atau scroll horizontal, dan keyboard HP tidak menutupi input aktif.
 - [ ] **Performa Media (R-40):** seluruh `<img>` memiliki `width`/`height` + `aspect-ratio: 4 / 3`, gambar di atas lipatan memakai `fetchpriority="high"`, banner offline tidak menggeser posisi tombol kasir, dan tidak ada metrik performa yang diklaim tanpa pengukuran nyata.
-- [ ] **Bahasa & Kebersihan Copy (R-02, R-15, R-16):** 100% Bahasa Indonesia konsisten, nol em dash pada teks UI, nol emoji dekoratif, dan semua CTA spesifik terhadap aksinya.
+- [ ] **Bahasa & Kebersihan Copy (R-02, R-15, R-16):** 100% Bahasa Inggris konsisten pada teks UI (format tanggal/angka tetap `id-ID`), nol em dash pada teks UI, nol emoji dekoratif, dan semua CTA spesifik terhadap aksinya.

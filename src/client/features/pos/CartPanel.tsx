@@ -4,6 +4,7 @@ import {
   DotsThree,
   Minus,
   NotePencil,
+  PencilSimple,
   Plus,
   QrCode,
   Tag,
@@ -21,7 +22,7 @@ import {
 } from '../../../shared/pricing';
 import type { DeliveryChannelCode, OrderType, Station } from '../../../shared/types';
 import { formatPct, type TableDto } from '../../lib/api';
-import { formatRupiah } from '../../lib/format';
+import { countLabel, formatRupiah } from '../../lib/format';
 
 export interface SelectedCartVariant {
   groupId: string;
@@ -72,6 +73,8 @@ export interface CartPanelProps {
   onExternalOrderRefChange: (value: string) => void;
   selectedTable: TableDto | null;
   onOpenTablePicker: () => void;
+  /** Dine-in needs a table before payment (only when the outlet has active tables). */
+  tableRequired?: boolean;
   customerName: string;
   onOpenCustomerModal: () => void;
   orderNumberLabel: string;
@@ -97,10 +100,30 @@ export interface CartPanelProps {
   onOpenCheckout: () => void;
 }
 
+/** One compact line of options for a cart row: variants, then combo contents. */
+export function describeCartItemDetail(item: PosCartItem): string {
+  const parts: string[] = [];
+  if (item.selectedVariants.length > 0) {
+    parts.push(item.selectedVariants.map((variant) => variant.name).join(', '));
+  }
+  if (item.comboSelections.length > 0) {
+    parts.push(
+      `Includes: ${item.comboSelections
+        .map((comp) =>
+          comp.variantLabels.length > 0
+            ? `${comp.componentName} (${comp.variantLabels.join(', ')})`
+            : comp.componentName,
+        )
+        .join(', ')}`,
+    );
+  }
+  return parts.join(' · ');
+}
+
 const ORDER_TYPE_TABS: { value: OrderType; label: string }[] = [
-  { value: 'DINE_IN', label: 'Makan di Tempat' },
-  { value: 'TAKEAWAY', label: 'Bungkus' },
-  { value: 'DELIVERY', label: 'Antar' },
+  { value: 'DINE_IN', label: 'Dine in' },
+  { value: 'TAKEAWAY', label: 'Takeaway' },
+  { value: 'DELIVERY', label: 'Delivery' },
 ];
 
 export function CartPanel({
@@ -113,6 +136,7 @@ export function CartPanel({
   onExternalOrderRefChange,
   selectedTable,
   onOpenTablePicker,
+  tableRequired = false,
   customerName,
   onOpenCustomerModal,
   orderNumberLabel,
@@ -143,6 +167,7 @@ export function CartPanel({
   const menuContainerRef = useRef<HTMLDivElement>(null);
 
   const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
+  const showTableWarning = tableRequired && items.length > 0;
 
   const updateScrollCue = useCallback(() => {
     const el = listRef.current;
@@ -190,14 +215,14 @@ export function CartPanel({
 
   return (
     <aside
-      aria-label="Keranjang pesanan"
+      aria-label="Order cart"
       className="flex w-full shrink-0 flex-col border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] lg:h-screen lg:w-[36%] lg:min-w-[360px] lg:max-w-[440px] lg:border-l lg:border-t-0"
     >
       {/* 1. Segmented Order Type (AUD-04) */}
       <div className="border-b border-[var(--color-border-divider)] px-4 pb-2.5 pt-3">
         <div
           role="tablist"
-          aria-label="Tipe pesanan"
+          aria-label="Order type"
           className="grid grid-cols-3 gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1"
         >
           {ORDER_TYPE_TABS.map((tab) => {
@@ -228,15 +253,22 @@ export function CartPanel({
               <button
                 type="button"
                 onClick={onOpenTablePicker}
+                aria-describedby={showTableWarning ? 'pos-table-required-hint' : undefined}
                 className={`pressable inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border px-3 text-[0.875rem] font-semibold ${
                   selectedTable
                     ? 'border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                    : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                    : showTableWarning
+                      ? 'border-2 border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
+                      : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
                 }`}
               >
-                <Table size={18} weight="regular" aria-hidden="true" className="shrink-0" />
+                {showTableWarning ? (
+                  <Warning size={18} weight="fill" aria-hidden="true" className="shrink-0" />
+                ) : (
+                  <Table size={18} weight="regular" aria-hidden="true" className="shrink-0" />
+                )}
                 <span className="truncate">
-                  {selectedTable ? selectedTable.label : 'Pilih meja'}
+                  {selectedTable ? selectedTable.label : 'Choose table'}
                 </span>
               </button>
               <button
@@ -246,7 +278,7 @@ export function CartPanel({
               >
                 <User size={18} weight="regular" aria-hidden="true" className="shrink-0" />
                 <span className="truncate">
-                  {customerName.trim().length > 0 ? customerName : 'Pelanggan'}
+                  {customerName.trim().length > 0 ? customerName : 'Customer'}
                 </span>
               </button>
             </>
@@ -260,7 +292,7 @@ export function CartPanel({
             >
               <User size={18} weight="regular" aria-hidden="true" className="shrink-0" />
               <span className="truncate">
-                {customerName.trim().length > 0 ? customerName : 'Nama / Antrean'}
+                {customerName.trim().length > 0 ? customerName : 'Name / queue no.'}
               </span>
             </button>
           ) : null}
@@ -269,11 +301,11 @@ export function CartPanel({
             <>
               <div className="min-w-0 flex-1">
                 <label htmlFor="pos-delivery-channel" className="sr-only">
-                  Channel antar
+                  Delivery channel
                 </label>
                 <select
                   id="pos-delivery-channel"
-                  aria-label="Channel antar"
+                  aria-label="Delivery channel"
                   value={deliveryChannel ?? ''}
                   onChange={(event) =>
                     onDeliveryChannelChange(event.target.value as DeliveryChannelCode)
@@ -289,14 +321,14 @@ export function CartPanel({
               </div>
               <div className="min-w-0 flex-1">
                 <label htmlFor="pos-external-ref" className="sr-only">
-                  Nomor order eksternal
+                  External order number
                 </label>
                 <input
                   id="pos-external-ref"
                   type="text"
                   value={externalOrderRef}
                   onChange={(event) => onExternalOrderRefChange(event.target.value)}
-                  placeholder="No. order..."
+                  placeholder="Order no..."
                   className="min-h-[48px] w-full rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
                 />
               </div>
@@ -308,7 +340,7 @@ export function CartPanel({
       {/* 3. Sub-header order metadata & overflow options */}
       <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border-divider)] px-4 py-2">
         <div className="flex min-w-0 items-baseline gap-2.5">
-          <h2 className="font-mono-code truncate text-[1rem] font-semibold text-[var(--color-text-primary)]">
+          <h2 className="truncate text-[1rem] font-semibold text-[var(--color-text-primary)]">
             {orderNumberLabel}
           </h2>
           <span
@@ -316,14 +348,14 @@ export function CartPanel({
             aria-atomic="true"
             className="whitespace-nowrap text-[0.875rem] font-medium tabular-nums text-[var(--color-text-secondary)]"
           >
-            {totalQty} item di keranjang
+            {countLabel(totalQty, 'item')} in cart
           </span>
         </div>
 
         <div ref={menuContainerRef} className="relative">
           <button
             type="button"
-            aria-label="Opsi pesanan"
+            aria-label="Order options"
             aria-expanded={menuOpen}
             aria-haspopup="menu"
             onClick={() => setMenuOpen((prev) => !prev)}
@@ -335,7 +367,7 @@ export function CartPanel({
           {menuOpen ? (
             <div
               role="menu"
-              aria-label="Opsi pesanan"
+              aria-label="Order options"
               className="absolute right-0 top-full z-20 mt-1.5 w-56 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-1.5 shadow-[var(--shadow-modal)]"
             >
               <button
@@ -348,7 +380,7 @@ export function CartPanel({
                 className="flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 text-left text-[0.875rem] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
                 <NotePencil size={18} weight="regular" aria-hidden="true" />
-                <span>Catatan pesanan</span>
+                <span>Order note</span>
               </button>
               <button
                 type="button"
@@ -360,7 +392,7 @@ export function CartPanel({
                 className="flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 text-left text-[0.875rem] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
                 <FloppyDisk size={18} weight="regular" aria-hidden="true" />
-                <span>Draf tersimpan</span>
+                <span>Saved drafts</span>
               </button>
               <button
                 type="button"
@@ -373,7 +405,7 @@ export function CartPanel({
                 className="flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 text-left text-[0.875rem] font-semibold text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg)] disabled:opacity-50"
               >
                 <Trash size={18} weight="regular" aria-hidden="true" />
-                <span>Kosongkan keranjang</span>
+                <span>Clear cart</span>
               </button>
             </div>
           ) : null}
@@ -383,7 +415,7 @@ export function CartPanel({
       {/* Order-level note indicator */}
       {orderNotes.trim().length > 0 ? (
         <div className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-2 text-[0.8125rem] text-[var(--color-text-secondary)]">
-          Catatan pesanan: <span className="font-medium text-[var(--color-text-primary)]">{orderNotes}</span>
+          Order note: <span className="font-medium text-[var(--color-text-primary)]">{orderNotes}</span>
         </div>
       ) : null}
 
@@ -398,7 +430,7 @@ export function CartPanel({
             <div className="flex h-full min-h-[180px] flex-col items-center justify-center gap-2 py-8 text-center">
               <Tray size={32} weight="regular" aria-hidden="true" className="text-[var(--color-text-secondary)]" />
               <p className="max-w-[260px] text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
-                Keranjang masih kosong. Ketuk menu di sebelah kiri untuk membuat pesanan.
+                The cart is empty. Tap a menu item on the left to start an order.
               </p>
             </div>
           ) : (
@@ -409,97 +441,85 @@ export function CartPanel({
                   item.variantsDeltaRp,
                   item.qty,
                 );
+                const detailText = describeCartItemDetail(item);
+                const noteText = item.notes.trim();
+                const isLastUnit = item.qty <= 1;
                 return (
-                  <li key={item.lineId} className="py-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-[0.9375rem] font-semibold leading-snug text-[var(--color-text-primary)]">
-                        {item.name}
+                  <li key={item.lineId} className="flex items-center gap-2 py-1.5">
+                    {/* Name + options double as the edit target, so one row holds everything. */}
+                    <button
+                      type="button"
+                      aria-label={`Edit ${item.name}`}
+                      onClick={() => onEditItem(item)}
+                      className="pressable -ml-1 flex min-h-[48px] min-w-0 flex-1 flex-col justify-center rounded-[var(--radius-sm)] px-1 text-left hover:bg-[var(--color-surface-subtle)]"
+                    >
+                      <span className="flex min-w-0 items-start gap-1">
+                        <span className="line-clamp-2 break-words text-[0.9375rem] font-semibold leading-snug text-[var(--color-text-primary)]">
+                          {item.name}
+                        </span>
+                        <PencilSimple
+                          size={14}
+                          weight="regular"
+                          aria-hidden="true"
+                          className="mt-1 shrink-0 text-[var(--color-text-secondary)]"
+                        />
                       </span>
-                      <span className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]">
-                        {formatRupiah(lineTotalRp)}
-                      </span>
-                    </div>
+                      {detailText ? (
+                        <span className="truncate text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]">
+                          {detailText}
+                        </span>
+                      ) : null}
+                      {noteText.length > 0 ? (
+                        <span className="truncate text-[0.8125rem] italic leading-snug text-[var(--color-text-secondary)]">
+                          Note: {noteText}
+                        </span>
+                      ) : null}
+                    </button>
 
-                    {item.selectedVariants.length > 0 ? (
-                      <p className="mt-1 text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]">
-                        Varian:{' '}
-                        {item.selectedVariants
-                          .map((variant) =>
-                            variant.priceDeltaRp > 0
-                              ? `${variant.name} (+${formatRupiah(variant.priceDeltaRp)})`
-                              : variant.priceDeltaRp < 0
-                                ? `${variant.name} (-${formatRupiah(Math.abs(variant.priceDeltaRp))})`
-                                : variant.name,
-                          )
-                          .join(', ')}
-                      </p>
-                    ) : null}
+                    {/* Steppers stay >= 48px (AUD-03); at qty 1 the minus becomes delete (undo toast follows). */}
+                    <div className="flex shrink-0 items-center overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-border-control)]">
+                      {isLastUnit ? (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${item.name}`}
+                          onClick={() => onDeleteItem(item.lineId)}
+                          className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[#FEE2E2]"
+                        >
+                          <Trash size={18} weight="regular" aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Decrease ${item.name} quantity`}
+                          onClick={() => onDecrementQty(item.lineId)}
+                          className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                        >
+                          <Minus size={18} weight="bold" aria-hidden="true" />
+                        </button>
+                      )}
 
-                    {item.comboSelections.length > 0 ? (
-                      <p className="mt-1 text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]">
-                        Isi paket:{' '}
-                        {item.comboSelections
-                          .map((comp) =>
-                            comp.variantLabels.length > 0
-                              ? `${comp.componentName} (${comp.variantLabels.join(', ')})`
-                              : comp.componentName,
-                          )
-                          .join(', ')}
-                      </p>
-                    ) : null}
-
-                    {item.notes.trim().length > 0 ? (
-                      <p className="mt-1 text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]">
-                        Catatan: {item.notes}
-                      </p>
-                    ) : null}
-
-                    {/* Steppers >= 48px, gap >= 8px (AUD-03) */}
-                    <div className="mt-2.5 flex items-center gap-2">
                       <button
                         type="button"
-                        aria-label={`Kurangi jumlah ${item.name}`}
-                        onClick={() => onDecrementQty(item.lineId)}
-                        className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
-                      >
-                        <Minus size={18} weight="bold" aria-hidden="true" />
-                      </button>
-
-                      <button
-                        type="button"
-                        aria-label={`Ubah jumlah ${item.name}`}
+                        aria-label={`Change ${item.name} quantity`}
                         onClick={() => onOpenQtyNumpad(item)}
-                        className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-2 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                        className="pressable inline-flex min-h-[48px] min-w-[40px] items-center justify-center border-x border-[var(--color-border-control)] bg-[var(--color-surface)] px-1.5 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                       >
                         {item.qty}
                       </button>
 
                       <button
                         type="button"
-                        aria-label={`Tambah jumlah ${item.name}`}
+                        aria-label={`Increase ${item.name} quantity`}
                         onClick={() => onIncrementQty(item.lineId)}
-                        className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                        className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                       >
                         <Plus size={18} weight="bold" aria-hidden="true" />
                       </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onEditItem(item)}
-                        className="pressable ml-auto inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
-                      >
-                        Ubah
-                      </button>
-
-                      <button
-                        type="button"
-                        aria-label={`Hapus ${item.name}`}
-                        onClick={() => onDeleteItem(item.lineId)}
-                        className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[#FEE2E2]"
-                      >
-                        <Trash size={18} weight="regular" aria-hidden="true" />
-                      </button>
                     </div>
+
+                    <span className="w-[5.25rem] shrink-0 text-right text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]">
+                      {formatRupiah(lineTotalRp)}
+                    </span>
                   </li>
                 );
               })}
@@ -513,14 +533,14 @@ export function CartPanel({
             className="flex items-center justify-center gap-1 border-t border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] py-1.5 text-[0.8125rem] font-medium text-[var(--color-text-secondary)]"
           >
             <CaretDown size={14} weight="bold" />
-            <span>Geser untuk melihat item lainnya</span>
+            <span>Scroll to see more items</span>
           </div>
         ) : null}
       </div>
 
       {/* 5. Receipt-style Transparent Summary (AUD-12) */}
-      <div className="border-t border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-3">
-        <dl className="space-y-1.5 text-[0.875rem]">
+      <div className="border-t border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-2">
+        <dl className="space-y-1 text-[0.8125rem]">
           <div className="flex items-center justify-between gap-2">
             <dt className="text-[var(--color-text-secondary)]">Subtotal</dt>
             <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
@@ -531,7 +551,7 @@ export function CartPanel({
           {totals.discountRp > 0 ? (
             <div className="flex items-center justify-between gap-2">
               <dt className="text-[var(--color-text-secondary)]">
-                Diskon{appliedCouponCode ? ` (${appliedCouponCode})` : ''}
+                Discount{appliedCouponCode ? ` (${appliedCouponCode})` : ''}
               </dt>
               <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                 -{formatRupiah(totals.discountRp)}
@@ -546,7 +566,7 @@ export function CartPanel({
             >
               <Warning size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
-                Kupon {appliedCouponCode} belum aktif (min. belanja{' '}
+                Coupon {appliedCouponCode} isn't active yet (min. spend{' '}
                 {formatRupiah(appliedCouponMinSubtotalRp ?? 0)})
               </span>
             </div>
@@ -555,7 +575,7 @@ export function CartPanel({
           {totals.serviceChargeRp > 0 ? (
             <div className="flex items-center justify-between gap-2">
               <dt className="text-[var(--color-text-secondary)]">
-                Layanan ({formatPct(taxRule.serviceChargePct)})
+                Service ({formatPct(taxRule.serviceChargePct)})
               </dt>
               <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(totals.serviceChargeRp)}
@@ -566,7 +586,7 @@ export function CartPanel({
           {totals.taxRp > 0 ? (
             <div className="flex items-center justify-between gap-2">
               <dt className="text-[var(--color-text-secondary)]">
-                Pajak PB1 ({formatPct(taxRule.taxPct)})
+                PB1 tax ({formatPct(taxRule.taxPct)})
               </dt>
               <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(totals.taxRp)}
@@ -576,12 +596,12 @@ export function CartPanel({
 
           <div
             aria-hidden="true"
-            className="my-2 border-t border-dashed border-[var(--color-border-control)]"
+            className="my-1.5 border-t border-dashed border-[var(--color-border-control)]"
           />
 
           <div className="flex items-baseline justify-between gap-2">
             <dt className="text-[1rem] font-bold text-[var(--color-text-primary)]">Total</dt>
-            <dd className="text-[1.375rem] font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
+            <dd className="text-[1.25rem] font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(totals.totalRp)}
             </dd>
           </div>
@@ -603,7 +623,7 @@ export function CartPanel({
             }`}
           >
             <Tag size={18} weight="regular" aria-hidden="true" />
-            <span>Kupon</span>
+            <span>Coupon</span>
           </button>
 
           <button
@@ -613,7 +633,7 @@ export function CartPanel({
             className="pressable inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60"
           >
             <FloppyDisk size={18} weight="regular" aria-hidden="true" />
-            <span>{savingDraft ? 'Menyimpan...' : 'Simpan'}</span>
+            <span>{savingDraft ? 'Saving...' : 'Save'}</span>
           </button>
 
           <button
@@ -622,17 +642,33 @@ export function CartPanel({
             className="pressable inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
           >
             <QrCode size={18} weight="regular" aria-hidden="true" />
-            <span>QR Meja</span>
+            <span>Table QR</span>
           </button>
         </div>
+
+        {showTableWarning ? (
+          <p id="pos-table-required-hint" className="sr-only">
+            Dine-in orders need a table number.
+          </p>
+        ) : null}
 
         <button
           type="button"
           disabled={items.length === 0}
-          onClick={onOpenCheckout}
-          className="pressable inline-flex min-h-[56px] w-full items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-accent-pay)] px-5 text-[1.125rem] font-bold leading-tight tabular-nums text-[var(--color-on-accent-pay)] hover:bg-[var(--color-accent-pay-pressed)] active:bg-[var(--color-accent-pay-pressed)] disabled:cursor-not-allowed disabled:opacity-60"
+          aria-describedby={showTableWarning ? 'pos-table-required-hint' : undefined}
+          onClick={showTableWarning ? onOpenTablePicker : onOpenCheckout}
+          className="pressable inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-accent-pay)] px-5 text-[1.125rem] font-bold leading-tight tabular-nums text-[var(--color-on-accent-pay)] hover:bg-[var(--color-accent-pay-pressed)] active:bg-[var(--color-accent-pay-pressed)] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {items.length > 0 ? `Bayar • ${formatRupiah(totals.totalRp)}` : 'Pilih menu dulu'}
+          {items.length === 0 ? (
+            'Add a menu item first'
+          ) : showTableWarning ? (
+            <>
+              <Table size={20} weight="bold" aria-hidden="true" className="shrink-0" />
+              <span>Choose a table first</span>
+            </>
+          ) : (
+            `Pay • ${formatRupiah(totals.totalRp)}`
+          )}
         </button>
       </div>
     </aside>

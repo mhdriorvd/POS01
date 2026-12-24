@@ -21,27 +21,27 @@ import {
   type StockMovementDto,
   type StockMovementType,
 } from '../../lib/api';
-import { formatDateTimeWib, formatRupiah } from '../../lib/format';
+import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 import type { IngredientType } from '../../../shared/types';
 
 type InventoryTab = 'ingredients' | 'stock-in' | 'sub-recipes' | 'opname-waste' | 'ledger';
 
 const TABS: { id: InventoryTab; label: string }[] = [
-  { id: 'ingredients', label: 'Daftar Bahan' },
-  { id: 'stock-in', label: 'Stok Masuk' },
-  { id: 'sub-recipes', label: 'Sub-Resep & Produksi Batch' },
-  { id: 'opname-waste', label: 'Stok Opname & Waste' },
-  { id: 'ledger', label: 'Kartu Stok' },
+  { id: 'ingredients', label: 'Ingredients' },
+  { id: 'stock-in', label: 'Stock in' },
+  { id: 'sub-recipes', label: 'Sub-recipes & batches' },
+  { id: 'opname-waste', label: 'Stock count & waste' },
+  { id: 'ledger', label: 'Stock card' },
 ];
 
 const MOVEMENT_LABELS: Record<StockMovementType, string> = {
-  STOCK_IN: 'Stok masuk',
-  BATCH_CONSUME: 'Bahan batch',
-  BATCH_PRODUCE: 'Hasil batch',
-  SALE: 'Penjualan',
-  VOID_RESTOCK: 'Batal / kembali',
+  STOCK_IN: 'Stock in',
+  BATCH_CONSUME: 'Batch input',
+  BATCH_PRODUCE: 'Batch output',
+  SALE: 'Sale',
+  VOID_RESTOCK: 'Void / return',
   WASTE: 'Waste',
-  OPNAME: 'Stok opname',
+  OPNAME: 'Stock count',
 };
 
 const SELECT_CLASS =
@@ -182,7 +182,7 @@ export function InventoryBatchPage() {
   const [ledgerTypeFilter, setLedgerTypeFilter] = useState<'' | StockMovementType>('');
 
   useEffect(() => {
-    document.title = 'Stok & Bahan | POS01';
+    document.title = 'Stock & ingredients | POS01';
   }, []);
 
   const loadIngredients = useCallback(async () => {
@@ -193,7 +193,7 @@ export function InventoryBatchPage() {
       setIngredients(res.ingredients);
     } catch (err) {
       setIngredientsError(
-        getErrorMessage(err, 'Periksa koneksi jaringan lalu coba muat ulang.'),
+        getErrorMessage(err, 'Check your network connection, then try reloading.'),
       );
     } finally {
       setLoadingIngredients(false);
@@ -215,7 +215,7 @@ export function InventoryBatchPage() {
       });
       setLedgerMovements(res.movements);
     } catch (err) {
-      setLedgerError(getErrorMessage(err, 'Gagal memuat riwayat mutasi stok.'));
+      setLedgerError(getErrorMessage(err, "Couldn't load the stock movement history."));
     } finally {
       setLoadingLedger(false);
     }
@@ -312,7 +312,7 @@ export function InventoryBatchPage() {
     } catch (err) {
       setFormulaYield('');
       setFormulaLines([]);
-      setFormulaError(getErrorMessage(err, 'Formula sub-resep gagal dimuat.'));
+      setFormulaError(getErrorMessage(err, "Couldn't load the sub-recipe formula."));
     } finally {
       setLoadingFormula(false);
     }
@@ -380,18 +380,18 @@ export function InventoryBatchPage() {
       ? Number(formState.subRecipeYieldQty)
       : null;
 
-    if (!name) return setFormError('Nama bahan wajib diisi.');
-    if (!sku) return setFormError('SKU bahan wajib diisi.');
-    if (!baseUnit) return setFormError('Satuan dasar wajib diisi.');
+    if (!name) return setFormError('Enter an ingredient name.');
+    if (!sku) return setFormError('Enter an ingredient SKU.');
+    if (!baseUnit) return setFormError('Enter a base unit.');
     if (!Number.isFinite(purchaseConversion) || purchaseConversion <= 0) {
-      return setFormError('Konversi satuan pembelian harus lebih besar dari 0.');
+      return setFormError('The purchase unit conversion must be greater than 0.');
     }
     if (!Number.isFinite(minStock) || minStock < 0) {
-      return setFormError('Stok minimum tidak boleh negatif.');
+      return setFormError("Minimum stock can't be negative.");
     }
     if (formState.ingredientType === 'SUB_RECIPE' && yieldVal !== null) {
       if (!Number.isFinite(yieldVal) || yieldVal <= 0) {
-        return setFormError('Hasil teoritis sub-resep harus lebih besar dari 0.');
+        return setFormError('The sub-recipe expected yield must be greater than 0.');
       }
     }
 
@@ -408,7 +408,7 @@ export function InventoryBatchPage() {
           subRecipeYieldQty: formState.ingredientType === 'SUB_RECIPE' ? yieldVal : null,
           isActive: formState.isActive,
         });
-        setBanner({ kind: 'success', text: `Bahan "${name}" berhasil diperbarui.` });
+        setBanner({ kind: 'success', text: `Ingredient "${name}" updated.` });
       } else {
         await inventoryApi.createIngredient({
           name,
@@ -421,12 +421,12 @@ export function InventoryBatchPage() {
           subRecipeYieldQty: formState.ingredientType === 'SUB_RECIPE' ? yieldVal : null,
           isActive: formState.isActive,
         });
-        setBanner({ kind: 'success', text: `Bahan "${name}" berhasil ditambahkan.` });
+        setBanner({ kind: 'success', text: `Ingredient "${name}" added.` });
       }
       setModalOpen(false);
       await loadIngredients();
     } catch (err) {
-      setFormError(getErrorMessage(err, 'Gagal menyimpan data bahan.'));
+      setFormError(getErrorMessage(err, "Couldn't save the ingredient."));
     } finally {
       setSavingIngredient(false);
     }
@@ -437,15 +437,15 @@ export function InventoryBatchPage() {
     setBanner(null);
 
     if (!stockInIngredientId) {
-      return setBanner({ kind: 'error', text: 'Pilih bahan terlebih dahulu.' });
+      return setBanner({ kind: 'error', text: 'Choose an ingredient first.' });
     }
     const qtyNum = Number(stockInQty);
     const totalCostNum = Number(stockInTotalCost);
     if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
-      return setBanner({ kind: 'error', text: 'Jumlah stok masuk harus lebih besar dari 0.' });
+      return setBanner({ kind: 'error', text: 'The stock-in quantity must be greater than 0.' });
     }
     if (!Number.isInteger(totalCostNum) || totalCostNum < 0) {
-      return setBanner({ kind: 'error', text: 'Total biaya harus berupa bilangan bulat Rupiah.' });
+      return setBanner({ kind: 'error', text: 'The total cost must be a whole Rupiah amount.' });
     }
 
     setSavingStockIn(true);
@@ -468,14 +468,14 @@ export function InventoryBatchPage() {
       const ing = ingredientById.get(stockInIngredientId);
       setBanner({
         kind: 'success',
-        text: `Stok masuk tercatat: +${formatQty(res.stockIn.addedQtyBase)} ${ing?.baseUnit ?? ''}. WAC baru ${formatWacPerUnit(res.stockIn.newWacMicros, ing?.baseUnit ?? 'unit')}.`,
+        text: `Stock in recorded: +${formatQty(res.stockIn.addedQtyBase)} ${ing?.baseUnit ?? ''}. New WAC ${formatWacPerUnit(res.stockIn.newWacMicros, ing?.baseUnit ?? 'unit')}.`,
       });
       setStockInQty('');
       setStockInTotalCost('');
       setStockInNote('');
       await loadIngredients();
     } catch (err) {
-      setBanner({ kind: 'error', text: getErrorMessage(err, 'Gagal mencatat stok masuk.') });
+      setBanner({ kind: 'error', text: getErrorMessage(err, "Couldn't record the stock in.") });
     } finally {
       setSavingStockIn(false);
     }
@@ -487,25 +487,25 @@ export function InventoryBatchPage() {
     setFormulaError('');
 
     if (!selectedSubRecipeId) {
-      return setFormulaError('Pilih sub-resep terlebih dahulu.');
+      return setFormulaError('Choose a sub-recipe first.');
     }
     const yieldQty = Number(formulaYield);
     if (!Number.isFinite(yieldQty) || yieldQty <= 0) {
-      return setFormulaError('Hasil teoritis formula harus lebih besar dari 0.');
+      return setFormulaError("The formula's expected yield must be greater than 0.");
     }
     const parsedLines = formulaLines.map((line) => ({
       ingredientId: line.ingredientId,
       qty: Number(line.qty),
     }));
     if (parsedLines.length === 0) {
-      return setFormulaError('Tambahkan minimal satu bahan komponen untuk formula.');
+      return setFormulaError('Add at least one component ingredient to the formula.');
     }
     for (const line of parsedLines) {
       if (!line.ingredientId) {
-        return setFormulaError('Semua baris formula wajib memilih bahan komponen.');
+        return setFormulaError('Every formula row needs a component ingredient.');
       }
       if (!Number.isFinite(line.qty) || line.qty <= 0) {
-        return setFormulaError('Takaran setiap bahan komponen harus lebih besar dari 0.');
+        return setFormulaError('Every component amount must be greater than 0.');
       }
     }
 
@@ -515,11 +515,11 @@ export function InventoryBatchPage() {
         yieldQty,
         lines: parsedLines,
       });
-      setBanner({ kind: 'success', text: 'Formula sub-resep berhasil disimpan.' });
+      setBanner({ kind: 'success', text: 'Sub-recipe formula saved.' });
       await loadIngredients();
       await loadFormula(selectedSubRecipeId);
     } catch (err) {
-      const msg = getErrorMessage(err, 'Gagal menyimpan formula sub-resep.');
+      const msg = getErrorMessage(err, "Couldn't save the sub-recipe formula.");
       setFormulaError(msg);
     } finally {
       setSavingFormula(false);
@@ -532,15 +532,15 @@ export function InventoryBatchPage() {
     setLastBatch(null);
 
     if (!batchSubRecipeId) {
-      return setBanner({ kind: 'error', text: 'Pilih sub-resep yang akan diproduksi.' });
+      return setBanner({ kind: 'error', text: 'Choose the sub-recipe to produce.' });
     }
     const multiplier = Number(batchMultiplier);
     if (!Number.isFinite(multiplier) || multiplier <= 0) {
-      return setBanner({ kind: 'error', text: 'Pengali batch harus lebih besar dari 0.' });
+      return setBanner({ kind: 'error', text: 'The batch multiplier must be greater than 0.' });
     }
     const actualYield = batchActualYield.trim() ? Number(batchActualYield) : undefined;
     if (actualYield !== undefined && (!Number.isFinite(actualYield) || actualYield <= 0)) {
-      return setBanner({ kind: 'error', text: 'Hasil aktual harus lebih besar dari 0.' });
+      return setBanner({ kind: 'error', text: 'The actual yield must be greater than 0.' });
     }
 
     setSavingBatch(true);
@@ -554,10 +554,10 @@ export function InventoryBatchPage() {
       setLastBatch(res.batch);
       setBatchActualYield('');
       setBatchNote('');
-      setBanner({ kind: 'success', text: 'Produksi batch berhasil dicatat dan stok diperbarui.' });
+      setBanner({ kind: 'success', text: 'Batch production recorded and stock updated.' });
       await loadIngredients();
     } catch (err) {
-      setBanner({ kind: 'error', text: getErrorMessage(err, 'Gagal mencatat produksi batch.') });
+      setBanner({ kind: 'error', text: getErrorMessage(err, "Couldn't record the batch production.") });
     } finally {
       setSavingBatch(false);
     }
@@ -574,7 +574,7 @@ export function InventoryBatchPage() {
       if (hasIngredient !== hasPhysical) {
         return setBanner({
           kind: 'error',
-          text: `Baris opname #${i + 1} belum lengkap. Pilih bahan dan isi stok fisik, atau hapus baris tersebut.`,
+          text: `Stock count row #${i + 1} is incomplete. Choose an ingredient and enter the counted stock, or remove the row.`,
         });
       }
     }
@@ -590,12 +590,12 @@ export function InventoryBatchPage() {
     if (items.length === 0) {
       return setBanner({
         kind: 'error',
-        text: 'Pilih minimal satu bahan dan masukkan stok fisik hasil hitung.',
+        text: 'Choose at least one ingredient and enter the counted stock.',
       });
     }
     for (const item of items) {
       if (!Number.isFinite(item.physicalStock) || item.physicalStock < 0) {
-        return setBanner({ kind: 'error', text: 'Stok fisik tidak boleh negatif.' });
+        return setBanner({ kind: 'error', text: "Counted stock can't be negative." });
       }
     }
 
@@ -604,12 +604,12 @@ export function InventoryBatchPage() {
       const res = await inventoryApi.recordOpname(items);
       setBanner({
         kind: 'success',
-        text: `Stok opname selesai untuk ${res.opnames.length} bahan.`,
+        text: `Stock count saved for ${countLabel(res.opnames.length, 'ingredient')}.`,
       });
       setOpnameRows([{ key: `op-${Date.now()}`, ingredientId: '', physicalStock: '', note: '' }]);
       await loadIngredients();
     } catch (err) {
-      setBanner({ kind: 'error', text: getErrorMessage(err, 'Gagal menyimpan stok opname.') });
+      setBanner({ kind: 'error', text: getErrorMessage(err, "Couldn't save the stock count.") });
     } finally {
       setSavingOpname(false);
     }
@@ -620,14 +620,14 @@ export function InventoryBatchPage() {
     setBanner(null);
 
     if (!wasteIngredientId) {
-      return setBanner({ kind: 'error', text: 'Pilih bahan yang terbuang.' });
+      return setBanner({ kind: 'error', text: 'Choose the wasted ingredient.' });
     }
     const qtyBase = Number(wasteQty);
     if (!Number.isFinite(qtyBase) || qtyBase <= 0) {
-      return setBanner({ kind: 'error', text: 'Jumlah waste harus lebih besar dari 0.' });
+      return setBanner({ kind: 'error', text: 'The waste quantity must be greater than 0.' });
     }
     if (!wasteReason.trim()) {
-      return setBanner({ kind: 'error', text: 'Alasan waste wajib diisi.' });
+      return setBanner({ kind: 'error', text: 'Enter a reason for the waste.' });
     }
 
     setSavingWaste(true);
@@ -640,14 +640,14 @@ export function InventoryBatchPage() {
       });
       setBanner({
         kind: 'success',
-        text: `Waste tercatat sebesar ${formatRupiah(res.waste.totalCostRp)}.`,
+        text: `Waste recorded: ${formatRupiah(res.waste.totalCostRp)}.`,
       });
       setWasteQty('');
       setWasteReason('');
       setWasteNote('');
       await loadIngredients();
     } catch (err) {
-      setBanner({ kind: 'error', text: getErrorMessage(err, 'Gagal mencatat waste bahan.') });
+      setBanner({ kind: 'error', text: getErrorMessage(err, "Couldn't record the waste.") });
     } finally {
       setSavingWaste(false);
     }
@@ -673,15 +673,15 @@ export function InventoryBatchPage() {
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div className="space-y-1">
           <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Stok & Bahan
+            Stock & ingredients
           </h1>
           <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-            Kelola bahan baku, sub-resep, pencatatan stok masuk, produksi batch, stok opname, waste, dan kartu stok.
+            Manage ingredients, sub-recipes, stock in, batch production, stock counts, waste, and the stock card.
           </p>
         </div>
         <Button variant="primary" onClick={openCreateModal}>
           <Plus size={18} weight="regular" aria-hidden="true" />
-          <span>Tambah bahan</span>
+          <span>Add ingredient</span>
         </Button>
       </header>
 
@@ -706,14 +706,14 @@ export function InventoryBatchPage() {
             onClick={() => setBanner(null)}
             className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.8125rem] font-semibold underline"
           >
-            Tutup
+            Close
           </button>
         </div>
       ) : null}
 
       <div
         role="tablist"
-        aria-label="Bagian inventory"
+        aria-label="Inventory sections"
         className="flex flex-wrap gap-2"
       >
         {TABS.map((tab, index) => {
@@ -758,21 +758,21 @@ export function InventoryBatchPage() {
           className="space-y-4"
         >
           {loadingIngredients ? (
-            <StateView status="loading" title="Memuat daftar bahan..." />
+            <StateView status="loading" title="Loading ingredients..." />
           ) : ingredientsError ? (
             <StateView
               status="error"
-              title="Daftar bahan gagal dimuat dari server."
+              title="Couldn't load ingredients from the server."
               description={ingredientsError}
-              actionLabel="Coba lagi"
+              actionLabel="Try again"
               onAction={() => void loadIngredients()}
             />
           ) : ingredients.length === 0 ? (
             <StateView
               status="empty"
-              title="Belum ada bahan baku atau sub-resep."
-              description="Tambahkan bahan baku pertama atau sub-resep racikan untuk mulai mencatat stok dan menghitung HPP."
-              actionLabel="Tambah bahan"
+              title="No ingredients or sub-recipes yet."
+              description="Add your first ingredient or sub-recipe to start recording stock and calculating cost of goods."
+              actionLabel="Add ingredient"
               onAction={openCreateModal}
             />
           ) : (
@@ -781,8 +781,8 @@ export function InventoryBatchPage() {
                 <div className="min-w-[220px] flex-1">
                   <LabeledInput
                     id="ing-search"
-                    label="Cari bahan atau SKU"
-                    placeholder="Contoh: susu, kopi, SKU-001"
+                    label="Search ingredient or SKU"
+                    placeholder="e.g. susu, kopi, SKU-001"
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
                   />
@@ -792,7 +792,7 @@ export function InventoryBatchPage() {
                     htmlFor="ing-type-filter"
                     className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
                   >
-                    Tipe bahan
+                    Ingredient type
                   </label>
                   <select
                     id="ing-type-filter"
@@ -800,9 +800,9 @@ export function InventoryBatchPage() {
                     onChange={(event) => setTypeFilter(event.target.value as 'ALL' | IngredientType)}
                     className={SELECT_CLASS}
                   >
-                    <option value="ALL">Semua tipe</option>
-                    <option value="RAW">Bahan baku</option>
-                    <option value="SUB_RECIPE">Sub-resep</option>
+                    <option value="ALL">All types</option>
+                    <option value="RAW">Raw ingredient</option>
+                    <option value="SUB_RECIPE">Sub-recipe</option>
                   </select>
                 </div>
               </div>
@@ -810,9 +810,9 @@ export function InventoryBatchPage() {
               {filteredIngredients.length === 0 ? (
                 <StateView
                   status="empty"
-                  title="Bahan sesuai filter tidak ditemukan."
-                  description="Ubah kata kunci pencarian atau pilih tipe bahan lain."
-                  actionLabel="Reset filter"
+                  title="No ingredients match the filter."
+                  description="Change the search or choose another ingredient type."
+                  actionLabel="Reset filters"
                   onAction={() => {
                     setSearchQuery('');
                     setTypeFilter('ALL');
@@ -823,13 +823,14 @@ export function InventoryBatchPage() {
                   <table className="w-full min-w-[760px] border-collapse text-left text-[0.875rem]">
                     <thead>
                       <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                        <th className="px-4 py-3">Bahan</th>
-                        <th className="px-4 py-3">Tipe</th>
-                        <th className="px-4 py-3 text-right">Stok Saat Ini</th>
-                        <th className="px-4 py-3 text-right">Stok Min.</th>
-                        <th className="px-4 py-3 text-right">HPP Rata-rata (WAC)</th>
+                        {/* The table already scrolls below ~1280px; a floor here keeps names from stacking into 4+ lines */}
+                        <th className="min-w-[13rem] px-4 py-3">Ingredient</th>
+                        <th className="px-4 py-3">Type</th>
+                        <th className="px-4 py-3 text-right">Current stock</th>
+                        <th className="px-4 py-3 text-right">Min. stock</th>
+                        <th className="px-4 py-3 text-right">Avg. cost (WAC)</th>
                         <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3 text-right">Aksi</th>
+                        <th className="px-4 py-3 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--color-border-divider)]">
@@ -841,37 +842,38 @@ export function InventoryBatchPage() {
                               <p className="font-semibold text-[var(--color-text-primary)]">
                                 {item.name}
                               </p>
-                              <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
-                                {item.sku} | Beli: 1 {item.purchaseUnit} = {formatQty(item.purchaseConversion)} {item.baseUnit}
+                              <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                                <span className="font-mono-code">{item.sku}</span> · Buy 1 {item.purchaseUnit} ={' '}
+                                {formatQty(item.purchaseConversion)} {item.baseUnit}
                               </p>
                             </td>
                             <td className="px-4 py-3">
-                              <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-medium text-[var(--color-text-primary)]">
-                                {item.ingredientType === 'SUB_RECIPE' ? 'Sub-resep' : 'Bahan baku'}
+                              <span className="inline-flex whitespace-nowrap rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-medium text-[var(--color-text-primary)]">
+                                {item.ingredientType === 'SUB_RECIPE' ? 'Sub-recipe' : 'Raw ingredient'}
                               </span>
                             </td>
-                            <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                            <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">
                               {formatQty(item.currentStock)} {item.baseUnit}
                             </td>
-                            <td className="px-4 py-3 text-right tabular-nums text-[var(--color-text-secondary)]">
+                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-[var(--color-text-secondary)]">
                               {formatQty(item.minStock)} {item.baseUnit}
                             </td>
-                            <td className="px-4 py-3 text-right tabular-nums">
+                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                               {formatWacPerUnit(item.wacCostMicros, item.baseUnit)}
                             </td>
                             <td className="px-4 py-3">
                               {!item.isActive ? (
-                                <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                                  Nonaktif
+                                <span className="inline-flex whitespace-nowrap rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                                  Inactive
                                 </span>
                               ) : isLow ? (
-                                <span className="inline-flex items-center gap-1 rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
                                   <WarningCircle size={14} weight="fill" aria-hidden="true" />
-                                  <span>Menipis</span>
+                                  <span>Low</span>
                                 </span>
                               ) : (
-                                <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-status-online-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
-                                  Aman
+                                <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                                  OK
                                 </span>
                               )}
                             </td>
@@ -879,10 +881,10 @@ export function InventoryBatchPage() {
                               <Button
                                 variant="secondary"
                                 onClick={() => openEditModal(item)}
-                                aria-label={`Ubah ${item.name}`}
+                                aria-label={`Edit ${item.name}`}
                               >
                                 <PencilSimple size={16} weight="regular" aria-hidden="true" />
-                                <span>Ubah</span>
+                                <span>Edit</span>
                               </Button>
                             </td>
                           </tr>
@@ -907,21 +909,21 @@ export function InventoryBatchPage() {
           className="max-w-2xl"
         >
           {loadingIngredients ? (
-            <StateView status="loading" title="Memuat daftar bahan..." />
+            <StateView status="loading" title="Loading ingredients..." />
           ) : ingredientsError ? (
             <StateView
               status="error"
-              title="Daftar bahan gagal dimuat dari server."
+              title="Couldn't load ingredients from the server."
               description={ingredientsError}
-              actionLabel="Coba lagi"
+              actionLabel="Try again"
               onAction={() => void loadIngredients()}
             />
           ) : activeIngredients.length === 0 ? (
             <StateView
               status="empty"
-              title="Belum ada bahan aktif untuk stok masuk."
-              description="Tambahkan bahan baku terlebih dahulu pada tab Daftar Bahan."
-              actionLabel="Tambah bahan"
+              title="No active ingredients for stock in yet."
+              description="Add ingredients on the Ingredients tab first."
+              actionLabel="Add ingredient"
               onAction={openCreateModal}
             />
           ) : (
@@ -931,15 +933,15 @@ export function InventoryBatchPage() {
               className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
             >
               <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-                Catat Stok Masuk
+                Record stock in
               </h2>
               <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                Sistem menghitung ulang harga rata-rata tertimbang (WAC) otomatis. Jika stok awal nol atau minus, WAC langsung mengikuti harga beli baru.
+                The system recalculates the weighted average cost (WAC) automatically. If the starting stock is zero or negative, WAC follows the new purchase price.
               </p>
 
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="stockin-ingredient" className="text-[0.875rem] font-semibold">
-                  Pilih bahan
+                  Choose ingredient
                 </label>
                 <select
                   id="stockin-ingredient"
@@ -949,7 +951,7 @@ export function InventoryBatchPage() {
                 >
                   {activeIngredients.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.name} ({item.sku}) | Stok: {formatQty(item.currentStock)} {item.baseUnit}
+                      {item.name} ({item.sku}) | Stock: {formatQty(item.currentStock)} {item.baseUnit}
                     </option>
                   ))}
                 </select>
@@ -957,7 +959,7 @@ export function InventoryBatchPage() {
 
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="stockin-mode" className="text-[0.875rem] font-semibold">
-                  Input jumlah berdasarkan
+                  Enter quantity in
                 </label>
                 <select
                   id="stockin-mode"
@@ -966,10 +968,10 @@ export function InventoryBatchPage() {
                   className={SELECT_CLASS}
                 >
                   <option value="purchase">
-                    Satuan pembelian ({selectedStockInIng?.purchaseUnit ?? 'unit'})
+                    Purchase unit ({selectedStockInIng?.purchaseUnit ?? 'unit'})
                   </option>
                   <option value="base">
-                    Satuan dasar ({selectedStockInIng?.baseUnit ?? 'unit'})
+                    Base unit ({selectedStockInIng?.baseUnit ?? 'unit'})
                   </option>
                 </select>
               </div>
@@ -979,8 +981,8 @@ export function InventoryBatchPage() {
                   id="stockin-qty"
                   label={
                     stockInMode === 'purchase'
-                      ? `Jumlah (${selectedStockInIng?.purchaseUnit ?? 'unit'})`
-                      : `Jumlah (${selectedStockInIng?.baseUnit ?? 'unit'})`
+                      ? `Quantity (${selectedStockInIng?.purchaseUnit ?? 'unit'})`
+                      : `Quantity (${selectedStockInIng?.baseUnit ?? 'unit'})`
                   }
                   type="number"
                   step="any"
@@ -990,7 +992,7 @@ export function InventoryBatchPage() {
                 />
                 <LabeledInput
                   id="stockin-total-cost"
-                  label="Total biaya pembelian (Rp)"
+                  label="Total purchase cost (Rp)"
                   type="number"
                   step="1"
                   min="0"
@@ -1001,8 +1003,8 @@ export function InventoryBatchPage() {
 
               <LabeledInput
                 id="stockin-note"
-                label="Catatan (opsional)"
-                placeholder="Nomor nota atau nama pemasok"
+                label="Note (optional)"
+                placeholder="Receipt number or supplier name"
                 value={stockInNote}
                 onChange={(event) => setStockInNote(event.target.value)}
               />
@@ -1010,23 +1012,23 @@ export function InventoryBatchPage() {
               {selectedStockInIng && stockInBaseAdded > 0 ? (
                 <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] p-4 text-[0.875rem]">
                   <p className="font-semibold text-[var(--color-text-primary)]">
-                    Ringkasan stok masuk
+                    Stock in summary
                   </p>
                   <dl className="mt-2 space-y-1 tabular-nums">
                     <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Masuk dalam satuan dasar</dt>
+                      <dt className="text-[var(--color-text-secondary)]">Added in base units</dt>
                       <dd className="font-semibold">
                         +{formatQty(stockInBaseAdded)} {selectedStockInIng.baseUnit}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Estimasi harga beli per satuan</dt>
+                      <dt className="text-[var(--color-text-secondary)]">Estimated cost per unit</dt>
                       <dd className="font-semibold">
                         {formatWacPerUnit(stockInUnitMicros, selectedStockInIng.baseUnit)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Perkiraan stok sesudah masuk</dt>
+                      <dt className="text-[var(--color-text-secondary)]">Expected stock after this</dt>
                       <dd className="font-semibold">
                         {formatQty(selectedStockInIng.currentStock + stockInBaseAdded)}{' '}
                         {selectedStockInIng.baseUnit}
@@ -1037,7 +1039,7 @@ export function InventoryBatchPage() {
               ) : null}
 
               <Button type="submit" variant="primary" disabled={savingStockIn}>
-                <span>{savingStockIn ? 'Menyimpan...' : 'Simpan stok masuk'}</span>
+                <span>{savingStockIn ? 'Saving...' : 'Save stock in'}</span>
               </Button>
             </form>
           )}
@@ -1054,21 +1056,21 @@ export function InventoryBatchPage() {
           className="space-y-6"
         >
           {loadingIngredients ? (
-            <StateView status="loading" title="Memuat daftar sub-resep..." />
+            <StateView status="loading" title="Loading sub-recipes..." />
           ) : ingredientsError ? (
             <StateView
               status="error"
-              title="Daftar sub-resep gagal dimuat dari server."
+              title="Couldn't load sub-recipes from the server."
               description={ingredientsError}
-              actionLabel="Coba lagi"
+              actionLabel="Try again"
               onAction={() => void loadIngredients()}
             />
           ) : subRecipes.length === 0 ? (
             <StateView
               status="empty"
-              title="Belum ada bahan bertipe Sub-resep."
-              description="Buat bahan baru dengan tipe Sub-resep (misalnya sirup gula atau espresso konsentrat) untuk menyusun formula dan mencatat produksi batch."
-              actionLabel="Tambah bahan"
+              title="No Sub-recipe ingredients yet."
+              description="Create an ingredient with the Sub-recipe type (for example sugar syrup or espresso concentrate) to build a formula and record batch production."
+              actionLabel="Add ingredient"
               onAction={() => {
                 setFormState({ ...EMPTY_INGREDIENT_FORM, ingredientType: 'SUB_RECIPE', baseUnit: 'ml', purchaseUnit: 'ml', purchaseConversion: '1', subRecipeYieldQty: '1000' });
                 setFormError('');
@@ -1084,12 +1086,12 @@ export function InventoryBatchPage() {
                 className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
               >
                 <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-                  Formula Sub-Resep
+                  Sub-recipe formula
                 </h2>
 
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="sr-select" className="text-[0.875rem] font-semibold">
-                    Pilih sub-resep
+                    Choose sub-recipe
                   </label>
                   <select
                     id="sr-select"
@@ -1106,7 +1108,7 @@ export function InventoryBatchPage() {
                 </div>
 
                 {loadingFormula ? (
-                  <StateView status="loading" title="Memuat formula sub-resep..." />
+                  <StateView status="loading" title="Loading the sub-recipe formula..." />
                 ) : (
                   <>
                     {formulaError ? (
@@ -1121,7 +1123,7 @@ export function InventoryBatchPage() {
 
                     <LabeledInput
                       id="sr-yield"
-                      label={`Hasil teoritis per 1 batch (${ingredientById.get(selectedSubRecipeId)?.baseUnit ?? 'unit'})`}
+                      label={`Expected yield per batch (${ingredientById.get(selectedSubRecipeId)?.baseUnit ?? 'unit'})`}
                       type="number"
                       step="any"
                       min="0"
@@ -1131,7 +1133,7 @@ export function InventoryBatchPage() {
 
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-[0.875rem] font-semibold">Komponen bahan</p>
+                        <p className="text-[0.875rem] font-semibold">Component ingredients</p>
                         <Button
                           variant="secondary"
                           onClick={() =>
@@ -1142,15 +1144,15 @@ export function InventoryBatchPage() {
                           }
                         >
                           <Plus size={16} weight="regular" aria-hidden="true" />
-                          <span>Tambah baris</span>
+                          <span>Add row</span>
                         </Button>
                       </div>
 
                       {formulaLines.length === 0 ? (
                         <StateView
                           status="empty"
-                          title="Belum ada komponen bahan pada formula ini."
-                          description="Tambahkan minimal satu bahan baku atau sub-resep lain."
+                          title="This formula has no component ingredients yet."
+                          description="Add at least one ingredient or another sub-recipe."
                         />
                       ) : (
                         formulaLines.map((line, index) => (
@@ -1160,7 +1162,7 @@ export function InventoryBatchPage() {
                                 htmlFor={`fl-ing-${line.key}`}
                                 className="mb-1 block text-[0.8125rem] font-semibold"
                               >
-                                Bahan #{index + 1}
+                                Ingredient #{index + 1}
                               </label>
                               <select
                                 id={`fl-ing-${line.key}`}
@@ -1176,7 +1178,7 @@ export function InventoryBatchPage() {
                                 }
                                 className={SELECT_CLASS}
                               >
-                                <option value="">Pilih bahan...</option>
+                                <option value="">Choose ingredient...</option>
                                 {ingredients
                                   .filter((item) => item.id !== selectedSubRecipeId)
                                   .map((item) => (
@@ -1189,7 +1191,7 @@ export function InventoryBatchPage() {
                             <div className="w-[120px]">
                               <LabeledInput
                                 id={`fl-qty-${line.key}`}
-                                label="Takaran"
+                                label="Amount"
                                 type="number"
                                 step="any"
                                 min="0"
@@ -1207,7 +1209,7 @@ export function InventoryBatchPage() {
                             </div>
                             <Button
                               variant="danger"
-                              aria-label={`Hapus baris bahan ${index + 1}`}
+                              aria-label={`Remove ingredient row ${index + 1}`}
                               onClick={() =>
                                 setFormulaLines((prev) => prev.filter((row) => row.key !== line.key))
                               }
@@ -1220,7 +1222,7 @@ export function InventoryBatchPage() {
                     </div>
 
                     <Button type="submit" variant="primary" disabled={savingFormula}>
-                      <span>{savingFormula ? 'Menyimpan...' : 'Simpan formula sub-resep'}</span>
+                      <span>{savingFormula ? 'Saving...' : 'Save sub-recipe formula'}</span>
                     </Button>
                   </>
                 )}
@@ -1233,15 +1235,15 @@ export function InventoryBatchPage() {
                 className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
               >
                 <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-                  Produksi Batch
+                  Batch production
                 </h2>
                 <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                  Bahan mentah dipotong sesuai pengali batch. Isi hasil aktual jika volume menyusut karena penguapan agar biaya per unit tetap akurat.
+                  Raw ingredients are deducted by the batch multiplier. Enter the actual yield if the volume shrinks from evaporation, so the cost per unit stays accurate.
                 </p>
 
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="batch-sr" className="text-[0.875rem] font-semibold">
-                    Sub-resep yang diproduksi
+                    Sub-recipe to produce
                   </label>
                   <select
                     id="batch-sr"
@@ -1251,7 +1253,7 @@ export function InventoryBatchPage() {
                   >
                     {subRecipes.map((sr) => (
                       <option key={sr.id} value={sr.id}>
-                        {sr.name} (stok: {formatQty(sr.currentStock)} {sr.baseUnit})
+                        {sr.name} (stock: {formatQty(sr.currentStock)} {sr.baseUnit})
                       </option>
                     ))}
                   </select>
@@ -1260,7 +1262,7 @@ export function InventoryBatchPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <LabeledInput
                     id="batch-mult"
-                    label="Pengali batch"
+                    label="Batch multiplier"
                     type="number"
                     step="any"
                     min="0"
@@ -1269,11 +1271,11 @@ export function InventoryBatchPage() {
                   />
                   <LabeledInput
                     id="batch-actual"
-                    label={`Hasil aktual (${ingredientById.get(batchSubRecipeId)?.baseUnit ?? 'unit'}, opsional)`}
+                    label={`Actual yield (${ingredientById.get(batchSubRecipeId)?.baseUnit ?? 'unit'}, optional)`}
                     type="number"
                     step="any"
                     min="0"
-                    placeholder="Kosongkan jika sama teoritis"
+                    placeholder="Leave blank if it matches the expected yield"
                     value={batchActualYield}
                     onChange={(event) => setBatchActualYield(event.target.value)}
                   />
@@ -1281,42 +1283,42 @@ export function InventoryBatchPage() {
 
                 <LabeledInput
                   id="batch-note"
-                  label="Catatan produksi (opsional)"
-                  placeholder="Misal: penyusutan rebusan 8%"
+                  label="Production note (optional)"
+                  placeholder="e.g. 8% lost while boiling"
                   value={batchNote}
                   onChange={(event) => setBatchNote(event.target.value)}
                 />
 
                 <Button type="submit" variant="primary" disabled={savingBatch}>
-                  <span>{savingBatch ? 'Mencatat...' : 'Catat produksi batch'}</span>
+                  <span>{savingBatch ? 'Recording...' : 'Record batch production'}</span>
                 </Button>
 
                 {lastBatch ? (
                   <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] p-4 text-[0.875rem]">
                     <p className="font-bold text-[var(--color-status-online-text)]">
-                      Hasil produksi batch terakhir
+                      Last batch result
                     </p>
                     <dl className="mt-2 space-y-1 tabular-nums">
                       <div className="flex justify-between gap-4">
-                        <dt>Hasil teoritis</dt>
+                        <dt>Expected yield</dt>
                         <dd className="font-semibold">
                           {formatQty(lastBatch.theoreticalYieldQty)}{' '}
                           {ingredientById.get(lastBatch.subRecipeId)?.baseUnit ?? ''}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-4">
-                        <dt>Hasil aktual</dt>
+                        <dt>Actual yield</dt>
                         <dd className="font-semibold">
                           {formatQty(lastBatch.actualYieldQty)}{' '}
                           {ingredientById.get(lastBatch.subRecipeId)?.baseUnit ?? ''}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-4">
-                        <dt>Total biaya bahan</dt>
+                        <dt>Total ingredient cost</dt>
                         <dd className="font-semibold">{formatRupiah(lastBatch.totalCostRp)}</dd>
                       </div>
                       <div className="flex justify-between gap-4">
-                        <dt>Biaya per satuan batch ini</dt>
+                        <dt>Cost per unit for this batch</dt>
                         <dd className="font-semibold">
                           {formatWacPerUnit(
                             lastBatch.unitCostMicros,
@@ -1325,7 +1327,7 @@ export function InventoryBatchPage() {
                         </dd>
                       </div>
                       <div className="flex justify-between gap-4">
-                        <dt>Stok sesudah produksi</dt>
+                        <dt>Stock after production</dt>
                         <dd className="font-semibold">
                           {formatQty(lastBatch.newStock)}{' '}
                           {ingredientById.get(lastBatch.subRecipeId)?.baseUnit ?? ''}
@@ -1349,13 +1351,13 @@ export function InventoryBatchPage() {
           tabIndex={0}
         >
           {loadingIngredients ? (
-            <StateView status="loading" title="Memuat daftar bahan..." />
+            <StateView status="loading" title="Loading ingredients..." />
           ) : ingredientsError ? (
             <StateView
               status="error"
-              title="Daftar bahan gagal dimuat dari server."
+              title="Couldn't load ingredients from the server."
               description={ingredientsError}
-              actionLabel="Coba lagi"
+              actionLabel="Try again"
               onAction={() => void loadIngredients()}
             />
           ) : (
@@ -1368,10 +1370,10 @@ export function InventoryBatchPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-                  Stok Opname
+                  Stock count
                 </h2>
                 <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                  Masukkan hasil hitung fisik. Selisih tercatat otomatis ke kartu stok.
+                  Enter what you counted. The difference goes to the stock card automatically.
                 </p>
               </div>
               <Button
@@ -1384,15 +1386,15 @@ export function InventoryBatchPage() {
                 }
               >
                 <Plus size={16} weight="regular" aria-hidden="true" />
-                <span>Tambah baris</span>
+                <span>Add row</span>
               </Button>
             </div>
 
             {activeIngredients.length === 0 ? (
               <StateView
                 status="empty"
-                title="Belum ada bahan aktif untuk opname."
-                description="Tambahkan bahan di tab Daftar Bahan terlebih dahulu."
+                title="No active ingredients to count yet."
+                description="Add ingredients on the Ingredients tab first."
               />
             ) : (
               <div className="space-y-4">
@@ -1415,7 +1417,7 @@ export function InventoryBatchPage() {
                             htmlFor={`op-ing-${row.key}`}
                             className="mb-1 block text-[0.8125rem] font-semibold"
                           >
-                            Bahan #{index + 1}
+                            Ingredient #{index + 1}
                           </label>
                           <select
                             id={`op-ing-${row.key}`}
@@ -1431,10 +1433,10 @@ export function InventoryBatchPage() {
                             }
                             className={SELECT_CLASS}
                           >
-                            <option value="">Pilih bahan...</option>
+                            <option value="">Choose ingredient...</option>
                             {activeIngredients.map((ing) => (
                               <option key={ing.id} value={ing.id}>
-                                {ing.name} (sistem: {formatQty(ing.currentStock)} {ing.baseUnit})
+                                {ing.name} (system: {formatQty(ing.currentStock)} {ing.baseUnit})
                               </option>
                             ))}
                           </select>
@@ -1442,7 +1444,7 @@ export function InventoryBatchPage() {
                         {opnameRows.length > 1 ? (
                           <Button
                             variant="danger"
-                            aria-label={`Hapus baris opname ${index + 1}`}
+                            aria-label={`Remove stock count row ${index + 1}`}
                             onClick={() =>
                               setOpnameRows((prev) => prev.filter((item) => item.key !== row.key))
                             }
@@ -1454,7 +1456,7 @@ export function InventoryBatchPage() {
                       <div className="grid gap-3 sm:grid-cols-2">
                         <LabeledInput
                           id={`op-phys-${row.key}`}
-                          label={`Stok fisik (${selected?.baseUnit ?? 'unit'})`}
+                          label={`Counted stock (${selected?.baseUnit ?? 'unit'})`}
                           type="number"
                           step="any"
                           min="0"
@@ -1471,7 +1473,7 @@ export function InventoryBatchPage() {
                         />
                         <LabeledInput
                           id={`op-note-${row.key}`}
-                          label="Catatan (opsional)"
+                          label="Note (optional)"
                           value={row.note}
                           onChange={(event) =>
                             setOpnameRows((prev) =>
@@ -1484,7 +1486,7 @@ export function InventoryBatchPage() {
                       </div>
                       {diff !== null && selected ? (
                         <p className="text-[0.8125rem] font-semibold tabular-nums text-[var(--color-text-secondary)]">
-                          Selisih terhadap sistem ({formatQty(selected.currentStock)} {selected.baseUnit}):{' '}
+                          Difference from system ({formatQty(selected.currentStock)} {selected.baseUnit}):{' '}
                           <span
                             className={
                               diff < 0
@@ -1500,7 +1502,7 @@ export function InventoryBatchPage() {
                   );
                 })}
                 <Button type="submit" variant="primary" disabled={savingOpname}>
-                  <span>{savingOpname ? 'Menyimpan...' : 'Simpan stok opname'}</span>
+                  <span>{savingOpname ? 'Saving...' : 'Save stock count'}</span>
                 </Button>
               </div>
             )}
@@ -1513,24 +1515,24 @@ export function InventoryBatchPage() {
           >
             <div>
               <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-                Catat Waste / Bahan Terbuang
+                Record waste
               </h2>
               <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                Catat bahan rusak, tumpah, atau kedaluwarsa agar selisih HPP terukur jelas.
+                Record spoiled, spilled, or expired ingredients so the cost difference is clear.
               </p>
             </div>
 
             {activeIngredients.length === 0 ? (
               <StateView
                 status="empty"
-                title="Belum ada bahan aktif untuk pencatatan waste."
-                description="Tambahkan bahan di tab Daftar Bahan terlebih dahulu."
+                title="No active ingredients to record waste for yet."
+                description="Add ingredients on the Ingredients tab first."
               />
             ) : (
               <>
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="waste-ing" className="text-[0.875rem] font-semibold">
-                    Pilih bahan
+                    Choose ingredient
                   </label>
                   <select
                     id="waste-ing"
@@ -1540,7 +1542,7 @@ export function InventoryBatchPage() {
                   >
                     {activeIngredients.map((ing) => (
                       <option key={ing.id} value={ing.id}>
-                        {ing.name} (stok: {formatQty(ing.currentStock)} {ing.baseUnit})
+                        {ing.name} (stock: {formatQty(ing.currentStock)} {ing.baseUnit})
                       </option>
                     ))}
                   </select>
@@ -1548,7 +1550,7 @@ export function InventoryBatchPage() {
 
                 <LabeledInput
                   id="waste-qty"
-                  label={`Jumlah terbuang (${ingredientById.get(wasteIngredientId)?.baseUnit ?? 'unit'})`}
+                  label={`Wasted quantity (${ingredientById.get(wasteIngredientId)?.baseUnit ?? 'unit'})`}
                   type="number"
                   step="any"
                   min="0"
@@ -1558,21 +1560,21 @@ export function InventoryBatchPage() {
 
                 <LabeledInput
                   id="waste-reason"
-                  label="Alasan waste"
-                  placeholder="Contoh: Susu basi, gelas tumpah"
+                  label="Waste reason"
+                  placeholder="e.g. Spoiled milk, spilled cup"
                   value={wasteReason}
                   onChange={(event) => setWasteReason(event.target.value)}
                 />
 
                 <LabeledInput
                   id="waste-note"
-                  label="Catatan tambahan (opsional)"
+                  label="Extra note (optional)"
                   value={wasteNote}
                   onChange={(event) => setWasteNote(event.target.value)}
                 />
 
                 <Button type="submit" variant="danger" disabled={savingWaste}>
-                  <span>{savingWaste ? 'Mencatat...' : 'Catat waste'}</span>
+                  <span>{savingWaste ? 'Recording...' : 'Record waste'}</span>
                 </Button>
               </>
             )}
@@ -1594,7 +1596,7 @@ export function InventoryBatchPage() {
           <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4">
             <div className="min-w-[200px] flex-1">
               <label htmlFor="ledger-ing" className="mb-1.5 block text-[0.875rem] font-semibold">
-                Filter bahan
+                Ingredient filter
               </label>
               <select
                 id="ledger-ing"
@@ -1602,7 +1604,7 @@ export function InventoryBatchPage() {
                 onChange={(event) => setLedgerIngredientFilter(event.target.value)}
                 className={SELECT_CLASS}
               >
-                <option value="">Semua bahan</option>
+                <option value="">All ingredients</option>
                 {ingredients.map((ing) => (
                   <option key={ing.id} value={ing.id}>
                     {ing.name} ({ing.sku})
@@ -1612,7 +1614,7 @@ export function InventoryBatchPage() {
             </div>
             <div className="min-w-[180px]">
               <label htmlFor="ledger-type" className="mb-1.5 block text-[0.875rem] font-semibold">
-                Jenis mutasi
+                Movement type
               </label>
               <select
                 id="ledger-type"
@@ -1622,7 +1624,7 @@ export function InventoryBatchPage() {
                 }
                 className={SELECT_CLASS}
               >
-                <option value="">Semua mutasi</option>
+                <option value="">All movements</option>
                 {(Object.keys(MOVEMENT_LABELS) as StockMovementType[]).map((key) => (
                   <option key={key} value={key}>
                     {MOVEMENT_LABELS[key]}
@@ -1631,38 +1633,38 @@ export function InventoryBatchPage() {
               </select>
             </div>
             <Button variant="secondary" onClick={() => void loadLedger()}>
-              Muat ulang
+              Reload
             </Button>
           </div>
 
           {loadingLedger ? (
-            <StateView status="loading" title="Memuat kartu stok..." />
+            <StateView status="loading" title="Loading the stock card..." />
           ) : ledgerError ? (
             <StateView
               status="error"
-              title="Kartu stok gagal dimuat."
+              title="Couldn't load the stock card."
               description={ledgerError}
-              actionLabel="Coba lagi"
+              actionLabel="Try again"
               onAction={() => void loadLedger()}
             />
           ) : ledgerMovements.length === 0 ? (
             <StateView
               status="empty"
-              title="Belum ada mutasi stok tercatat."
-              description="Catat stok masuk, produksi batch, opname, atau waste agar riwayat mutasi tampil di sini."
+              title="No stock movements recorded yet."
+              description="Record stock in, batch production, stock counts, or waste to see the movement history here."
             />
           ) : (
             <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)]">
               <table className="w-full min-w-[820px] border-collapse text-left text-[0.875rem]">
                 <thead>
                   <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                    <th className="px-4 py-3">Waktu</th>
-                    <th className="px-4 py-3">Bahan</th>
-                    <th className="px-4 py-3">Mutasi</th>
-                    <th className="px-4 py-3 text-right">Perubahan</th>
-                    <th className="px-4 py-3 text-right">Saldo Akhir</th>
-                    <th className="px-4 py-3 text-right">Nilai Biaya</th>
-                    <th className="px-4 py-3">Catatan & Petugas</th>
+                    <th className="px-4 py-3">Time</th>
+                    <th className="px-4 py-3">Ingredient</th>
+                    <th className="px-4 py-3">Movement</th>
+                    <th className="px-4 py-3 text-right">Change</th>
+                    <th className="px-4 py-3 text-right">Balance</th>
+                    <th className="px-4 py-3 text-right">Cost value</th>
+                    <th className="px-4 py-3">Note & staff</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border-divider)]">
@@ -1700,8 +1702,8 @@ export function InventoryBatchPage() {
                         {formatRupiah(mov.totalCostRp)}
                       </td>
                       <td className="px-4 py-3 text-[0.8125rem] text-[var(--color-text-secondary)]">
-                        <p>{mov.notes || 'Tidak ada catatan'}</p>
-                        {mov.userName ? <p>Oleh: {mov.userName}</p> : null}
+                        <p>{mov.notes || 'No note'}</p>
+                        {mov.userName ? <p>By: {mov.userName}</p> : null}
                       </td>
                     </tr>
                   ))}
@@ -1715,12 +1717,12 @@ export function InventoryBatchPage() {
       {/* Modal Create/Edit Ingredient */}
       <Modal
         open={modalOpen}
-        title={formState.id ? 'Ubah Data Bahan' : 'Tambah Bahan Baru'}
+        title={formState.id ? 'Edit ingredient' : 'New ingredient'}
         onClose={() => setModalOpen(false)}
         footer={
           <>
             <Button variant="secondary" onClick={() => setModalOpen(false)}>
-              Batal
+              Cancel
             </Button>
             <Button
               type="submit"
@@ -1728,7 +1730,7 @@ export function InventoryBatchPage() {
               variant="primary"
               disabled={savingIngredient}
             >
-              <span>{savingIngredient ? 'Menyimpan...' : 'Simpan bahan'}</span>
+              <span>{savingIngredient ? 'Saving...' : 'Save ingredient'}</span>
             </Button>
           </>
         }
@@ -1747,15 +1749,15 @@ export function InventoryBatchPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <LabeledInput
               id="ing-form-name"
-              label="Nama bahan"
-              placeholder="Misal: Susu Full Cream"
+              label="Ingredient name"
+              placeholder="e.g. Susu Full Cream"
               value={formState.name}
               onChange={(event) => setFormState((prev) => ({ ...prev, name: event.target.value }))}
             />
             <LabeledInput
               id="ing-form-sku"
               label="SKU"
-              placeholder="Misal: ING-SUSU-01"
+              placeholder="e.g. ING-SUSU-01"
               value={formState.sku}
               onChange={(event) => setFormState((prev) => ({ ...prev, sku: event.target.value }))}
             />
@@ -1763,7 +1765,7 @@ export function InventoryBatchPage() {
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="ing-form-type" className="text-[0.875rem] font-semibold">
-              Tipe bahan
+              Ingredient type
             </label>
             <select
               id="ing-form-type"
@@ -1777,15 +1779,15 @@ export function InventoryBatchPage() {
               }
               className={SELECT_CLASS}
             >
-              <option value="RAW">Bahan mentah</option>
-              <option value="SUB_RECIPE">Sub-resep racikan</option>
+              <option value="RAW">Raw ingredient</option>
+              <option value="SUB_RECIPE">Mixed sub-recipe</option>
             </select>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
             <LabeledInput
               id="ing-form-base-unit"
-              label="Satuan dasar"
+              label="Base unit"
               placeholder="ml, gram, pcs"
               value={formState.baseUnit}
               onChange={(event) =>
@@ -1794,7 +1796,7 @@ export function InventoryBatchPage() {
             />
             <LabeledInput
               id="ing-form-purchase-unit"
-              label="Satuan beli"
+              label="Purchase unit"
               placeholder="liter, kg, pack"
               value={formState.purchaseUnit}
               onChange={(event) =>
@@ -1803,7 +1805,7 @@ export function InventoryBatchPage() {
             />
             <LabeledInput
               id="ing-form-conversion"
-              label="Isi per satuan beli"
+              label="Amount per purchase unit"
               type="number"
               step="any"
               min="0"
@@ -1817,7 +1819,7 @@ export function InventoryBatchPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <LabeledInput
               id="ing-form-min-stock"
-              label="Stok minimum peringatan"
+              label="Minimum stock alert"
               type="number"
               step="any"
               min="0"
@@ -1829,11 +1831,11 @@ export function InventoryBatchPage() {
             {formState.ingredientType === 'SUB_RECIPE' ? (
               <LabeledInput
                 id="ing-form-yield"
-                label="Hasil teoritis per batch"
+                label="Expected yield per batch"
                 type="number"
                 step="any"
                 min="0"
-                placeholder="Misal: 1000"
+                placeholder="e.g. 1000"
                 value={formState.subRecipeYieldQty}
                 onChange={(event) =>
                   setFormState((prev) => ({ ...prev, subRecipeYieldQty: event.target.value }))
@@ -1851,7 +1853,7 @@ export function InventoryBatchPage() {
               }
               className="h-5 w-5 accent-[var(--color-nav-active)]"
             />
-            <span className="text-[0.875rem] font-medium">Aktif digunakan di resep dan stok</span>
+            <span className="text-[0.875rem] font-medium">Active in recipes and stock</span>
           </label>
         </form>
       </Modal>

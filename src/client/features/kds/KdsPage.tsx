@@ -52,10 +52,10 @@ interface KdsTabConfig {
 }
 
 const KDS_TABS: readonly KdsTabConfig[] = [
-  { id: 'ALL', label: 'Semua', station: 'ALL', status: 'ACTIVE' },
-  { id: 'BAR', label: 'Bar Minuman', station: 'BAR', status: 'ACTIVE' },
-  { id: 'KITCHEN', label: 'Dapur Makanan', station: 'KITCHEN', status: 'ACTIVE' },
-  { id: 'READY', label: 'Selesai', station: 'ALL', status: 'READY' },
+  { id: 'ALL', label: 'All', station: 'ALL', status: 'ACTIVE' },
+  { id: 'BAR', label: 'Bar (drinks)', station: 'BAR', status: 'ACTIVE' },
+  { id: 'KITCHEN', label: 'Kitchen (food)', station: 'KITCHEN', status: 'ACTIVE' },
+  { id: 'READY', label: 'Done', station: 'ALL', status: 'READY' },
 ];
 
 function getDefaultTab(role: PublicUserDto['role']): KdsTabId {
@@ -270,7 +270,7 @@ export function KdsPage({
 
   useEffect(() => {
     isMountedRef.current = true;
-    document.title = 'Layar Dapur dan Bar | POS01';
+    document.title = 'Kitchen & bar screen | POS01';
     let active = true;
     if (!printerConfig) {
       printerConfigLoadedRef.current = false;
@@ -340,7 +340,7 @@ export function KdsPage({
       } catch {
         if (!isMountedRef.current || seq !== reqSeqRef.current) return;
         setError(
-          'Sambungan real-time terputus. Cek Wi-Fi kafe atau gunakan tiket printer cadangan.',
+          'Lost the real-time connection. Check the cafe Wi-Fi or use the backup printer tickets.',
         );
       } finally {
         if (isMountedRef.current && seq === reqSeqRef.current) {
@@ -450,7 +450,7 @@ export function KdsPage({
           setActionError(
             err instanceof Error
               ? err.message
-              : 'Gagal memperbarui status tiket. Coba lagi.',
+              : "Couldn't update the ticket status. Try again.",
           );
         }
       } finally {
@@ -475,7 +475,7 @@ export function KdsPage({
           setActionError(
             err instanceof Error
               ? err.message
-              : 'Gagal mengembalikan tiket ke antrean. Coba lagi.',
+              : "Couldn't send the ticket back to the queue. Try again.",
           );
         }
       } finally {
@@ -493,14 +493,14 @@ export function KdsPage({
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-canvas)]">
       <a href="#main-content" className="skip-link">
-        Lewati ke antrean dapur
+        Skip to kitchen queue
       </a>
 
       <header className="sticky top-0 z-20 border-b border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-3">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="truncate text-[1.25rem] font-extrabold leading-tight tracking-tight text-[var(--color-text-primary)]">
-              Layar Dapur dan Bar
+              Kitchen & bar screen
             </h1>
             <p className="truncate text-[0.8125rem] text-[var(--color-text-secondary)]">
               {outletName.trim() ? `${outletName.trim()} • ` : ''}
@@ -525,12 +525,12 @@ export function KdsPage({
                     className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--color-status-online-dot)]"
                   />
                   <WifiHigh size={16} weight="bold" aria-hidden="true" />
-                  <span>Tersambung</span>
+                  <span>Connected</span>
                 </>
               ) : (
                 <>
                   <WifiSlash size={16} weight="bold" aria-hidden="true" />
-                  <span>Menyambung ulang...</span>
+                  <span>Reconnecting...</span>
                 </>
               )}
             </span>
@@ -539,7 +539,7 @@ export function KdsPage({
               type="button"
               aria-pressed={chime.muted}
               aria-label={
-                chime.muted ? 'Aktifkan bunyi notifikasi' : 'Bisukan bunyi notifikasi'
+                chime.muted ? 'Turn on notification sound' : 'Mute notification sound'
               }
               onClick={chime.toggleMuted}
               className={`pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] border ${
@@ -561,7 +561,7 @@ export function KdsPage({
               onClick={() => setPrinterModalOpen(true)}
             >
               <Printer size={18} weight="regular" aria-hidden="true" />
-              <span>Printer Bluetooth</span>
+              <span>Bluetooth printer</span>
             </Button>
 
             <Button
@@ -570,7 +570,7 @@ export function KdsPage({
               onClick={() => void loadTickets()}
             >
               <ArrowsClockwise size={18} weight="regular" aria-hidden="true" />
-              <span>Muat ulang</span>
+              <span>Reload</span>
             </Button>
 
             {canOpenPos ? (
@@ -579,7 +579,7 @@ export function KdsPage({
                 className="pressable inline-flex min-h-[48px] items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
                 <CashRegister size={18} weight="regular" aria-hidden="true" />
-                <span>Kasir</span>
+                <span>Cashier</span>
               </Link>
             ) : null}
 
@@ -595,7 +595,7 @@ export function KdsPage({
 
             <Button variant="danger" onClick={onLogout}>
               <SignOut size={18} weight="regular" aria-hidden="true" />
-              <span>Keluar</span>
+              <span>Sign out</span>
             </Button>
           </div>
         </div>
@@ -608,7 +608,7 @@ export function KdsPage({
       >
         <div
           role="tablist"
-          aria-label="Filter stasiun KDS"
+          aria-label="KDS station filter"
           className="flex flex-wrap gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1.5"
         >
           {KDS_TABS.map((tab) => {
@@ -660,29 +660,29 @@ export function KdsPage({
               <span>{error}</span>
             </div>
             <Button variant="secondary" onClick={() => void loadTickets()}>
-              Muat ulang
+              Reload
             </Button>
           </div>
         ) : null}
 
         {loading && tickets.length === 0 ? (
-          <StateView status="loading" title="Menyinkronkan antrean dapur..." />
+          <StateView status="loading" title="Syncing the kitchen queue..." />
         ) : error && tickets.length === 0 ? (
           <StateView
             status="error"
             title={error}
-            actionLabel="Muat ulang"
+            actionLabel="Reload"
             onAction={() => void loadTickets()}
           />
         ) : tickets.length === 0 ? (
           <StateView
             status="empty"
-            title={`Semua pesanan di stasiun ${tabConfig.label} sudah selesai.`}
-            description="Pesanan baru dari Kasir maupun QR meja akan langsung muncul di layar ini."
+            title={`Every order at the ${tabConfig.label} station is done.`}
+            description="New orders from the cashier and table QR show up here right away."
           />
         ) : (
           <section
-            aria-label={`Antrean ${tabConfig.label}`}
+            aria-label={`${tabConfig.label} queue`}
             className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
           >
             {tickets.map((ticket) => (

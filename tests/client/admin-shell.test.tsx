@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AdminShell } from '../../src/client/features/admin/AdminShell';
 import { CouponSettingsPage } from '../../src/client/features/admin/CouponSettingsPage';
@@ -7,6 +7,7 @@ import { InventoryBatchPage } from '../../src/client/features/admin/InventoryBat
 import { MenuRecipePage } from '../../src/client/features/admin/MenuRecipePage';
 import { TableQrPage } from '../../src/client/features/admin/TableQrPage';
 import { LoginPage } from '../../src/client/features/auth/LoginPage';
+import { LOGIN_BRANDING_STORAGE_KEY } from '../../src/client/features/auth/loginBranding';
 import {
   authApi,
   catalogApi,
@@ -37,77 +38,100 @@ describe('AdminShell navigation accessibility', () => {
     const onLogout = vi.fn();
     render(
       <MemoryRouter initialEntries={['/admin/inventory']}>
-        <AdminShell outletName="Kafe Uji" userName="Pemilik" onLogout={onLogout}>
+        <AdminShell outletName="Kafe Uji" userName="Owner" onLogout={onLogout}>
           <h1>Stok dan Sub-Resep</h1>
         </AdminShell>
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('Katalog & Resep')).toBeInTheDocument();
+    expect(screen.getByText('Catalog & recipes')).toBeInTheDocument();
     expect(screen.getByText('Inventory')).toBeInTheDocument();
-    expect(screen.getByText('Operasional')).toBeInTheDocument();
-    expect(screen.getByText('Laporan')).toBeInTheDocument();
-    expect(screen.getByText('Pengaturan')).toBeInTheDocument();
+    expect(screen.getByText('Operations')).toBeInTheDocument();
+    expect(screen.getByText('Reports')).toBeInTheDocument();
+    expect(screen.getByText('Settings')).toBeInTheDocument();
 
-    expect(screen.getByRole('link', { name: /Stok & Bahan/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Stock & ingredients/i })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    expect(screen.getByRole('link', { name: /Menu & Resep/i })).not.toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Menu & recipes/i })).not.toHaveAttribute(
       'aria-current',
     );
 
-    const toggle = screen.getByRole('button', { name: /Ciutkan menu/i });
+    const toggle = screen.getByRole('button', { name: /Collapse menu/i });
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
     // Collapsed rail keeps accessible names and active marker
-    expect(screen.getByRole('link', { name: /Stok & Bahan/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Stock & ingredients/i })).toHaveAttribute(
       'aria-current',
       'page',
     );
 
     expect(screen.getByText('Kafe Uji')).toBeInTheDocument();
-    expect(screen.getByText('Pemilik')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Keluar/i }));
+    expect(screen.getByText('Owner')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/i }));
     expect(onLogout).toHaveBeenCalledTimes(1);
   });
 
-  it('uses [LOGO KAFE] fallback when outlet name is empty', () => {
+  it('uses the POS01 product name as fallback when outlet name is empty', () => {
     render(
       <MemoryRouter initialEntries={['/admin/menu']}>
-        <AdminShell outletName="   " userName="Pemilik" onLogout={vi.fn()}>
+        <AdminShell outletName="   " userName="Owner" onLogout={vi.fn()}>
           <h1>Menu</h1>
         </AdminShell>
       </MemoryRouter>,
     );
 
-    expect(screen.getAllByText('[LOGO KAFE]').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('POS01').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('[LOGO KAFE]')).not.toBeInTheDocument();
+  });
+
+  it('links to the cashier screen from the sidebar, including the collapsed rail and the mobile drawer', () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <AdminShell outletName="Kafe Uji" userName="Owner" onLogout={vi.fn()}>
+          <h1>Stock & ingredients</h1>
+        </AdminShell>
+      </MemoryRouter>,
+    );
+
+    const desktopNav = screen.getByRole('navigation', { name: 'Admin navigation' });
+    const cashierLink = within(desktopNav).getByRole('link', { name: 'Cashier screen' });
+    expect(cashierLink).toHaveAttribute('href', '/pos');
+    expect(cashierLink).not.toHaveAttribute('aria-current');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse menu' }));
+    expect(within(desktopNav).getByRole('link', { name: 'Cashier screen' })).toHaveAttribute('href', '/pos');
+
+    fireEvent.click(screen.getByRole('button', { name: /Open navigation menu/i }));
+    const mobileNav = screen.getByRole('navigation', { name: 'Mobile admin navigation' });
+    expect(within(mobileNav).getByRole('link', { name: 'Cashier screen' })).toHaveAttribute('href', '/pos');
   });
 
   it('opens mobile drawer, closes on Escape, and restores focus to trigger button', async () => {
     render(
       <MemoryRouter initialEntries={['/admin/tables']}>
-        <AdminShell outletName="Kafe Uji" userName="Pemilik" onLogout={vi.fn()}>
-          <h1>Meja & QR</h1>
+        <AdminShell outletName="Kafe Uji" userName="Owner" onLogout={vi.fn()}>
+          <h1>Tables & QR</h1>
         </AdminShell>
       </MemoryRouter>,
     );
 
-    const trigger = screen.getByRole('button', { name: /Buka menu navigasi/i });
+    const trigger = screen.getByRole('button', { name: /Open navigation menu/i });
     trigger.focus();
     expect(trigger).toHaveFocus();
 
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    const dialog = screen.getByRole('dialog', { name: /Menu navigasi/i });
+    const dialog = screen.getByRole('dialog', { name: /Navigation menu/i });
     expect(dialog).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: 'Escape' });
 
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: /Menu navigasi/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: /Navigation menu/i })).not.toBeInTheDocument();
     });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).toHaveFocus();
@@ -129,15 +153,15 @@ describe('InventoryBatchPage states', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('status')).toHaveTextContent(/Memuat daftar bahan/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/Loading ingredients/i);
 
     resolveIngredients(jsonResponse({ ingredients: [] }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Belum ada bahan baku atau sub-resep/i)).toBeInTheDocument();
+      expect(screen.getByText(/No ingredients or sub-recipes yet/i)).toBeInTheDocument();
     });
     expect(
-      screen.getAllByRole('button', { name: /Tambah bahan/i }).length,
+      screen.getAllByRole('button', { name: /Add ingredient/i }).length,
     ).toBeGreaterThanOrEqual(1);
   });
 
@@ -157,13 +181,13 @@ describe('InventoryBatchPage states', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(/Daftar bahan gagal dimuat/i);
+      expect(screen.getByRole('alert')).toHaveTextContent(/Couldn't load ingredients/i);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Coba lagi/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Try again/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Belum ada bahan baku atau sub-resep/i)).toBeInTheDocument();
+      expect(screen.getByText(/No ingredients or sub-recipes yet/i)).toBeInTheDocument();
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -180,27 +204,31 @@ describe('LoginPage validation', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Masuk ke sistem/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign in/i }));
 
-    expect(screen.getByText(/Email wajib diisi/i)).toBeInTheDocument();
-    expect(screen.getByText(/Kata sandi wajib diisi/i)).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByText(/Enter your email/i)).toBeInTheDocument();
+    expect(screen.getByText(/Enter your password/i)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/login', expect.anything());
 
     fireEvent.change(screen.getByLabelText(/Email/i), {
       target: { value: 'bukan-email' },
     });
-    fireEvent.change(screen.getByLabelText(/Kata sandi/i), {
+    fireEvent.change(screen.getByLabelText(/Password/i), {
       target: { value: 'rahasia123' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Masuk ke sistem/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign in/i }));
 
-    expect(screen.getByText(/Format email tidak valid/i)).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByText(/That email address isn't valid/i)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/login', expect.anything());
   });
 
   it('displays server error message when login returns 401', async () => {
-    globalThis.fetch = vi.fn().mockResolvedValueOnce(
-      jsonResponse({ error: 'Email atau kata sandi salah.', code: 'INVALID_CREDENTIALS' }, 401),
+    globalThis.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(
+        url === '/api/auth/branding'
+          ? jsonResponse({ branding: null })
+          : jsonResponse({ error: 'Email atau kata sandi salah.', code: 'INVALID_CREDENTIALS' }, 401),
+      ),
     );
 
     render(
@@ -212,14 +240,74 @@ describe('LoginPage validation', () => {
     fireEvent.change(screen.getByLabelText(/Email/i), {
       target: { value: 'pemilik@kafe.id' },
     });
-    fireEvent.change(screen.getByLabelText(/Kata sandi/i), {
+    fireEvent.change(screen.getByLabelText(/Password/i), {
       target: { value: 'salah123' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Masuk ke sistem/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign in/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Email atau kata sandi salah.');
     });
+  });
+});
+
+describe('LoginPage outlet branding', () => {
+  afterEach(() => {
+    window.localStorage.removeItem(LOGIN_BRANDING_STORAGE_KEY);
+  });
+
+  it('shows the outlet logo and name from the server and remembers them', async () => {
+    globalThis.fetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        jsonResponse({ branding: { name: 'Rindang Kopi & Dapur', logoUrl: '/demo/logo-rindang.svg' } }),
+      ),
+    );
+
+    render(
+      <MemoryRouter>
+        <LoginPage onLoginSuccess={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Rindang Kopi & Dapur')).toBeInTheDocument();
+    expect(screen.getByAltText('Rindang Kopi & Dapur logo')).toHaveAttribute(
+      'src',
+      '/demo/logo-rindang.svg',
+    );
+    expect(screen.getByRole('heading', { name: 'Sign in to your account' })).toBeInTheDocument();
+    expect(screen.queryByText('[LOGO KAFE]')).not.toBeInTheDocument();
+    expect(screen.queryByText(/owner account/i)).not.toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(LOGIN_BRANDING_STORAGE_KEY) ?? 'null')).toEqual({
+      name: 'Rindang Kopi & Dapur',
+      logoUrl: '/demo/logo-rindang.svg',
+    });
+  });
+
+  it('keeps the cached outlet name while offline and falls back to POS01 without one', async () => {
+    window.localStorage.setItem(
+      LOGIN_BRANDING_STORAGE_KEY,
+      JSON.stringify({ name: 'Kafe Tersimpan', logoUrl: null }),
+    );
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <LoginPage onLoginSuccess={vi.fn()} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Kafe Tersimpan')).toBeInTheDocument();
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    expect(screen.getByText('Kafe Tersimpan')).toBeInTheDocument();
+    unmount();
+
+    window.localStorage.removeItem(LOGIN_BRANDING_STORAGE_KEY);
+    render(
+      <MemoryRouter>
+        <LoginPage onLoginSuccess={vi.fn()} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('POS01')).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 });
 
@@ -238,13 +326,13 @@ describe('Fix Round 1 regression tests', () => {
       </MemoryRouter>,
     );
 
-    const firstTab = screen.getByRole('tab', { name: 'Daftar Bahan' });
+    const firstTab = screen.getByRole('tab', { name: 'Ingredients' });
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(/Daftar bahan gagal dimuat/i);
+      expect(screen.getByRole('alert')).toHaveTextContent(/Couldn't load ingredients/i);
     });
 
     expect(firstTab).toHaveAttribute('tabindex', '0');
-    const stockInTab = screen.getByRole('tab', { name: 'Stok Masuk' });
+    const stockInTab = screen.getByRole('tab', { name: 'Stock in' });
     expect(stockInTab).toHaveAttribute('tabindex', '-1');
 
     firstTab.focus();
@@ -256,17 +344,17 @@ describe('Fix Round 1 regression tests', () => {
       'aria-labelledby',
       stockInTab.getAttribute('id'),
     );
-    expect(screen.getByRole('alert')).toHaveTextContent(/Daftar bahan gagal dimuat/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Couldn't load ingredients/i);
 
     fireEvent.keyDown(stockInTab, { key: 'ArrowRight' });
-    const subRecipeTab = screen.getByRole('tab', { name: 'Sub-Resep & Produksi Batch' });
+    const subRecipeTab = screen.getByRole('tab', { name: 'Sub-recipes & batches' });
     expect(subRecipeTab).toHaveFocus();
-    expect(screen.getByRole('alert')).toHaveTextContent(/Daftar sub-resep gagal dimuat/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Couldn't load sub-recipes/i);
 
     fireEvent.keyDown(subRecipeTab, { key: 'ArrowRight' });
-    const opnameTab = screen.getByRole('tab', { name: 'Stok Opname & Waste' });
+    const opnameTab = screen.getByRole('tab', { name: 'Stock count & waste' });
     expect(opnameTab).toHaveFocus();
-    expect(screen.getByRole('alert')).toHaveTextContent(/Daftar bahan gagal dimuat/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Couldn't load ingredients/i);
   });
 
   it('rejects incomplete opname rows inline and clears stale formula on sub-recipe fetch error', async () => {
@@ -366,27 +454,27 @@ describe('Fix Round 1 regression tests', () => {
     });
 
     // Opname incomplete row validation
-    fireEvent.click(screen.getByRole('tab', { name: 'Stok Opname & Waste' }));
-    const opSelect = screen.getByLabelText(/Bahan #1/i);
+    fireEvent.click(screen.getByRole('tab', { name: 'Stock count & waste' }));
+    const opSelect = screen.getByLabelText(/Ingredient #1/i);
     fireEvent.change(opSelect, { target: { value: 'ing-1' } });
-    fireEvent.click(screen.getByRole('button', { name: /Simpan stok opname/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/Baris opname #1 belum lengkap/i);
+    fireEvent.click(screen.getByRole('button', { name: /Save stock count/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Stock count row #1 is incomplete/i);
     expect(
       fetchMock.mock.calls.some(([url]) => String(url).includes('/api/inventory/opname')),
     ).toBe(false);
 
     // Sub-recipe stale formula cleared on error
-    fireEvent.click(screen.getByRole('tab', { name: 'Sub-Resep & Produksi Batch' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Sub-recipes & batches' }));
     await waitFor(() => {
-      expect(screen.getByLabelText(/Hasil teoritis per 1 batch/i)).toHaveValue(1000);
+      expect(screen.getByLabelText(/Expected yield per batch/i)).toHaveValue(1000);
     });
 
-    fireEvent.change(screen.getByLabelText(/Pilih sub-resep/i), { target: { value: 'sr-2' } });
+    fireEvent.change(screen.getByLabelText(/Choose sub-recipe/i), { target: { value: 'sr-2' } });
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Formula korup.');
     });
-    expect(screen.getByLabelText(/Hasil teoritis per 1 batch/i)).toHaveValue(null);
-    expect(screen.getByText(/Belum ada komponen bahan pada formula ini/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Expected yield per batch/i)).toHaveValue(null);
+    expect(screen.getByText(/This formula has no component ingredients yet/i)).toBeInTheDocument();
   });
 
   it('uses aria-pressed filter group on TableQrPage and shows empty filtered StateView with reset action', async () => {
@@ -443,7 +531,7 @@ describe('Fix Round 1 regression tests', () => {
     });
 
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-    const filterGroup = screen.getByRole('group', { name: /Filter area meja/i });
+    const filterGroup = screen.getByRole('group', { name: /Table area filter/i });
     expect(filterGroup).toBeInTheDocument();
 
     const indoorBtn = screen.getByRole('button', { name: 'Indoor' });
@@ -452,17 +540,178 @@ describe('Fix Round 1 regression tests', () => {
     expect(screen.queryByText('Meja 02')).not.toBeInTheDocument();
 
     // Move sole Indoor table to Outdoor while Indoor filter stays active
-    fireEvent.click(screen.getByRole('button', { name: 'Ubah Meja 01' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 01' }));
     fireEvent.change(screen.getByLabelText('Area'), { target: { value: 'Outdoor' } });
-    fireEvent.click(screen.getByRole('button', { name: /Simpan meja/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save table/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Tidak ada meja pada area ini/i)).toBeInTheDocument();
+      expect(screen.getByText(/No tables in this area/i)).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Tampilkan semua area/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Show all areas/i }));
     expect(screen.getByText('Meja 01')).toBeInTheDocument();
     expect(screen.getByText('Meja 02')).toBeInTheDocument();
+  });
+
+  it('keeps QR token regeneration inside the table edit form behind an inline confirmation', async () => {
+    let token = 'abcdef1234567890';
+    const makeTable = () => ({
+      id: 'tbl-1',
+      outletId: 'out-1',
+      area: 'Indoor',
+      code: 'T01',
+      label: 'Meja 01',
+      qrToken: token,
+      capacity: 4,
+      status: 'AVAILABLE',
+      isActive: true,
+      createdAt: '2026-12-23T00:00:00.000Z',
+      updatedAt: '2026-12-23T00:00:00.000Z',
+    });
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/regenerate-qr') && init?.method === 'POST') {
+        token = 'zz99yy88xx77ww66';
+        return Promise.resolve(jsonResponse({ table: makeTable() }));
+      }
+      if (url.includes('/api/catalog/tables')) {
+        return Promise.resolve(jsonResponse({ tables: [makeTable()] }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <MemoryRouter>
+        <TableQrPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Meja 01')).toBeInTheDocument();
+    });
+
+    // The row offers only Lihat QR and Ubah
+    expect(screen.queryByRole('button', { name: /Regenerate QR token/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 01' }));
+    const tokenSection = screen.getByRole('region', { name: 'QR token' });
+    expect(within(tokenSection).getByText('abcdef12...')).toBeInTheDocument();
+
+    fireEvent.click(within(tokenSection).getByRole('button', { name: /Regenerate QR token/i }));
+    expect(within(tokenSection).getByText(/stops working right away/i)).toBeInTheDocument();
+    // Focus lands on the safe choice, then returns to the trigger after cancelling
+    expect(within(tokenSection).getByRole('button', { name: 'Keep current token' })).toHaveFocus();
+    // Cancelling the confirmation makes no request
+    fireEvent.click(within(tokenSection).getByRole('button', { name: 'Keep current token' }));
+    expect(within(tokenSection).getByRole('button', { name: /Regenerate QR token/i })).toHaveFocus();
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes('/regenerate-qr')),
+    ).toBe(false);
+
+    fireEvent.click(within(tokenSection).getByRole('button', { name: /Regenerate QR token/i }));
+    fireEvent.click(within(tokenSection).getByRole('button', { name: /Yes, regenerate token/i }));
+
+    expect(await within(tokenSection).findByRole('status')).toHaveTextContent(/The new token is active/i);
+    expect(within(tokenSection).getByText('zz99yy88...')).toBeInTheDocument();
+    expect(within(tokenSection).getByRole('button', { name: /View new QR/i })).toHaveFocus();
+  });
+
+  it('shows the quick override button only on sold-out or overridden menus and saves the override from the edit form', async () => {
+    const baseProduct = {
+      outletId: 'out-1',
+      categoryId: null,
+      barcode: null,
+      description: '',
+      imageUrl: null,
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20000,
+      isActive: true,
+      sortOrder: 0,
+      unavailableVariantIds: [],
+      channelPrices: { GOFOOD: 24000 },
+      channelPriceOverrides: [],
+      estimatedCogsRp: 8000,
+      normalMarginPct: 60,
+      ojolNetMarginPct: { GOFOOD: 33.33 },
+      baseRecipe: [],
+      variantGroups: [],
+      comboItems: [],
+      createdAt: '2026-12-23T00:00:00.000Z',
+      updatedAt: '2026-12-23T00:00:00.000Z',
+    };
+    const products = [
+      { ...baseProduct, id: 'p-ok', sku: 'MNU-1', name: 'Americano', manualAvailableOverride: false, isAvailable: true },
+      { ...baseProduct, id: 'p-out', sku: 'MNU-2', name: 'Matcha Latte', manualAvailableOverride: false, isAvailable: false },
+      { ...baseProduct, id: 'p-ovr', sku: 'MNU-3', name: 'Croissant', manualAvailableOverride: true, isAvailable: true },
+    ];
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/override') && init?.method === 'PATCH') {
+        return Promise.resolve(jsonResponse({ product: products[0] }));
+      }
+      if (url.includes('/api/catalog/products/p-ok') && init?.method === 'PATCH') {
+        return Promise.resolve(jsonResponse({ product: products[0] }));
+      }
+      if (url.includes('/api/catalog')) {
+        return Promise.resolve(
+          jsonResponse({
+            categories: [],
+            products,
+            deliveryChannels: [
+              {
+                id: 'ch-1',
+                outletId: 'out-1',
+                channelCode: 'GOFOOD',
+                displayName: 'GoFood',
+                isActive: true,
+                defaultMarkupPct: 20,
+                commissionPct: 20,
+                createdAt: '2026-12-23T00:00:00.000Z',
+                updatedAt: '2026-12-23T00:00:00.000Z',
+              },
+            ],
+          }),
+        );
+      }
+      if (url.includes('/api/inventory/ingredients')) {
+        return Promise.resolve(jsonResponse({ ingredients: [] }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <MemoryRouter>
+        <MenuRecipePage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Americano')).toBeInTheDocument();
+    });
+
+    const rowOf = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
+    expect(within(rowOf('Americano')).queryByRole('button', { name: /override/i })).not.toBeInTheDocument();
+    expect(within(rowOf('Matcha Latte')).getByRole('button', { name: 'Force available' })).toBeInTheDocument();
+    expect(within(rowOf('Croissant')).getByRole('button', { name: 'Turn off override' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // Ojol margin: channel, price and net margin on one compact line
+    const ojol = within(rowOf('Americano')).getByText('GoFood').closest('dl') as HTMLElement;
+    expect(ojol).toHaveTextContent('Rp24.000');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Americano' }));
+    const overrideBox = screen.getByRole('checkbox', { name: /Force available/i });
+    expect(overrideBox).not.toBeChecked();
+    fireEvent.click(overrideBox);
+    fireEvent.click(screen.getByRole('button', { name: /Save menu/i }));
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([url]) => String(url).includes('/p-ok/override'));
+      expect(call).toBeDefined();
+      expect(JSON.parse(String(call?.[1]?.body))).toEqual({ manualOverride: true });
+    });
   });
 
   it('loads inactive ingredients, matches server Ojol net margin formula, and clears stale rule fields in MenuRecipePage', async () => {
@@ -601,21 +850,21 @@ describe('Fix Round 1 regression tests', () => {
       ),
     ).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ubah Kopi Susu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Kopi Susu' }));
     // Inactive ingredient remains labeled and feeds accurate COGS (100 * 100 = Rp10.000)
-    expect(screen.getAllByRole('option', { name: /Susu Lama \(ml\) \(Nonaktif\)/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('option', { name: /Susu Lama \(ml\) \(inactive\)/i }).length).toBeGreaterThanOrEqual(1);
     // GoFood override 25.000, komisi 20% = 5.000, netRevenue = 20.000, cogs = 10.000 => margin 50%
-    expect(screen.getByText(/Harga efektif: Rp25\.000 \| Est\. margin bersih:/i)).toBeInTheDocument();
-    expect(screen.getByText(/Harga efektif: Rp25\.000 \| Est\. margin bersih:/i)).toHaveTextContent('50%');
+    expect(screen.getByText(/Effective price: Rp25\.000 \| Est\. net margin:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Effective price: Rp25\.000 \| Est\. net margin:/i)).toHaveTextContent('50%');
 
     // Negative/invalid override never shows RpNaN
     fireEvent.change(screen.getByLabelText(/GoFood \(markup/i), { target: { value: 'abc' } });
     expect(screen.queryByText(/RpNaN/i)).not.toBeInTheDocument();
 
     // Switching ruleType clears stale targetIngredientId
-    const ruleSelect = screen.getByLabelText(/Aturan #1/i);
+    const ruleSelect = screen.getByLabelText(/Rule #1/i);
     fireEvent.change(ruleSelect, { target: { value: 'REMOVE' } });
-    expect(screen.getByLabelText(/Atau bahan target/i)).toHaveValue('');
+    expect(screen.getByLabelText(/Or target ingredient/i)).toHaveValue('');
   });
 });
 
@@ -634,7 +883,7 @@ describe('Final fix wave regression tests', () => {
             user: {
               id: 'u-1',
               outlet_id: 'out-1',
-              name: 'Pemilik',
+              name: 'Owner',
               email: 'owner@kafe.id',
               role: 'OWNER',
               is_active: true,
@@ -676,7 +925,7 @@ describe('Final fix wave regression tests', () => {
     const ownerUser = {
       id: 'u-1',
       outlet_id: 'out-1',
-      name: 'Pemilik',
+      name: 'Owner',
       email: 'owner@kafe.id',
       role: 'OWNER',
       is_active: true,
@@ -705,8 +954,8 @@ describe('Final fix wave regression tests', () => {
     );
 
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'owner@kafe.id' } });
-    fireEvent.change(screen.getByLabelText(/Kata sandi/i), { target: { value: 'rahasia123' } });
-    fireEvent.click(screen.getByRole('button', { name: /Masuk ke sistem/i }));
+    fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'rahasia123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sign in/i }));
 
     await waitFor(() => {
       expect(screen.getByText('Halaman Inventori')).toBeInTheDocument();
@@ -724,8 +973,8 @@ describe('Final fix wave regression tests', () => {
     );
 
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'owner@kafe.id' } });
-    fireEvent.change(screen.getByLabelText(/Kata sandi/i), { target: { value: 'rahasia123' } });
-    fireEvent.click(screen.getByRole('button', { name: /Masuk ke sistem/i }));
+    fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'rahasia123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sign in/i }));
 
     await waitFor(() => {
       expect(screen.getByText('Halaman Meja')).toBeInTheDocument();
@@ -742,7 +991,7 @@ describe('Final fix wave regression tests', () => {
       { id: 't3', outletId: 'out-1', orderType: 'TAKEAWAY', serviceChargePct: 0, taxPct: 10, taxIncludesService: false, updatedAt: '' },
     ];
     const initialChannels = [
-      { id: 'c0', outletId: 'out-1', channelCode: 'CAFE_COURIER', displayName: 'Kurir Kafe', isActive: true, defaultMarkupPct: 0, commissionPct: 0, createdAt: '', updatedAt: '' },
+      { id: 'c0', outletId: 'out-1', channelCode: 'CAFE_COURIER', displayName: 'Cafe courier', isActive: true, defaultMarkupPct: 0, commissionPct: 0, createdAt: '', updatedAt: '' },
       { id: 'c1', outletId: 'out-1', channelCode: 'GOFOOD', displayName: 'GoFood', isActive: true, defaultMarkupPct: 20, commissionPct: 20, createdAt: '', updatedAt: '' },
       { id: 'c2', outletId: 'out-1', channelCode: 'GRABFOOD', displayName: 'GrabFood', isActive: true, defaultMarkupPct: 20, commissionPct: 20, createdAt: '', updatedAt: '' },
       { id: 'c3', outletId: 'out-1', channelCode: 'SHOPEEFOOD', displayName: 'ShopeeFood', isActive: true, defaultMarkupPct: 20, commissionPct: 20, createdAt: '', updatedAt: '' },
@@ -854,10 +1103,10 @@ describe('Final fix wave regression tests', () => {
     });
 
     // Preserve ISO datetime when unchanged on edit
-    fireEvent.click(screen.getByRole('button', { name: /Ubah/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Edit/i }));
     const couponForm = document.getElementById('coupon-form');
     expect(couponForm).toHaveAttribute('novalidate');
-    fireEvent.click(screen.getByRole('button', { name: /Simpan kupon/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save coupon/i }));
     await waitFor(() => {
       expect(couponPatchBody).not.toBeNull();
     });
@@ -865,40 +1114,40 @@ describe('Final fix wave regression tests', () => {
     expect(couponPatchBody!.validUntil).toBe('2026-12-31T23:59:59+07:00');
 
     // Outlet SLA clears cleanly without snapping back to 1
-    fireEvent.click(screen.getByRole('tab', { name: 'Profil Outlet & QRIS' }));
-    const slaInput = screen.getByLabelText(/Peringatan SLA KDS/i);
+    fireEvent.click(screen.getByRole('tab', { name: 'Outlet profile & QRIS' }));
+    const slaInput = screen.getByLabelText(/KDS SLA warning/i);
     fireEvent.change(slaInput, { target: { value: '' } });
     expect(slaInput).toHaveValue(null);
-    fireEvent.click(screen.getByRole('button', { name: /Simpan profil outlet/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/Batas SLA KDS/i);
+    fireEvent.click(screen.getByRole('button', { name: /Save outlet profile/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/KDS SLA limit/i);
 
     // Tax rules preserve canonical order after save and allow clearing input
-    fireEvent.click(screen.getByRole('tab', { name: 'Pajak & Layanan' }));
-    const taxLabelsBefore = screen.getAllByText(/Makan di Tempat|Bungkus|Antar/);
+    fireEvent.click(screen.getByRole('tab', { name: 'Tax & service' }));
+    const taxLabelsBefore = screen.getAllByText(/^(Dine in|Takeaway|Delivery)$/);
     expect(taxLabelsBefore.map((el) => el.textContent)).toEqual([
-      'Makan di Tempat',
-      'Bungkus',
-      'Antar',
+      'Dine in',
+      'Takeaway',
+      'Delivery',
     ]);
     const svcInput = document.getElementById('tax-svc-DINE_IN') as HTMLInputElement;
     fireEvent.change(svcInput, { target: { value: '' } });
     expect(svcInput.value).toBe('');
     fireEvent.change(svcInput, { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: /Simpan aturan pajak/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save tax rules/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Aturan pajak dan biaya layanan berhasil disimpan/i)).toBeInTheDocument();
+      expect(screen.getByText(/Tax and service charge rules saved/i)).toBeInTheDocument();
     });
     expect(
-      screen.getAllByText(/Makan di Tempat|Bungkus|Antar/).map((el) => el.textContent),
-    ).toEqual(['Makan di Tempat', 'Bungkus', 'Antar']);
+      screen.getAllByText(/^(Dine in|Takeaway|Delivery)$/).map((el) => el.textContent),
+    ).toEqual(['Dine in', 'Takeaway', 'Delivery']);
 
     // Ojol channels exclude CAFE_COURIER and preserve canonical order after save
-    fireEvent.click(screen.getByRole('tab', { name: 'Channel Ojol' }));
-    expect(screen.queryByText(/Kurir Kafe/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Delivery channels' }));
+    expect(screen.queryByText(/Cafe courier/i)).not.toBeInTheDocument();
     expect(
       screen.getAllByText(/^(GoFood|GrabFood|ShopeeFood) \(/).map((el) => el.textContent?.split(' (')[0]),
     ).toEqual(['GoFood', 'GrabFood', 'ShopeeFood']);
-    fireEvent.click(screen.getByRole('button', { name: /Simpan pengaturan channel/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save channel settings/i }));
     await waitFor(() => {
       expect(channelPutBody).not.toBeNull();
     });
@@ -969,15 +1218,15 @@ describe('Final fix wave regression tests', () => {
       expect(screen.getByText('Meja 01')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ubah Meja 01' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 01' }));
     expect(document.getElementById('table-form')).toHaveAttribute('novalidate');
-    fireEvent.click(screen.getByRole('button', { name: 'Batal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    fireEvent.click(screen.getByRole('button', { name: /Lihat QR/i }));
+    fireEvent.click(screen.getByRole('button', { name: /View QR/i }));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Cetak stiker/i })).not.toBeDisabled();
+      expect(screen.getByRole('button', { name: /Print sticker/i })).not.toBeDisabled();
     });
-    fireEvent.click(screen.getByRole('button', { name: /Cetak stiker/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Print sticker/i }));
     expect(openSpy).toHaveBeenCalledTimes(1);
     expect(fakePopup.opener).toBeNull();
   });

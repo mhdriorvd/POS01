@@ -43,7 +43,7 @@ export function requireAuth(
     const db = c.get('db');
     if (!db) {
       return c.json(
-        { error: 'Konfigurasi database belum tersedia.', code: 'SERVER_ERROR' },
+        { error: "The database isn't configured yet.", code: 'SERVER_ERROR' },
         500,
       );
     }
@@ -52,7 +52,7 @@ export function requireAuth(
     if (invalidHeader || !token) {
       return c.json(
         {
-          error: 'Sesi tidak ditemukan. Silakan masuk terlebih dahulu.',
+          error: 'No session found. Please sign in first.',
           code: 'UNAUTHORIZED',
         },
         401,
@@ -63,7 +63,7 @@ export function requireAuth(
     if (!session) {
       return c.json(
         {
-          error: 'Sesi tidak valid atau sudah kedaluwarsa.',
+          error: 'The session is invalid or has expired.',
           code: 'SESSION_EXPIRED',
         },
         401,
@@ -77,7 +77,7 @@ export function requireAuth(
     ) {
       return c.json(
         {
-          error: 'Anda tidak memiliki akses untuk tindakan ini.',
+          error: "You don't have access to do this.",
           code: 'FORBIDDEN',
         },
         403,

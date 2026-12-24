@@ -6,7 +6,7 @@ import {
   Warning,
   WarningCircle,
 } from '@phosphor-icons/react';
-import { formatDateTimeWib, formatRupiah } from '../../lib/format';
+import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 import {
   getPendingOfflineOrders,
   removeOfflineOrder,
@@ -32,7 +32,7 @@ function summarizeOfflinePayments(item: OfflineOrderQueueItem): {
   paymentLabel: string;
 } {
   if (item.payments.length === 0) {
-    return { totalRp: 0, paymentLabel: 'Rp0 (Kupon)' };
+    return { totalRp: 0, paymentLabel: 'Rp0 (coupon)' };
   }
   const totalRp = item.payments.reduce((sum, payment) => sum + payment.amountRp, 0);
   const paymentLabel = item.payments
@@ -63,7 +63,7 @@ export function OfflineQueueModal({
       const pending = await getPendingOfflineOrders();
       setItems(pending);
     } catch {
-      setLoadError('Gagal membaca antrean pesanan offline dari penyimpanan lokal.');
+      setLoadError("Couldn't read the offline order queue from local storage.");
     } finally {
       setLoading(false);
     }
@@ -85,7 +85,7 @@ export function OfflineQueueModal({
       })
       .catch(() => {
         if (!cancelled) {
-          setLoadError('Gagal membaca antrean pesanan offline dari penyimpanan lokal.');
+          setLoadError("Couldn't read the offline order queue from local storage.");
         }
       })
       .finally(() => {
@@ -107,7 +107,7 @@ export function OfflineQueueModal({
       await loadQueue();
       await onQueueChanged?.();
     } catch {
-      setLoadError('Gagal menghapus antrean pesanan dari penyimpanan lokal.');
+      setLoadError("Couldn't remove the order from local storage.");
     } finally {
       setRemovingId(null);
     }
@@ -116,13 +116,13 @@ export function OfflineQueueModal({
   return (
     <Modal
       open={open}
-      title="Antrean offline"
+      title="Offline queue"
       onClose={onClose}
       maxWidthClass="max-w-2xl"
       footer={
         <>
           <Button variant="secondary" disabled={removingId !== null} onClick={onClose}>
-            Tutup
+            Close
           </Button>
           <Button
             variant="primary"
@@ -130,7 +130,7 @@ export function OfflineQueueModal({
             onClick={() => void onSyncNow()}
           >
             <ArrowsClockwise size={18} weight="bold" aria-hidden="true" />
-            <span>{syncing ? 'Menyinkronkan...' : 'Coba sinkronkan'}</span>
+            <span>{syncing ? 'Syncing...' : 'Try syncing'}</span>
           </Button>
         </>
       }
@@ -143,26 +143,26 @@ export function OfflineQueueModal({
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
-              Koneksi masih terputus. Sinkronisasi akan tersedia saat perangkat kembali online.
+              Still offline. You can sync once the device is back online.
             </span>
           </div>
         ) : null}
 
         {loading && items.length === 0 ? (
-          <StateView status="loading" title="Memuat antrean offline..." />
+          <StateView status="loading" title="Loading the offline queue..." />
         ) : loadError ? (
           <StateView
             status="error"
-            title="Antrean offline gagal dimuat."
+            title="Couldn't load the offline queue."
             description={loadError}
-            actionLabel="Muat ulang"
+            actionLabel="Reload"
             onAction={() => void loadQueue()}
           />
         ) : items.length === 0 ? (
           <StateView
             status="empty"
-            title="Tidak ada antrean offline."
-            description="Semua transaksi offline sudah tersinkron ke server."
+            title="The offline queue is empty."
+            description="Every offline transaction has synced to the server."
           />
         ) : (
           <ul className="space-y-3">
@@ -187,17 +187,17 @@ export function OfflineQueueModal({
                         {hasFailed ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-destructive-bg)] px-2.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-destructive-text)]">
                             <WarningCircle size={14} weight="fill" aria-hidden="true" />
-                            <span className="tabular-nums">Gagal ({item.retryCount}x)</span>
+                            <span className="tabular-nums">Failed ({item.retryCount}x)</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-warning-bg)] px-2.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
                             <ClockCounterClockwise size={14} weight="regular" aria-hidden="true" />
-                            <span>Menunggu sinkron</span>
+                            <span>Waiting to sync</span>
                           </span>
                         )}
                       </div>
                       <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                        {formatDateTimeWib(item.createdAt)} | {totalQty} item | {paymentLabel}
+                        {formatDateTimeWib(item.createdAt)} | {countLabel(totalQty, 'item')} | {paymentLabel}
                       </p>
                     </div>
                     <p className="text-[1.0625rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
@@ -224,8 +224,7 @@ export function OfflineQueueModal({
                     isConfirming ? (
                       <div className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3">
                         <p className="text-[0.875rem] font-medium text-[var(--color-destructive-text)]">
-                          Yakin hapus {item.localOrderNumber}? Data transaksi lokal akan dihapus
-                          permanen dari perangkat ini.
+                          Delete {item.localOrderNumber}? Its local transaction data will be permanently removed from this device.
                         </p>
                         <div className="flex flex-wrap justify-end gap-2">
                           <Button
@@ -233,14 +232,14 @@ export function OfflineQueueModal({
                             disabled={isRemoving}
                             onClick={() => setConfirmRemoveId(null)}
                           >
-                            Batal
+                            Cancel
                           </Button>
                           <Button
                             variant="danger"
                             disabled={isRemoving}
                             onClick={() => void handleConfirmRemove(item.offlineClientId)}
                           >
-                            {isRemoving ? 'Menghapus...' : 'Ya, hapus antrean'}
+                            {isRemoving ? 'Deleting...' : 'Yes, remove from queue'}
                           </Button>
                         </div>
                       </div>
@@ -252,7 +251,7 @@ export function OfflineQueueModal({
                           onClick={() => setConfirmRemoveId(item.offlineClientId)}
                         >
                           <Trash size={18} weight="regular" aria-hidden="true" />
-                          <span>Hapus antrean gagal</span>
+                          <span>Remove failed order</span>
                         </Button>
                       </div>
                     )

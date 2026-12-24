@@ -881,7 +881,7 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
 
   it('neutralizes spreadsheet formula prefixes and quotes RFC-4180 cells in CSV (RF-4.4)', () => {
     const csv = toSafeCsv(
-      ['Catatan', 'Total', 'Info'],
+      ['Note', 'Total', 'Info'],
       [
         ['=SUM(A1:A2)', 26_000, 'normal'],
         ['+1234', -500, null],
@@ -893,7 +893,7 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
     );
 
     const lines = csv.split('\r\n');
-    expect(lines[0]).toBe('Catatan,Total,Info');
+    expect(lines[0]).toBe('Note,Total,Info');
     expect(lines[1]).toBe("\"'=SUM(A1:A2)\",26000,normal");
     expect(lines[2]).toBe("\"'+1234\",-500,");
     expect(lines[3]).toBe("\"'-50\",0,");

@@ -80,16 +80,16 @@ export function VoidRefundModal({
     setLocalError('');
 
     if (!/^\d{4,8}$/.test(ownerPin.trim())) {
-      setLocalError('PIN Owner / Supervisor harus 4 sampai 8 digit angka.');
+      setLocalError('The owner / supervisor PIN must be 4 to 8 digits.');
       return;
     }
     const cleanReason = reason.trim();
     if (!cleanReason) {
-      setLocalError('Alasan pembatalan wajib diisi.');
+      setLocalError('Enter a reason for the void.');
       return;
     }
     if (!restockDecision) {
-      setLocalError('Pilih apakah pesanan belum dibuat atau sudah dibuat.');
+      setLocalError('Choose whether the order was already made or not.');
       return;
     }
 
@@ -106,20 +106,20 @@ export function VoidRefundModal({
   return (
     <Modal
       open={open}
-      title={`Batal & Refund ${orderNumber}`}
+      title={`Void & refund ${orderNumber}`}
       onClose={onClose}
       maxWidthClass="max-w-lg"
       footer={
         <>
           <Button variant="secondary" disabled={submitting} onClick={onClose}>
-            Batal
+            Cancel
           </Button>
           <Button
             variant="danger"
             disabled={submitDisabled}
             onClick={handleSubmit}
           >
-            {submitting ? 'Memproses...' : 'Konfirmasi batal & refund'}
+            {submitting ? 'Processing...' : 'Confirm void & refund'}
           </Button>
         </>
       }
@@ -128,7 +128,7 @@ export function VoidRefundModal({
         <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-3">
           <div>
             <p className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
-              Nomor pesanan
+              Order number
             </p>
             <p className="font-mono-code text-[1rem] font-bold text-[var(--color-text-primary)]">
               {orderNumber}
@@ -136,7 +136,7 @@ export function VoidRefundModal({
           </div>
           <div className="text-right">
             <p className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
-              Nominal refund
+              Refund amount
             </p>
             <p className="text-[1.125rem] font-extrabold tabular-nums text-[var(--color-destructive-text)]">
               {formatRupiah(totalRp)}
@@ -150,13 +150,13 @@ export function VoidRefundModal({
             className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
-            <span>Pembatalan dan refund memerlukan koneksi internet.</span>
+            <span>Voids and refunds need an internet connection.</span>
           </div>
         ) : null}
 
         <LabeledInput
           id="void-owner-pin"
-          label="PIN Owner / Supervisor"
+          label="Owner / supervisor PIN"
           type="password"
           inputMode="numeric"
           autoComplete="off"
@@ -164,22 +164,22 @@ export function VoidRefundModal({
           disabled={!isOnline || submitting}
           value={ownerPin}
           onChange={(event) => setOwnerPin(event.target.value.replace(/[^\d]/g, ''))}
-          placeholder="4 sampai 8 digit angka"
+          placeholder="4 to 8 digits"
         />
 
         <LabeledInput
           id="void-reason"
-          label="Alasan pembatalan"
+          label="Void reason"
           disabled={!isOnline || submitting}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
-          placeholder="Contoh: Salah input menu"
+          placeholder="e.g. Wrong menu entered"
           maxLength={500}
         />
 
         <fieldset className="space-y-2" disabled={!isOnline || submitting}>
           <legend className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-            Keputusan stok bahan
+            Ingredient stock decision
           </legend>
 
           <label
@@ -199,10 +199,10 @@ export function VoidRefundModal({
             />
             <span className="flex flex-col">
               <span className="text-[0.9375rem] font-semibold text-[var(--color-text-primary)]">
-                Belum dibuat (kembalikan stok)
+                Not made yet (return to stock)
               </span>
               <span className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                Stok bahan baku dan sub-resep dikembalikan otomatis ke inventory.
+                Ingredient and sub-recipe stock goes back to inventory automatically.
               </span>
             </span>
           </label>
@@ -224,10 +224,10 @@ export function VoidRefundModal({
             />
             <span className="flex flex-col">
               <span className="text-[0.9375rem] font-semibold text-[var(--color-text-primary)]">
-                Sudah dibuat (catat sebagai Waste)
+                Already made (record as waste)
               </span>
               <span className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                Bahan yang terpakai tidak dikembalikan dan dicatat sebagai kerugian Waste.
+                Used ingredients don't go back to stock and are recorded as waste.
               </span>
             </span>
           </label>
@@ -239,8 +239,7 @@ export function VoidRefundModal({
             className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] p-3 text-[0.875rem] font-medium text-[var(--color-text-secondary)]"
           >
             <span>
-              Pesanan bernilai Rp0 (kupon 100%). Tidak ada pengembalian dana tunai atau
-              non-tunai dan tidak memerlukan shift kasir aktif.
+              This order is Rp0 (100% coupon). There is no cash or non-cash refund, and no open cashier shift is needed.
             </span>
           </div>
         ) : (
@@ -249,7 +248,7 @@ export function VoidRefundModal({
               htmlFor="void-refund-method"
               className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
             >
-              Metode pengembalian dana
+              Refund method
             </label>
             <select
               id="void-refund-method"
@@ -274,8 +273,7 @@ export function VoidRefundModal({
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
-              Shift kasir belum dibuka. Buka shift terlebih dahulu untuk refund tunai atau
-              pilih metode non-tunai.
+              The cashier shift isn't open. Open a shift first for a cash refund, or choose a non-cash method.
             </span>
           </div>
         ) : null}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   BookOpen,
+  CashRegister,
   ChartBar,
   Gear,
   List,
@@ -27,35 +28,39 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    heading: 'Katalog & Resep',
-    items: [{ to: '/admin/menu', label: 'Menu & Resep', icon: BookOpen }],
+    heading: 'Catalog & recipes',
+    items: [{ to: '/admin/menu', label: 'Menu & recipes', icon: BookOpen }],
   },
   {
     heading: 'Inventory',
-    items: [{ to: '/admin/inventory', label: 'Stok & Bahan', icon: Package }],
+    items: [{ to: '/admin/inventory', label: 'Stock & ingredients', icon: Package }],
   },
   {
-    heading: 'Operasional',
-    items: [{ to: '/admin/tables', label: 'Meja & QR', icon: QrCode }],
+    heading: 'Operations',
+    items: [
+      // Leaves the admin shell for the full-screen cashier; its menu links back to admin.
+      { to: '/pos', label: 'Cashier screen', icon: CashRegister },
+      { to: '/admin/tables', label: 'Tables & QR', icon: QrCode },
+    ],
   },
   {
-    heading: 'Laporan',
+    heading: 'Reports',
     items: [
       {
         to: '/admin',
-        label: 'Ringkasan Harian',
+        label: 'Daily summary',
         icon: SquaresFour,
       },
       {
         to: '/admin/reports',
-        label: 'Ringkasan Laporan',
+        label: 'Report summary',
         icon: ChartBar,
       },
     ],
   },
   {
-    heading: 'Pengaturan',
-    items: [{ to: '/admin/settings', label: 'Kupon & Pengaturan', icon: Gear }],
+    heading: 'Settings',
+    items: [{ to: '/admin/settings', label: 'Coupons & settings', icon: Gear }],
   },
 ];
 
@@ -87,8 +92,8 @@ export function AdminShell({
   const mobileDrawerRef = useRef<HTMLDivElement>(null);
   const wasMobileOpenRef = useRef(false);
 
-  const displayOutlet = outletName && outletName.trim().length > 0 ? outletName.trim() : '[LOGO KAFE]';
-  const displayUser = userName && userName.trim().length > 0 ? userName.trim() : 'Pemilik';
+  const displayOutlet = outletName && outletName.trim().length > 0 ? outletName.trim() : 'POS01';
+  const displayUser = userName && userName.trim().length > 0 ? userName.trim() : 'Owner';
 
   useEffect(() => {
     if (!mobileOpen) {
@@ -229,14 +234,14 @@ export function AdminShell({
                 {displayOutlet}
               </p>
               <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                Panel Admin POS01
+                POS01 admin panel
               </p>
             </div>
           ) : null}
           <button
             type="button"
             aria-expanded={!collapsed}
-            aria-label={collapsed ? 'Perluas menu' : 'Ciutkan menu'}
+            aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
             onClick={() => setCollapsed((prev) => !prev)}
             className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
           >
@@ -244,7 +249,7 @@ export function AdminShell({
           </button>
         </div>
 
-        <nav aria-label="Navigasi admin" className="flex-1 overflow-y-auto px-3 py-4">
+        <nav aria-label="Admin navigation" className="flex-1 overflow-y-auto px-3 py-4">
           {renderNavGroups(collapsed)}
         </nav>
 
@@ -256,7 +261,7 @@ export function AdminShell({
           ) : null}
           <button
             type="button"
-            aria-label="Keluar"
+            aria-label="Sign out"
             onClick={onLogout}
             className={[
               'pressable flex min-h-[48px] w-full items-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
@@ -264,7 +269,7 @@ export function AdminShell({
             ].join(' ')}
           >
             <SignOut size={18} weight="regular" aria-hidden="true" className="shrink-0" />
-            {!collapsed ? <span>Keluar</span> : null}
+            {!collapsed ? <span>Sign out</span> : null}
           </button>
         </div>
       </aside>
@@ -281,7 +286,7 @@ export function AdminShell({
             ref={mobileDrawerRef}
             role="dialog"
             aria-modal="true"
-            aria-label="Menu navigasi"
+            aria-label="Navigation menu"
             className="relative z-10 flex w-full max-w-[296px] flex-col bg-[var(--color-surface)] shadow-[var(--shadow-modal)]"
           >
             <div className="flex min-h-[64px] items-center justify-between gap-2 border-b border-[var(--color-border-divider)] px-4">
@@ -296,14 +301,14 @@ export function AdminShell({
               <button
                 ref={mobileCloseRef}
                 type="button"
-                aria-label="Tutup menu navigasi"
+                aria-label="Close navigation menu"
                 onClick={() => setMobileOpen(false)}
                 className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
                 <X size={20} weight="regular" aria-hidden="true" />
               </button>
             </div>
-            <nav aria-label="Navigasi admin seluler" className="flex-1 overflow-y-auto px-3 py-4">
+            <nav aria-label="Mobile admin navigation" className="flex-1 overflow-y-auto px-3 py-4">
               {renderNavGroups(false, () => setMobileOpen(false))}
             </nav>
             <div className="border-t border-[var(--color-border-divider)] p-4 pb-[max(20px,env(safe-area-inset-bottom))]">
@@ -316,7 +321,7 @@ export function AdminShell({
                 className="pressable flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
                 <SignOut size={18} weight="regular" aria-hidden="true" />
-                <span>Keluar</span>
+                <span>Sign out</span>
               </button>
             </div>
           </div>
@@ -330,7 +335,7 @@ export function AdminShell({
             <button
               ref={mobileTriggerRef}
               type="button"
-              aria-label="Buka menu navigasi"
+              aria-label="Open navigation menu"
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen(true)}
               className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"

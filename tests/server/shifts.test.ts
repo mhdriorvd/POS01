@@ -543,7 +543,7 @@ describe('Shifts HTTP API and RBAC', () => {
             body: JSON.stringify({
               type: 'CASH_IN',
               amountRp: 10_000,
-              note: 'Tes',
+              note: 'Test',
             }),
           })
         ).status,
@@ -597,7 +597,7 @@ describe('Shifts HTTP API and RBAC', () => {
     });
     expect(badOpenRes.status).toBe(400);
     const badOpenBody = (await badOpenRes.json()) as { error: string };
-    expect(badOpenBody.error).toMatch(/negatif/i);
+    expect(badOpenBody.error).toMatch(/negative/i);
 
     // Cash movement & close without active shift return 409 NO_ACTIVE_SHIFT
     const noShiftMoveRes = await app.request('/api/shifts/cash-movement', {
@@ -678,7 +678,7 @@ describe('Shifts HTTP API and RBAC', () => {
     });
     expect(badMoveRes.status).toBe(400);
     expect(((await badMoveRes.json()) as { error: string }).error).toMatch(
-      /wajib/i,
+      /enter|required/i,
     );
 
     const badMoveTypeRes = await app.request('/api/shifts/cash-movement', {
@@ -687,7 +687,7 @@ describe('Shifts HTTP API and RBAC', () => {
       body: JSON.stringify({
         type: 'INVALID',
         amountRp: 10_000,
-        note: 'Tes',
+        note: 'Test',
       }),
     });
     expect(badMoveTypeRes.status).toBe(400);

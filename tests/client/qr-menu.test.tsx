@@ -103,7 +103,7 @@ function makeSampleMenu(overrides: Partial<PublicQrMenuDto> = {}): PublicQrMenuD
           },
           {
             id: 'vg-milk',
-            name: 'Tambahan',
+            name: 'Add-on',
             isRequired: false,
             isMultiSelect: false,
             sortOrder: 2,
@@ -182,7 +182,7 @@ function makeTrackingResult(
           unitPriceRp: 32000,
           variantTotalDeltaRp: 0,
           lineTotalRp: 32000,
-          notes: 'Less Sugar',
+          notes: 'Less sugar',
           variants: [
             {
               id: 'oiv-1',
@@ -258,9 +258,9 @@ describe('QrOrderTracker multi-station display', () => {
       />,
     );
     expect(screen.getByText('#QR-042')).toBeInTheDocument();
-    expect(screen.getByText(/Bar Minuman: Siap/i)).toBeInTheDocument();
-    expect(screen.getByText(/Dapur Makanan: Sedang dibuat/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Pesan tambahan/i })).toBeInTheDocument();
+    expect(screen.getByText(/Bar \(drinks\): Ready/i)).toBeInTheDocument();
+    expect(screen.getByText(/Kitchen \(food\): Being made/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Order more/i })).toBeInTheDocument();
   });
 
   it('displays rejection reason banner with Pesan ulang recovery action and E-Struk button', async () => {
@@ -286,14 +286,15 @@ describe('QrOrderTracker multi-station display', () => {
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent('Bukti transfer belum masuk mutasi.');
-    expect(screen.queryByRole('button', { name: /Pesan tambahan/i })).not.toBeInTheDocument();
-    const reorderButtons = screen.getAllByRole('button', { name: /Pesan ulang/i });
+    expect(screen.queryByRole('button', { name: /Order more/i })).not.toBeInTheDocument();
+    const reorderButtons = screen.getAllByRole('button', { name: /Order again/i });
     expect(reorderButtons).toHaveLength(1);
-    expect(reorderButtons[0].className).toContain('bg-[var(--color-accent-pay)]');
+    // Reordering starts a new order, so it is the espresso primary; green stays for paying.
+    expect(reorderButtons[0].className).toContain('bg-[var(--color-nav-active)]');
     await user.click(reorderButtons[0]);
     expect(onReorder).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole('button', { name: /Lihat rincian pesanan/i }));
+    await user.click(screen.getByRole('button', { name: /View order details/i }));
     expect(onOpenReceipt).toHaveBeenCalledTimes(1);
   });
 });
@@ -326,17 +327,17 @@ describe('QrPaymentView', () => {
     );
 
     expect(screen.getByText('#QR-042')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Simpan gambar QR/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Save QR image/i })).toHaveAttribute(
       'href',
       'https://example.test/qris.png',
     );
-    expect(screen.queryByRole('button', { name: /Simulasi bayar/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Simulate payment/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Salin nominal/i }));
+    await user.click(screen.getByRole('button', { name: /Copy amount/i }));
     expect(writeText).toHaveBeenCalledWith('46200');
-    expect(await screen.findByText(/Nominal tersalin/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Amount copied/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Saya sudah bayar/i }));
+    await user.click(screen.getByRole('button', { name: /I've paid/i }));
     expect(onMarkPaid).toHaveBeenCalledWith(null);
 
     rerender(
@@ -355,7 +356,7 @@ describe('QrPaymentView', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: /Simulasi bayar \(Demo\)/i }));
+    await user.click(screen.getByRole('button', { name: /Simulate payment \(demo\)/i }));
     expect(onSimulateDemoPay).toHaveBeenCalledTimes(1);
   });
 
@@ -379,13 +380,13 @@ describe('QrPaymentView', () => {
       />,
     );
 
-    const fileInput = screen.getByLabelText(/Bukti transfer \(opsional\)/i);
+    const fileInput = screen.getByLabelText(/Transfer proof \(optional\)/i);
     const oversized = new File(['x'], 'bukti.png', { type: 'image/png' });
     Object.defineProperty(oversized, 'size', { value: 1_500_001 });
 
     await user.upload(fileInput, oversized);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Ukuran foto terlalu besar/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/The photo is too large/i);
     expect(readAsDataURLSpy).not.toHaveBeenCalled();
   });
 });
@@ -405,7 +406,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     renderQrRoute();
 
     expect(
-      await screen.findByText(/Kafe belum buka\. Anda tetap bisa melihat daftar menu di bawah\./i),
+      await screen.findByText(/The cafe isn't open yet\. You can still browse the menu below\./i),
     ).toBeInTheDocument();
     await waitFor(() => {
       expect(document.title).toBe('Meja 04 | POS01');
@@ -418,7 +419,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
 
     const soldOutCard = screen.getByRole('button', { name: /Croissant Butter/i });
     expect(soldOutCard).toBeDisabled();
-    expect(within(soldOutCard).getByText('Habis')).toBeInTheDocument();
+    expect(within(soldOutCard).getByText('Sold out')).toBeInTheDocument();
   });
 
   it('preserves cart and names short ingredient when checkout returns 409 INSUFFICIENT_STOCK', async () => {
@@ -434,7 +435,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
       if (url === '/api/qr/meja-04/orders') {
         return new Response(
           JSON.stringify({
-            error: 'Stok bahan tidak mencukupi: Susu Oat (butuh 360 ml, sisa 250 ml).',
+            error: 'Not enough ingredient stock: Susu Oat (needs 360 ml, 250 ml left).',
             code: 'INSUFFICIENT_STOCK',
             details: {
               shortages: [
@@ -462,12 +463,12 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', { name: /Susu Almond/i })).toBeDisabled();
-    await user.click(within(dialog).getByRole('button', { name: 'Less Sugar' }));
-    await user.click(within(dialog).getByRole('button', { name: /Tambah ke keranjang/i }));
+    await user.click(within(dialog).getByRole('button', { name: 'Less sugar' }));
+    await user.click(within(dialog).getByRole('button', { name: /Add to cart/i }));
 
-    await user.click(screen.getByRole('button', { name: /Lihat keranjang/i }));
+    await user.click(screen.getByRole('button', { name: /View cart/i }));
     const cartDialog = await screen.findByRole('dialog');
-    await user.click(within(cartDialog).getByRole('button', { name: /Lanjut bayar/i }));
+    await user.click(within(cartDialog).getByRole('button', { name: /Checkout/i }));
 
     const alert = await within(cartDialog).findByRole('alert');
     expect(alert).toHaveTextContent(/Susu Oat/i);
@@ -556,22 +557,22 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     await user.click(await screen.findByRole('button', { name: /Oat Latte/i }));
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', {
-        name: /Tambah ke keranjang/i,
+        name: /Add to cart/i,
       }),
     );
-    await user.click(screen.getByRole('button', { name: /Lihat keranjang/i }));
+    await user.click(screen.getByRole('button', { name: /View cart/i }));
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', {
-        name: /Lanjut bayar/i,
+        name: /Checkout/i,
       }),
     );
 
-    expect(await screen.findByRole('heading', { level: 1, name: /Pembayaran pesanan/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Order payment/i })).toBeInTheDocument();
     expect(localStorage.getItem('pos01_qr_active_order_meja-04')).toContain('order-42');
 
-    await user.click(screen.getByRole('button', { name: /Saya sudah bayar/i }));
+    await user.click(screen.getByRole('button', { name: /I've paid/i }));
     expect(await screen.findByText('#QR-042')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: /Status pesanan/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /Order status/i })).toBeInTheDocument();
 
     firstRender.unmount();
     submitted = true;
@@ -581,7 +582,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     // Simulate reload on same table URL
     renderQrRoute();
     expect(await screen.findByText('#QR-042')).toBeInTheDocument();
-    expect(await screen.findByRole('status')).toHaveTextContent(/Menunggu verifikasi bayar/i);
+    expect(await screen.findByRole('status')).toHaveTextContent(/Waiting for payment verification/i);
 
     await waitFor(() => {
       expect(FakeEventSource.instances.length).toBeGreaterThan(0);
@@ -596,15 +597,15 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
       status: 'IN_PROGRESS',
     });
 
-    expect(await screen.findByText(/Bar Minuman: Siap/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Bar \(drinks\): Ready/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Lihat e-struk/i }));
+    await user.click(screen.getByRole('button', { name: /View e-receipt/i }));
     const receiptDialog = await screen.findByRole('dialog');
-    expect(within(receiptDialog).getByText('E-Struk #QR-042')).toBeInTheDocument();
-    expect(within(receiptDialog).getByText('Lunas')).toBeInTheDocument();
-    expect(within(receiptDialog).getByText('QRIS Meja')).toBeInTheDocument();
-    expect(within(receiptDialog).getByText('Layanan (5%)')).toBeInTheDocument();
-    expect(within(receiptDialog).getByText('Pajak PB1 (10%)')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('E-receipt #QR-042')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('Paid')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('Table QRIS')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('Service (5%)')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('PB1 tax (10%)')).toBeInTheDocument();
   });
 
   it('auto-switches from payment view to tracker on order.updated and visibilitychange, and labels unpaid/cancelled detail modal clearly', async () => {
@@ -641,7 +642,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
                   status: currentStatus,
                   rejectionReason:
                     currentStatus === 'CANCELLED'
-                      ? 'Waktu pembayaran habis (15 menit).'
+                      ? 'Payment time ran out (15 minutes).'
                       : null,
                 },
               }),
@@ -655,7 +656,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
 
     renderQrRoute();
     expect(
-      await screen.findByRole('heading', { level: 1, name: /Pembayaran pesanan/i }),
+      await screen.findByRole('heading', { level: 1, name: /Order payment/i }),
     ).toBeInTheDocument();
 
     // First verify visibilitychange triggers a catch-up refetch
@@ -680,15 +681,15 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     });
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: /Status pesanan/i }),
+      await screen.findByRole('heading', { level: 1, name: /Order status/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(/Waktu pembayaran habis/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Payment time ran out/i);
 
-    await user.click(screen.getByRole('button', { name: /Lihat rincian pesanan/i }));
+    await user.click(screen.getByRole('button', { name: /View order details/i }));
     const detailDialog = await screen.findByRole('dialog');
-    expect(within(detailDialog).getByText('Rincian pesanan #QR-042')).toBeInTheDocument();
-    expect(within(detailDialog).getByText('Status pembayaran')).toBeInTheDocument();
-    expect(within(detailDialog).getByText('Dibatalkan')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('Order details #QR-042')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('Payment status')).toBeInTheDocument();
+    expect(within(detailDialog).getByText('Cancelled')).toBeInTheDocument();
   });
 
   it('refetches tracking on SSE reconnect (false -> true) and transitions from payment to tracker', async () => {
@@ -737,7 +738,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
       renderQrRoute();
       await vi.waitFor(() => {
         expect(
-          screen.getByRole('heading', { level: 1, name: /Pembayaran pesanan/i }),
+          screen.getByRole('heading', { level: 1, name: /Order payment/i }),
         ).toBeInTheDocument();
       });
       await vi.waitFor(() => {
@@ -759,7 +760,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
       });
       await vi.waitFor(() => {
         expect(
-          screen.getByRole('heading', { level: 1, name: /Status pesanan/i }),
+          screen.getByRole('heading', { level: 1, name: /Order status/i }),
         ).toBeInTheDocument();
       });
     } finally {
@@ -873,7 +874,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
 
     renderQrRoute();
     expect(
-      await screen.findByRole('heading', { level: 1, name: /Pembayaran pesanan/i }),
+      await screen.findByRole('heading', { level: 1, name: /Order payment/i }),
     ).toBeInTheDocument();
     await waitFor(() => {
       expect(FakeEventSource.instances.length).toBeGreaterThan(0);
@@ -891,9 +892,9 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     });
 
     // Complete demo payment while the delayed /track is still in flight
-    await user.click(screen.getByRole('button', { name: /Simulasi bayar \(Demo\)/i }));
+    await user.click(screen.getByRole('button', { name: /Simulate payment \(demo\)/i }));
     expect(
-      await screen.findByRole('heading', { level: 1, name: /Status pesanan/i }),
+      await screen.findByRole('heading', { level: 1, name: /Order status/i }),
     ).toBeInTheDocument();
 
     // Resolve stale /track with AWAITING_PAYMENT -> must be ignored
@@ -909,28 +910,28 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/Pesanan diterima/i);
+      expect(screen.getByRole('status')).toHaveTextContent(/Order received/i);
     });
     expect(
-      screen.getByRole('heading', { level: 1, name: /Status pesanan/i }),
+      screen.getByRole('heading', { level: 1, name: /Order status/i }),
     ).toBeInTheDocument();
 
     // Receipt metadata updates synchronously on demo pay
-    await user.click(screen.getByRole('button', { name: /Lihat e-struk/i }));
+    await user.click(screen.getByRole('button', { name: /View e-receipt/i }));
     const receiptDialog = await screen.findByRole('dialog');
-    expect(within(receiptDialog).getByText('QRIS Meja')).toBeInTheDocument();
-    expect(within(receiptDialog).getByText('Waktu lunas')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('Table QRIS')).toBeInTheDocument();
+    expect(within(receiptDialog).getByText('Paid at')).toBeInTheDocument();
     await user.keyboard('{Escape}');
 
     // Navigate to menu and verify zoom-safe header, 13px badge, and right-edge fade cue
-    await user.click(screen.getByRole('button', { name: /Pesan tambahan/i }));
+    await user.click(screen.getByRole('button', { name: /Order more/i }));
     const heading = await screen.findByRole('heading', {
       level: 1,
       name: /Kopi Senja Kemang/i,
     });
     expect(heading.className).not.toContain('truncate');
-    expect(screen.getByText('Paket').className).toContain('text-[0.8125rem]');
-    const tablistParent = screen.getByRole('tablist', { name: 'Kategori menu' }).parentElement;
+    expect(screen.getByText('Combo').className).toContain('text-[0.8125rem]');
+    const tablistParent = screen.getByRole('tablist', { name: 'Menu categories' }).parentElement;
     expect(tablistParent?.innerHTML).toContain('bg-gradient-to-l');
     expect(tablistParent?.innerHTML).toContain('w-6');
   });

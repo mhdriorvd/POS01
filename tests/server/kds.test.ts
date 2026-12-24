@@ -110,7 +110,7 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
   it('keeps Combo order IN_PROGRESS until both BAR and KITCHEN tickets are READY, and supports Undo', () => {
     const { db, outletId, ownerId } = setupEnv();
 
-    const cat = createCategory(db, outletId, { name: 'Paket', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1 });
     const bar = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Kopi',
@@ -406,7 +406,7 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
           isMultiSelect: false,
           variants: [
             { name: 'Es', priceDeltaRp: 0, isDefault: true },
-            { name: 'Less Ice', priceDeltaRp: 0 },
+            { name: 'Less ice', priceDeltaRp: 0 },
           ],
         },
         {
@@ -455,7 +455,7 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
       )
       .all(kopi.id) as Array<{ id: string; name: string }>;
     const esId = kopiVariants.find((v) => v.name === 'Es')!.id;
-    const lessIceId = kopiVariants.find((v) => v.name === 'Less Ice')!.id;
+    const lessIceId = kopiVariants.find((v) => v.name === 'Less ice')!.id;
     const oatMilkId = kopiVariants.find((v) => v.name === 'Oat Milk')!.id;
 
     // Order 1: Dine-in with table, Paket Hemat + variants + notes
@@ -548,14 +548,14 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
       name: 'Kopi Susu',
       qty: 1,
       comboTag: 'Paket Hemat',
-      variants: ['Less Ice', 'Oat Milk'],
-      variantsText: 'Less Ice, Oat Milk',
+      variants: ['Less ice', 'Oat Milk'],
+      variantsText: 'Less ice, Oat Milk',
       note: '',
     });
 
     const takeawayBarView = barOnly[1]!;
-    expect(takeawayBarView.locationLabel).toBe('Bungkus - Budi');
-    expect(takeawayBarView.items[0]?.comboTag).toBe('Paket Sarapan');
+    expect(takeawayBarView.locationLabel).toBe('Takeaway - Budi');
+    expect(takeawayBarView.items[0]?.comboTag).toBe('Combo Sarapan');
 
     const deliveryKitView = kitchenOnly.find((t) => t.id === deliveryKitId)!;
     expect(deliveryKitView.locationLabel).toBe('GoFood #GF-882');
@@ -567,10 +567,10 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
     });
 
     const courierKitView = kitchenOnly.find((t) => t.id === courierKitId)!;
-    expect(courierKitView.locationLabel).toBe('Kurir Kafe');
+    expect(courierKitView.locationLabel).toBe('Cafe courier');
 
     const plainTakeawayView = kitchenOnly.find((t) => t.id === plainTakeawayKitId)!;
-    expect(plainTakeawayView.locationLabel).toBe('Bungkus');
+    expect(plainTakeawayView.locationLabel).toBe('Takeaway');
 
     // READY queue sorted newest ready_at first
     advanceKdsTicket(db, hub, outletId, dineInKitId, 'READY');
@@ -674,7 +674,7 @@ describe('/api/kds HTTP routes, RBAC, SLA config, and outlet isolation', () => {
       kdsSlaCriticalMin: 12,
     });
 
-    const cat = createCategory(env.db, env.outletId, { name: 'Paket', sortOrder: 1 });
+    const cat = createCategory(env.db, env.outletId, { name: 'Combo', sortOrder: 1 });
     const bar = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Teh Tarik',
@@ -846,10 +846,10 @@ describe('/api/kds HTTP routes, RBAC, SLA config, and outlet isolation', () => {
     const activeList = listKdsTickets(env.db, env.outletId, { status: 'ACTIVE' });
     expect(
       activeList.find((t) => t.id === dineInFallback.kdsTickets[0]!.id)?.locationLabel,
-    ).toBe('Makan di Tempat');
+    ).toBe('Dine in');
     expect(
       activeList.find((t) => t.id === takeawayQueue.kdsTickets[0]!.id)?.locationLabel,
-    ).toBe('Bungkus - Antrean Q-07');
+    ).toBe('Takeaway - queue Q-07');
 
     env.db.close();
   });

@@ -1,15 +1,46 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { SignIn, WarningCircle } from '@phosphor-icons/react';
+import { SignIn, Storefront, WarningCircle } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/Button';
 import { LabeledInput } from '../../components/ui/LabeledInput';
-import { ApiError, authApi, type PublicUserDto } from '../../lib/api';
+import { ApiError, authApi, type LoginBrandingDto, type PublicUserDto } from '../../lib/api';
+import { useLoginBranding } from './loginBranding';
 
 export interface LoginPageProps {
   onLoginSuccess: (user: PublicUserDto) => void;
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function OutletMark({ branding }: { branding: LoginBrandingDto | null }) {
+  const [logoFailed, setLogoFailed] = useState(false);
+  const logoUrl = branding?.logoUrl ?? null;
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [logoUrl]);
+
+  if (logoUrl && !logoFailed) {
+    return (
+      <img
+        src={logoUrl}
+        alt={`${branding?.name ?? 'Outlet'} logo`}
+        width={56}
+        height={56}
+        onError={() => setLogoFailed(true)}
+        className="h-14 w-14 shrink-0 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] object-contain p-1"
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]"
+    >
+      <Storefront size={28} weight="regular" />
+    </span>
+  );
+}
 
 export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const navigate = useNavigate();
@@ -20,9 +51,10 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [passwordError, setPasswordError] = useState('');
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const branding = useLoginBranding();
 
   useEffect(() => {
-    document.title = 'Masuk | POS01';
+    document.title = 'Sign in | POS01';
   }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -34,13 +66,13 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     let nextPasswordError = '';
 
     if (!trimmedEmail) {
-      nextEmailError = 'Email wajib diisi.';
+      nextEmailError = 'Enter your email.';
     } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
-      nextEmailError = 'Format email tidak valid.';
+      nextEmailError = "That email address isn't valid.";
     }
 
     if (!password) {
-      nextPasswordError = 'Kata sandi wajib diisi.';
+      nextPasswordError = 'Enter your password.';
     }
 
     setEmailError(nextEmailError);
@@ -70,7 +102,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       if (err instanceof ApiError) {
         setServerError(err.message);
       } else {
-        setServerError('Gagal masuk ke sistem. Periksa koneksi lalu coba lagi.');
+        setServerError("Couldn't sign in. Check your connection and try again.");
       }
     } finally {
       setSubmitting(false);
@@ -84,15 +116,23 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         tabIndex={-1}
         className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6 md:p-8"
       >
-        <div className="mb-6 space-y-1 border-b border-[var(--color-border-divider)] pb-5">
-          <p className="text-[0.8125rem] font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]">
-            [LOGO KAFE]
-          </p>
-          <h1 className="text-[1.375rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Masuk ke POS01
+        <div className="mb-6 border-b border-[var(--color-border-divider)] pb-5">
+          <div className="flex items-center gap-3">
+            <OutletMark branding={branding} />
+            <div className="min-w-0">
+              <p className="truncate text-[1.0625rem] font-bold leading-snug text-[var(--color-text-primary)]">
+                {branding?.name ?? 'POS01'}
+              </p>
+              <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                {branding ? 'POS01 point of sale' : 'Point of sale'}
+              </p>
+            </div>
+          </div>
+          <h1 className="mt-5 text-[1.375rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+            Sign in to your account
           </h1>
-          <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-            Gunakan email dan kata sandi akun pemilik untuk mengelola menu, stok, dan pengaturan outlet.
+          <p className="mt-1 text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
+            Use your account email and password. Owners go to the admin panel, staff go straight to the cashier screen.
           </p>
         </div>
 
@@ -112,7 +152,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             label="Email"
             type="email"
             autoComplete="email"
-            placeholder="nama@outlet.id"
+            placeholder="name@outlet.id"
             value={email}
             onChange={(event) => {
               setEmail(event.target.value);
@@ -124,10 +164,10 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
           <LabeledInput
             id="login-password"
-            label="Kata sandi"
+            label="Password"
             type="password"
             autoComplete="current-password"
-            placeholder="Masukkan kata sandi"
+            placeholder="Enter your password"
             value={password}
             onChange={(event) => {
               setPassword(event.target.value);
@@ -146,7 +186,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               disabled={submitting}
             >
               <SignIn size={20} weight="regular" aria-hidden="true" />
-              <span>{submitting ? 'Memproses masuk...' : 'Masuk ke sistem'}</span>
+              <span>{submitting ? 'Signing in...' : 'Sign in'}</span>
             </Button>
           </div>
         </form>

@@ -281,30 +281,30 @@ export function validateCouponForPos(
   nowMs = Date.now(),
 ): { ok: true; applied: AppliedPosCoupon } | { ok: false; error: string } {
   if (!coupon || !coupon.isActive) {
-    return { ok: false, error: 'Kode kupon tidak ditemukan atau tidak aktif.' };
+    return { ok: false, error: 'Coupon code not found or not active.' };
   }
   if (coupon.channelScope === 'QR') {
-    return { ok: false, error: 'Kupon ini hanya berlaku untuk pesanan QR meja.' };
+    return { ok: false, error: 'This coupon only works for table QR orders.' };
   }
   if (coupon.validFrom) {
     const startMs = parseCouponTimestamp(coupon.validFrom, false);
     if (Number.isFinite(startMs) && nowMs < startMs) {
-      return { ok: false, error: 'Kode kupon belum memasuki masa berlaku.' };
+      return { ok: false, error: "This coupon code isn't valid yet." };
     }
   }
   if (coupon.validUntil) {
     const endMs = parseCouponTimestamp(coupon.validUntil, true);
     if (Number.isFinite(endMs) && nowMs > endMs) {
-      return { ok: false, error: 'Kode kupon sudah kedaluwarsa.' };
+      return { ok: false, error: 'This coupon code has expired.' };
     }
   }
   if (coupon.quota !== null && coupon.usedCount >= coupon.quota) {
-    return { ok: false, error: 'Kuota kupon sudah habis.' };
+    return { ok: false, error: "This coupon's quota is used up." };
   }
   if (subtotalRp < coupon.minOrderAmount) {
     return {
       ok: false,
-      error: `Minimum belanja untuk kupon ini adalah ${formatRupiah(coupon.minOrderAmount)}.`,
+      error: `The minimum spend for this coupon is ${formatRupiah(coupon.minOrderAmount)}.`,
     };
   }
   return {

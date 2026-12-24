@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowsClockwise,
   CheckCircle,
@@ -15,6 +15,7 @@ import { Modal } from '../../components/ui/Modal';
 import { StateView } from '../../components/ui/StateView';
 import { ApiError, catalogApi, type TableDto } from '../../lib/api';
 import type { TableStatus } from '../../../shared/types';
+import { countLabel } from '../../lib/format';
 
 interface TableFormState {
   id: string | null;
@@ -69,12 +70,24 @@ export function TableQrPage() {
   const [qrLoading, setQrLoading] = useState(false);
   const [qrError, setQrError] = useState('');
 
-  // Regenerate confirmation
-  const [regenTarget, setRegenTarget] = useState<TableDto | null>(null);
+  // Regenerate QR token (inside the edit form, with an inline confirmation)
+  const [regenConfirmOpen, setRegenConfirmOpen] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const [regenError, setRegenError] = useState('');
+  const [regeneratedTable, setRegeneratedTable] = useState<TableDto | null>(null);
+  // The token section swaps its buttons, so focus is moved explicitly to the
+  // button that replaces the one just pressed (keyboard users would land on <body>).
+  const regenFocusIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    document.title = 'Meja & QR | POS01';
+    const id = regenFocusIdRef.current;
+    if (!id) return;
+    regenFocusIdRef.current = null;
+    document.getElementById(id)?.focus();
+  }, [regenConfirmOpen, regeneratedTable]);
+
+  useEffect(() => {
+    document.title = 'Tables & QR | POS01';
   }, []);
 
   const loadTables = useCallback(async () => {
@@ -84,7 +97,7 @@ export function TableQrPage() {
       const res = await catalogApi.listTables(true);
       setTables(res.tables);
     } catch (err) {
-      setError(getErrorMessage(err, 'Daftar meja gagal dimuat dari server.'));
+      setError(getErrorMessage(err, "Couldn't load the table list from the server."));
     } finally {
       setLoading(false);
     }
@@ -123,9 +136,20 @@ export function TableQrPage() {
     return tables.filter((table) => table.area.trim() === areaFilter);
   }, [tables, areaFilter]);
 
+  const editingTable = formState.id
+    ? tables.find((table) => table.id === formState.id) ?? null
+    : null;
+
+  function resetRegenState() {
+    setRegenConfirmOpen(false);
+    setRegenError('');
+    setRegeneratedTable(null);
+  }
+
   function openCreateModal() {
     setFormState(EMPTY_TABLE_FORM);
     setFormError('');
+    resetRegenState();
     setFormOpen(true);
   }
 
@@ -140,6 +164,7 @@ export function TableQrPage() {
       isActive: table.isActive,
     });
     setFormError('');
+    resetRegenState();
     setFormOpen(true);
   }
 
@@ -152,10 +177,10 @@ export function TableQrPage() {
     const area = formState.area.trim();
     const capacity = Number(formState.capacity);
 
-    if (!code) return setFormError('Kode meja wajib diisi.');
-    if (!label) return setFormError('Label meja wajib diisi.');
+    if (!code) return setFormError('Enter a table code.');
+    if (!label) return setFormError('Enter a table label.');
     if (!Number.isInteger(capacity) || capacity <= 0) {
-      return setFormError('Kapasitas meja harus berupa bilangan bulat lebih dari 0.');
+      return setFormError('Table capacity must be a whole number greater than 0.');
     }
 
     setSaving(true);
@@ -169,7 +194,7 @@ export function TableQrPage() {
           status: formState.status,
           isActive: formState.isActive,
         });
-        setBanner({ kind: 'success', text: `Meja "${label}" berhasil diperbarui.` });
+        setBanner({ kind: 'success', text: `Table "${label}" updated.` });
       } else {
         await catalogApi.createTable({
           area: area || 'Indoor',
@@ -178,12 +203,12 @@ export function TableQrPage() {
           capacity,
           isActive: formState.isActive,
         });
-        setBanner({ kind: 'success', text: `Meja "${label}" berhasil ditambahkan.` });
+        setBanner({ kind: 'success', text: `Table "${label}" added.` });
       }
       setFormOpen(false);
       await loadTables();
     } catch (err) {
-      setFormError(getErrorMessage(err, 'Gagal menyimpan data meja.'));
+      setFormError(getErrorMessage(err, "Couldn't save the table."));
     } finally {
       setSaving(false);
     }
@@ -199,7 +224,7 @@ export function TableQrPage() {
       const svg = await catalogApi.fetchTableQrSvg(table.id, origin);
       setQrSvgText(svg);
     } catch (err) {
-      setQrError(getErrorMessage(err, 'Gambar QR gagal dibuat dari server.'));
+      setQrError(getErrorMessage(err, "The server couldn't generate the QR image."));
     } finally {
       setQrLoading(false);
     }
@@ -221,7 +246,7 @@ export function TableQrPage() {
     if (!popup) {
       setBanner({
         kind: 'error',
-        text: 'Jendela cetak diblokir browser. Izinkan pop-up atau gunakan tombol Unduh SVG.',
+        text: 'The browser blocked the print window. Allow pop-ups or use Download SVG.',
       });
       return;
     }
@@ -229,10 +254,10 @@ export function TableQrPage() {
 
     const svgDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvgText)}`;
     const html = `<!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Stiker QR ${escapeHtml(qrTable.label)}</title>
+  <title>QR sticker ${escapeHtml(qrTable.label)}</title>
   <style>
     body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; margin: 0; padding: 32px; display: flex; justify-content: center; color: #1C1917; }
     .sticker { border: 2px solid #1C1917; border-radius: 16px; padding: 28px; text-align: center; width: 320px; }
@@ -246,9 +271,9 @@ export function TableQrPage() {
 <body>
   <div class="sticker">
     <p class="label">${escapeHtml(qrTable.label)}</p>
-    <p class="meta">Area: ${escapeHtml(qrTable.area || 'Utama')}</p>
-    <img src="${svgDataUri}" alt="Kode QR ${escapeHtml(qrTable.label)}" />
-    <p class="hint">Pindai untuk melihat menu dan memesan</p>
+    <p class="meta">Area: ${escapeHtml(qrTable.area || 'Main')}</p>
+    <img src="${svgDataUri}" alt="QR code for ${escapeHtml(qrTable.label)}" />
+    <p class="hint">Scan to see the menu and order</p>
     <p class="code">${escapeHtml(qrTable.code)}</p>
   </div>
   <script>window.onload = function() { window.print(); };</script>
@@ -260,26 +285,29 @@ export function TableQrPage() {
   }
 
   async function handleConfirmRegenerate() {
-    if (!regenTarget) return;
+    if (!formState.id) return;
     setRegenerating(true);
-    setBanner(null);
+    setRegenError('');
     try {
-      const res = await catalogApi.regenerateTableQr(regenTarget.id);
+      const res = await catalogApi.regenerateTableQr(formState.id);
       setBanner({
         kind: 'success',
-        text: `Token QR untuk ${res.table.label} berhasil diperbarui. Cetak ulang stiker lama.`,
+        text: `New QR token for ${res.table.label} is active. Print a new sticker.`,
       });
-      const updated = res.table;
-      setRegenTarget(null);
+      regenFocusIdRef.current = 'table-qr-regen-view';
+      setRegenConfirmOpen(false);
+      setRegeneratedTable(res.table);
       await loadTables();
-      if (qrTable && qrTable.id === updated.id) {
-        await openQrPreview(updated);
-      }
     } catch (err) {
-      setBanner({ kind: 'error', text: getErrorMessage(err, 'Gagal memperbarui token QR.') });
+      setRegenError(getErrorMessage(err, "Couldn't update the QR token."));
     } finally {
       setRegenerating(false);
     }
+  }
+
+  function closeFormModal() {
+    setFormOpen(false);
+    resetRegenState();
   }
 
   return (
@@ -287,15 +315,15 @@ export function TableQrPage() {
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div className="space-y-1">
           <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Meja & QR
+            Tables & QR
           </h1>
           <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-            Atur area dan kapasitas meja, pratinjau kode QR meja, unduh SVG, cetak stiker, dan rotasi token QR jika diperlukan.
+            Set table areas and capacity, preview table QR codes, download SVGs, print stickers, and rotate QR tokens when needed.
           </p>
         </div>
         <Button variant="primary" onClick={openCreateModal}>
           <Plus size={18} weight="regular" aria-hidden="true" />
-          <span>Tambah meja</span>
+          <span>Add table</span>
         </Button>
       </header>
 
@@ -320,33 +348,33 @@ export function TableQrPage() {
             onClick={() => setBanner(null)}
             className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.8125rem] font-semibold underline"
           >
-            Tutup
+            Close
           </button>
         </div>
       ) : null}
 
       {loading ? (
-        <StateView status="loading" title="Memuat daftar meja..." />
+        <StateView status="loading" title="Loading tables..." />
       ) : error ? (
         <StateView
           status="error"
-          title="Daftar meja gagal dimuat dari server."
+          title="Couldn't load the table list from the server."
           description={error}
-          actionLabel="Coba lagi"
+          actionLabel="Try again"
           onAction={() => void loadTables()}
         />
       ) : tables.length === 0 ? (
         <StateView
           status="empty"
-          title="Belum ada meja terdaftar."
-          description="Tambahkan meja pertama agar sistem dapat membuat stiker QR pemesanan pelanggan."
-          actionLabel="Tambah meja"
+          title="No tables yet."
+          description="Add your first table so the system can make QR stickers for customer orders."
+          actionLabel="Add table"
           onAction={openCreateModal}
         />
       ) : (
         <>
           {areas.length > 0 ? (
-            <div role="group" aria-label="Filter area meja" className="flex flex-wrap gap-2">
+            <div role="group" aria-label="Table area filter" className="flex flex-wrap gap-2">
               <button
                 type="button"
                 aria-pressed={areaFilter === 'ALL'}
@@ -358,7 +386,7 @@ export function TableQrPage() {
                     : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
                 ].join(' ')}
               >
-                Semua area
+                All areas
               </button>
               {areas.map((area) => (
                 <button
@@ -382,9 +410,9 @@ export function TableQrPage() {
           {filteredTables.length === 0 ? (
             <StateView
               status="empty"
-              title="Tidak ada meja pada area ini."
-              description="Pilih area lain atau tampilkan kembali semua area meja."
-              actionLabel="Tampilkan semua area"
+              title="No tables in this area."
+              description="Choose another area or show all areas again."
+              actionLabel="Show all areas"
               onAction={() => setAreaFilter('ALL')}
             />
           ) : (
@@ -392,12 +420,12 @@ export function TableQrPage() {
               <table className="w-full min-w-[720px] border-collapse text-left text-[0.875rem]">
                 <thead>
                   <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                    <th className="px-4 py-3">Meja</th>
+                    <th className="px-4 py-3">Table</th>
                     <th className="px-4 py-3">Area</th>
-                    <th className="px-4 py-3 text-right">Kapasitas</th>
+                    <th className="px-4 py-3 text-right">Capacity</th>
                     <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Token QR</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
+                    <th className="px-4 py-3">QR token</th>
+                    <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border-divider)]">
@@ -410,21 +438,21 @@ export function TableQrPage() {
                         </p>
                       </td>
                       <td className="px-4 py-3 text-[var(--color-text-secondary)]">
-                        {table.area || 'Utama'}
+                        {table.area || 'Main'}
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums">{table.capacity} kursi</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{countLabel(table.capacity, 'seat')}</td>
                       <td className="px-4 py-3">
                         {!table.isActive ? (
                           <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                            Nonaktif
+                            Inactive
                           </span>
                         ) : table.status === 'OCCUPIED' ? (
                           <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
-                            Terisi
+                            Occupied
                           </span>
                         ) : (
-                          <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-status-online-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
-                            Kosong
+                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                            Free
                           </span>
                         )}
                       </td>
@@ -435,19 +463,15 @@ export function TableQrPage() {
                         <div className="flex flex-wrap justify-end gap-2">
                           <Button variant="secondary" onClick={() => void openQrPreview(table)}>
                             <QrCode size={16} weight="regular" aria-hidden="true" />
-                            <span>Lihat QR</span>
-                          </Button>
-                          <Button variant="secondary" onClick={() => setRegenTarget(table)}>
-                            <ArrowsClockwise size={16} weight="regular" aria-hidden="true" />
-                            <span>Buat ulang token QR</span>
+                            <span>View QR</span>
                           </Button>
                           <Button
                             variant="secondary"
-                            aria-label={`Ubah ${table.label}`}
+                            aria-label={`Edit ${table.label}`}
                             onClick={() => openEditModal(table)}
                           >
                             <PencilSimple size={16} weight="regular" aria-hidden="true" />
-                            <span>Ubah</span>
+                            <span>Edit</span>
                           </Button>
                         </div>
                       </td>
@@ -463,15 +487,15 @@ export function TableQrPage() {
       {/* Modal Add/Edit Table */}
       <Modal
         open={formOpen}
-        title={formState.id ? 'Ubah Data Meja' : 'Tambah Meja Baru'}
-        onClose={() => setFormOpen(false)}
+        title={formState.id ? 'Edit table' : 'New table'}
+        onClose={closeFormModal}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setFormOpen(false)}>
-              Batal
+            <Button variant="secondary" onClick={closeFormModal}>
+              Cancel
             </Button>
             <Button type="submit" form="table-form" variant="primary" disabled={saving}>
-              <span>{saving ? 'Menyimpan...' : 'Simpan meja'}</span>
+              <span>{saving ? 'Saving...' : 'Save table'}</span>
             </Button>
           </>
         }
@@ -490,15 +514,15 @@ export function TableQrPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <LabeledInput
               id="table-code"
-              label="Kode meja"
-              placeholder="Misal: T01"
+              label="Table code"
+              placeholder="e.g. T01"
               value={formState.code}
               onChange={(event) => setFormState((prev) => ({ ...prev, code: event.target.value }))}
             />
             <LabeledInput
               id="table-label"
-              label="Label meja"
-              placeholder="Misal: Meja 01"
+              label="Table label"
+              placeholder="e.g. Table 01"
               value={formState.label}
               onChange={(event) => setFormState((prev) => ({ ...prev, label: event.target.value }))}
             />
@@ -508,13 +532,13 @@ export function TableQrPage() {
             <LabeledInput
               id="table-area"
               label="Area"
-              placeholder="Indoor, Outdoor, Lantai 2"
+              placeholder="Indoor, Outdoor, 2nd floor"
               value={formState.area}
               onChange={(event) => setFormState((prev) => ({ ...prev, area: event.target.value }))}
             />
             <LabeledInput
               id="table-capacity"
-              label="Kapasitas kursi"
+              label="Seats"
               type="number"
               step="1"
               min="1"
@@ -528,7 +552,7 @@ export function TableQrPage() {
           {formState.id ? (
             <div className="flex flex-col gap-1.5">
               <label htmlFor="table-status" className="text-[0.875rem] font-semibold">
-                Status meja
+                Table status
               </label>
               <select
                 id="table-status"
@@ -541,8 +565,8 @@ export function TableQrPage() {
                 }
                 className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem]"
               >
-                <option value="AVAILABLE">Kosong</option>
-                <option value="OCCUPIED">Terisi</option>
+                <option value="AVAILABLE">Free</option>
+                <option value="OCCUPIED">Occupied</option>
               </select>
             </div>
           ) : null}
@@ -556,15 +580,107 @@ export function TableQrPage() {
               }
               className="h-5 w-5 accent-[var(--color-nav-active)]"
             />
-            <span className="text-[0.875rem] font-medium">Aktif untuk pemesanan di kasir dan QR</span>
+            <span className="text-[0.875rem] font-medium">Available for cashier and QR orders</span>
           </label>
+
+          {editingTable ? (
+            <section
+              aria-labelledby="table-qr-token-heading"
+              className="space-y-3 border-t border-[var(--color-border-divider)] pt-4"
+            >
+              <div className="space-y-1">
+                <h3 id="table-qr-token-heading" className="text-[0.875rem] font-semibold">
+                  QR token
+                </h3>
+                <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                  Current token{' '}
+                  <span className="font-mono-code text-[var(--color-text-primary)]">
+                    {editingTable.qrToken.slice(0, 8)}...
+                  </span>
+                  . Regenerate it only if the old sticker is lost, damaged, or misused.
+                </p>
+              </div>
+
+              {regeneratedTable ? (
+                <div
+                  role="status"
+                  className="space-y-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] p-3"
+                >
+                  <p className="text-[0.875rem] text-[var(--color-text-primary)]">
+                    The new token is active. The old sticker no longer works, so print a new sticker for <strong>{regeneratedTable.label}</strong>.
+                  </p>
+                  <Button
+                    id="table-qr-regen-view"
+                    variant="secondary"
+                    onClick={() => {
+                      closeFormModal();
+                      void openQrPreview(regeneratedTable);
+                    }}
+                  >
+                    <QrCode size={16} weight="regular" aria-hidden="true" />
+                    <span>View new QR</span>
+                  </Button>
+                </div>
+              ) : regenConfirmOpen ? (
+                <div
+                  role="group"
+                  aria-labelledby="table-qr-regen-warning"
+                  className="space-y-3 rounded-[var(--radius-sm)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3"
+                >
+                  <p
+                    id="table-qr-regen-warning"
+                    className="text-[0.875rem] leading-relaxed text-[var(--color-destructive-text)]"
+                  >
+                    The old QR token for <strong>{editingTable.label}</strong> stops working right away. Customers who scan the old sticker can't order until the new sticker is up.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      id="table-qr-regen-cancel"
+                      variant="secondary"
+                      onClick={() => {
+                        regenFocusIdRef.current = 'table-qr-regen-trigger';
+                        setRegenConfirmOpen(false);
+                      }}
+                    >
+                      Keep current token
+                    </Button>
+                    <Button
+                      variant="danger"
+                      disabled={regenerating}
+                      onClick={() => void handleConfirmRegenerate()}
+                    >
+                      <span>{regenerating ? 'Regenerating...' : 'Yes, regenerate token'}</span>
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  id="table-qr-regen-trigger"
+                  variant="secondary"
+                  onClick={() => {
+                    regenFocusIdRef.current = 'table-qr-regen-cancel';
+                    setRegenConfirmOpen(true);
+                  }}
+                >
+                  <ArrowsClockwise size={16} weight="regular" aria-hidden="true" />
+                  <span>Regenerate QR token</span>
+                </Button>
+              )}
+
+              {regenError ? (
+                <p role="alert" className="text-[0.8125rem] font-medium text-[var(--color-destructive-text)]">
+                  {regenError}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
         </form>
       </Modal>
 
       {/* Modal QR Preview */}
       <Modal
         open={Boolean(qrTable)}
-        title={qrTable ? `QR ${qrTable.label}` : 'Pratinjau QR'}
+        title={qrTable ? `QR ${qrTable.label}` : 'QR preview'}
         onClose={() => {
           setQrTable(null);
           setQrSvgText('');
@@ -577,7 +693,7 @@ export function TableQrPage() {
               onClick={handleDownloadSvg}
             >
               <DownloadSimple size={18} weight="regular" aria-hidden="true" />
-              <span>Unduh SVG</span>
+              <span>Download SVG</span>
             </Button>
             <Button
               variant="primary"
@@ -585,19 +701,19 @@ export function TableQrPage() {
               onClick={handlePrintSticker}
             >
               <Printer size={18} weight="regular" aria-hidden="true" />
-              <span>Cetak stiker</span>
+              <span>Print sticker</span>
             </Button>
           </>
         }
       >
         {qrLoading ? (
-          <StateView status="loading" title="Membuat gambar kode QR..." />
+          <StateView status="loading" title="Generating the QR code..." />
         ) : qrError ? (
           <StateView
             status="error"
-            title="Kode QR gagal dimuat."
+            title="Couldn't load the QR code."
             description={qrError}
-            actionLabel="Coba lagi"
+            actionLabel="Try again"
             onAction={() => qrTable && void openQrPreview(qrTable)}
           />
         ) : qrTable && qrBlobUrl ? (
@@ -605,7 +721,7 @@ export function TableQrPage() {
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-white p-4">
               <img
                 src={qrBlobUrl}
-                alt={`Kode QR ${qrTable.label}`}
+                alt={`QR code for ${qrTable.label}`}
                 width={260}
                 height={260}
                 className="h-[260px] w-[260px] object-contain"
@@ -614,7 +730,7 @@ export function TableQrPage() {
             <div className="space-y-1">
               <p className="text-[1.125rem] font-bold">{qrTable.label}</p>
               <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                Area: {qrTable.area || 'Utama'} | Kode:{' '}
+                Area: {qrTable.area || 'Main'} | Code:{' '}
                 <span className="font-mono-code">{qrTable.code}</span>
               </p>
               <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
@@ -623,33 +739,6 @@ export function TableQrPage() {
             </div>
           </div>
         ) : null}
-      </Modal>
-
-      {/* Modal Confirm Regenerate QR */}
-      <Modal
-        open={Boolean(regenTarget)}
-        title="Buat ulang token QR?"
-        onClose={() => setRegenTarget(null)}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setRegenTarget(null)}>
-              Batal
-            </Button>
-            <Button
-              variant="danger"
-              disabled={regenerating}
-              onClick={() => void handleConfirmRegenerate()}
-            >
-              <span>{regenerating ? 'Memperbarui...' : 'Ya, buat ulang token'}</span>
-            </Button>
-          </>
-        }
-      >
-        <p className="text-[0.875rem] leading-relaxed text-[var(--color-text-primary)]">
-          Token QR lama untuk{' '}
-          <strong>{regenTarget?.label}</strong> akan langsung tidak berlaku setelah diperbarui.
-          Pastikan Anda mencetak dan menempelkan stiker QR yang baru pada meja terkait.
-        </p>
       </Modal>
     </div>
   );

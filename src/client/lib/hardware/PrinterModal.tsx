@@ -43,9 +43,9 @@ export interface PrinterModalProps {
 type StationTargetKey = 'receipt' | 'bar' | 'kitchen';
 
 const TARGET_TITLES: Record<StationTargetKey, string> = {
-  receipt: 'Printer Struk Kasir',
-  bar: 'Printer Bar Minuman',
-  kitchen: 'Printer Dapur Makanan',
+  receipt: 'Cashier receipt printer',
+  bar: 'Bar (drinks) printer',
+  kitchen: 'Kitchen (food) printer',
 };
 
 export function PrinterModal({
@@ -83,7 +83,7 @@ export function PrinterModal({
     if (!isNative) {
       setStatusMessage({
         kind: 'error',
-        text: 'Pemindaian printer Bluetooth hanya tersedia di aplikasi Android native.',
+        text: 'Bluetooth printer scanning is only available in the native Android app.',
       });
       return;
     }
@@ -96,8 +96,8 @@ export function PrinterModal({
         kind: 'ok',
         text:
           list.length > 0
-            ? `Ditemukan ${list.length} printer Bluetooth terpasang.`
-            : 'Belum ada printer Bluetooth yang di-pair di pengaturan Android.',
+            ? `Found ${list.length} paired Bluetooth printer${list.length === 1 ? '' : 's'}.`
+            : 'No Bluetooth printers are paired in Android settings yet.',
       });
     } catch (err) {
       setStatusMessage({
@@ -105,7 +105,7 @@ export function PrinterModal({
         text:
           err instanceof Error
             ? err.message
-            : 'Gagal membaca daftar printer Bluetooth terpasang.',
+            : "Couldn't read the list of paired Bluetooth printers.",
       });
     } finally {
       setScanning(false);
@@ -128,7 +128,7 @@ export function PrinterModal({
     if (!isNative) {
       setStatusMessage({
         kind: 'error',
-        text: 'Tes cetak Bluetooth memerlukan aplikasi Android native.',
+        text: 'Bluetooth test printing needs the native Android app.',
       });
       return;
     }
@@ -136,32 +136,32 @@ export function PrinterModal({
     if (!mac) {
       setStatusMessage({
         kind: 'error',
-        text: 'Isi atau pilih alamat MAC printer struk kasir terlebih dahulu.',
+        text: "Enter or choose the cashier receipt printer's MAC address first.",
       });
       return;
     }
     const bytes = buildCustomerReceiptEscPos(
       {
         outletName: outletName || 'POS01',
-        orderNumber: 'TES-CETAK',
+        orderNumber: 'TEST-PRINT',
         timestampLabel: new Date().toLocaleString('id-ID'),
-        items: [{ name: 'Tes Printer Thermal', qty: 1, lineTotalRp: 0 }],
+        items: [{ name: 'Thermal printer test', qty: 1, lineTotalRp: 0 }],
         subtotalRp: 0,
         totalRp: 0,
-        payments: [{ label: 'Tes', amountRp: 0 }],
-        footerText: `Lebar kertas ${draft.paperWidth}mm OK`,
+        payments: [{ label: 'Test', amountRp: 0 }],
+        footerText: `Paper width ${draft.paperWidth}mm OK`,
       },
       draft.paperWidth,
     );
     await printQueue.enqueue({
-      label: 'Tes cetak kasir',
+      label: 'Cashier test print',
       macAddress: mac,
       base64Bytes: uint8ToBase64(bytes),
       target: 'TEST',
     });
     setStatusMessage({
       kind: 'ok',
-      text: 'Perintah tes cetak dikirim ke antrean printer.',
+      text: 'Test print sent to the printer queue.',
     });
   };
 
@@ -174,13 +174,13 @@ export function PrinterModal({
         await bridge.enableKioskMode();
         setStatusMessage({
           kind: 'ok',
-          text: 'Mode kios layar penuh diaktifkan.',
+          text: 'Full-screen kiosk mode is on.',
         });
       } else {
         await bridge.disableKioskMode();
         setStatusMessage({
           kind: 'ok',
-          text: 'Mode kios dinonaktifkan.',
+          text: 'Kiosk mode is off.',
         });
       }
     } catch (err) {
@@ -189,7 +189,7 @@ export function PrinterModal({
         text:
           err instanceof Error
             ? err.message
-            : 'Gagal mengubah status mode kios Android.',
+            : "Couldn't change Android kiosk mode.",
       });
     } finally {
       setKioskBusy(false);
@@ -200,7 +200,7 @@ export function PrinterModal({
     onSaveConfig(draft);
     setStatusMessage({
       kind: 'ok',
-      text: 'Pengaturan printer perangkat ini tersimpan.',
+      text: 'Printer settings for this device are saved.',
     });
   };
 
@@ -230,7 +230,7 @@ export function PrinterModal({
               }
               className="h-5 w-5 accent-[var(--color-accent-pay)]"
             />
-            <span>Aktif</span>
+            <span>Enabled</span>
           </label>
         </div>
 
@@ -240,7 +240,7 @@ export function PrinterModal({
               htmlFor={`printer-select-${key}`}
               className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]"
             >
-              Pilih printer terpasang
+              Choose a paired printer
             </label>
             <select
               id={`printer-select-${key}`}
@@ -256,7 +256,7 @@ export function PrinterModal({
               }}
               className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-medium text-[var(--color-text-primary)]"
             >
-              <option value="">Pilih dari daftar Bluetooth</option>
+              <option value="">Choose from the Bluetooth list</option>
               {pairedPrinters.map((p) => (
                 <option key={p.macAddress} value={p.macAddress}>
                   {p.name} ({p.macAddress})
@@ -269,7 +269,7 @@ export function PrinterModal({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <LabeledInput
             id={`printer-name-${key}`}
-            label="Nama printer"
+            label="Printer name"
             value={endpoint.name}
             onChange={(event) =>
               setDraft((prev) => ({
@@ -277,11 +277,11 @@ export function PrinterModal({
                 [key]: { ...prev[key], name: event.target.value },
               }))
             }
-            placeholder="Contoh: RPP02N Kasir"
+            placeholder="Example: RPP02N Cashier"
           />
           <LabeledInput
             id={`printer-mac-${key}`}
-            label="Alamat MAC Bluetooth"
+            label="Bluetooth MAC address"
             value={endpoint.macAddress}
             onChange={(event) =>
               setDraft((prev) => ({
@@ -296,13 +296,13 @@ export function PrinterModal({
         {isStation ? (
           <div className="flex flex-col gap-1.5">
             <span className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-              Mode kirim tiket
+              Ticket routing
             </span>
             <div className="flex flex-wrap gap-2">
               {(['POS', 'KDS'] as const).map((mode) => {
                 const active = relayMode === mode;
                 const label =
-                  mode === 'POS' ? 'Dari Kasir (POS)' : 'Relay Tablet KDS';
+                  mode === 'POS' ? 'From the cashier (POS)' : 'KDS tablet relay';
                 return (
                   <button
                     key={mode}
@@ -326,7 +326,7 @@ export function PrinterModal({
               })}
             </div>
             <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-              Gunakan Relay Tablet KDS jika jarak printer lebih dari 10 meter dari kasir.
+              Use the KDS tablet relay when the printer is more than 10 meters from the cashier.
             </p>
           </div>
         ) : null}
@@ -337,22 +337,22 @@ export function PrinterModal({
   return (
     <Modal
       open={open}
-      title="Pengaturan printer Bluetooth"
+      title="Bluetooth printer settings"
       onClose={onClose}
       maxWidthClass="max-w-2xl"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
-            Tutup
+            Close
           </Button>
           {stationsOnly ? null : (
             <Button variant="secondary" onClick={() => void handleTestPrint()}>
               <Printer size={18} weight="regular" aria-hidden="true" />
-              <span>Tes cetak kasir</span>
+              <span>Test cashier printer</span>
             </Button>
           )}
           <Button variant="primary" onClick={handleSave}>
-            Simpan pengaturan
+            Save settings
           </Button>
         </>
       }
@@ -370,9 +370,7 @@ export function PrinterModal({
               className="mt-0.5 shrink-0"
             />
             <span>
-              Browser desktop tidak terhubung ke jembatan Bluetooth Android native.
-              Pengaturan tetap dapat disimpan, dan cetak ulang struk dari modal transaksi
-              menggunakan pratinjau browser manual.
+              This desktop browser isn't connected to the native Android Bluetooth bridge. You can still save settings, and receipt reprints from the transaction dialog use the browser's print preview.
             </span>
           </div>
         ) : null}
@@ -398,7 +396,7 @@ export function PrinterModal({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4">
           <div className="space-y-1">
             <p className="text-[0.875rem] font-bold text-[var(--color-text-primary)]">
-              Lebar kertas thermal
+              Thermal paper width
             </p>
             <div className="flex gap-2">
               {([58, 80] as PaperWidthMm[]).map((width) => {
@@ -428,15 +426,13 @@ export function PrinterModal({
             onClick={() => void handleScanPaired()}
           >
             <Bluetooth size={18} weight="regular" aria-hidden="true" />
-            <span>{scanning ? 'Memindai...' : 'Cari printer terpasang'}</span>
+            <span>{scanning ? 'Scanning...' : 'Find paired printers'}</span>
           </Button>
         </div>
 
         {stationsOnly ? (
           <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-            Tablet KDS ini hanya mencetak tiket Bar dan Dapur. Pilih printer yang dekat dengan
-            tablet ini, lalu pilih Relay Tablet KDS. Atur stasiun yang sama ke Relay Tablet KDS
-            juga di tablet kasir agar tiket tidak tercetak dua kali.
+            This KDS tablet prints only bar and kitchen tickets. Choose the printer closest to this tablet, then choose KDS tablet relay. Set the same station to KDS tablet relay on the cashier tablet too, so tickets don't print twice.
           </p>
         ) : (
           renderEndpointSection('receipt')
@@ -448,11 +444,11 @@ export function PrinterModal({
           <div className="flex items-center gap-2">
             <ShieldCheck size={20} weight="regular" aria-hidden="true" />
             <h3 className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
-              Mode kios tablet Android
+              Android tablet kiosk mode
             </h3>
           </div>
           <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-            Mengunci layar ke aplikasi POS01 dan menyembunyikan bilah navigasi Android.
+            Locks the screen to POS01 and hides the Android navigation bar.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -460,14 +456,14 @@ export function PrinterModal({
               disabled={!isNative || kioskBusy}
               onClick={() => void handleKioskAction(true)}
             >
-              Aktifkan mode kios
+              Turn on kiosk mode
             </Button>
             <Button
               variant="secondary"
               disabled={!isNative || kioskBusy}
               onClick={() => void handleKioskAction(false)}
             >
-              Matikan mode kios
+              Turn off kiosk mode
             </Button>
           </div>
         </section>
@@ -475,7 +471,7 @@ export function PrinterModal({
         {failedJobs.length > 0 ? (
           <section className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-4">
             <h3 className="text-[0.9375rem] font-bold text-[var(--color-destructive-text)]">
-              Antrean cetak gagal ({failedJobs.length})
+              Failed print jobs ({failedJobs.length})
             </h3>
             <ul className="space-y-2">
               {failedJobs.map((job) => (
@@ -494,11 +490,11 @@ export function PrinterModal({
                   <div className="flex shrink-0 items-center gap-2">
                     <Button variant="danger" onClick={() => onRetryJob(job.jobId)}>
                       <ArrowsClockwise size={16} weight="bold" aria-hidden="true" />
-                      <span>Coba cetak ulang</span>
+                      <span>Retry print</span>
                     </Button>
                     <button
                       type="button"
-                      aria-label={`Hapus antrean gagal ${job.label}`}
+                      aria-label={`Remove failed print job ${job.label}`}
                       onClick={() => onDismissJob(job.jobId)}
                       className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                     >

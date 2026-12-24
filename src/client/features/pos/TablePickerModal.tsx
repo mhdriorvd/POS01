@@ -4,6 +4,7 @@ import type { TableDto } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { StateView } from '../../components/ui/StateView';
+import { countLabel } from '../../lib/format';
 
 export interface TablePickerModalProps {
   open: boolean;
@@ -24,7 +25,7 @@ export function TablePickerModal({
     const active = tables.filter((table) => table.isActive);
     const map = new Map<string, TableDto[]>();
     for (const table of active) {
-      const areaName = table.area.trim() || 'Utama';
+      const areaName = table.area.trim() || 'Main';
       const list = map.get(areaName) ?? [];
       list.push(table);
       map.set(areaName, list);
@@ -44,18 +45,18 @@ export function TablePickerModal({
   return (
     <Modal
       open={open}
-      title="Pilih meja"
+      title="Choose table"
       onClose={onClose}
       maxWidthClass="max-w-2xl"
       footer={
         <>
           {selectedTable ? (
             <Button variant="secondary" onClick={() => onSelect(null)}>
-              Lepas meja
+              Release table
             </Button>
           ) : null}
           <Button variant="secondary" onClick={onClose}>
-            Tutup
+            Close
           </Button>
         </>
       }
@@ -63,23 +64,23 @@ export function TablePickerModal({
       {groupedAreas.length === 0 ? (
         <StateView
           status="empty"
-          title="Belum ada meja aktif."
-          description="Tambahkan meja di menu Meja & QR pada Admin untuk mulai memilih meja."
+          title="No active tables yet."
+          description="Add tables under Tables & QR in Admin to start choosing tables."
         />
       ) : (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-3 text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <Armchair size={16} weight="regular" aria-hidden="true" />
-              <span>Kosong</span>
+              <span>Free</span>
             </span>
             <span className="inline-flex items-center gap-1.5 text-[var(--color-warning-text)]">
               <Users size={16} weight="fill" aria-hidden="true" />
-              <span>Terisi</span>
+              <span>Occupied</span>
             </span>
             <span className="inline-flex items-center gap-1.5 text-[var(--color-status-online-text)]">
               <CheckCircle size={16} weight="fill" aria-hidden="true" />
-              <span>Dipilih</span>
+              <span>Selected</span>
             </span>
           </div>
 
@@ -129,22 +130,22 @@ export function TablePickerModal({
                           {isSelected ? (
                             <>
                               <CheckCircle size={15} weight="fill" aria-hidden="true" />
-                              <span>Dipilih</span>
+                              <span>Selected</span>
                             </>
                           ) : isOccupied ? (
                             <>
                               <Users size={15} weight="fill" aria-hidden="true" />
-                              <span>Terisi</span>
+                              <span>Occupied</span>
                             </>
                           ) : (
                             <>
                               <Armchair size={15} weight="regular" aria-hidden="true" />
-                              <span>Kosong</span>
+                              <span>Free</span>
                             </>
                           )}
                         </span>
                         <span className="font-normal text-[var(--color-text-secondary)]">
-                          {table.capacity} kursi
+                          {countLabel(table.capacity, 'seat')}
                         </span>
                       </div>
                     </button>

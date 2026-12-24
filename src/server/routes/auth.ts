@@ -16,6 +16,7 @@ import {
 import {
   AuthError,
   createStaffUser,
+  getLoginBranding,
   getUserById,
   listUsers,
   loginWithEmailPassword,
@@ -31,18 +32,18 @@ const roleSchema = z.enum(['OWNER', 'CASHIER', 'BARISTA', 'KITCHEN']);
 
 const pinSchema = z
   .string()
-  .regex(/^\d{4,8}$/, 'PIN harus berupa 4 sampai 8 digit angka.');
+  .regex(/^\d{4,8}$/, 'The PIN must be 4 to 8 digits.');
 
 const loginSchema = z.object({
   email: z
     .string()
     .trim()
-    .email('Format email tidak valid.')
+    .email("That email address isn't valid.")
     .max(255, 'Email terlalu panjang.'),
   password: z
     .string()
-    .min(1, 'Kata sandi wajib diisi.')
-    .max(128, 'Kata sandi terlalu panjang.'),
+    .min(1, 'Enter your password.')
+    .max(128, 'The password is too long.'),
 });
 
 const pinActionSchema = z.object({
@@ -53,19 +54,19 @@ const createUserSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(1, 'Nama wajib diisi.')
-    .max(120, 'Nama maksimal 120 karakter.'),
+    .min(1, 'Enter a name.')
+    .max(120, 'The name can be at most 120 characters.'),
   email: z
     .string()
     .trim()
-    .email('Format email tidak valid.')
+    .email("That email address isn't valid.")
     .max(255, 'Email terlalu panjang.')
     .optional()
     .nullable(),
   password: z
     .string()
-    .min(6, 'Kata sandi minimal 6 karakter.')
-    .max(128, 'Kata sandi terlalu panjang.')
+    .min(6, 'The password needs at least 6 characters.')
+    .max(128, 'The password is too long.')
     .optional()
     .nullable(),
   role: roleSchema,
@@ -77,20 +78,20 @@ const updateUserSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(1, 'Nama wajib diisi.')
-    .max(120, 'Nama maksimal 120 karakter.')
+    .min(1, 'Enter a name.')
+    .max(120, 'The name can be at most 120 characters.')
     .optional(),
   email: z
     .string()
     .trim()
-    .email('Format email tidak valid.')
+    .email("That email address isn't valid.")
     .max(255, 'Email terlalu panjang.')
     .optional()
     .nullable(),
   password: z
     .string()
-    .min(6, 'Kata sandi minimal 6 karakter.')
-    .max(128, 'Kata sandi terlalu panjang.')
+    .min(6, 'The password needs at least 6 characters.')
+    .max(128, 'The password is too long.')
     .optional()
     .nullable(),
   role: roleSchema.optional(),
@@ -108,7 +109,7 @@ async function readJsonBody(
     return {
       ok: false,
       response: c.json(
-        { error: 'Format JSON tidak valid.', code: 'INVALID_JSON' },
+        { error: 'Invalid JSON format.', code: 'INVALID_JSON' },
         400,
       ),
     };
@@ -155,7 +156,7 @@ export function createAuthRoutes(
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Data login tidak valid.',
+          error: parsed.error.issues[0]?.message ?? 'Invalid login data.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -201,12 +202,17 @@ export function createAuthRoutes(
     return c.json({ ok: true }, 200);
   });
 
+  router.get('/branding', (c) => {
+    c.header('Cache-Control', 'no-cache');
+    return c.json({ branding: getLoginBranding(c.get('db')) }, 200);
+  });
+
   router.get('/me', requireAuth(), (c) => {
     const currentUser = c.get('user');
     const user = getUserById(c.get('db'), currentUser.outletId, currentUser.id);
     if (!user) {
       return c.json(
-        { error: 'Akun tidak ditemukan.', code: 'UNAUTHORIZED' },
+        { error: 'Account not found.', code: 'UNAUTHORIZED' },
         401,
       );
     }
@@ -223,7 +229,7 @@ export function createAuthRoutes(
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Format PIN tidak valid.',
+          error: parsed.error.issues[0]?.message ?? 'Invalid PIN format.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -268,7 +274,7 @@ export function createAuthRoutes(
       return c.json(
         {
           valid: false,
-          error: parsed.error.issues[0]?.message ?? 'Format PIN tidak valid.',
+          error: parsed.error.issues[0]?.message ?? 'Invalid PIN format.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -295,7 +301,7 @@ export function createAuthRoutes(
         {
           valid: false,
           code: 'INVALID_OWNER_PIN',
-          error: 'PIN Pemilik tidak valid.',
+          error: 'Invalid owner PIN.',
         },
         401,
       );
@@ -320,7 +326,7 @@ export function createAuthRoutes(
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Data staf tidak valid.',
+          error: parsed.error.issues[0]?.message ?? 'Invalid staff data.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -350,7 +356,7 @@ export function createAuthRoutes(
     if (!parsed.success) {
       return c.json(
         {
-          error: parsed.error.issues[0]?.message ?? 'Data staf tidak valid.',
+          error: parsed.error.issues[0]?.message ?? 'Invalid staff data.',
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -366,7 +372,7 @@ export function createAuthRoutes(
       parsed.data.is_active === undefined
     ) {
       return c.json(
-        { error: 'Tidak ada data yang diubah.', code: 'EMPTY_UPDATE' },
+        { error: 'Nothing was changed.', code: 'EMPTY_UPDATE' },
         400,
       );
     }

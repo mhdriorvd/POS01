@@ -21,13 +21,13 @@ import {
   type QrQueuePendingOrderDto,
   type StockShortageItemDto,
 } from '../../lib/api';
-import { formatRupiah } from '../../lib/format';
+import { formatRupiah, countLabel } from '../../lib/format';
 import { PosDrawer } from './PosDrawer';
 
 const REJECT_PRESETS = [
-  'Pembayaran belum masuk',
-  'Stok mendadak habis',
-  'Permintaan tamu',
+  'Payment not received',
+  'Ran out of stock',
+  'Guest request',
 ] as const;
 
 const PROOF_DATA_IMAGE_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i;
@@ -91,26 +91,26 @@ function extractStockShortages(err: ApiError): StockShortageItemDto[] {
 }
 
 const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  DRAFT: 'Draf',
-  AWAITING_PAYMENT: 'Menunggu bayar',
-  AWAITING_VERIFICATION: 'Menunggu verifikasi',
-  PAID: 'Lunas',
-  IN_PROGRESS: 'Sedang dibuat',
-  READY: 'Siap antar',
-  COMPLETED: 'Selesai',
-  CANCELLED: 'Dibatalkan',
-  VOIDED: 'Dibatalkan',
-  REFUNDED: 'Refund',
+  DRAFT: 'Draft',
+  AWAITING_PAYMENT: 'Awaiting payment',
+  AWAITING_VERIFICATION: 'Awaiting verification',
+  PAID: 'Paid',
+  IN_PROGRESS: 'Being made',
+  READY: 'Ready to serve',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+  VOIDED: 'Cancelled',
+  REFUNDED: 'Refunded',
 };
 
 const KDS_STATUS_LABELS: Record<KdsStatus, string> = {
-  QUEUED: 'Antre',
-  PREPARING: 'Dibuat',
-  READY: 'Siap',
+  QUEUED: 'Queued',
+  PREPARING: 'Making',
+  READY: 'Ready',
 };
 
 function stationLabel(station: 'BAR' | 'KITCHEN'): string {
-  return station === 'BAR' ? 'Bar Minuman' : 'Dapur Makanan';
+  return station === 'BAR' ? 'Bar (drinks)' : 'Kitchen (food)';
 }
 
 type DrawerTab = 'pending' | 'tables';
@@ -247,7 +247,7 @@ export function QrQueueDrawer({
         setActionError(
           err instanceof Error
             ? err.message
-            : 'Gagal mengonfirmasi pesanan QR. Silakan coba lagi.',
+            : "Couldn't confirm the QR order. Please try again.",
         );
       }
     } finally {
@@ -261,7 +261,7 @@ export function QrQueueDrawer({
     const finalReason =
       selectedPreset === 'OTHER' ? trimmedCustom : trimmedCustom || selectedPreset;
     if (!finalReason) {
-      setRejectError('Pilih alasan penolakan atau isi alasan khusus terlebih dahulu.');
+      setRejectError('Choose a rejection reason or write your own first.');
       return;
     }
 
@@ -276,7 +276,7 @@ export function QrQueueDrawer({
       setRejectError(
         err instanceof Error
           ? err.message
-          : 'Gagal menolak pesanan QR. Silakan coba lagi.',
+          : "Couldn't reject the QR order. Please try again.",
       );
     } finally {
       setBusyOrderId(null);
@@ -307,7 +307,7 @@ export function QrQueueDrawer({
         orderNumber: order.orderNumber,
         url: null,
         loading: false,
-        error: 'Bukti pembayaran belum tersedia untuk ditampilkan.',
+        error: "The payment proof isn't available yet.",
       });
       return;
     }
@@ -317,7 +317,7 @@ export function QrQueueDrawer({
         orderNumber: order.orderNumber,
         url: null,
         loading: false,
-        error: 'Memuat bukti pembayaran memerlukan koneksi online.',
+        error: 'Loading the payment proof needs an internet connection.',
       });
       return;
     }
@@ -340,7 +340,7 @@ export function QrQueueDrawer({
           orderNumber: order.orderNumber,
           url: null,
           loading: false,
-          error: 'Bukti pembayaran tidak ditemukan atau format gambar tidak valid.',
+          error: 'Payment proof not found or the image format is invalid.',
         });
         return;
       }
@@ -361,7 +361,7 @@ export function QrQueueDrawer({
         error:
           err instanceof Error
             ? err.message
-            : 'Gagal memuat bukti pembayaran. Silakan coba lagi.',
+            : "Couldn't load the payment proof. Please try again.",
       });
     }
   };
@@ -374,15 +374,15 @@ export function QrQueueDrawer({
       await onReleaseTable(tableId);
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : 'Gagal mengosongkan meja. Silakan coba lagi.',
+        err instanceof Error ? err.message : "Couldn't clear the table. Please try again.",
       );
     } finally {
       setBusyTableId(null);
     }
   };
 
-  const pendingTabLabel = `Menunggu verifikasi (${pendingOrders.length})`;
-  const tablesTabLabel = `Meja aktif (${occupiedTables.length})`;
+  const pendingTabLabel = `Awaiting verification (${pendingOrders.length})`;
+  const tablesTabLabel = `Occupied tables (${occupiedTables.length})`;
 
   const sortedPendingOrders = useMemo(() => pendingOrders, [pendingOrders]);
 
@@ -391,8 +391,8 @@ export function QrQueueDrawer({
       <PosDrawer
         open={open}
         side="right"
-        ariaLabel="Antrean QR Masuk"
-        closeAriaLabel="Tutup panel QR Masuk"
+        ariaLabel="Incoming QR queue"
+        closeAriaLabel="Close incoming QR panel"
         onClose={handleDrawerClose}
         triggerRef={triggerRef}
         widthClass="w-[460px] max-w-[94vw]"
@@ -400,14 +400,14 @@ export function QrQueueDrawer({
         headerContent={
           <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
             <h2 className="min-w-0 truncate text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-              Antrean QR Masuk
+              Incoming QR queue
             </h2>
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 aria-pressed={chimeMuted}
                 aria-label={
-                  chimeMuted ? 'Aktifkan bunyi notifikasi' : 'Bisukan bunyi notifikasi'
+                  chimeMuted ? 'Turn on notification sound' : 'Mute notification sound'
                 }
                 onClick={onToggleChime}
                 className={`pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] border ${
@@ -424,7 +424,7 @@ export function QrQueueDrawer({
               </button>
               <button
                 type="button"
-                aria-label="Muat ulang antrean QR"
+                aria-label="Reload QR queue"
                 disabled={!isOnline || loading}
                 onClick={onRefresh}
                 className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60"
@@ -443,8 +443,7 @@ export function QrQueueDrawer({
             >
               <Warning size={20} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <p>
-                Verifikasi pesanan QR dan pengosongan meja memerlukan koneksi online. Kasir manual
-                tetap berjalan normal.
+                Verifying QR orders and clearing tables need an internet connection. The cashier still works normally.
               </p>
             </div>
           ) : null}
@@ -466,7 +465,7 @@ export function QrQueueDrawer({
 
           <div
             role="tablist"
-            aria-label="Tampilan antrean QR"
+            aria-label="QR queue view"
             className="grid grid-cols-2 gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1"
           >
             <button
@@ -498,21 +497,21 @@ export function QrQueueDrawer({
           </div>
 
           {loading && pendingOrders.length === 0 && occupiedTables.length === 0 ? (
-            <StateView status="loading" title="Memuat antrean QR..." />
+            <StateView status="loading" title="Loading the QR queue..." />
           ) : error && pendingOrders.length === 0 && occupiedTables.length === 0 ? (
             <StateView
               status="error"
-              title="Antrean QR gagal dimuat."
+              title="Couldn't load the QR queue."
               description={error}
-              actionLabel={isOnline ? 'Coba lagi' : undefined}
+              actionLabel={isOnline ? 'Try again' : undefined}
               onAction={isOnline ? onRefresh : undefined}
             />
           ) : activeTab === 'pending' ? (
             sortedPendingOrders.length === 0 ? (
               <StateView
                 status="empty"
-                title="Belum ada pesanan QR yang menunggu verifikasi."
-                description="Pesanan baru dari QR meja pelanggan akan muncul di sini tanpa menghapus keranjang kasir."
+                title="No QR orders waiting for verification."
+                description="New orders from customers' table QR codes show up here without clearing the cashier's cart."
               />
             ) : (
               <div className="space-y-4">
@@ -539,7 +538,7 @@ export function QrQueueDrawer({
                             {order.orderNumber}
                           </p>
                           <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-                            {order.tableLabel ?? 'Meja QR'}
+                            {order.tableLabel ?? 'Table QR'}
                             {order.tableArea ? (
                               <span className="font-normal text-[var(--color-text-secondary)]">
                                 {' '}
@@ -549,7 +548,7 @@ export function QrQueueDrawer({
                           </p>
                           {order.customerName ? (
                             <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                              Tamu: {order.customerName}
+                              Guest: {order.customerName}
                             </p>
                           ) : null}
                         </div>
@@ -557,7 +556,7 @@ export function QrQueueDrawer({
                         <div className="flex flex-col items-end gap-1.5 text-right">
                           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-[0.8125rem] font-semibold text-[var(--color-text-primary)] tabular-nums">
                             <Clock size={14} weight="regular" aria-hidden="true" />
-                            <span>Menunggu {elapsedMin} mnt</span>
+                            <span>Waiting {elapsedMin} min</span>
                           </span>
                           {remainingMs !== null ? (
                             <span
@@ -572,10 +571,10 @@ export function QrQueueDrawer({
                               {isExpired ? (
                                 <>
                                   <Warning size={14} weight="fill" aria-hidden="true" />
-                                  <span>Waktu habis</span>
+                                  <span>Time is up</span>
                                 </>
                               ) : (
-                                <span>Batas bayar {formatCountdownMmSs(remainingMs)}</span>
+                                <span>Pay by {formatCountdownMmSs(remainingMs)}</span>
                               )}
                             </span>
                           ) : null}
@@ -613,7 +612,7 @@ export function QrQueueDrawer({
                               ) : null}
                               {item.notes ? (
                                 <p className="mt-1 inline-block rounded-[var(--radius-xs)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
-                                  Catatan: {item.notes}
+                                  Note: {item.notes}
                                 </p>
                               ) : null}
                             </li>
@@ -623,13 +622,13 @@ export function QrQueueDrawer({
 
                       {order.notes ? (
                         <div className="rounded-[var(--radius-sm)] bg-[var(--color-warning-bg)] px-3 py-2 text-[0.8125rem] font-medium text-[var(--color-warning-text)]">
-                          Catatan pesanan: {order.notes}
+                          Order note: {order.notes}
                         </div>
                       ) : null}
 
                       <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] bg-[var(--color-surface-receipt)] px-3 py-2.5 border border-[var(--color-border-divider)]">
                         <span className="text-[0.875rem] font-semibold text-[var(--color-text-secondary)]">
-                          Total transfer
+                          Transfer total
                         </span>
                         <span className="text-[1.125rem] font-extrabold text-[var(--color-text-primary)] tabular-nums">
                           {formatRupiah(order.totalRp)}
@@ -644,19 +643,19 @@ export function QrQueueDrawer({
                           onClick={() => void handleOpenProof(order)}
                         >
                           <ImageIcon size={18} weight="regular" aria-hidden="true" />
-                          <span>Lihat bukti bayar</span>
+                          <span>View payment proof</span>
                         </Button>
                       ) : null}
 
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Button
-                          variant="primary"
+                          variant="pay"
                           fullWidth
                           disabled={!isOnline || isBusy}
                           onClick={() => void handleConfirm(order, false)}
                         >
                           <CheckCircle size={18} weight="bold" aria-hidden="true" />
-                          <span>{isBusy ? 'Memproses...' : 'Konfirmasi lunas'}</span>
+                          <span>{isBusy ? 'Processing...' : 'Confirm paid'}</span>
                         </Button>
                         <Button
                           variant="danger"
@@ -664,7 +663,7 @@ export function QrQueueDrawer({
                           disabled={!isOnline || isBusy}
                           onClick={() => openRejectDialog(order.id, order.orderNumber)}
                         >
-                          <span>Tolak pesanan</span>
+                          <span>Reject order</span>
                         </Button>
                       </div>
                     </article>
@@ -675,8 +674,8 @@ export function QrQueueDrawer({
           ) : occupiedTables.length === 0 ? (
             <StateView
               status="empty"
-              title="Belum ada meja yang sedang terisi."
-              description="Meja yang memiliki pesanan aktif akan muncul di sini."
+              title="No tables are occupied."
+              description="Tables with active orders show up here."
             />
           ) : (
             <div className="space-y-4">
@@ -693,17 +692,17 @@ export function QrQueueDrawer({
                           {table.label}
                         </p>
                         <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                          {table.area} • Kapasitas {table.capacity} orang
+                          {table.area} • {countLabel(table.capacity, 'seat')}
                         </p>
                       </div>
                       <span className="rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
-                        Terisi
+                        Occupied
                       </span>
                     </div>
 
                     {table.orders.length === 0 ? (
                       <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                        Tidak ada pesanan aktif pada meja ini.
+                        No active orders on this table.
                       </p>
                     ) : (
                       <ul className="space-y-2.5">
@@ -718,7 +717,7 @@ export function QrQueueDrawer({
                                   {order.orderNumber}
                                 </span>
                                 <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
-                                  {order.source === 'QR' ? 'QR' : 'Kasir'}
+                                  {order.source === 'QR' ? 'QR' : 'Cashier'}
                                 </span>
                               </div>
                               <span className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
@@ -756,7 +755,7 @@ export function QrQueueDrawer({
                       disabled={!isOnline || isBusy}
                       onClick={() => void handleRelease(table.id)}
                     >
-                      <span>{isBusy ? 'Mengosongkan...' : 'Kosongkan meja'}</span>
+                      <span>{isBusy ? 'Clearing...' : 'Clear table'}</span>
                     </Button>
                   </article>
                 );
@@ -768,7 +767,7 @@ export function QrQueueDrawer({
 
       <Modal
         open={stockDepleted !== null}
-        title="Stok bahan tidak mencukupi"
+        title="Not enough ingredient stock"
         onClose={() => setStockDepleted(null)}
         maxWidthClass="max-w-md"
       >
@@ -777,9 +776,9 @@ export function QrQueueDrawer({
             <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]">
               <Warning size={20} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <p>
-                Pesanan{' '}
+                Order{' '}
                 <span className="font-mono-code font-bold">{stockDepleted.orderNumber}</span>{' '}
-                membutuhkan bahan yang stoknya habis setelah tamu membayar.
+                needs ingredients that ran out after the guest paid.
               </p>
             </div>
 
@@ -792,7 +791,7 @@ export function QrQueueDrawer({
                   >
                     <span className="font-bold text-[var(--color-text-primary)]">{item.name}</span>
                     <span className="text-[0.8125rem] font-medium text-[var(--color-destructive-text)] tabular-nums">
-                      Butuh {formatQty(item.neededQty)} {item.baseUnit} • Tersedia{' '}
+                      Needs {formatQty(item.neededQty)} {item.baseUnit} • Available{' '}
                       {formatQty(item.availableQty)} {item.baseUnit}
                     </span>
                   </li>
@@ -806,7 +805,7 @@ export function QrQueueDrawer({
 
             <div className="space-y-3">
               <Button
-                variant="primary"
+                variant="pay"
                 fullWidth
                 disabled={!isOnline || busyOrderId === stockDepleted.orderId}
                 onClick={() =>
@@ -819,7 +818,7 @@ export function QrQueueDrawer({
                   )
                 }
               >
-                Tetap konfirmasi (izinkan stok minus)
+                Confirm anyway (allow negative stock)
               </Button>
               <Button
                 variant="danger"
@@ -828,10 +827,10 @@ export function QrQueueDrawer({
                 onClick={() => {
                   const target = stockDepleted;
                   setStockDepleted(null);
-                  openRejectDialog(target.orderId, target.orderNumber, 'Stok mendadak habis');
+                  openRejectDialog(target.orderId, target.orderNumber, 'Ran out of stock');
                 }}
               >
-                Tolak dan refund manual
+                Reject and refund manually
               </Button>
             </div>
           </div>
@@ -840,7 +839,7 @@ export function QrQueueDrawer({
 
       <Modal
         open={rejectTarget !== null}
-        title="Tolak pesanan QR"
+        title="Reject QR order"
         onClose={() => {
           setRejectTarget(null);
           setRejectError('');
@@ -850,16 +849,16 @@ export function QrQueueDrawer({
         {rejectTarget ? (
           <div className="space-y-4">
             <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-              Pilih alasan penolakan untuk pesanan{' '}
+              Choose a rejection reason for order{' '}
               <span className="font-mono-code font-bold text-[var(--color-text-primary)]">
                 {rejectTarget.orderNumber}
               </span>
-              . Pesanan akan dibatalkan tanpa memotong stok.
+              . The order is cancelled without deducting stock.
             </p>
 
             <fieldset className="space-y-2">
               <legend className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-                Alasan penolakan
+                Rejection reason
               </legend>
               {REJECT_PRESETS.map((preset) => (
                 <label
@@ -892,7 +891,7 @@ export function QrQueueDrawer({
                   }}
                   className="h-4 w-4 accent-[var(--color-accent-pay)]"
                 />
-                <span>Alasan lainnya</span>
+                <span>Other reason</span>
               </label>
             </fieldset>
 
@@ -901,7 +900,7 @@ export function QrQueueDrawer({
                 htmlFor={customReasonId}
                 className="block text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
               >
-                Catatan alasan khusus {selectedPreset === 'OTHER' ? '(wajib)' : '(opsional)'}
+                Reason note {selectedPreset === 'OTHER' ? '(required)' : '(optional)'}
               </label>
               <textarea
                 id={customReasonId}
@@ -912,7 +911,7 @@ export function QrQueueDrawer({
                   setCustomReason(e.target.value);
                   setRejectError('');
                 }}
-                placeholder="Contoh: Transfer masuk belum terkonfirmasi oleh bank."
+                placeholder="e.g. The bank hasn't confirmed the transfer."
                 className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 py-2 text-[0.875rem] text-[var(--color-text-primary)]"
               />
             </div>
@@ -941,7 +940,7 @@ export function QrQueueDrawer({
                   setRejectError('');
                 }}
               >
-                Batal
+                Cancel
               </Button>
               <Button
                 variant="danger"
@@ -949,7 +948,7 @@ export function QrQueueDrawer({
                 disabled={!isOnline || busyOrderId === rejectTarget.orderId}
                 onClick={() => void handleSubmitReject()}
               >
-                {busyOrderId === rejectTarget.orderId ? 'Menolak...' : 'Konfirmasi tolak pesanan'}
+                {busyOrderId === rejectTarget.orderId ? 'Rejecting...' : 'Confirm rejection'}
               </Button>
             </div>
           </div>
@@ -958,14 +957,14 @@ export function QrQueueDrawer({
 
       <Modal
         open={proofPreview !== null}
-        title="Bukti pembayaran"
+        title="Payment proof"
         onClose={handleCloseProofPreview}
         maxWidthClass="max-w-lg"
       >
         {proofPreview ? (
           <div className="space-y-3">
             <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-              Unggahan bukti transfer untuk pesanan{' '}
+              Transfer proof uploaded for order{' '}
               <span className="font-mono-code font-bold text-[var(--color-text-primary)]">
                 {proofPreview.orderNumber}
               </span>
@@ -974,9 +973,9 @@ export function QrQueueDrawer({
             {proofPreview.loading ? (
               <div
                 role="status"
-                className="flex min-h-[160px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 text-[0.875rem] font-medium text-[var(--color-text-secondary)]"
+                className="flex h-[min(60vh,520px)] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 text-[0.875rem] font-medium text-[var(--color-text-secondary)]"
               >
-                Memuat bukti pembayaran...
+                Loading payment proof...
               </div>
             ) : proofPreview.error ? (
               <div
@@ -993,10 +992,13 @@ export function QrQueueDrawer({
               </div>
             ) : proofPreview.url ? (
               <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)]">
+                {/* Same fixed box as the loading state, so the modal does not jump when the photo decodes. */}
                 <img
                   src={proofPreview.url}
-                  alt={`Bukti pembayaran ${proofPreview.orderNumber}`}
-                  className="max-h-[70vh] w-full object-contain"
+                  alt={`Payment proof ${proofPreview.orderNumber}`}
+                  width={720}
+                  height={960}
+                  className="h-[min(60vh,520px)] w-full object-contain"
                 />
               </div>
             ) : null}

@@ -69,11 +69,11 @@ describe('Modal accessibility', () => {
   it('closes on Escape and renders dialog role with aria-modal', () => {
     const onClose = vi.fn();
     render(
-      <Modal open title="Pilih meja" onClose={onClose}>
+      <Modal open title="Choose table" onClose={onClose}>
         <button type="button">Meja 01</button>
       </Modal>
     );
-    const dialog = screen.getByRole('dialog', { name: 'Pilih meja' });
+    const dialog = screen.getByRole('dialog', { name: 'Choose table' });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -88,7 +88,7 @@ describe('Modal accessibility', () => {
           <button type="button" onClick={() => setOpen(true)}>
             Buka modal meja
           </button>
-          <Modal open={open} title="Pilih meja" onClose={() => setOpen(false)}>
+          <Modal open={open} title="Choose table" onClose={() => setOpen(false)}>
             <button type="button">Meja 01</button>
             <button type="button">Meja 02</button>
           </Modal>
@@ -102,7 +102,7 @@ describe('Modal accessibility', () => {
     expect(opener).toHaveFocus();
 
     fireEvent.click(opener);
-    const closeBtn = screen.getByRole('button', { name: 'Tutup dialog' });
+    const closeBtn = screen.getByRole('button', { name: 'Close dialog' });
     const meja2 = screen.getByRole('button', { name: 'Meja 02' });
 
     expect(closeBtn).toHaveFocus();
@@ -114,13 +114,13 @@ describe('Modal accessibility', () => {
     expect(closeBtn).toHaveFocus();
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Pilih meja' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Choose table' })).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
   });
 
   it('does not render dialog when closed', () => {
     render(
-      <Modal open={false} title="Pilih meja" onClose={vi.fn()}>
+      <Modal open={false} title="Choose table" onClose={vi.fn()}>
         <button type="button">Meja 01</button>
       </Modal>
     );
@@ -137,26 +137,26 @@ describe('StateView and LabeledInput', () => {
           status="error"
           title="Daftar menu gagal dimuat."
           description="Periksa koneksi jaringan."
-          actionLabel="Coba lagi"
+          actionLabel="Try again"
           onAction={retry}
         />
         <LabeledInput
           id="kode-kupon"
-          label="Kode kupon"
-          error="Kode kupon sudah kedaluwarsa."
+          label="Coupon code"
+          error="This coupon code has expired."
         />
       </>
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledTimes(1);
 
-    const input = screen.getByLabelText('Kode kupon');
+    const input = screen.getByLabelText('Coupon code');
     expect(input).toHaveAttribute('aria-invalid', 'true');
     const alerts = screen.getAllByRole('alert');
     expect(alerts).toHaveLength(2);
     const inputError = alerts.find((el) => el.id === 'kode-kupon-error');
     expect(inputError).toBeDefined();
-    expect(inputError).toHaveTextContent('Kode kupon sudah kedaluwarsa.');
+    expect(inputError).toHaveTextContent('This coupon code has expired.');
     expect(input).toHaveAttribute('aria-describedby', 'kode-kupon-error');
   });
 
@@ -164,20 +164,20 @@ describe('StateView and LabeledInput', () => {
     const { rerender } = render(
       <StateView
         status="loading"
-        title="Memuat daftar menu..."
+        title="Loading menu..."
         description="Mohon tunggu sebentar."
       />
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Memuat daftar menu...');
+    expect(screen.getByRole('status')).toHaveTextContent('Loading menu...');
 
     rerender(
       <StateView
         status="empty"
-        title="Belum ada menu aktif."
+        title="No active menus yet."
         description="Tambah menu di Admin untuk mulai bertransaksi."
       />
     );
-    expect(screen.getByText('Belum ada menu aktif.')).toBeInTheDocument();
+    expect(screen.getByText('No active menus yet.')).toBeInTheDocument();
   });
 });
 
@@ -192,10 +192,10 @@ describe('Numpad', () => {
     fireEvent.click(key5);
     expect(onChange).toHaveBeenCalledWith('125');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hapus satu digit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete one digit' }));
     expect(onChange).toHaveBeenCalledWith('1');
 
-    const clearButton = screen.getByRole('button', { name: 'Bersihkan' });
+    const clearButton = screen.getByRole('button', { name: 'Clear' });
     expect(clearButton.className).toContain('text-[0.875rem]');
     expect(clearButton.className).toContain('font-semibold');
     expect(clearButton.className).not.toContain('text-[1.125rem]');
@@ -203,7 +203,7 @@ describe('Numpad', () => {
     fireEvent.click(clearButton);
     expect(onChange).toHaveBeenCalledWith('');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 });

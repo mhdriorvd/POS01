@@ -88,7 +88,7 @@ describe('Inventory & Sub-Recipe Batch Production', () => {
         ingredientType: 'RAW',
         baseUnit: 'g',
       }),
-    ).toThrow(/SKU bahan sudah digunakan/);
+    ).toThrow(/That ingredient SKU is already used/);
 
     // Same SKU allowed in a different outlet
     const otherGula = createIngredient(db, other.outletId, {
@@ -114,7 +114,7 @@ describe('Inventory & Sub-Recipe Batch Production', () => {
 
     expect(() =>
       updateIngredient(db, outletId, otherGula.id, { name: 'Hack' }),
-    ).toThrow(/tidak ditemukan/);
+    ).toThrow(/not found/);
   });
 
   it('computes Stock In WAC with purchase conversion and resets cleanly from negative prior stock (RF-1.1)', () => {
@@ -205,7 +205,7 @@ describe('Inventory & Sub-Recipe Batch Production', () => {
         yieldQty: 500,
         lines: [{ ingredientId: sirup.id, qty: 100 }],
       }),
-    ).toThrow(/sub-resep/);
+    ).toThrow(/sub-recipe/);
 
     // RF-1.5: self-referencing sub-recipe must throw INVALID_RECIPE_CYCLE
     expect(() =>
@@ -864,7 +864,7 @@ describe('Inventory & Sub-Recipe Batch Production', () => {
       error: string;
     };
     expect(dupOpnameBody.code).toBe('DUPLICATE_OPNAME_INGREDIENT');
-    expect(dupOpnameBody.error).toContain('lebih dari sekali');
+    expect(dupOpnameBody.error).toContain('more than once');
 
     const opnameRes = await app.request('/api/inventory/opname', {
       method: 'POST',

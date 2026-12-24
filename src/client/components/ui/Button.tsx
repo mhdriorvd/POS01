@@ -1,6 +1,10 @@
 import type { ButtonHTMLAttributes } from 'react';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+/**
+ * `pay` is the only green button: reserved for the money moment (pay, confirm paid,
+ * add to the bill). Every other main action uses the espresso `primary`.
+ */
+export type ButtonVariant = 'primary' | 'pay' | 'secondary' | 'danger' | 'ghost';
 export type ButtonSize = 'md' | 'lg';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -11,6 +15,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
+    'bg-[var(--color-nav-active)] text-[var(--color-on-nav-active)] border border-transparent hover:bg-[#44403C] active:bg-[var(--color-text-primary)]',
+  pay:
     'bg-[var(--color-accent-pay)] text-[var(--color-on-accent-pay)] border border-transparent hover:bg-[var(--color-accent-pay-pressed)] active:bg-[var(--color-accent-pay-pressed)]',
   secondary:
     'bg-[var(--color-surface)] text-[var(--color-text-primary)] border border-[var(--color-border-control)] hover:bg-[var(--color-surface-subtle)]',

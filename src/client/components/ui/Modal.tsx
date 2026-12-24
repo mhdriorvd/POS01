@@ -137,7 +137,7 @@ export function Modal({
           </h2>
           <button
             type="button"
-            aria-label="Tutup dialog"
+            aria-label="Close dialog"
             onClick={onClose}
             className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
           >

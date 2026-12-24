@@ -374,7 +374,7 @@ function parseReportBoundaryMs(
     throw new ReportError(
       400,
       'VALIDATION_ERROR',
-      `Parameter tanggal ${label} tidak boleh kosong.`,
+      `The ${label} date parameter can't be empty.`,
     );
   }
 
@@ -387,7 +387,7 @@ function parseReportBoundaryMs(
       throw new ReportError(
         400,
         'VALIDATION_ERROR',
-        `Tanggal ${label} tidak valid.`,
+        `Invalid ${label} date.`,
       );
     }
     const suffix = edge === 'start' ? '00:00:00.000+07:00' : '23:59:59.999+07:00';
@@ -399,7 +399,7 @@ function parseReportBoundaryMs(
     throw new ReportError(
       400,
       'VALIDATION_ERROR',
-      `Format tanggal ${label} tidak valid.`,
+      `Invalid ${label} date format.`,
     );
   }
   const year = Number(datePrefixMatch[1]);
@@ -409,7 +409,7 @@ function parseReportBoundaryMs(
     throw new ReportError(
       400,
       'VALIDATION_ERROR',
-      `Tanggal ${label} tidak valid.`,
+      `Invalid ${label} date.`,
     );
   }
 
@@ -418,7 +418,7 @@ function parseReportBoundaryMs(
     throw new ReportError(
       400,
       'VALIDATION_ERROR',
-      `Format tanggal ${label} tidak valid.`,
+      `Invalid ${label} date format.`,
     );
   }
   return parsedMs;
@@ -431,18 +431,18 @@ export function resolveReportDateRange(
   const todayWibSlug = getWibDateSlugFromMs(nowMs);
   const fromMs =
     input.fromIso !== undefined
-      ? parseReportBoundaryMs(input.fromIso, 'start', 'awal (from)')
+      ? parseReportBoundaryMs(input.fromIso, 'start', 'start (from)')
       : Date.parse(`${todayWibSlug}T00:00:00.000+07:00`);
   const toMs =
     input.toIso !== undefined
-      ? parseReportBoundaryMs(input.toIso, 'end', 'akhir (to)')
+      ? parseReportBoundaryMs(input.toIso, 'end', 'end (to)')
       : Date.parse(`${todayWibSlug}T23:59:59.999+07:00`);
 
   if (fromMs > toMs) {
     throw new ReportError(
       400,
       'VALIDATION_ERROR',
-      'Tanggal awal tidak boleh lebih besar dari tanggal akhir.',
+      "The start date can't be later than the end date.",
     );
   }
 
@@ -1147,22 +1147,22 @@ export function buildReportCsv(
     const paidOrders = loadPaidOrdersInRange(db, outletId, resolved.fromMs, resolved.toMs);
     const cogsByOrder = loadTopLevelCogsByOrder(db, outletId);
     const headers = [
-      'No Order',
-      'Waktu Bayar (WIB)',
-      'Sumber',
-      'Tipe Order',
+      'Order no',
+      'Paid at (WIB)',
+      'Source',
+      'Order type',
       'Channel',
       'Status',
-      'Pelanggan',
+      'Customer',
       'Subtotal (Rp)',
-      'Diskon (Rp)',
+      'Discount (Rp)',
       'Service (Rp)',
-      'Pajak (Rp)',
+      'Tax (Rp)',
       'Total (Rp)',
-      'Komisi Ojol (Rp)',
-      'HPP (Rp)',
-      'Laba Kotor (Rp)',
-      'Catatan',
+      'Delivery app commission (Rp)',
+      'COGS (Rp)',
+      'Gross profit (Rp)',
+      'Note',
     ];
     const rows = paidOrders.map((order) => {
       const discountTotal = order.discount_amount + order.manual_discount_amount;
@@ -1197,12 +1197,12 @@ export function buildReportCsv(
       toIso: resolved.toIso,
     });
     const headers = [
-      'Nama Menu',
-      'Tipe',
-      'Qty Terjual',
-      'Omzet Kotor (Rp)',
-      'Total HPP (Rp)',
-      'Laba Kotor (Rp)',
+      'Menu name',
+      'Type',
+      'Qty sold',
+      'Gross sales (Rp)',
+      'Total COGS (Rp)',
+      'Gross profit (Rp)',
       'Margin (%)',
     ];
     const rows = perf.items.map((item) => [
@@ -1224,14 +1224,14 @@ export function buildReportCsv(
     });
     const headers = [
       'SKU',
-      'Nama Bahan',
-      'Tipe',
-      'Satuan',
-      'Stok Saat Ini',
-      'Stok Minimum',
-      'WAC per Satuan (micros)',
-      'Valuasi (Rp)',
-      'Status Stok',
+      'Ingredient name',
+      'Type',
+      'Unit',
+      'Current stock',
+      'Minimum stock',
+      'WAC per unit (micros)',
+      'Valuation (Rp)',
+      'Stock status',
     ];
     const rows = inv.ingredientsValuation.map((item) => [
       item.sku,
@@ -1242,7 +1242,7 @@ export function buildReportCsv(
       item.minStock,
       item.wacCostMicros,
       item.valuationRp,
-      item.currentStock <= item.minStock ? 'Menipis' : 'Aman',
+      item.currentStock <= item.minStock ? 'Low' : 'OK',
     ]);
     return { filename, csv: toSafeCsv(headers, rows) };
   }
@@ -1253,13 +1253,13 @@ export function buildReportCsv(
       toIso: resolved.toIso,
     });
     const headers = [
-      'Waktu (WIB)',
-      'Nama Bahan',
-      'Qty Terbuang',
-      'Satuan',
-      'Nilai Kerugian (Rp)',
-      'Catatan',
-      'Oleh',
+      'Time (WIB)',
+      'Ingredient name',
+      'Qty wasted',
+      'Unit',
+      'Loss value (Rp)',
+      'Note',
+      'By',
     ];
     const rows = inv.wasteSummary.items.map((item) => [
       formatWibDateTime(item.createdAt),
@@ -1279,19 +1279,19 @@ export function buildReportCsv(
   });
   const headers = [
     'Status',
-    'Dibuka (WIB)',
-    'Ditutup (WIB)',
-    'Kasir Buka',
-    'Kasir Tutup',
-    'Kas Awal (Rp)',
-    'Penjualan Tunai (Rp)',
-    'Kas Masuk (Rp)',
-    'Kas Keluar (Rp)',
-    'Refund Tunai (Rp)',
-    'Ekspektasi Kas (Rp)',
-    'Kas Fisik (Rp)',
-    'Selisih (Rp)',
-    'Catatan',
+    'Opened (WIB)',
+    'Closed (WIB)',
+    'Opened by',
+    'Closed by',
+    'Opening cash (Rp)',
+    'Cash sales (Rp)',
+    'Cash in (Rp)',
+    'Cash out (Rp)',
+    'Cash refunds (Rp)',
+    'Expected cash (Rp)',
+    'Counted cash (Rp)',
+    'Difference (Rp)',
+    'Note',
   ];
   const rows = shiftReport.shifts.map((s) => [
     s.status,

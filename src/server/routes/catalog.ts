@@ -23,72 +23,72 @@ import {
   type CatalogProductRecord,
 } from '../services/catalogService';
 
-const FIELD_LABELS_ID: Record<string, string> = {
-  name: 'nama',
-  sortOrder: 'urutan',
-  isActive: 'status aktif',
-  ingredientId: 'bahan',
-  qty: 'jumlah',
-  roleTag: 'tag peran',
-  ruleType: 'jenis aturan resep',
-  targetRoleTag: 'tag peran target',
-  targetIngredientId: 'bahan target',
-  replacementIngredientId: 'bahan pengganti',
-  scaleFactor: 'faktor skala',
+const FIELD_LABELS: Record<string, string> = {
+  name: 'name',
+  sortOrder: 'order',
+  isActive: 'active status',
+  ingredientId: 'ingredient',
+  qty: 'quantity',
+  roleTag: 'role tag',
+  ruleType: 'recipe rule type',
+  targetRoleTag: 'target role tag',
+  targetIngredientId: 'target ingredient',
+  replacementIngredientId: 'replacement ingredient',
+  scaleFactor: 'scale factor',
   id: 'ID',
-  priceDeltaRp: 'selisih harga varian',
-  isDefault: 'opsi bawaan',
-  isRequired: 'status wajib',
-  isMultiSelect: 'status pilihan ganda',
-  variants: 'opsi varian',
-  rules: 'aturan',
-  channelCode: 'kode channel',
-  overridePriceRp: 'harga khusus channel',
-  productId: 'produk komponen',
-  allowVariantSelection: 'izin pilihan varian',
-  categoryId: 'kategori',
+  priceDeltaRp: 'variant price difference',
+  isDefault: 'default option',
+  isRequired: 'required status',
+  isMultiSelect: 'multiple choice status',
+  variants: 'variant options',
+  rules: 'rules',
+  channelCode: 'channel code',
+  overridePriceRp: 'channel price',
+  productId: 'component product',
+  allowVariantSelection: 'variant choice permission',
+  categoryId: 'category',
   sku: 'SKU',
   barcode: 'barcode',
-  description: 'deskripsi',
-  imageUrl: 'URL foto produk',
-  productType: 'tipe produk',
-  station: 'stasiun',
-  priceRp: 'harga produk',
-  baseRecipe: 'resep dasar',
-  variantGroups: 'grup varian',
-  channelPrices: 'harga channel',
-  comboItems: 'komponen paket',
-  manualOverride: 'status override ketersediaan',
-  area: 'area meja',
-  code: 'kode',
-  label: 'label meja',
-  capacity: 'kapasitas meja',
-  status: 'status meja',
-  discountType: 'tipe diskon',
-  discountValue: 'nilai diskon',
-  maxDiscountAmount: 'batas maksimum diskon',
-  minOrderAmount: 'minimum belanja',
-  channelScope: 'cakupan channel',
-  quota: 'kuota kupon',
-  validFrom: 'tanggal mulai kupon',
-  validUntil: 'tanggal berakhir kupon',
-  address: 'alamat',
-  phone: 'nomor telepon',
-  logoUrl: 'URL logo',
-  staticQrisUrl: 'URL QRIS statis',
-  demoPaymentEnabled: 'mode simulasi pembayaran',
-  kdsSlaWarnMin: 'batas peringatan SLA KDS',
-  kdsSlaCriticalMin: 'batas kritis SLA KDS',
-  printerConfig: 'konfigurasi printer',
-  language: 'bahasa',
-  orderType: 'tipe pesanan',
-  serviceChargePct: 'persentase service charge',
-  taxPct: 'persentase pajak PB1',
-  taxIncludesService: 'opsi pajak termasuk layanan',
-  channels: 'daftar channel pengiriman',
-  displayName: 'nama tampilan channel',
-  defaultMarkupPct: 'persentase markup default',
-  commissionPct: 'persentase komisi platform',
+  description: 'description',
+  imageUrl: 'product photo URL',
+  productType: 'product type',
+  station: 'station',
+  priceRp: 'product price',
+  baseRecipe: 'base recipe',
+  variantGroups: 'variant groups',
+  channelPrices: 'channel prices',
+  comboItems: 'combo components',
+  manualOverride: 'availability override',
+  area: 'table area',
+  code: 'code',
+  label: 'table label',
+  capacity: 'table capacity',
+  status: 'table status',
+  discountType: 'discount type',
+  discountValue: 'discount value',
+  maxDiscountAmount: 'maximum discount',
+  minOrderAmount: 'minimum spend',
+  channelScope: 'channel scope',
+  quota: 'coupon quota',
+  validFrom: 'coupon start date',
+  validUntil: 'coupon end date',
+  address: 'address',
+  phone: 'phone number',
+  logoUrl: 'logo URL',
+  staticQrisUrl: 'static QRIS URL',
+  demoPaymentEnabled: 'payment simulation mode',
+  kdsSlaWarnMin: 'KDS SLA warning limit',
+  kdsSlaCriticalMin: 'KDS SLA critical limit',
+  printerConfig: 'printer configuration',
+  language: 'language',
+  orderType: 'order type',
+  serviceChargePct: 'service charge percentage',
+  taxPct: 'PB1 tax percentage',
+  taxIncludesService: 'tax-includes-service option',
+  channels: 'delivery channel list',
+  displayName: 'channel display name',
+  defaultMarkupPct: 'default markup percentage',
+  commissionPct: 'platform commission percentage',
 };
 
 const ENGLISH_ZOD_MESSAGE_REGEX =
@@ -112,58 +112,58 @@ export function formatZodErrorId(error: z.ZodError, fallback: string): string {
       break;
     }
   }
-  const label = FIELD_LABELS_ID[fieldKey] ?? '';
+  const label = FIELD_LABELS[fieldKey] ?? '';
 
   switch (issue.code) {
     case 'invalid_type':
-      return label ? `Format nilai ${label} tidak valid.` : fallback;
+      return label ? `Invalid ${label} value.` : fallback;
     case 'invalid_value':
-      return label ? `Pilihan ${label} tidak valid.` : fallback;
+      return label ? `Invalid ${label} choice.` : fallback;
     case 'too_small':
-      return label ? `Nilai ${label} terlalu kecil.` : fallback;
+      return label ? `The ${label} value is too small.` : fallback;
     case 'too_big':
-      return label ? `Nilai ${label} terlalu besar.` : fallback;
+      return label ? `The ${label} value is too large.` : fallback;
     case 'invalid_format':
-      return label ? `Format ${label} tidak valid.` : fallback;
+      return label ? `Invalid ${label} format.` : fallback;
     case 'unrecognized_keys':
-      return 'Terdapat kolom data yang tidak dikenali.';
+      return 'The data has unrecognized fields.';
     default:
       return fallback;
   }
 }
 
 const productTypeSchema = z.enum(['REGULAR', 'COMBO'], {
-  message: 'Tipe produk tidak valid.',
+  message: 'Invalid product type.',
 });
 const stationSchema = z.enum(['BAR', 'KITCHEN', 'NONE'], {
-  message: 'Stasiun tidak valid.',
+  message: 'Invalid station.',
 });
 const deliveryChannelCodeSchema = z.enum(
   ['GOFOOD', 'GRABFOOD', 'SHOPEEFOOD', 'CAFE_COURIER'],
-  { message: 'Kode channel pengiriman tidak valid.' },
+  { message: 'Invalid delivery channel code.' },
 );
 const recipeRuleTypeSchema = z.enum(['ADD', 'REPLACE', 'REMOVE', 'SCALE'], {
-  message: 'Jenis aturan resep varian tidak valid.',
+  message: 'Invalid variant recipe rule type.',
 });
 const tableStatusSchema = z.enum(['AVAILABLE', 'OCCUPIED'], {
-  message: 'Status meja tidak valid.',
+  message: 'Invalid table status.',
 });
 const couponDiscountTypeSchema = z.enum(['PERCENT', 'FIXED'], {
-  message: 'Tipe diskon kupon tidak valid.',
+  message: 'Invalid coupon discount type.',
 });
 const couponChannelScopeSchema = z.enum(['POS', 'QR', 'BOTH'], {
-  message: 'Cakupan channel kupon tidak valid.',
+  message: 'Invalid coupon channel scope.',
 });
 
 const createCategorySchema = z.object({
   name: z
     .string()
     .trim()
-    .min(1, 'Nama kategori wajib diisi.')
-    .max(80, 'Nama kategori maksimal 80 karakter.'),
+    .min(1, 'Enter a category name.')
+    .max(80, 'The category name can be at most 80 characters.'),
   sortOrder: z
     .number()
-    .int('Urutan kategori harus berupa bilangan bulat.')
+    .int('Category order must be a whole number.')
     .optional(),
   isActive: z.boolean().optional(),
 });
@@ -172,26 +172,26 @@ const updateCategorySchema = z.object({
   name: z
     .string()
     .trim()
-    .min(1, 'Nama kategori wajib diisi.')
-    .max(80, 'Nama kategori maksimal 80 karakter.')
+    .min(1, 'Enter a category name.')
+    .max(80, 'The category name can be at most 80 characters.')
     .optional(),
   sortOrder: z
     .number()
-    .int('Urutan kategori harus berupa bilangan bulat.')
+    .int('Category order must be a whole number.')
     .optional(),
   isActive: z.boolean().optional(),
 });
 
 const recipeLineSchema = z.object({
-  ingredientId: z.string().trim().min(1, 'Bahan resep wajib dipilih.'),
+  ingredientId: z.string().trim().min(1, 'Choose a recipe ingredient.'),
   qty: z
     .number()
-    .finite('Takaran bahan tidak valid.')
-    .positive('Takaran bahan resep harus lebih besar dari 0.'),
+    .finite('Invalid ingredient amount.')
+    .positive('Recipe ingredient amounts must be greater than 0.'),
   roleTag: z
     .string()
     .trim()
-    .max(40, 'Tag peran maksimal 40 karakter.')
+    .max(40, 'The role tag can be at most 40 characters.')
     .nullable()
     .optional(),
 });
@@ -201,73 +201,73 @@ const variantRecipeRuleSchema = z.object({
   targetRoleTag: z
     .string()
     .trim()
-    .max(40, 'Tag peran target maksimal 40 karakter.')
+    .max(40, 'The target role tag can be at most 40 characters.')
     .nullable()
     .optional(),
   targetIngredientId: z
     .string()
     .trim()
-    .min(1, 'Bahan target wajib dipilih.')
+    .min(1, 'Choose a target ingredient.')
     .nullable()
     .optional(),
   replacementIngredientId: z
     .string()
     .trim()
-    .min(1, 'Bahan pengganti wajib dipilih.')
+    .min(1, 'Choose a replacement ingredient.')
     .nullable()
     .optional(),
   ingredientId: z
     .string()
     .trim()
-    .min(1, 'Bahan aturan wajib dipilih.')
+    .min(1, 'Choose a rule ingredient.')
     .nullable()
     .optional(),
   qty: z
     .number()
-    .finite('Takaran aturan tidak valid.')
-    .positive('Takaran aturan harus lebih besar dari 0.')
+    .finite('Invalid rule amount.')
+    .positive('The rule amount must be greater than 0.')
     .nullable()
     .optional(),
   scaleFactor: z
     .number()
-    .finite('Faktor skala tidak valid.')
-    .positive('Faktor skala harus lebih besar dari 0.')
+    .finite('Invalid scale factor.')
+    .positive('The scale factor must be greater than 0.')
     .nullable()
     .optional(),
 });
 
 const variantInputSchema = z.object({
-  id: z.string().trim().min(1, 'ID varian tidak boleh kosong.').optional(),
+  id: z.string().trim().min(1, "The variant ID can't be empty.").optional(),
   name: z
     .string()
     .trim()
-    .min(1, 'Nama opsi varian wajib diisi.')
-    .max(80, 'Nama opsi varian maksimal 80 karakter.'),
+    .min(1, 'Enter a variant option name.')
+    .max(80, 'The variant option name can be at most 80 characters.'),
   priceDeltaRp: z
     .number()
-    .int('Selisih harga varian harus berupa bilangan bulat.')
+    .int('The variant price difference must be a whole number.')
     .optional(),
   isDefault: z.boolean().optional(),
   sortOrder: z
     .number()
-    .int('Urutan varian harus berupa bilangan bulat.')
+    .int('Variant order must be a whole number.')
     .optional(),
   isActive: z.boolean().optional(),
   rules: z.array(variantRecipeRuleSchema).optional(),
 });
 
 const variantGroupInputSchema = z.object({
-  id: z.string().trim().min(1, 'ID grup varian tidak boleh kosong.').optional(),
+  id: z.string().trim().min(1, "The variant group ID can't be empty.").optional(),
   name: z
     .string()
     .trim()
-    .min(1, 'Nama grup varian wajib diisi.')
-    .max(80, 'Nama grup varian maksimal 80 karakter.'),
+    .min(1, 'Enter a variant group name.')
+    .max(80, 'The variant group name can be at most 80 characters.'),
   isRequired: z.boolean().optional(),
   isMultiSelect: z.boolean().optional(),
   sortOrder: z
     .number()
-    .int('Urutan grup varian harus berupa bilangan bulat.')
+    .int('Variant group order must be a whole number.')
     .optional(),
   variants: z.array(variantInputSchema),
 });
@@ -276,21 +276,21 @@ const channelPriceOverrideSchema = z.object({
   channelCode: deliveryChannelCodeSchema,
   overridePriceRp: z
     .number()
-    .int('Harga khusus channel harus berupa bilangan bulat.')
-    .min(0, 'Harga khusus channel tidak boleh negatif.')
+    .int('The channel price must be a whole number.')
+    .min(0, "The channel price can't be negative.")
     .nullable(),
 });
 
 const comboItemInputSchema = z.object({
-  productId: z.string().trim().min(1, 'Komponen produk paket wajib dipilih.'),
+  productId: z.string().trim().min(1, 'Choose a combo component product.'),
   qty: z
     .number()
-    .int('Jumlah komponen paket harus berupa bilangan bulat.')
-    .positive('Jumlah komponen paket harus lebih besar dari 0.'),
+    .int('The combo component quantity must be a whole number.')
+    .positive('The combo component quantity must be greater than 0.'),
   allowVariantSelection: z.boolean().optional(),
   sortOrder: z
     .number()
-    .int('Urutan komponen paket harus berupa bilangan bulat.')
+    .int('Combo component order must be a whole number.')
     .optional(),
 });
 
@@ -298,33 +298,33 @@ const createProductSchema = z.object({
   categoryId: z
     .string()
     .trim()
-    .min(1, 'Kategori produk tidak boleh kosong.')
+    .min(1, "The product category can't be empty.")
     .nullable()
     .optional(),
-  sku: z.string().trim().max(60, 'SKU maksimal 60 karakter.').optional(),
+  sku: z.string().trim().max(60, 'The SKU can be at most 60 characters.').optional(),
   barcode: z
     .string()
     .trim()
-    .max(60, 'Barcode maksimal 60 karakter.')
+    .max(60, 'The barcode can be at most 60 characters.')
     .nullable()
     .optional(),
   name: z
     .string()
     .trim()
-    .min(1, 'Nama produk wajib diisi.')
-    .max(120, 'Nama produk maksimal 120 karakter.'),
-  description: z.string().max(400, 'Deskripsi maksimal 400 karakter.').optional(),
+    .min(1, 'Enter a product name.')
+    .max(120, 'The product name can be at most 120 characters.'),
+  description: z.string().max(400, 'The description can be at most 400 characters.').optional(),
   imageUrl: z.string().nullable().optional(),
   productType: productTypeSchema,
   station: stationSchema,
   priceRp: z
     .number()
-    .int('Harga produk harus berupa bilangan bulat.')
-    .min(0, 'Harga produk tidak boleh negatif.'),
+    .int('The product price must be a whole number.')
+    .min(0, "The product price can't be negative."),
   isActive: z.boolean().optional(),
   sortOrder: z
     .number()
-    .int('Urutan produk harus berupa bilangan bulat.')
+    .int('Product order must be a whole number.')
     .optional(),
   baseRecipe: z.array(recipeLineSchema).optional(),
   variantGroups: z.array(variantGroupInputSchema).optional(),
@@ -336,40 +336,40 @@ const updateProductSchema = z.object({
   categoryId: z
     .string()
     .trim()
-    .min(1, 'Kategori produk tidak boleh kosong.')
+    .min(1, "The product category can't be empty.")
     .nullable()
     .optional(),
   sku: z
     .string()
     .trim()
-    .min(1, 'SKU produk wajib diisi.')
-    .max(60, 'SKU maksimal 60 karakter.')
+    .min(1, 'Enter a product SKU.')
+    .max(60, 'The SKU can be at most 60 characters.')
     .optional(),
   barcode: z
     .string()
     .trim()
-    .max(60, 'Barcode maksimal 60 karakter.')
+    .max(60, 'The barcode can be at most 60 characters.')
     .nullable()
     .optional(),
   name: z
     .string()
     .trim()
-    .min(1, 'Nama produk wajib diisi.')
-    .max(120, 'Nama produk maksimal 120 karakter.')
+    .min(1, 'Enter a product name.')
+    .max(120, 'The product name can be at most 120 characters.')
     .optional(),
-  description: z.string().max(400, 'Deskripsi maksimal 400 karakter.').optional(),
+  description: z.string().max(400, 'The description can be at most 400 characters.').optional(),
   imageUrl: z.string().nullable().optional(),
   productType: productTypeSchema.optional(),
   station: stationSchema.optional(),
   priceRp: z
     .number()
-    .int('Harga produk harus berupa bilangan bulat.')
-    .min(0, 'Harga produk tidak boleh negatif.')
+    .int('The product price must be a whole number.')
+    .min(0, "The product price can't be negative.")
     .optional(),
   isActive: z.boolean().optional(),
   sortOrder: z
     .number()
-    .int('Urutan produk harus berupa bilangan bulat.')
+    .int('Product order must be a whole number.')
     .optional(),
   baseRecipe: z.array(recipeLineSchema).optional(),
   variantGroups: z.array(variantGroupInputSchema).optional(),
@@ -379,26 +379,26 @@ const updateProductSchema = z.object({
 
 const manualOverrideSchema = z.object({
   manualOverride: z.boolean({
-    message: 'Status override ketersediaan harus berupa boolean.',
+    message: 'The availability override must be a boolean.',
   }),
 });
 
 const createTableSchema = z.object({
-  area: z.string().trim().max(60, 'Area meja maksimal 60 karakter.').optional(),
+  area: z.string().trim().max(60, 'The table area can be at most 60 characters.').optional(),
   code: z
     .string()
     .trim()
-    .min(1, 'Kode meja wajib diisi.')
-    .max(40, 'Kode meja maksimal 40 karakter.'),
+    .min(1, 'Enter a table code.')
+    .max(40, 'The table code can be at most 40 characters.'),
   label: z
     .string()
     .trim()
-    .min(1, 'Label meja wajib diisi.')
-    .max(60, 'Label meja maksimal 60 karakter.'),
+    .min(1, 'Enter a table label.')
+    .max(60, 'The table label can be at most 60 characters.'),
   capacity: z
     .number()
-    .int('Kapasitas meja harus berupa bilangan bulat.')
-    .positive('Kapasitas meja harus lebih besar dari 0.')
+    .int('Table capacity must be a whole number.')
+    .positive('Table capacity must be greater than 0.')
     .optional(),
   isActive: z.boolean().optional(),
 });
@@ -407,25 +407,25 @@ const updateTableSchema = z.object({
   area: z
     .string()
     .trim()
-    .min(1, 'Area meja wajib diisi.')
-    .max(60, 'Area meja maksimal 60 karakter.')
+    .min(1, 'Enter a table area.')
+    .max(60, 'The table area can be at most 60 characters.')
     .optional(),
   code: z
     .string()
     .trim()
-    .min(1, 'Kode meja wajib diisi.')
-    .max(40, 'Kode meja maksimal 40 karakter.')
+    .min(1, 'Enter a table code.')
+    .max(40, 'The table code can be at most 40 characters.')
     .optional(),
   label: z
     .string()
     .trim()
-    .min(1, 'Label meja wajib diisi.')
-    .max(60, 'Label meja maksimal 60 karakter.')
+    .min(1, 'Enter a table label.')
+    .max(60, 'The table label can be at most 60 characters.')
     .optional(),
   capacity: z
     .number()
-    .int('Kapasitas meja harus berupa bilangan bulat.')
-    .positive('Kapasitas meja harus lebih besar dari 0.')
+    .int('Table capacity must be a whole number.')
+    .positive('Table capacity must be greater than 0.')
     .optional(),
   status: tableStatusSchema.optional(),
   isActive: z.boolean().optional(),
@@ -435,34 +435,34 @@ const createCouponSchema = z.object({
   code: z
     .string()
     .trim()
-    .min(1, 'Kode kupon wajib diisi.')
-    .max(40, 'Kode kupon maksimal 40 karakter.'),
+    .min(1, 'Enter a coupon code.')
+    .max(40, 'The coupon code can be at most 40 characters.'),
   name: z
     .string()
     .trim()
-    .min(1, 'Nama kupon wajib diisi.')
-    .max(120, 'Nama kupon maksimal 120 karakter.'),
+    .min(1, 'Enter a coupon name.')
+    .max(120, 'The coupon name can be at most 120 characters.'),
   discountType: couponDiscountTypeSchema,
   discountValue: z
     .number()
-    .int('Nilai diskon harus berupa bilangan bulat.')
-    .positive('Nilai diskon harus lebih besar dari 0.'),
+    .int('The discount value must be a whole number.')
+    .positive('The discount value must be greater than 0.'),
   maxDiscountAmount: z
     .number()
-    .int('Batas maksimum diskon harus berupa bilangan bulat.')
-    .min(0, 'Batas maksimum diskon tidak boleh negatif.')
+    .int('The maximum discount must be a whole number.')
+    .min(0, "The maximum discount can't be negative.")
     .nullable()
     .optional(),
   minOrderAmount: z
     .number()
-    .int('Minimum belanja harus berupa bilangan bulat.')
-    .min(0, 'Minimum belanja tidak boleh negatif.')
+    .int('The minimum spend must be a whole number.')
+    .min(0, "The minimum spend can't be negative.")
     .optional(),
   channelScope: couponChannelScopeSchema.optional(),
   quota: z
     .number()
-    .int('Kuota kupon harus berupa bilangan bulat.')
-    .min(0, 'Kuota kupon tidak boleh negatif.')
+    .int('The coupon quota must be a whole number.')
+    .min(0, "The coupon quota can't be negative.")
     .nullable()
     .optional(),
   validFrom: z.string().trim().nullable().optional(),
@@ -474,37 +474,37 @@ const updateCouponSchema = z.object({
   code: z
     .string()
     .trim()
-    .min(1, 'Kode kupon wajib diisi.')
-    .max(40, 'Kode kupon maksimal 40 karakter.')
+    .min(1, 'Enter a coupon code.')
+    .max(40, 'The coupon code can be at most 40 characters.')
     .optional(),
   name: z
     .string()
     .trim()
-    .min(1, 'Nama kupon wajib diisi.')
-    .max(120, 'Nama kupon maksimal 120 karakter.')
+    .min(1, 'Enter a coupon name.')
+    .max(120, 'The coupon name can be at most 120 characters.')
     .optional(),
   discountType: couponDiscountTypeSchema.optional(),
   discountValue: z
     .number()
-    .int('Nilai diskon harus berupa bilangan bulat.')
-    .positive('Nilai diskon harus lebih besar dari 0.')
+    .int('The discount value must be a whole number.')
+    .positive('The discount value must be greater than 0.')
     .optional(),
   maxDiscountAmount: z
     .number()
-    .int('Batas maksimum diskon harus berupa bilangan bulat.')
-    .min(0, 'Batas maksimum diskon tidak boleh negatif.')
+    .int('The maximum discount must be a whole number.')
+    .min(0, "The maximum discount can't be negative.")
     .nullable()
     .optional(),
   minOrderAmount: z
     .number()
-    .int('Minimum belanja harus berupa bilangan bulat.')
-    .min(0, 'Minimum belanja tidak boleh negatif.')
+    .int('The minimum spend must be a whole number.')
+    .min(0, "The minimum spend can't be negative.")
     .optional(),
   channelScope: couponChannelScopeSchema.optional(),
   quota: z
     .number()
-    .int('Kuota kupon harus berupa bilangan bulat.')
-    .min(0, 'Kuota kupon tidak boleh negatif.')
+    .int('The coupon quota must be a whole number.')
+    .min(0, "The coupon quota can't be negative.")
     .nullable()
     .optional(),
   validFrom: z.string().trim().nullable().optional(),
@@ -522,7 +522,7 @@ async function readJsonBody(
     return {
       ok: false,
       response: c.json(
-        { error: 'Format JSON tidak valid.', code: 'INVALID_JSON' },
+        { error: 'Invalid JSON format.', code: 'INVALID_JSON' },
         400,
       ),
     };
@@ -595,7 +595,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Data kategori tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid category data.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -617,7 +617,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Data kategori tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid category data.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -659,7 +659,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Data produk tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid product data.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -681,7 +681,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Data produk tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid product data.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -713,7 +713,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
           {
             error: formatZodErrorId(
               parsed.error,
-              'Status override ketersediaan tidak valid.',
+              'Invalid availability override status.',
             ),
             code: 'VALIDATION_ERROR',
           },
@@ -759,7 +759,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Data meja tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid table data.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -781,7 +781,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Data meja tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid table data.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -856,7 +856,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Data kupon tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid coupon data.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -878,7 +878,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Data kupon tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid coupon data.'),
           code: 'VALIDATION_ERROR',
         },
         400,

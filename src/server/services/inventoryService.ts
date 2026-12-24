@@ -427,7 +427,7 @@ function requireIngredientRow(
     )
     .get(ingredientId, outletId) as IngredientRow | undefined;
   if (!row) {
-    throw new InventoryError(404, 'INGREDIENT_NOT_FOUND', 'Bahan tidak ditemukan.');
+    throw new InventoryError(404, 'INGREDIENT_NOT_FOUND', 'Ingredient not found.');
   }
   return row;
 }
@@ -475,33 +475,33 @@ export function createIngredient(
   const isActive = input.isActive ?? true;
 
   if (!name) {
-    throw new InventoryError(400, 'VALIDATION_ERROR', 'Nama bahan wajib diisi.');
+    throw new InventoryError(400, 'VALIDATION_ERROR', 'Enter an ingredient name.');
   }
   if (!sku) {
-    throw new InventoryError(400, 'VALIDATION_ERROR', 'SKU bahan wajib diisi.');
+    throw new InventoryError(400, 'VALIDATION_ERROR', 'Enter an ingredient SKU.');
   }
   if (!baseUnit) {
-    throw new InventoryError(400, 'VALIDATION_ERROR', 'Satuan dasar wajib diisi.');
+    throw new InventoryError(400, 'VALIDATION_ERROR', 'Enter a base unit.');
   }
   if (!purchaseUnit) {
     throw new InventoryError(
       400,
       'VALIDATION_ERROR',
-      'Satuan pembelian wajib diisi.',
+      'Enter a purchase unit.',
     );
   }
   if (!Number.isFinite(purchaseConversion) || purchaseConversion <= 0) {
     throw new InventoryError(
       400,
       'VALIDATION_ERROR',
-      'Konversi pembelian harus lebih besar dari 0.',
+      'The purchase conversion must be greater than 0.',
     );
   }
   if (!Number.isFinite(minStock) || minStock < 0) {
     throw new InventoryError(
       400,
       'VALIDATION_ERROR',
-      'Stok minimum tidak boleh negatif.',
+      "Minimum stock can't be negative.",
     );
   }
 
@@ -511,14 +511,14 @@ export function createIngredient(
       throw new InventoryError(
         400,
         'VALIDATION_ERROR',
-        'Hasil produksi hanya berlaku untuk bahan bertipe sub-resep.',
+        'Production yield only applies to sub-recipe ingredients.',
       );
     }
     if (!Number.isFinite(input.subRecipeYieldQty) || input.subRecipeYieldQty <= 0) {
       throw new InventoryError(
         400,
         'VALIDATION_ERROR',
-        'Hasil produksi sub-resep harus lebih besar dari 0.',
+        'The sub-recipe production yield must be greater than 0.',
       );
     }
     subRecipeYieldQty = input.subRecipeYieldQty;
@@ -548,7 +548,7 @@ export function createIngredient(
     );
   } catch (err) {
     if (isUniqueConstraintError(err)) {
-      throw new InventoryError(409, 'DUPLICATE_SKU', 'SKU bahan sudah digunakan.');
+      throw new InventoryError(409, 'DUPLICATE_SKU', 'That ingredient SKU is already used.');
     }
     throw err;
   }
@@ -569,7 +569,7 @@ export function updateIngredient(
   if (input.name !== undefined) {
     const trimmed = input.name.trim();
     if (!trimmed) {
-      throw new InventoryError(400, 'VALIDATION_ERROR', 'Nama bahan wajib diisi.');
+      throw new InventoryError(400, 'VALIDATION_ERROR', 'Enter an ingredient name.');
     }
     updates.push('name = ?');
     params.push(trimmed);
@@ -577,7 +577,7 @@ export function updateIngredient(
   if (input.sku !== undefined) {
     const trimmed = input.sku.trim();
     if (!trimmed) {
-      throw new InventoryError(400, 'VALIDATION_ERROR', 'SKU bahan wajib diisi.');
+      throw new InventoryError(400, 'VALIDATION_ERROR', 'Enter an ingredient SKU.');
     }
     updates.push('sku = ?');
     params.push(trimmed);
@@ -585,7 +585,7 @@ export function updateIngredient(
   if (input.baseUnit !== undefined) {
     const trimmed = input.baseUnit.trim();
     if (!trimmed) {
-      throw new InventoryError(400, 'VALIDATION_ERROR', 'Satuan dasar wajib diisi.');
+      throw new InventoryError(400, 'VALIDATION_ERROR', 'Enter a base unit.');
     }
     updates.push('base_unit = ?');
     params.push(trimmed);
@@ -596,7 +596,7 @@ export function updateIngredient(
       throw new InventoryError(
         400,
         'VALIDATION_ERROR',
-        'Satuan pembelian wajib diisi.',
+        'Enter a purchase unit.',
       );
     }
     updates.push('purchase_unit = ?');
@@ -607,7 +607,7 @@ export function updateIngredient(
       throw new InventoryError(
         400,
         'VALIDATION_ERROR',
-        'Konversi pembelian harus lebih besar dari 0.',
+        'The purchase conversion must be greater than 0.',
       );
     }
     updates.push('purchase_conversion = ?');
@@ -618,7 +618,7 @@ export function updateIngredient(
       throw new InventoryError(
         400,
         'VALIDATION_ERROR',
-        'Stok minimum tidak boleh negatif.',
+        "Minimum stock can't be negative.",
       );
     }
     updates.push('min_stock = ?');
@@ -630,14 +630,14 @@ export function updateIngredient(
         throw new InventoryError(
           400,
           'VALIDATION_ERROR',
-          'Hasil produksi hanya berlaku untuk bahan bertipe sub-resep.',
+          'Production yield only applies to sub-recipe ingredients.',
         );
       }
       if (!Number.isFinite(input.subRecipeYieldQty) || input.subRecipeYieldQty <= 0) {
         throw new InventoryError(
           400,
           'VALIDATION_ERROR',
-          'Hasil produksi sub-resep harus lebih besar dari 0.',
+          'The sub-recipe production yield must be greater than 0.',
         );
       }
     }
@@ -650,7 +650,7 @@ export function updateIngredient(
   }
 
   if (updates.length === 0) {
-    throw new InventoryError(400, 'EMPTY_UPDATE', 'Tidak ada data yang diubah.');
+    throw new InventoryError(400, 'EMPTY_UPDATE', 'Nothing was changed.');
   }
 
   updates.push("updated_at = datetime('now')");
@@ -662,7 +662,7 @@ export function updateIngredient(
     ).run(...params);
   } catch (err) {
     if (isUniqueConstraintError(err)) {
-      throw new InventoryError(409, 'DUPLICATE_SKU', 'SKU bahan sudah digunakan.');
+      throw new InventoryError(409, 'DUPLICATE_SKU', 'That ingredient SKU is already used.');
     }
     throw err;
   }
@@ -1072,21 +1072,21 @@ export function recordStockIn(
     throw new InventoryError(
       400,
       'VALIDATION_ERROR',
-      'Isi salah satu antara jumlah satuan dasar atau jumlah pembelian.',
+      'Fill in either the base unit quantity or the purchase quantity.',
     );
   }
   if (input.qtyBase === undefined && input.purchaseQty === undefined) {
     throw new InventoryError(
       400,
       'INVALID_QTY',
-      'Jumlah stok masuk wajib diisi.',
+      'Enter the stock-in quantity.',
     );
   }
   if (!Number.isInteger(input.totalCostRp) || input.totalCostRp < 0) {
     throw new InventoryError(
       400,
       'VALIDATION_ERROR',
-      'Total biaya harus berupa bilangan bulat non-negatif.',
+      'The total cost must be a whole number of 0 or more.',
     );
   }
 
@@ -1100,7 +1100,7 @@ export function recordStockIn(
       addedQtyBase = roundPositiveQty(
         input.qtyBase,
         'INVALID_QTY',
-        'Jumlah stok masuk harus lebih besar dari 0.',
+        'The stock-in quantity must be greater than 0.',
       );
     } else {
       const purchaseQty = input.purchaseQty as number;
@@ -1108,13 +1108,13 @@ export function recordStockIn(
         throw new InventoryError(
           400,
           'INVALID_QTY',
-          'Jumlah pembelian harus lebih besar dari 0.',
+          'The purchase quantity must be greater than 0.',
         );
       }
       addedQtyBase = roundPositiveQty(
         purchaseQty * ingredient.purchase_conversion,
         'INVALID_QTY',
-        'Jumlah stok masuk harus lebih besar dari 0.',
+        'The stock-in quantity must be greater than 0.',
       );
     }
 
@@ -1184,7 +1184,7 @@ export function getSubRecipeFormula(
     throw new InventoryError(
       400,
       'NOT_SUB_RECIPE',
-      'Formula hanya berlaku untuk bahan bertipe sub-resep.',
+      'Formulas only apply to sub-recipe ingredients.',
     );
   }
 
@@ -1226,13 +1226,13 @@ export function saveSubRecipeFormula(
   const yieldQty = roundPositiveQty(
     input.yieldQty,
     'VALIDATION_ERROR',
-    'Hasil teoritis sub-resep harus lebih besar dari 0.',
+    'The sub-recipe expected yield must be greater than 0.',
   );
   if (!input.lines || input.lines.length === 0) {
     throw new InventoryError(
       400,
       'VALIDATION_ERROR',
-      'Formula sub-resep minimal memiliki satu bahan.',
+      'A sub-recipe formula needs at least one ingredient.',
     );
   }
 
@@ -1242,13 +1242,13 @@ export function saveSubRecipeFormula(
     const qty = roundPositiveQty(
       line.qty,
       'VALIDATION_ERROR',
-      'Takaran bahan formula harus lebih besar dari 0.',
+      'Formula ingredient amounts must be greater than 0.',
     );
     if (seenComponents.has(line.ingredientId)) {
       throw new InventoryError(
         400,
         'DUPLICATE_FORMULA_INGREDIENT',
-        'Bahan tidak boleh muncul lebih dari sekali dalam formula.',
+        "An ingredient can't appear more than once in a formula.",
       );
     }
     seenComponents.add(line.ingredientId);
@@ -1261,7 +1261,7 @@ export function saveSubRecipeFormula(
       throw new InventoryError(
         400,
         'NOT_SUB_RECIPE',
-        'Formula hanya dapat diatur untuk bahan bertipe sub-resep.',
+        'Formulas can only be set for sub-recipe ingredients.',
       );
     }
 
@@ -1270,7 +1270,7 @@ export function saveSubRecipeFormula(
         throw new InventoryError(
           400,
           'INVALID_RECIPE_CYCLE',
-          'Formula sub-resep tidak boleh membentuk siklus.',
+          "A sub-recipe formula can't form a cycle.",
           'INVALID_RECIPE_CYCLE: self-reference detected',
         );
       }
@@ -1307,7 +1307,7 @@ export function saveSubRecipeFormula(
       throw new InventoryError(
         400,
         'INVALID_RECIPE_CYCLE',
-        'Formula sub-resep tidak boleh membentuk siklus.',
+        "A sub-recipe formula can't form a cycle.",
         'INVALID_RECIPE_CYCLE: cycle detected in sub_recipe_formulas',
       );
     }
@@ -1356,7 +1356,7 @@ export function produceBatch(
     throw new InventoryError(
       400,
       'VALIDATION_ERROR',
-      'Pengali batch harus lebih besar dari 0.',
+      'The batch multiplier must be greater than 0.',
     );
   }
   if (
@@ -1366,7 +1366,7 @@ export function produceBatch(
     throw new InventoryError(
       400,
       'INVALID_YIELD',
-      'Hasil aktual produksi harus lebih besar dari 0.',
+      'The actual production yield must be greater than 0.',
     );
   }
 
@@ -1378,7 +1378,7 @@ export function produceBatch(
       throw new InventoryError(
         400,
         'NOT_SUB_RECIPE',
-        'Produksi batch hanya berlaku untuk bahan bertipe sub-resep.',
+        'Batch production only applies to sub-recipe ingredients.',
       );
     }
     if (
@@ -1388,7 +1388,7 @@ export function produceBatch(
       throw new InventoryError(
         400,
         'FORMULA_NOT_CONFIGURED',
-        'Formula sub-resep belum diatur.',
+        "The sub-recipe formula isn't set yet.",
       );
     }
 
@@ -1406,21 +1406,21 @@ export function produceBatch(
       throw new InventoryError(
         400,
         'FORMULA_NOT_CONFIGURED',
-        'Formula sub-resep belum memiliki bahan.',
+        'The sub-recipe formula has no ingredients yet.',
       );
     }
 
     const theoreticalYieldQty = roundPositiveQty(
       subRecipe.sub_recipe_yield_qty * input.batchMultiplier,
       'INVALID_YIELD',
-      'Hasil teoritis produksi harus lebih besar dari 0.',
+      'The expected production yield must be greater than 0.',
     );
     const actualYieldQty =
       input.actualYieldQty !== undefined
         ? roundPositiveQty(
             input.actualYieldQty,
             'INVALID_YIELD',
-            'Hasil aktual produksi harus lebih besar dari 0.',
+            'The actual production yield must be greater than 0.',
           )
         : theoreticalYieldQty;
 
@@ -1428,7 +1428,7 @@ export function produceBatch(
       const consumeQty = roundPositiveQty(
         line.qty * input.batchMultiplier,
         'INVALID_QTY',
-        'Jumlah bahan produksi terlalu kecil setelah pembulatan.',
+        'The production ingredient amounts are too small after rounding.',
       );
       const lineCostMicros = consumeQty * line.wac_cost_micros;
       return {
@@ -1560,7 +1560,7 @@ export function recordStockOpname(
     throw new InventoryError(
       400,
       'VALIDATION_ERROR',
-      'Minimal satu bahan harus dimasukkan untuk stok opname.',
+      'Enter at least one ingredient for the stock count.',
     );
   }
 
@@ -1571,7 +1571,7 @@ export function recordStockOpname(
       throw new InventoryError(
         400,
         'DUPLICATE_OPNAME_INGREDIENT',
-        'Bahan tidak boleh dipilih lebih dari sekali dalam satu stok opname.',
+        "An ingredient can't be chosen more than once in one stock count.",
       );
     }
     seenIngredientIds.add(normalizedId);
@@ -1603,7 +1603,7 @@ export function recordStockOpname(
         throw new InventoryError(
           400,
           'VALIDATION_ERROR',
-          'Stok fisik tidak boleh negatif.',
+          "Counted stock can't be negative.",
         );
       }
 
@@ -1671,14 +1671,14 @@ export function recordWaste(
   const qtyBase = roundPositiveQty(
     input.qtyBase,
     'INVALID_QTY',
-    'Jumlah bahan terbuang harus lebih besar dari 0.',
+    'The wasted quantity must be greater than 0.',
   );
   const reason = input.reason.trim();
   if (!reason) {
     throw new InventoryError(
       400,
       'VALIDATION_ERROR',
-      'Alasan pembuangan wajib diisi.',
+      'Enter a waste reason.',
     );
   }
   const note = (input.note ?? '').trim();

@@ -30,53 +30,53 @@ import {
   type ShiftReportDto,
   type ShiftSummaryDto,
 } from '../../lib/api';
-import { formatDateTimeWib, formatRupiah } from '../../lib/format';
+import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 import { HourlyOrdersChart } from './DailyDecisionDashboard';
 import type { OrderType, PaymentMethod } from '../../../shared/types';
 
 type ReportTab = 'financial' | 'products' | 'inventory' | 'shifts';
 
 const TABS: { id: ReportTab; label: string }[] = [
-  { id: 'financial', label: 'Keuangan & Pembayaran' },
-  { id: 'products', label: 'Performa Menu & Paket' },
-  { id: 'inventory', label: 'Inventory, Waste & Sub-Resep' },
-  { id: 'shifts', label: 'Riwayat Shift Kasir' },
+  { id: 'financial', label: 'Finance & payments' },
+  { id: 'products', label: 'Menu & combo performance' },
+  { id: 'inventory', label: 'Inventory, waste & sub-recipes' },
+  { id: 'shifts', label: 'Cashier shift history' },
 ];
 
 const PAYMENT_METHOD_ORDER: { key: PaymentMethod; label: string }[] = [
-  { key: 'CASH', label: 'Tunai' },
-  { key: 'QRIS_POS', label: 'QRIS Kasir' },
-  { key: 'QRIS_TABLE', label: 'QRIS Meja' },
-  { key: 'CARD', label: 'Kartu Debit/Kredit' },
-  { key: 'TRANSFER', label: 'Transfer' },
-  { key: 'GOFOOD_SETTLEMENT', label: 'Settlement GoFood' },
-  { key: 'GRABFOOD_SETTLEMENT', label: 'Settlement GrabFood' },
-  { key: 'SHOPEEFOOD_SETTLEMENT', label: 'Settlement ShopeeFood' },
+  { key: 'CASH', label: 'Cash' },
+  { key: 'QRIS_POS', label: 'Cashier QRIS' },
+  { key: 'QRIS_TABLE', label: 'Table QRIS' },
+  { key: 'CARD', label: 'Debit/credit card' },
+  { key: 'TRANSFER', label: 'Bank transfer' },
+  { key: 'GOFOOD_SETTLEMENT', label: 'GoFood settlement' },
+  { key: 'GRABFOOD_SETTLEMENT', label: 'GrabFood settlement' },
+  { key: 'SHOPEEFOOD_SETTLEMENT', label: 'ShopeeFood settlement' },
 ];
 
 const ORDER_TYPE_ORDER: { key: OrderType; label: string }[] = [
-  { key: 'DINE_IN', label: 'Makan di Tempat' },
-  { key: 'TAKEAWAY', label: 'Bungkus' },
-  { key: 'DELIVERY', label: 'Antar' },
+  { key: 'DINE_IN', label: 'Dine in' },
+  { key: 'TAKEAWAY', label: 'Takeaway' },
+  { key: 'DELIVERY', label: 'Delivery' },
 ];
 
 const SOURCE_ORDER: { key: 'POS' | 'QR'; label: string }[] = [
-  { key: 'POS', label: 'Kasir POS' },
-  { key: 'QR', label: 'QR Meja' },
+  { key: 'POS', label: 'POS cashier' },
+  { key: 'QR', label: 'Table QR' },
 ];
 
 const CSV_EXPORTS: { type: ReportExportType; label: string }[] = [
-  { type: 'orders', label: 'Unduh CSV Transaksi' },
-  { type: 'products', label: 'Unduh CSV Menu' },
-  { type: 'inventory', label: 'Unduh CSV Stok' },
-  { type: 'waste', label: 'Unduh CSV Waste' },
-  { type: 'shifts', label: 'Unduh CSV Shift' },
+  { type: 'orders', label: 'Download transactions CSV' },
+  { type: 'products', label: 'Download menu CSV' },
+  { type: 'inventory', label: 'Download stock CSV' },
+  { type: 'waste', label: 'Download waste CSV' },
+  { type: 'shifts', label: 'Download shifts CSV' },
 ];
 
 const PRODUCT_TYPE_LABELS: Record<string, string> = {
-  REGULAR: 'Reguler',
-  COMBO: 'Paket',
-  ADDON: 'Tambahan',
+  REGULAR: 'Regular',
+  COMBO: 'Combo',
+  ADDON: 'Add-on',
   CUSTOM: 'Custom',
 };
 
@@ -108,7 +108,7 @@ function renderVarianceBadge(varianceRp: number) {
     return (
       <span className="inline-flex items-center gap-1 font-semibold text-[var(--color-status-online-text)] tabular-nums">
         <CheckCircle size={16} weight="fill" aria-hidden="true" />
-        <span>Sesuai (Rp0)</span>
+        <span>Matches (Rp0)</span>
       </span>
     );
   }
@@ -116,14 +116,14 @@ function renderVarianceBadge(varianceRp: number) {
     return (
       <span className="inline-flex items-center gap-1 font-semibold text-[var(--color-destructive-text)] tabular-nums">
         <WarningCircle size={16} weight="fill" aria-hidden="true" />
-        <span>Kurang {formatRupiah(Math.abs(varianceRp))}</span>
+        <span>Short {formatRupiah(Math.abs(varianceRp))}</span>
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 font-semibold text-[var(--color-warning-text)] tabular-nums">
       <WarningCircle size={16} weight="fill" aria-hidden="true" />
-      <span>Lebih {formatRupiah(varianceRp)}</span>
+      <span>Over {formatRupiah(varianceRp)}</span>
     </span>
   );
 }
@@ -134,33 +134,33 @@ function ActiveShiftCard({ shift }: { shift: ShiftSummaryDto }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-status-online-bg)] px-3 py-1 text-[0.8125rem] font-bold text-[var(--color-status-online-text)]">
           <Clock size={16} weight="fill" aria-hidden="true" />
-          <span>Shift Aktif Saat Ini</span>
+          <span>Current open shift</span>
         </span>
         <span className="text-[0.875rem] text-[var(--color-text-secondary)] tabular-nums">
-          Dibuka {formatDateTimeWib(shift.openedAt)}
+          Opened {formatDateTimeWib(shift.openedAt)}
         </span>
       </div>
       <dl className="mt-3 grid grid-cols-1 gap-3 text-[0.875rem] sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <dt className="text-[var(--color-text-secondary)]">Pembuka</dt>
+          <dt className="text-[var(--color-text-secondary)]">Opened by</dt>
           <dd className="font-semibold text-[var(--color-text-primary)]">
-            {shift.openedByName ?? 'Kasir'}
+            {shift.openedByName ?? 'Cashier'}
           </dd>
         </div>
         <div>
-          <dt className="text-[var(--color-text-secondary)]">Modal Awal</dt>
+          <dt className="text-[var(--color-text-secondary)]">Opening cash</dt>
           <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
             {formatRupiah(shift.openingCashRp)}
           </dd>
         </div>
         <div>
-          <dt className="text-[var(--color-text-secondary)]">Penjualan Tunai</dt>
+          <dt className="text-[var(--color-text-secondary)]">Cash sales</dt>
           <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
             {formatRupiah(shift.cashSalesRp)}
           </dd>
         </div>
         <div>
-          <dt className="text-[var(--color-text-secondary)]">Ekspektasi Kas Laci</dt>
+          <dt className="text-[var(--color-text-secondary)]">Expected cash in drawer</dt>
           <dd className="font-extrabold text-[var(--color-text-primary)] tabular-nums">
             {formatRupiah(shift.expectedCashRp)}
           </dd>
@@ -196,7 +196,7 @@ export function ReportsPage() {
   const reqSeqRef = useRef(0);
 
   useEffect(() => {
-    document.title = 'Laporan | POS01';
+    document.title = 'Reports | POS01';
   }, []);
 
   const loadReports = useCallback(async (range: { from: string; to: string }) => {
@@ -217,7 +217,7 @@ export function ReportsPage() {
       setShifts(shiftsRes);
     } catch (err) {
       if (seq !== reqSeqRef.current) return;
-      setError(getErrorMessage(err, 'Laporan gagal dihitung karena gangguan server.'));
+      setError(getErrorMessage(err, "Couldn't calculate the report because of a server problem."));
     } finally {
       if (seq === reqSeqRef.current) {
         setLoading(false);
@@ -262,11 +262,11 @@ export function ReportsPage() {
     event.preventDefault();
     setBanner(null);
     if (!draftFrom || !draftTo) {
-      setFilterError('Isi tanggal awal dan tanggal akhir sebelum menerapkan filter.');
+      setFilterError('Enter a start date and an end date before applying the filter.');
       return;
     }
     if (draftFrom > draftTo) {
-      setFilterError('Tanggal awal tidak boleh lebih besar dari tanggal akhir.');
+      setFilterError("The start date can't be later than the end date.");
       return;
     }
     setFilterError('');
@@ -279,11 +279,11 @@ export function ReportsPage() {
     setCsvDownloading(type);
     try {
       const { filename } = await reportsApi.downloadCsv(type, activeRange);
-      setBanner({ kind: 'success', text: `File CSV berhasil diunduh: ${filename}` });
+      setBanner({ kind: 'success', text: `CSV downloaded: ${filename}` });
     } catch (err) {
       setBanner({
         kind: 'error',
-        text: getErrorMessage(err, 'Gagal mengunduh file CSV. Silakan coba lagi.'),
+        text: getErrorMessage(err, "Couldn't download the CSV file. Please try again."),
       });
     } finally {
       setCsvDownloading(null);
@@ -299,21 +299,21 @@ export function ReportsPage() {
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div>
           <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Ringkasan Laporan
+            Report summary
           </h1>
           <p className="mt-1 text-[0.875rem] text-[var(--color-text-secondary)]">
-            Laporan omzet bersih, komisi ojol, HPP snapshot, performa menu, stok, dan riwayat shift kasir.
+            Net sales, delivery app commission, cost of goods, menu performance, stock, and cashier shift history.
           </p>
         </div>
         <Button variant="secondary" onClick={() => void loadReports(activeRange)}>
           <ArrowsClockwise size={18} weight="regular" aria-hidden="true" />
-          <span>Muat ulang</span>
+          <span>Reload</span>
         </Button>
       </header>
 
       {/* Filter Tanggal */}
       <section
-        aria-label="Filter rentang tanggal laporan"
+        aria-label="Report date range filter"
         className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4"
       >
         <form onSubmit={handleApplyFilter} noValidate className="space-y-3">
@@ -321,32 +321,32 @@ export function ReportsPage() {
             <LabeledInput
               id="report-from"
               type="date"
-              label="Dari tanggal"
+              label="From date"
               value={draftFrom}
               onChange={(e) => setDraftFrom(e.target.value)}
             />
             <LabeledInput
               id="report-to"
               type="date"
-              label="Sampai tanggal"
+              label="To date"
               value={draftTo}
               onChange={(e) => setDraftTo(e.target.value)}
             />
             <Button type="submit" variant="primary" className="lg:self-end">
-              Terapkan
+              Apply
             </Button>
           </div>
 
           <div
             role="group"
-            aria-label="Pilihan cepat rentang tanggal"
+            aria-label="Quick date ranges"
             className="flex flex-wrap gap-2"
           >
             {(
               [
-                { key: 'today', label: 'Hari ini' },
-                { key: '7d', label: '7 hari terakhir' },
-                { key: '30d', label: '30 hari terakhir' },
+                { key: 'today', label: 'Today' },
+                { key: '7d', label: 'Last 7 days' },
+                { key: '30d', label: 'Last 30 days' },
               ] as const
             ).map((preset) => {
               const pressed = activePreset === preset.key;
@@ -383,7 +383,7 @@ export function ReportsPage() {
 
       {/* Ekspor CSV */}
       <section
-        aria-label="Ekspor laporan CSV"
+        aria-label="Export report CSV"
         className="flex flex-wrap items-center gap-2"
       >
         {CSV_EXPORTS.map((item) => {
@@ -396,7 +396,7 @@ export function ReportsPage() {
               onClick={() => void handleDownloadCsv(item.type)}
             >
               <DownloadSimple size={18} weight="regular" aria-hidden="true" />
-              <span>{busy ? 'Mengunduh...' : item.label}</span>
+              <span>{busy ? 'Downloading...' : item.label}</span>
             </Button>
           );
         })}
@@ -424,7 +424,7 @@ export function ReportsPage() {
       {/* Tab Navigasi */}
       <div
         role="tablist"
-        aria-label="Kategori laporan"
+        aria-label="Report category"
         className="flex flex-wrap gap-2 border-b border-[var(--color-border-divider)] pb-3"
       >
         {TABS.map((tab, index) => {
@@ -464,21 +464,21 @@ export function ReportsPage() {
         tabIndex={0}
       >
         {loading ? (
-          <StateView status="loading" title="Menghitung laporan omzet dan HPP..." />
+          <StateView status="loading" title="Calculating sales and cost of goods..." />
         ) : error ? (
           <StateView
             status="error"
-            title="Laporan gagal dihitung karena gangguan server."
+            title="Couldn't calculate the report because of a server problem."
             description={error}
-            actionLabel="Muat ulang laporan"
+            actionLabel="Reload report"
             onAction={() => void loadReports(activeRange)}
           />
         ) : activeTab === 'financial' && summary ? (
           !hasFinancialActivity ? (
             <StateView
               status="empty"
-              title="Belum ada transaksi pada rentang tanggal ini. Ubah filter tanggal atau buka shift di kasir."
-              description={`Rentang aktif: ${activeRange.from} sampai ${activeRange.to}.`}
+              title="No transactions in this date range. Change the date filter or open a shift at the cashier."
+              description={`Current range: ${activeRange.from} to ${activeRange.to}.`}
             />
           ) : (
             <div className="space-y-6">
@@ -493,29 +493,29 @@ export function ReportsPage() {
                       id="heading-report-pnl"
                       className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]"
                     >
-                      Ringkasan Laba Rugi
+                      Profit and loss summary
                     </h2>
                     <span className="text-[0.875rem] text-[var(--color-text-secondary)] tabular-nums">
-                      {summary.orderCount} pesanan lunas
-                      {summary.refundCount > 0 ? ` (${summary.refundCount} refund)` : ''}
+                      {countLabel(summary.orderCount, 'paid order')}
+                      {summary.refundCount > 0 ? ` (${countLabel(summary.refundCount, 'refund')})` : ''}
                     </span>
                   </div>
                   <dl className="mt-4 space-y-2.5 text-[0.9375rem]">
                     <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Omzet Kotor</dt>
+                      <dt className="text-[var(--color-text-secondary)]">Gross sales</dt>
                       <dd className="font-semibold tabular-nums">
                         {formatRupiah(summary.grossSalesRp)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Diskon</dt>
+                      <dt className="text-[var(--color-text-secondary)]">Discount</dt>
                       <dd className="font-semibold tabular-nums">
                         {summary.discountRp > 0 ? formatRupiah(-summary.discountRp) : 'Rp0'}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">
                       <dt className="text-[var(--color-text-secondary)]">
-                        Pengembalian Dana (subtotal)
+                        Refunds (subtotal)
                       </dt>
                       <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
                         {summary.refundedNetSubtotalRp > 0
@@ -524,7 +524,7 @@ export function ReportsPage() {
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Estimasi Komisi Ojol</dt>
+                      <dt className="text-[var(--color-text-secondary)]">Estimated delivery app commission</dt>
                       <dd className="font-semibold tabular-nums">
                         {summary.ojolCommissionRp > 0
                           ? formatRupiah(-summary.ojolCommissionRp)
@@ -532,24 +532,24 @@ export function ReportsPage() {
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5">
-                      <dt className="font-bold text-[var(--color-text-primary)]">Omzet Bersih</dt>
+                      <dt className="font-bold text-[var(--color-text-primary)]">Net sales</dt>
                       <dd className="font-bold text-[var(--color-text-primary)] tabular-nums">
                         {formatRupiah(summary.netSalesRp)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Biaya Layanan</dt>
+                      <dt className="text-[var(--color-text-secondary)]">Service charge</dt>
                       <dd className="font-medium tabular-nums">
                         {formatRupiah(summary.serviceChargeRp)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Pajak PB1</dt>
+                      <dt className="text-[var(--color-text-secondary)]">PB1 tax</dt>
                       <dd className="font-medium tabular-nums">{formatRupiah(summary.taxRp)}</dd>
                     </div>
                     <div className="flex justify-between gap-4">
                       <dt className="text-[var(--color-text-secondary)]">
-                        Total HPP (snapshot transaksi)
+                        Total COGS (at time of sale)
                       </dt>
                       <dd className="font-semibold tabular-nums">
                         {formatRupiah(summary.totalCogsRp)}
@@ -558,10 +558,10 @@ export function ReportsPage() {
                     <div className="flex flex-wrap items-baseline justify-between gap-4 border-t border-dashed border-[var(--color-border-control)] pt-3">
                       <dt>
                         <span className="block text-[1rem] font-extrabold text-[var(--color-text-primary)]">
-                          Laba Kotor
+                          Gross profit
                         </span>
                         <span className="text-[0.8125rem] text-[var(--color-text-secondary)] tabular-nums">
-                          Margin kotor {formatPct(summary.grossMarginPct)}
+                          Gross margin {formatPct(summary.grossMarginPct)}
                         </span>
                       </dt>
                       <dd className="text-[1.375rem] font-extrabold text-[var(--color-text-primary)] tabular-nums">
@@ -572,7 +572,7 @@ export function ReportsPage() {
                     summary.refundsRp !== summary.refundedNetSubtotalRp ? (
                       <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5 text-[0.8125rem]">
                         <dt className="text-[var(--color-text-secondary)]">
-                          Total kas refund (termasuk layanan &amp; PB1)
+                          Total cash refunded (incl. service &amp; PB1)
                         </dt>
                         <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
                           {formatRupiah(summary.refundsRp)}
@@ -591,14 +591,14 @@ export function ReportsPage() {
                     id="heading-report-payments"
                     className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]"
                   >
-                    Rincian 8 Metode Pembayaran
+                    Payment method breakdown
                   </h2>
                   <div className="mt-4 overflow-x-auto">
                     <table className="w-full min-w-[320px] border-collapse text-left text-[0.875rem]">
                       <thead>
                         <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                          <th scope="col" className="px-3 py-2">Metode Pembayaran</th>
-                          <th scope="col" className="px-3 py-2 text-right">Nominal Bersih</th>
+                          <th scope="col" className="px-3 py-2">Payment method</th>
+                          <th scope="col" className="px-3 py-2 text-right">Net amount</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -631,14 +631,14 @@ export function ReportsPage() {
                     id="heading-report-order-type"
                     className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]"
                   >
-                    Penjualan per Tipe Pesanan
+                    Sales by order type
                   </h2>
                   <div className="mt-4 overflow-x-auto">
                     <table className="w-full min-w-[340px] border-collapse text-left text-[0.875rem]">
                       <thead>
                         <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                          <th scope="col" className="px-3 py-2">Tipe</th>
-                          <th scope="col" className="px-3 py-2 text-right">Pesanan</th>
+                          <th scope="col" className="px-3 py-2">Type</th>
+                          <th scope="col" className="px-3 py-2 text-right">Orders</th>
                           <th scope="col" className="px-3 py-2 text-right">Subtotal</th>
                           <th scope="col" className="px-3 py-2 text-right">Total</th>
                         </tr>
@@ -677,14 +677,14 @@ export function ReportsPage() {
                     id="heading-report-source"
                     className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]"
                   >
-                    Penjualan per Sumber Pesanan
+                    Sales by order source
                   </h2>
                   <div className="mt-4 overflow-x-auto">
                     <table className="w-full min-w-[340px] border-collapse text-left text-[0.875rem]">
                       <thead>
                         <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                          <th scope="col" className="px-3 py-2">Sumber</th>
-                          <th scope="col" className="px-3 py-2 text-right">Pesanan</th>
+                          <th scope="col" className="px-3 py-2">Source</th>
+                          <th scope="col" className="px-3 py-2 text-right">Orders</th>
                           <th scope="col" className="px-3 py-2 text-right">Subtotal</th>
                           <th scope="col" className="px-3 py-2 text-right">Total</th>
                         </tr>
@@ -717,9 +717,9 @@ export function ReportsPage() {
               </div>
 
               <HourlyOrdersChart
-                title="Jam ramai pesanan pada rentang tanggal ini (per jam)"
+                title="Orders by hour in this date range"
                 buckets={summary.hourlyOrderCounts}
-                emptyMessage="Belum ada sebaran pesanan per jam pada rentang tanggal ini."
+                emptyMessage="No hourly orders in this date range yet."
               />
             </div>
           )
@@ -727,24 +727,24 @@ export function ReportsPage() {
           products.items.length === 0 ? (
             <StateView
               status="empty"
-              title="Belum ada penjualan menu pada rentang tanggal ini."
-              description="Ubah rentang tanggal atau lakukan transaksi di layar kasir."
+              title="No menu sales in this date range."
+              description="Change the date range or ring up a sale on the cashier screen."
             />
           ) : (
             <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
               <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
-                Performa Menu & Paket
+                Menu & combo performance
               </h2>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full min-w-[680px] border-collapse text-left text-[0.875rem]">
                   <thead>
                     <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                      <th scope="col" className="px-3 py-2.5">Menu / Paket</th>
-                      <th scope="col" className="px-3 py-2.5">Tipe</th>
-                      <th scope="col" className="px-3 py-2.5 text-right">Qty Terjual</th>
-                      <th scope="col" className="px-3 py-2.5 text-right">Penjualan</th>
-                      <th scope="col" className="px-3 py-2.5 text-right">Total HPP</th>
-                      <th scope="col" className="px-3 py-2.5 text-right">Laba Kotor</th>
+                      <th scope="col" className="px-3 py-2.5">Menu / combo</th>
+                      <th scope="col" className="px-3 py-2.5">Type</th>
+                      <th scope="col" className="px-3 py-2.5 text-right">Qty sold</th>
+                      <th scope="col" className="px-3 py-2.5 text-right">Sales</th>
+                      <th scope="col" className="px-3 py-2.5 text-right">Total COGS</th>
+                      <th scope="col" className="px-3 py-2.5 text-right">Gross profit</th>
                       <th scope="col" className="px-3 py-2.5 text-right">Margin %</th>
                     </tr>
                   </thead>
@@ -789,10 +789,10 @@ export function ReportsPage() {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
-                    Total Nilai Persediaan Saat Ini
+                    Current total inventory value
                   </h2>
                   <p className="mt-0.5 text-[0.875rem] text-[var(--color-text-secondary)]">
-                    Dihitung dari stok berjalan dikali harga rata-rata tertimbang (WAC).
+                    Current stock multiplied by the weighted average cost (WAC).
                   </p>
                 </div>
                 <p className="text-[1.5rem] font-extrabold text-[var(--color-text-primary)] tabular-nums">
@@ -804,21 +804,21 @@ export function ReportsPage() {
             {/* Bahan Menipis */}
             <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
               <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
-                Bahan Menipis
+                Low-stock ingredients
               </h2>
               {inventory.lowStockItems.length === 0 ? (
                 <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
-                  Semua bahan baku berada di atas batas minimum.
+                  Every ingredient is above its minimum stock.
                 </p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full min-w-[540px] border-collapse text-left text-[0.875rem]">
                     <thead>
                       <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                        <th scope="col" className="px-3 py-2.5">Bahan</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Kekurangan</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Stok / Min</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Aksi</th>
+                        <th scope="col" className="px-3 py-2.5">Ingredient</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Shortfall</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Stock / min</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -844,7 +844,7 @@ export function ReportsPage() {
                               to={`/admin/inventory?tab=stock-in&ingredientId=${encodeURIComponent(item.id)}`}
                               className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                             >
-                              Stok Masuk
+                              Stock in
                             </Link>
                           </td>
                         </tr>
@@ -858,11 +858,11 @@ export function ReportsPage() {
             {/* Valuasi Bahan */}
             <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
               <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
-                Valuasi Stok Bahan Baku & Sub-Resep
+                Ingredient & sub-recipe stock value
               </h2>
               {inventory.ingredientsValuation.length === 0 ? (
                 <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
-                  Belum ada data bahan baku aktif.
+                  No active ingredients yet.
                 </p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
@@ -870,12 +870,12 @@ export function ReportsPage() {
                     <thead>
                       <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
                         <th scope="col" className="px-3 py-2.5">SKU</th>
-                        <th scope="col" className="px-3 py-2.5">Bahan</th>
-                        <th scope="col" className="px-3 py-2.5">Jenis</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Stok</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Batas Min</th>
+                        <th scope="col" className="px-3 py-2.5">Ingredient</th>
+                        <th scope="col" className="px-3 py-2.5">Type</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Stock</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Min level</th>
                         <th scope="col" className="px-3 py-2.5 text-right">WAC</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Nilai Stok</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Stock value</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -889,7 +889,7 @@ export function ReportsPage() {
                           </td>
                           <td className="px-3 py-2.5 font-semibold">{item.name}</td>
                           <td className="px-3 py-2.5 text-[var(--color-text-secondary)]">
-                            {item.ingredientType === 'SUB_RECIPE' ? 'Sub-Resep' : 'Bahan Baku'}
+                            {item.ingredientType === 'SUB_RECIPE' ? 'Sub-recipe' : 'Ingredient'}
                           </td>
                           <td className="px-3 py-2.5 text-right tabular-nums">
                             {formatQty(item.currentStock)} {item.baseUnit}
@@ -914,24 +914,24 @@ export function ReportsPage() {
             {/* Produksi Batch Sub-Resep */}
             <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
               <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
-                Produksi Batch Sub-Resep
+                Sub-recipe batch production
               </h2>
               {inventory.batchProductions.length === 0 ? (
                 <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
-                  Belum ada catatan produksi batch pada rentang tanggal ini.
+                  No batch production in this date range.
                 </p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full min-w-[720px] border-collapse text-left text-[0.875rem]">
                     <thead>
                       <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                        <th scope="col" className="px-3 py-2.5">Sub-Resep</th>
-                        <th scope="col" className="px-3 py-2.5">Waktu</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Pengali</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Hasil Aktual / Teoritis</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Biaya Total</th>
-                        <th scope="col" className="px-3 py-2.5">Petugas</th>
-                        <th scope="col" className="px-3 py-2.5">Catatan</th>
+                        <th scope="col" className="px-3 py-2.5">Sub-recipe</th>
+                        <th scope="col" className="px-3 py-2.5">Time</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Multiplier</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Actual / expected yield</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Total cost</th>
+                        <th scope="col" className="px-3 py-2.5">Staff</th>
+                        <th scope="col" className="px-3 py-2.5">Note</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -970,28 +970,28 @@ export function ReportsPage() {
             <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
-                  Catatan Waste
+                  Waste log
                 </h2>
                 <span className="text-[0.875rem] font-semibold text-[var(--color-text-secondary)] tabular-nums">
-                  {inventory.wasteSummary.totalEvents} kejadian, total{' '}
+                  {countLabel(inventory.wasteSummary.totalEvents, 'incident')}, total{' '}
                   {formatRupiah(inventory.wasteSummary.totalCostRp)}
                 </span>
               </div>
               {inventory.wasteSummary.items.length === 0 ? (
                 <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
-                  Belum ada catatan waste pada rentang tanggal ini.
+                  No waste recorded in this date range.
                 </p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full min-w-[680px] border-collapse text-left text-[0.875rem]">
                     <thead>
                       <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                        <th scope="col" className="px-3 py-2.5">Bahan</th>
-                        <th scope="col" className="px-3 py-2.5">Waktu</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Jumlah</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Nilai Kerugian</th>
-                        <th scope="col" className="px-3 py-2.5">Petugas</th>
-                        <th scope="col" className="px-3 py-2.5">Catatan</th>
+                        <th scope="col" className="px-3 py-2.5">Ingredient</th>
+                        <th scope="col" className="px-3 py-2.5">Time</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Quantity</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Loss value</th>
+                        <th scope="col" className="px-3 py-2.5">Staff</th>
+                        <th scope="col" className="px-3 py-2.5">Note</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1026,28 +1026,28 @@ export function ReportsPage() {
             <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
-                  Catatan Stok Opname
+                  Stock count log
                 </h2>
                 <span className="text-[0.875rem] font-semibold text-[var(--color-text-secondary)] tabular-nums">
-                  {inventory.opnameSummary.totalEvents} penyesuaian
+                  {countLabel(inventory.opnameSummary.totalEvents, 'adjustment')}
                 </span>
               </div>
               {inventory.opnameSummary.items.length === 0 ? (
                 <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
-                  Belum ada catatan stok opname pada rentang tanggal ini.
+                  No stock counts in this date range.
                 </p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full min-w-[680px] border-collapse text-left text-[0.875rem]">
                     <thead>
                       <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                        <th scope="col" className="px-3 py-2.5">Bahan</th>
-                        <th scope="col" className="px-3 py-2.5">Waktu</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Sistem</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Aktual</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Selisih</th>
-                        <th scope="col" className="px-3 py-2.5">Petugas</th>
-                        <th scope="col" className="px-3 py-2.5">Alasan</th>
+                        <th scope="col" className="px-3 py-2.5">Ingredient</th>
+                        <th scope="col" className="px-3 py-2.5">Time</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">System</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Actual</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Difference</th>
+                        <th scope="col" className="px-3 py-2.5">Staff</th>
+                        <th scope="col" className="px-3 py-2.5">Reason</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1086,19 +1086,19 @@ export function ReportsPage() {
           !shifts.activeShift && shifts.shifts.length === 0 ? (
             <StateView
               status="empty"
-              title="Belum ada shift kasir pada rentang tanggal ini."
-              description="Ubah filter tanggal atau buka shift di layar kasir."
+              title="No cashier shifts in this date range."
+              description="Change the date filter or open a shift on the cashier screen."
             />
           ) : (
             <div className="space-y-5">
               {shifts.activeShift ? <ActiveShiftCard shift={shifts.activeShift} /> : null}
               <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
                 <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
-                  Riwayat Shift Kasir
+                  Cashier shift history
                 </h2>
                 {shifts.shifts.length === 0 ? (
                   <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
-                    Belum ada shift yang ditutup pada rentang tanggal ini.
+                    No shifts were closed in this date range.
                   </p>
                 ) : (
                   <div className="mt-3 overflow-x-auto">
@@ -1106,17 +1106,17 @@ export function ReportsPage() {
                       <thead>
                         <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
                           <th scope="col" className="px-3 py-2.5">Status</th>
-                          <th scope="col" className="px-3 py-2.5">Pembuka</th>
-                          <th scope="col" className="px-3 py-2.5">Penutup</th>
-                          <th scope="col" className="px-3 py-2.5">Waktu Buka / Tutup</th>
-                          <th scope="col" className="px-3 py-2.5 text-right">Modal Awal</th>
-                          <th scope="col" className="px-3 py-2.5 text-right">Tunai</th>
-                          <th scope="col" className="px-3 py-2.5 text-right">Masuk / Keluar</th>
+                          <th scope="col" className="px-3 py-2.5">Opened by</th>
+                          <th scope="col" className="px-3 py-2.5">Closed by</th>
+                          <th scope="col" className="px-3 py-2.5">Opened / closed</th>
+                          <th scope="col" className="px-3 py-2.5 text-right">Opening cash</th>
+                          <th scope="col" className="px-3 py-2.5 text-right">Cash</th>
+                          <th scope="col" className="px-3 py-2.5 text-right">In / out</th>
                           <th scope="col" className="px-3 py-2.5 text-right">Refund</th>
-                          <th scope="col" className="px-3 py-2.5 text-right">Ekspektasi</th>
-                          <th scope="col" className="px-3 py-2.5 text-right">Kas Fisik</th>
-                          <th scope="col" className="px-3 py-2.5 text-right">Selisih</th>
-                          <th scope="col" className="px-3 py-2.5">Catatan</th>
+                          <th scope="col" className="px-3 py-2.5 text-right">Expected</th>
+                          <th scope="col" className="px-3 py-2.5 text-right">Counted cash</th>
+                          <th scope="col" className="px-3 py-2.5 text-right">Difference</th>
+                          <th scope="col" className="px-3 py-2.5">Note</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1126,7 +1126,7 @@ export function ReportsPage() {
                             className="border-b border-[var(--color-border-divider)] last:border-b-0"
                           >
                             <td className="px-3 py-3 font-semibold">
-                              {shift.status === 'OPEN' ? 'Aktif' : 'Ditutup'}
+                              {shift.status === 'OPEN' ? 'Open' : 'Closed'}
                             </td>
                             <td className="px-3 py-3">{shift.openedByName ?? '-'}</td>
                             <td className="px-3 py-3">{shift.closedByName ?? '-'}</td>
@@ -1134,7 +1134,7 @@ export function ReportsPage() {
                               <p>{formatDateTimeWib(shift.openedAt)}</p>
                               {shift.closedAt ? (
                                 <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                                  s.d. {formatDateTimeWib(shift.closedAt)}
+                                  to {formatDateTimeWib(shift.closedAt)}
                                 </p>
                               ) : null}
                             </td>

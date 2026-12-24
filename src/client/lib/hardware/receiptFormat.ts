@@ -9,20 +9,20 @@ import type { KdsTicketDto, KdsTicketViewDto, OrderRecordDto } from '../api';
 import { formatDateTimeWib } from '../format';
 
 const PAYMENT_LABELS: Record<PaymentMethod, string> = {
-  CASH: 'Tunai',
-  QRIS_POS: 'QRIS Statis',
-  QRIS_TABLE: 'QRIS Meja',
-  CARD: 'Kartu Debit/Kredit',
-  TRANSFER: 'Transfer Bank',
-  GOFOOD_SETTLEMENT: 'Settlement GoFood',
-  GRABFOOD_SETTLEMENT: 'Settlement GrabFood',
-  SHOPEEFOOD_SETTLEMENT: 'Settlement ShopeeFood',
+  CASH: 'Cash',
+  QRIS_POS: 'Static QRIS',
+  QRIS_TABLE: 'Table QRIS',
+  CARD: 'Debit/credit card',
+  TRANSFER: 'Bank transfer',
+  GOFOOD_SETTLEMENT: 'GoFood settlement',
+  GRABFOOD_SETTLEMENT: 'GrabFood settlement',
+  SHOPEEFOOD_SETTLEMENT: 'ShopeeFood settlement',
 };
 
 const ORDER_TYPE_LABELS: Record<OrderType, string> = {
-  DINE_IN: 'Makan di Tempat',
-  TAKEAWAY: 'Bungkus',
-  DELIVERY: 'Antar',
+  DINE_IN: 'Dine in',
+  TAKEAWAY: 'Takeaway',
+  DELIVERY: 'Delivery',
 };
 
 export interface OfflineComboComponentPrintItem {
@@ -54,13 +54,14 @@ export interface ComboStationCatalogProduct {
 }
 
 /**
- * Same shape as the server KDS view (`kdsService.formatComboTag`): "Paket <name>", or the name as-is
- * when it already starts with "Paket". The ESC/POS builder wraps it once as "[Paket ...]".
+ * Same shape as the server KDS view (`kdsService.formatComboTag`): "Combo <name>", or the name as-is
+ * when it already starts with "Combo" or "Paket" (menu names stay in the outlet's own language).
+ * The ESC/POS builder wraps it once as "[Combo ...]".
  */
 export function formatStationComboTag(comboName: string | null | undefined): string | null {
   const trimmed = typeof comboName === 'string' ? comboName.trim() : '';
   if (!trimmed) return null;
-  return /^paket\b/i.test(trimmed) ? trimmed : `Paket ${trimmed}`;
+  return /^(paket|combo)\b/i.test(trimmed) ? trimmed : `Combo ${trimmed}`;
 }
 
 /**
@@ -116,7 +117,7 @@ function resolveLocationLabel(
     return tableLabel.trim();
   }
   if (orderType === 'DELIVERY') {
-    const ch = deliveryChannel?.trim() || 'Antar';
+    const ch = deliveryChannel?.trim() || 'Delivery';
     const ref = externalOrderRef?.trim();
     return ref ? `${ch} (${ref})` : ch;
   }
@@ -150,7 +151,7 @@ export function buildReceiptPrintDataFromOrder(
       qty: item.qty,
       lineTotalRp: item.lineTotalRp,
       unitPriceRp: item.unitPriceRp + item.variantTotalDeltaRp,
-      comboTag: parentName ? `Paket: ${parentName}` : null,
+      comboTag: parentName ? `Combo: ${parentName}` : null,
       details: details.length > 0 ? details : undefined,
       note: item.notes.trim() || undefined,
     };
@@ -182,11 +183,11 @@ export function buildReceiptPrintDataFromOrder(
     discountRp: order.discountRp > 0 ? order.discountRp : undefined,
     serviceChargeRp: order.serviceChargeRp > 0 ? order.serviceChargeRp : undefined,
     serviceChargeLabel:
-      order.serviceChargePct > 0 ? `Layanan ${order.serviceChargePct}%` : 'Layanan',
+      order.serviceChargePct > 0 ? `Service ${order.serviceChargePct}%` : 'Service',
     taxRp: order.taxRp > 0 ? order.taxRp : undefined,
-    taxLabel: order.taxPct > 0 ? `Pajak PB1 ${order.taxPct}%` : 'Pajak PB1',
+    taxLabel: order.taxPct > 0 ? `PB1 tax ${order.taxPct}%` : 'PB1 tax',
     totalRp: order.totalRp,
-    payments: payments.length > 0 ? payments : [{ label: 'Kupon', amountRp: 0 }],
+    payments: payments.length > 0 ? payments : [{ label: 'Coupon', amountRp: 0 }],
     changeRp: changeRp > 0 ? changeRp : undefined,
     notes: order.notes.trim() || undefined,
   };
@@ -258,11 +259,11 @@ export function buildReceiptPrintDataFromOffline(params: {
     discountRp: params.discountRp > 0 ? params.discountRp : undefined,
     serviceChargeRp: params.serviceChargeRp > 0 ? params.serviceChargeRp : undefined,
     serviceChargeLabel:
-      params.serviceChargePct > 0 ? `Layanan ${params.serviceChargePct}%` : 'Layanan',
+      params.serviceChargePct > 0 ? `Service ${params.serviceChargePct}%` : 'Service',
     taxRp: params.taxRp > 0 ? params.taxRp : undefined,
-    taxLabel: params.taxPct > 0 ? `Pajak PB1 ${params.taxPct}%` : 'Pajak PB1',
+    taxLabel: params.taxPct > 0 ? `PB1 tax ${params.taxPct}%` : 'PB1 tax',
     totalRp: params.totalRp,
-    payments: payments.length > 0 ? payments : [{ label: 'Kupon', amountRp: 0 }],
+    payments: payments.length > 0 ? payments : [{ label: 'Coupon', amountRp: 0 }],
     changeRp: params.changeRp > 0 ? params.changeRp : undefined,
     notes: params.orderNotes?.trim() || undefined,
   };
@@ -290,7 +291,7 @@ export function buildStationTicketsFromOrder(
       customerName: order.customerName.trim() || undefined,
       orderNote: order.notes.trim() || undefined,
       items: ticket.items.map<StationTicketItem>((it) => ({
-        // displayName already embeds "[Paket X]"; print the plain name and the tag once
+        // displayName already embeds "[Combo X]"; print the plain name and the tag once
         name: it.productName || it.displayName,
         qty: it.qty,
         comboTag: formatStationComboTag(it.comboParentName),

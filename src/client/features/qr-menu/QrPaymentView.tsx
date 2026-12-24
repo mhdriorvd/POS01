@@ -57,10 +57,10 @@ function readFileAsDataUrl(file: File): Promise<string> {
       if (typeof reader.result === 'string') {
         resolve(reader.result);
       } else {
-        reject(new Error('Gagal membaca berkas gambar.'));
+        reject(new Error("Couldn't read the image file."));
       }
     };
-    reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
+    reader.onerror = () => reject(new Error("Couldn't read the image file."));
     reader.readAsDataURL(file);
   });
 }
@@ -138,13 +138,13 @@ export function QrPaymentView({
     remainingSec !== null && remainingSec > 0 && remainingSec <= WARNING_THRESHOLD_SEC;
 
   const exactNominal = String(Math.round(totalRp));
-  const downloadFileName = `qris-${orderNumber.replace(/[^A-Za-z0-9_-]/g, '') || 'pesanan'}.png`;
+  const downloadFileName = `qris-${orderNumber.replace(/[^A-Za-z0-9_-]/g, '') || 'order'}.png`;
 
   const handleCopyNominal = async () => {
     setCopyError('');
     const ok = await copyTextSafe(exactNominal);
     if (!ok) {
-      setCopyError('Nominal gagal disalin otomatis. Silakan ketik nominal secara manual.');
+      setCopyError("Couldn't copy the amount automatically. Please type it in manually.");
       return;
     }
     setCopied(true);
@@ -163,13 +163,13 @@ export function QrPaymentView({
     if (!file) return;
 
     if (!ALLOWED_PROOF_TYPES.has(file.type)) {
-      setProofError('Format file harus PNG, JPG, atau WEBP.');
+      setProofError('The file must be PNG, JPG, or WEBP.');
       return;
     }
 
     if (file.size > MAX_PROOF_RAW_BYTES) {
       setProofError(
-        'Ukuran foto terlalu besar. Gunakan foto dengan ukuran maksimal 1,5 MB.',
+        'The photo is too large. Use a photo up to 1,5 MB.',
       );
       return;
     }
@@ -178,13 +178,13 @@ export function QrPaymentView({
       const dataUrl = await readFileAsDataUrl(file);
       if (dataUrl.length > MAX_PROOF_DATA_URL_LENGTH) {
         setProofError(
-          'Ukuran foto terlalu besar. Gunakan foto dengan ukuran maksimal 1,5 MB.',
+          'The photo is too large. Use a photo up to 1,5 MB.',
         );
         return;
       }
       setProofDataUrl(dataUrl);
     } catch {
-      setProofError('Foto bukti transfer gagal dibaca. Silakan pilih file lain.');
+      setProofError("Couldn't read the transfer photo. Please choose another file.");
     }
   };
 
@@ -197,7 +197,7 @@ export function QrPaymentView({
       <header className="mb-4 flex items-center justify-between gap-3 border-b border-[var(--color-border-divider)] pb-3">
         <div className="space-y-1">
           <h1 className="text-[1.375rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Pembayaran pesanan
+            Order payment
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-[0.875rem]">
             <span className="font-mono-code font-bold text-[var(--color-text-primary)]">
@@ -224,7 +224,7 @@ export function QrPaymentView({
             }`}
           >
             <Clock size={16} weight="fill" aria-hidden="true" />
-            <span>{isExpired ? 'Waktu habis' : formatCountdown(remainingSec)}</span>
+            <span>{isExpired ? 'Time is up' : formatCountdown(remainingSec)}</span>
           </div>
         ) : null}
       </header>
@@ -237,9 +237,9 @@ export function QrPaymentView({
           >
             <WarningCircle size={20} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <div className="space-y-1">
-              <p className="font-bold">Waktu pembayaran sudah habis (15 menit).</p>
+              <p className="font-bold">The payment time is up (15 minutes).</p>
               <p className="text-[var(--color-text-primary)]">
-                Kembali ke daftar menu untuk membuat pesanan baru.
+                Go back to the menu to place a new order.
               </p>
             </div>
           </div>
@@ -247,13 +247,13 @@ export function QrPaymentView({
 
         <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-4 text-center">
           <h2 className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
-            Pindai QRIS untuk membayar
+            Scan the QRIS to pay
           </h2>
           {staticQrisUrl ? (
             <div className="mt-3 space-y-3">
               <img
                 src={staticQrisUrl}
-                alt={`Kode QRIS pembayaran ${orderNumber}`}
+                alt={`QRIS payment code ${orderNumber}`}
                 width={280}
                 height={280}
                 fetchPriority="high"
@@ -265,14 +265,14 @@ export function QrPaymentView({
                 className="pressable inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 py-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
                 <DownloadSimple size={18} weight="bold" aria-hidden="true" />
-                <span>Simpan gambar QR</span>
+                <span>Save QR image</span>
               </a>
             </div>
           ) : (
             <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 text-left text-[0.875rem] text-[var(--color-warning-text)]">
-              <p className="font-bold">Gambar QRIS belum tersedia</p>
+              <p className="font-bold">QRIS image isn't available yet</p>
               <p className="mt-1 text-[var(--color-text-primary)]">
-                Pemilik kafe belum mengunggah kode QRIS statis. Silakan bayar langsung di kasir dengan menyebutkan nomor pesanan {orderNumber}.
+                The cafe owner hasn't uploaded a static QRIS code yet. Please pay at the cashier and give your order number {orderNumber}.
               </p>
             </div>
           )}
@@ -282,7 +282,7 @@ export function QrPaymentView({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                Total bayar tepat
+                Exact amount to pay
               </p>
               <p className="text-[1.75rem] font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(totalRp)}
@@ -298,7 +298,7 @@ export function QrPaymentView({
               ) : (
                 <Copy size={18} weight="regular" aria-hidden="true" />
               )}
-              <span>{copied ? 'Nominal tersalin' : 'Salin nominal'}</span>
+              <span>{copied ? 'Amount copied' : 'Copy amount'}</span>
             </Button>
           </div>
           {copied ? (
@@ -307,7 +307,7 @@ export function QrPaymentView({
               aria-live="polite"
               className="mt-2 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]"
             >
-              Nominal {exactNominal} siap ditempel di aplikasi pembayaran.
+              Amount {exactNominal} is ready to paste in your payment app.
             </p>
           ) : null}
           {copyError ? (
@@ -323,10 +323,10 @@ export function QrPaymentView({
               htmlFor={fileInputId}
               className="block text-[0.875rem] font-bold text-[var(--color-text-primary)]"
             >
-              Bukti transfer (opsional)
+              Transfer proof (optional)
             </label>
             <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-              Unggah tangkapan layar pembayaran agar kasir lebih cepat memverifikasi.
+              Upload a screenshot of your payment so the cashier can verify it faster.
             </p>
             <input
               id={fileInputId}
@@ -352,7 +352,7 @@ export function QrPaymentView({
               <div className="mt-2 flex items-start gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-2.5">
                 <img
                   src={proofDataUrl}
-                  alt="Pratinjau bukti transfer"
+                  alt="Transfer proof preview"
                   width={96}
                   height={96}
                   className="h-24 w-24 shrink-0 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] object-cover"
@@ -360,7 +360,7 @@ export function QrPaymentView({
                 <div className="flex flex-1 flex-col items-start gap-2">
                   <span className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
                     <UploadSimple size={15} weight="bold" aria-hidden="true" />
-                    Bukti siap dikirim
+                    Proof ready to send
                   </span>
                   <Button
                     variant="danger"
@@ -369,7 +369,7 @@ export function QrPaymentView({
                     className="min-h-[44px]"
                   >
                     <Trash size={16} weight="regular" aria-hidden="true" />
-                    <span>Hapus foto</span>
+                    <span>Remove photo</span>
                   </Button>
                 </div>
               </div>
@@ -389,13 +389,13 @@ export function QrPaymentView({
 
         <div className="flex flex-col gap-2.5 pt-1">
           <Button
-            variant="primary"
+            variant="pay"
             size="lg"
             fullWidth
             disabled={submitting || isExpired}
             onClick={() => onMarkPaid(proofDataUrl)}
           >
-            <span>{submitting ? 'Mengirim konfirmasi...' : 'Saya sudah bayar'}</span>
+            <span>{submitting ? 'Sending confirmation...' : "I've paid"}</span>
           </Button>
 
           {demoPaymentEnabled ? (
@@ -406,7 +406,7 @@ export function QrPaymentView({
               onClick={onSimulateDemoPay}
             >
               <Flask size={18} weight="bold" aria-hidden="true" />
-              <span>Simulasi bayar (Demo)</span>
+              <span>Simulate payment (demo)</span>
             </Button>
           ) : null}
 
@@ -417,7 +417,7 @@ export function QrPaymentView({
             onClick={onBackToMenu}
           >
             <ArrowLeft size={18} weight="regular" aria-hidden="true" />
-            <span>Kembali ke menu</span>
+            <span>Back to menu</span>
           </Button>
         </div>
       </div>

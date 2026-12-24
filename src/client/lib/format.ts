@@ -35,3 +35,8 @@ export function formatDateTimeWib(iso: string): string {
   }
   return `${wibDateTimeFormatter.format(date)} WIB`;
 }
+
+/** "1 order", "3 orders". English UI copy needs the plural that Indonesian never marked. */
+export function countLabel(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}

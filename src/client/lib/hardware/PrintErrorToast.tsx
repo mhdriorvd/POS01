@@ -41,8 +41,8 @@ export function PrintErrorToast({
           />
           <div className="min-w-0 space-y-0.5">
             <p className="text-[0.875rem] font-bold leading-snug text-[var(--color-text-primary)]">
-              Gagal mencetak: {latest.label}
-              {extraCount > 0 ? ` (+${extraCount} antrean lain)` : ''}
+              Couldn't print: {latest.label}
+              {extraCount > 0 ? ` (+${extraCount} more in queue)` : ''}
             </p>
             <p className="break-words text-[0.8125rem] leading-snug text-[var(--color-destructive-text)]">
               {latest.error}
@@ -51,7 +51,7 @@ export function PrintErrorToast({
         </div>
         <button
           type="button"
-          aria-label={`Tutup peringatan cetak ${latest.label}`}
+          aria-label={`Dismiss print warning for ${latest.label}`}
           onClick={() => onDismiss(latest.jobId)}
           className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-destructive)] bg-[var(--color-surface)] text-[var(--color-destructive-text)] hover:bg-[#FEE2E2]"
         >
@@ -66,7 +66,7 @@ export function PrintErrorToast({
             onClick={onDismissAll}
             className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-bold text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg)]"
           >
-            Tutup semua
+            Dismiss all
           </button>
         ) : null}
         <button
@@ -75,7 +75,7 @@ export function PrintErrorToast({
           className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-transparent bg-[var(--color-destructive)] px-4 text-[0.875rem] font-bold text-[#FFFFFF] hover:bg-[#991B1B]"
         >
           <ArrowsClockwise size={18} weight="bold" aria-hidden="true" />
-          <span>Coba cetak ulang</span>
+          <span>Retry print</span>
         </button>
       </div>
     </div>

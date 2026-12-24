@@ -99,7 +99,7 @@ const DELIVERY_CHANNEL_LABELS: Record<DeliveryChannelCode, string> = {
   GOFOOD: 'GoFood',
   GRABFOOD: 'GrabFood',
   SHOPEEFOOD: 'ShopeeFood',
-  CAFE_COURIER: 'Kurir Kafe',
+  CAFE_COURIER: 'Cafe courier',
 };
 
 const ADVANCE_ALLOWED_ORDER_STATUSES: ReadonlySet<OrderStatus> = new Set([
@@ -171,30 +171,30 @@ function formatComboTag(
   if (!trimmed) {
     return null;
   }
-  return /^paket\b/i.test(trimmed) ? trimmed : `Paket ${trimmed}`;
+  return /^(paket|combo)\b/i.test(trimmed) ? trimmed : `Combo ${trimmed}`;
 }
 
 function formatLocationLabel(row: KdsTicketJoinedRow): string {
   if (row.order_type === 'DINE_IN') {
-    return row.table_label?.trim() || 'Makan di Tempat';
+    return row.table_label?.trim() || 'Dine in';
   }
   if (row.order_type === 'TAKEAWAY') {
     const customer = row.customer_name.trim();
     const queue = row.queue_number?.trim() ?? '';
     if (customer && queue) {
-      return `Bungkus - ${customer} (Antrean ${queue})`;
+      return `Takeaway - ${customer} (queue ${queue})`;
     }
     if (customer) {
-      return `Bungkus - ${customer}`;
+      return `Takeaway - ${customer}`;
     }
     if (queue) {
-      return `Bungkus - Antrean ${queue}`;
+      return `Takeaway - queue ${queue}`;
     }
-    return 'Bungkus';
+    return 'Takeaway';
   }
   const channelLabel = row.delivery_channel
     ? DELIVERY_CHANNEL_LABELS[row.delivery_channel]
-    : 'Kurir';
+    : 'Courier';
   const ref = row.external_order_ref?.trim() ?? '';
   return ref ? `${channelLabel} ${ref}` : channelLabel;
 }
@@ -415,7 +415,7 @@ export function advanceKdsTicket(
       throw new KdsError(
         404,
         'KDS_TICKET_NOT_FOUND',
-        'Tiket KDS tidak ditemukan.',
+        'KDS ticket not found.',
       );
     }
 
@@ -423,7 +423,7 @@ export function advanceKdsTicket(
       throw new KdsError(
         409,
         'INVALID_ORDER_STATUS',
-        'Status pesanan tidak memungkinkan pembaruan tiket KDS.',
+        "The order status doesn't allow updating the KDS ticket.",
       );
     }
 
@@ -436,7 +436,7 @@ export function advanceKdsTicket(
       throw new KdsError(
         409,
         'INVALID_TICKET_TRANSITION',
-        'Transisi status tiket KDS tidak valid.',
+        'Invalid KDS ticket status change.',
       );
     }
 
@@ -494,7 +494,7 @@ export function undoKdsTicket(
       throw new KdsError(
         404,
         'KDS_TICKET_NOT_FOUND',
-        'Tiket KDS tidak ditemukan.',
+        'KDS ticket not found.',
       );
     }
 
@@ -502,7 +502,7 @@ export function undoKdsTicket(
       throw new KdsError(
         409,
         'INVALID_ORDER_STATUS',
-        'Status pesanan tidak memungkinkan pembatalan status siap.',
+        "The order status doesn't allow undoing the ready status.",
       );
     }
 
@@ -510,7 +510,7 @@ export function undoKdsTicket(
       throw new KdsError(
         409,
         'INVALID_TICKET_TRANSITION',
-        'Hanya tiket berstatus READY yang dapat dikembalikan ke antrean.',
+        'Only READY tickets can go back to the queue.',
       );
     }
 
@@ -518,7 +518,7 @@ export function undoKdsTicket(
       throw new KdsError(
         409,
         'INVALID_ORDER_STATUS',
-        'Status pesanan tidak memungkinkan pembatalan status siap.',
+        "The order status doesn't allow undoing the ready status.",
       );
     }
 

@@ -40,14 +40,14 @@ import {
 import { QrOrderTracker } from './QrOrderTracker';
 import { QrPaymentView } from './QrPaymentView';
 
-const PRESET_NOTES = ['Less Sugar', 'Less Ice', 'Extra Hot'] as const;
+const PRESET_NOTES = ['Less sugar', 'Less ice', 'Extra hot'] as const;
 
 const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
-  CASH: 'Tunai',
-  QRIS_POS: 'QRIS Kasir',
-  QRIS_TABLE: 'QRIS Meja',
-  CARD: 'Kartu Debit/Kredit',
-  TRANSFER: 'Transfer',
+  CASH: 'Cash',
+  QRIS_POS: 'Cashier QRIS',
+  QRIS_TABLE: 'Table QRIS',
+  CARD: 'Debit/credit card',
+  TRANSFER: 'Bank transfer',
   GOFOOD_SETTLEMENT: 'GoFood',
   GRABFOOD_SETTLEMENT: 'GrabFood',
   SHOPEEFOOD_SETTLEMENT: 'ShopeeFood',
@@ -69,7 +69,7 @@ function getReceiptPaymentStatusMeta(status: OrderStatus): {
 } {
   if (isPaidOrderStatus(status)) {
     return {
-      label: 'Lunas',
+      label: 'Paid',
       className:
         'border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
       kind: 'paid',
@@ -77,7 +77,7 @@ function getReceiptPaymentStatusMeta(status: OrderStatus): {
   }
   if (status === 'AWAITING_VERIFICATION') {
     return {
-      label: 'Menunggu verifikasi bayar',
+      label: 'Waiting for payment verification',
       className:
         'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]',
       kind: 'waiting',
@@ -85,7 +85,7 @@ function getReceiptPaymentStatusMeta(status: OrderStatus): {
   }
   if (status === 'REFUNDED') {
     return {
-      label: 'Dana dikembalikan',
+      label: 'Refunded',
       className:
         'border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]',
       kind: 'cancelled',
@@ -93,14 +93,14 @@ function getReceiptPaymentStatusMeta(status: OrderStatus): {
   }
   if (status === 'CANCELLED' || status === 'VOIDED') {
     return {
-      label: 'Dibatalkan',
+      label: 'Cancelled',
       className:
         'border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]',
       kind: 'cancelled',
     };
   }
   return {
-    label: 'Belum dibayar',
+    label: 'Not paid yet',
     className:
       'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]',
     kind: 'waiting',
@@ -275,10 +275,10 @@ function VariantGroupBlock({
               : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]'
           }`}
         >
-          {group.isRequired ? 'Wajib' : 'Opsional'}
+          {group.isRequired ? 'Required' : 'Optional'}
         </span>
         <span className="text-[0.8125rem] font-normal text-[var(--color-text-secondary)]">
-          {group.isMultiSelect ? 'Pilih banyak' : 'Pilih satu'}
+          {group.isMultiSelect ? 'Multiple choice' : 'Choose one'}
         </span>
       </legend>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -322,7 +322,7 @@ function VariantGroupBlock({
                 ) : null}
                 {disabled ? (
                   <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[#FFFFFF]">
-                    Habis
+                    Sold out
                   </span>
                 ) : null}
               </span>
@@ -389,7 +389,7 @@ export function QrMenuPage() {
       setLoadingMenu(false);
       setMenu(null);
       setMenuError(
-        'Tautan QR meja tidak lengkap atau token tidak ditemukan. Silakan pindai ulang kode QR di meja Anda.',
+        "This table QR link is incomplete or its token wasn't found. Please scan the QR code on your table again.",
       );
       return;
     }
@@ -407,7 +407,7 @@ export function QrMenuPage() {
       setMenuError(
         err instanceof ApiError
           ? err.message
-          : 'Daftar menu gagal dimuat. Periksa koneksi internet Anda lalu coba lagi.',
+          : "Couldn't load the menu. Check your internet connection and try again.",
       );
     } finally {
       if (loadRequestRef.current === reqId) {
@@ -461,7 +461,7 @@ export function QrMenuPage() {
 
   useEffect(() => {
     const label = menu?.table.label || tracking?.order.tableLabel;
-    document.title = label ? `${label} | POS01` : 'Menu Meja | POS01';
+    document.title = label ? `${label} | POS01` : 'Table menu | POS01';
   }, [menu?.table.label, tracking?.order.tableLabel]);
 
   useEffect(() => {
@@ -789,7 +789,7 @@ export function QrMenuPage() {
       setCouponError(
         err instanceof ApiError
           ? err.message
-          : 'Kode kupon gagal diperiksa. Coba lagi.',
+          : "Couldn't check the coupon code. Try again.",
       );
     } finally {
       setCouponLoading(false);
@@ -860,7 +860,7 @@ export function QrMenuPage() {
         }
       } else {
         setCheckoutError(
-          'Pesanan gagal dikirim. Periksa koneksi Anda lalu coba lagi.',
+          "Couldn't send your order. Check your connection and try again.",
         );
       }
     } finally {
@@ -902,7 +902,7 @@ export function QrMenuPage() {
       setPaymentError(
         err instanceof ApiError
           ? err.message
-          : 'Konfirmasi pembayaran gagal dikirim. Coba lagi.',
+          : "Couldn't send the payment confirmation. Try again.",
       );
     } finally {
       setPaymentSubmitting(false);
@@ -943,7 +943,7 @@ export function QrMenuPage() {
       setPaymentError(
         err instanceof ApiError
           ? err.message
-          : 'Simulasi pembayaran demo gagal dijalankan.',
+          : "The demo payment simulation didn't run.",
       );
     } finally {
       setPaymentSubmitting(false);
@@ -999,7 +999,7 @@ export function QrMenuPage() {
           <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
             <div>
               <h1 className="text-[1.25rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-                Status pesanan
+                Order status
               </h1>
               <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
                 {receipt.outletName || menu?.outlet.name || 'POS01'}
@@ -1038,15 +1038,15 @@ export function QrMenuPage() {
         </main>
 
         <footer className="border-t border-[var(--color-border-divider)] px-4 py-4 text-center text-[0.8125rem] text-[var(--color-text-secondary)]">
-          Status diperbarui otomatis selama halaman ini terbuka.
+          The status updates automatically while this page is open.
         </footer>
 
         <Modal
           open={receiptOpen}
           title={
             isPaidReceipt
-              ? `E-Struk ${receipt.orderNumber}`
-              : `Rincian pesanan ${receipt.orderNumber}`
+              ? `E-receipt ${receipt.orderNumber}`
+              : `Order details ${receipt.orderNumber}`
           }
           onClose={() => setReceiptOpen(false)}
           maxWidthClass="max-w-md"
@@ -1063,14 +1063,14 @@ export function QrMenuPage() {
               ) : null}
               {receipt.outletPhone ? (
                 <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                  Telp: {receipt.outletPhone}
+                  Phone: {receipt.outletPhone}
                 </p>
               ) : null}
             </div>
 
             <div className="space-y-1.5 text-[0.8125rem]">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[var(--color-text-secondary)]">Status pembayaran</span>
+                <span className="text-[var(--color-text-secondary)]">Payment status</span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-[var(--radius-pill)] px-2.5 py-0.5 font-bold ${paymentStatusMeta.className}`}
                 >
@@ -1085,14 +1085,14 @@ export function QrMenuPage() {
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-[var(--color-text-secondary)]">No. Pesanan</span>
+                <span className="text-[var(--color-text-secondary)]">Order no.</span>
                 <span className="font-mono-code font-bold text-[var(--color-text-primary)]">
                   {receipt.orderNumber}
                 </span>
               </div>
               {receipt.tableLabel ? (
                 <div className="flex justify-between gap-2">
-                  <span className="text-[var(--color-text-secondary)]">Meja</span>
+                  <span className="text-[var(--color-text-secondary)]">Table</span>
                   <span className="font-semibold text-[var(--color-text-primary)]">
                     {receipt.tableLabel}
                   </span>
@@ -1100,7 +1100,7 @@ export function QrMenuPage() {
               ) : null}
               {receipt.paymentMethod ? (
                 <div className="flex justify-between gap-2">
-                  <span className="text-[var(--color-text-secondary)]">Metode bayar</span>
+                  <span className="text-[var(--color-text-secondary)]">Payment method</span>
                   <span className="font-semibold text-[var(--color-text-primary)]">
                     {PAYMENT_METHOD_LABEL[receipt.paymentMethod]}
                   </span>
@@ -1108,7 +1108,7 @@ export function QrMenuPage() {
               ) : null}
               {receipt.paidAt ? (
                 <div className="flex justify-between gap-2">
-                  <span className="text-[var(--color-text-secondary)]">Waktu lunas</span>
+                  <span className="text-[var(--color-text-secondary)]">Paid at</span>
                   <span className="font-semibold text-[var(--color-text-primary)]">
                     {formatDateTimeWib(receipt.paidAt)}
                   </span>
@@ -1131,7 +1131,7 @@ export function QrMenuPage() {
                       ) : null}
                       {item.notes ? (
                         <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                          Catatan: {item.notes}
+                          Note: {item.notes}
                         </p>
                       ) : null}
                     </div>
@@ -1152,7 +1152,7 @@ export function QrMenuPage() {
               </div>
               {receipt.discountRp > 0 ? (
                 <div className="flex justify-between text-[var(--color-status-online-text)]">
-                  <span>Diskon</span>
+                  <span>Discount</span>
                   <span className="font-semibold tabular-nums">
                     -{formatRupiah(receipt.discountRp)}
                   </span>
@@ -1160,7 +1160,7 @@ export function QrMenuPage() {
               ) : null}
               {receipt.serviceChargePct > 0 ? (
                 <div className="flex justify-between text-[var(--color-text-secondary)]">
-                  <span>Layanan ({receipt.serviceChargePct}%)</span>
+                  <span>Service ({receipt.serviceChargePct}%)</span>
                   <span className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                     {formatRupiah(receipt.serviceChargeRp)}
                   </span>
@@ -1168,7 +1168,7 @@ export function QrMenuPage() {
               ) : null}
               {receipt.taxPct > 0 ? (
                 <div className="flex justify-between text-[var(--color-text-secondary)]">
-                  <span>Pajak PB1 ({receipt.taxPct}%)</span>
+                  <span>PB1 tax ({receipt.taxPct}%)</span>
                   <span className="font-semibold tabular-nums text-[var(--color-text-primary)]">
                     {formatRupiah(receipt.taxRp)}
                   </span>
@@ -1197,7 +1197,7 @@ export function QrMenuPage() {
             {menu?.outlet.logoUrl ? (
               <img
                 src={menu.outlet.logoUrl}
-                alt={`Logo ${menu.outlet.name}`}
+                alt={`${menu.outlet.name} logo`}
                 width={44}
                 height={44}
                 fetchPriority="high"
@@ -1213,7 +1213,7 @@ export function QrMenuPage() {
             )}
             <div className="min-w-0">
               <h1 className="text-[1.125rem] font-extrabold leading-tight tracking-tight text-[var(--color-text-primary)]">
-                {menu?.outlet.name ?? 'Menu Meja'}
+                {menu?.outlet.name ?? 'Table menu'}
               </h1>
               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[0.8125rem]">
                 {menu?.table.label ? (
@@ -1235,7 +1235,7 @@ export function QrMenuPage() {
                     ) : (
                       <Clock size={14} weight="bold" aria-hidden="true" />
                     )}
-                    <span>{menu.isOpen ? 'Buka' : 'Tutup'}</span>
+                    <span>{menu.isOpen ? 'Open' : 'Closed'}</span>
                   </span>
                 ) : null}
               </div>
@@ -1253,7 +1253,7 @@ export function QrMenuPage() {
               className="min-h-[44px]"
             >
               <Clock size={16} weight="bold" aria-hidden="true" />
-              <span>Lihat status {tracking.order.orderNumber}</span>
+              <span>View status {tracking.order.orderNumber}</span>
             </Button>
           ) : null}
         </div>
@@ -1270,7 +1270,7 @@ export function QrMenuPage() {
           <div className="space-y-4">
             <StateView
               status="loading"
-              title={`Memuat menu ${tableCode ? tableCode.toUpperCase() : 'meja'}...`}
+              title={`Loading the ${tableCode ? tableCode.toUpperCase() : 'table'} menu...`}
             />
             <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 lg:grid-cols-3">
               {[0, 1, 2, 3].map((idx) => (
@@ -1289,9 +1289,9 @@ export function QrMenuPage() {
         ) : menuError ? (
           <StateView
             status="error"
-            title="Menu meja gagal dimuat."
+            title="Couldn't load the table menu."
             description={menuError}
-            actionLabel="Coba lagi"
+            actionLabel="Try again"
             onAction={() => void fetchMenu()}
           />
         ) : menu ? (
@@ -1308,14 +1308,14 @@ export function QrMenuPage() {
                   className="mt-0.5 shrink-0"
                 />
                 <span>
-                  Kafe belum buka. Anda tetap bisa melihat daftar menu di bawah.
+                  The cafe isn't open yet. You can still browse the menu below.
                 </span>
               </div>
             ) : null}
 
             <div className="relative">
               <label htmlFor={searchInputId} className="sr-only">
-                Cari menu
+                Search menu
               </label>
               <MagnifyingGlass
                 size={20}
@@ -1331,13 +1331,13 @@ export function QrMenuPage() {
                 onFocus={(e) => {
                   e.currentTarget.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
                 }}
-                placeholder="Cari menu kopi, teh, atau makanan..."
+                placeholder="Search coffee, tea, food"
                 className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] pl-11 pr-12 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
               />
               {searchQuery ? (
                 <button
                   type="button"
-                  aria-label="Hapus pencarian"
+                  aria-label="Clear search"
                   onClick={() => setSearchQuery('')}
                   className="pressable absolute right-1 top-1/2 inline-flex min-h-[44px] min-w-[44px] -translate-y-1/2 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
                 >
@@ -1350,7 +1350,7 @@ export function QrMenuPage() {
               <div className="relative">
                 <div
                   role="tablist"
-                  aria-label="Kategori menu"
+                  aria-label="Menu categories"
                   className="flex items-center gap-2 overflow-x-auto pb-1 pr-6"
                 >
                   <button
@@ -1364,7 +1364,7 @@ export function QrMenuPage() {
                         : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
                     }`}
                   >
-                    Semua
+                    All
                   </button>
                   {menu.categories.map((cat) => {
                     const active = selectedCategoryId === cat.id;
@@ -1396,15 +1396,15 @@ export function QrMenuPage() {
             {menu.products.length === 0 ? (
               <StateView
                 status="empty"
-                title="Belum ada menu aktif."
-                description="Silakan hubungi kasir untuk menanyakan daftar menu yang tersedia hari ini."
+                title="No active menus yet."
+                description="Please ask the cashier which menu items are available today."
               />
             ) : filteredProducts.length === 0 ? (
               <StateView
                 status="empty"
-                title={`Menu "${searchQuery.trim()}" tidak ditemukan.`}
-                description="Coba gunakan kata kunci lain atau tampilkan semua kategori."
-                actionLabel="Reset pencarian"
+                title={`No menu matches "${searchQuery.trim()}".`}
+                description="Try another keyword or show all categories."
+                actionLabel="Reset search"
                 onAction={() => {
                   setSearchQuery('');
                   setSelectedCategoryId('ALL');
@@ -1451,7 +1451,7 @@ export function QrMenuPage() {
 
                         {cartCount > 0 ? (
                           <span
-                            aria-label={`${cartCount} di keranjang`}
+                            aria-label={`${cartCount} in cart`}
                             className="absolute right-2 top-2 inline-flex h-7 min-w-[28px] items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-accent-pay)] px-1.5 text-[0.8125rem] font-bold text-[var(--color-on-accent-pay)] tabular-nums"
                           >
                             {cartCount}
@@ -1460,7 +1460,7 @@ export function QrMenuPage() {
 
                         {!product.isAvailable ? (
                           <span className="absolute inset-0 flex items-center justify-center bg-[var(--color-scrim-solid)] text-[0.9375rem] font-bold text-[#FFFFFF]">
-                            Habis
+                            Sold out
                           </span>
                         ) : null}
                       </div>
@@ -1472,7 +1472,7 @@ export function QrMenuPage() {
                           </span>
                           {product.productType === 'COMBO' ? (
                             <span className="rounded-[var(--radius-xs)] bg-[var(--color-nav-active)] px-1.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-nav-active)]">
-                              Paket
+                              Combo
                             </span>
                           ) : null}
                         </div>
@@ -1495,21 +1495,21 @@ export function QrMenuPage() {
       </main>
 
       <footer className="border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-3 text-center text-[0.8125rem] text-[var(--color-text-secondary)]">
-        {menu?.outlet.address ? menu.outlet.address : 'Pemesanan langsung dari meja melalui POS01'}
+        {menu?.outlet.address ? menu.outlet.address : 'Order straight from your table with POS01'}
       </footer>
 
       {menu && menu.isOpen && totalCartCount > 0 ? (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 pt-3 pb-[max(20px,env(safe-area-inset-bottom))] shadow-[var(--shadow-sticky)]">
           <div className="mx-auto max-w-4xl">
             <Button
-              variant="primary"
+              variant="pay"
               size="lg"
               fullWidth
               onClick={() => setCartOpen(true)}
             >
               <ShoppingBag size={20} weight="bold" aria-hidden="true" />
               <span>
-                Lihat keranjang ({totalCartCount}) • {formatRupiah(cartPreviewTotal)}
+                View cart ({totalCartCount}) • {formatRupiah(cartPreviewTotal)}
               </span>
             </Button>
           </div>
@@ -1518,13 +1518,13 @@ export function QrMenuPage() {
 
       <Modal
         open={Boolean(selectedProduct)}
-        title={selectedProduct?.name ?? 'Pilih menu'}
+        title={selectedProduct?.name ?? 'Choose an item'}
         onClose={() => setSelectedProduct(null)}
         maxWidthClass="max-w-lg"
         footer={
           selectedProduct ? (
             <Button
-              variant="primary"
+              variant="pay"
               size="lg"
               fullWidth
               disabled={!menu?.isOpen || Boolean(missingRequiredGroup)}
@@ -1532,8 +1532,8 @@ export function QrMenuPage() {
             >
               <span>
                 {missingRequiredGroup
-                  ? `Pilih ${missingRequiredGroup} dulu`
-                  : `Tambah ke keranjang • ${formatRupiah(
+                  ? `Choose ${missingRequiredGroup} first`
+                  : `Add to cart • ${formatRupiah(
                       calculateLineTotalRp(
                         selectedProduct.priceRp,
                         selectedModalDeltaRp,
@@ -1564,7 +1564,7 @@ export function QrMenuPage() {
                 </p>
               ) : null}
               <p className="text-[1rem] font-bold tabular-nums text-[var(--color-accent-pay)]">
-                Harga dasar {formatRupiah(selectedProduct.priceRp)}
+                Base price {formatRupiah(selectedProduct.priceRp)}
               </p>
             </div>
 
@@ -1581,7 +1581,7 @@ export function QrMenuPage() {
             {selectedProduct.comboItems.length > 0 ? (
               <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-3">
                 <h3 className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
-                  Isi paket
+                  Combo includes
                 </h3>
                 {selectedProduct.comboItems.map((comp) => {
                   const compProduct = productsById.get(comp.productId);
@@ -1616,7 +1616,7 @@ export function QrMenuPage() {
 
             <div className="space-y-2 border-t border-[var(--color-border-divider)] pt-3">
               <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-                Catatan cepat
+                Quick notes
               </p>
               <div className="flex flex-wrap gap-2">
                 {PRESET_NOTES.map((preset) => {
@@ -1648,7 +1648,7 @@ export function QrMenuPage() {
                 htmlFor={itemNotesId}
                 className="block pt-1 text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
               >
-                Catatan tambahan (opsional)
+                Extra note (optional)
               </label>
               <input
                 id={itemNotesId}
@@ -1659,19 +1659,19 @@ export function QrMenuPage() {
                   e.currentTarget.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
                 }}
                 maxLength={300}
-                placeholder="Contoh: Es dipisah"
+                placeholder="e.g. Ice on the side"
                 className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
               />
             </div>
 
             <div className="flex items-center justify-between border-t border-[var(--color-border-divider)] pt-3">
               <span className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-                Jumlah
+                Quantity
               </span>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  aria-label="Kurangi jumlah"
+                  aria-label="Decrease quantity"
                   onClick={() => setItemQty((q) => Math.max(1, q - 1))}
                   className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                 >
@@ -1682,7 +1682,7 @@ export function QrMenuPage() {
                 </span>
                 <button
                   type="button"
-                  aria-label="Tambah jumlah"
+                  aria-label="Increase quantity"
                   onClick={() => setItemQty((q) => q + 1)}
                   className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                 >

@@ -4,7 +4,7 @@ export const RATE_LIMIT_MAX_FAILURES = 10;
 export const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 export const RATE_LIMIT_MAX_KEYS = 10_000;
 export const RATE_LIMIT_MESSAGE =
-  'Terlalu banyak percobaan gagal. Coba lagi beberapa menit lagi.';
+  'Too many failed attempts. Try again in a few minutes.';
 
 export interface FailedAttemptLimiter {
   isBlocked(key: string): boolean;

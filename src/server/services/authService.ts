@@ -176,7 +176,7 @@ function assertPinAvailable(
       throw new AuthError(
         409,
         'DUPLICATE_PIN',
-        'PIN sudah digunakan oleh staf lain di outlet ini.',
+        'Another staff member at this outlet already uses this PIN.',
       );
     }
   }
@@ -323,7 +323,7 @@ export function loginWithEmailPassword(
     throw new AuthError(
       401,
       'INVALID_CREDENTIALS',
-      'Email atau kata sandi tidak valid.',
+      'Invalid email or password.',
     );
   }
 
@@ -334,6 +334,31 @@ export function loginWithEmailPassword(
     expiresAt: session.expiresAt,
     user: toPublicUser(matched),
   };
+}
+
+export interface LoginBranding {
+  name: string;
+  logoUrl: string | null;
+}
+
+/**
+ * Outlet name and logo for the login screen, readable before sign-in.
+ * Answered only for a single-outlet install so a shared server never lists its outlets.
+ * Both values are already public on the QR table menu.
+ */
+export function getLoginBranding(db: DatabaseSync): LoginBranding | null {
+  const rows = db
+    .prepare('SELECT name, logo_url FROM outlets ORDER BY created_at ASC LIMIT 2')
+    .all() as { name: string; logo_url: string | null }[];
+  if (rows.length !== 1) {
+    return null;
+  }
+  const name = rows[0].name.trim();
+  if (name.length === 0) {
+    return null;
+  }
+  const logoUrl = rows[0].logo_url?.trim() ?? '';
+  return { name, logoUrl: logoUrl.length > 0 ? logoUrl : null };
 }
 
 export function getUserById(
@@ -387,7 +412,7 @@ export function createStaffUser(
       throw new AuthError(
         400,
         'CREDENTIALS_INCOMPLETE',
-        'Email dan kata sandi harus diisi bersamaan.',
+        'Enter the email and password together.',
       );
     }
 
@@ -395,7 +420,7 @@ export function createStaffUser(
       throw new AuthError(
         400,
         'LOGIN_METHOD_REQUIRED',
-        'Minimal email dengan kata sandi atau PIN harus diisi.',
+        'Enter at least an email with a password, or a PIN.',
       );
     }
 
@@ -410,7 +435,7 @@ export function createStaffUser(
         throw new AuthError(
           409,
           'DUPLICATE_EMAIL',
-          'Email sudah digunakan oleh staf lain.',
+          'Another staff member already uses this email.',
         );
       }
     }
@@ -443,7 +468,7 @@ export function createStaffUser(
         throw new AuthError(
           409,
           'DUPLICATE_EMAIL',
-          'Email sudah digunakan oleh staf lain.',
+          'Another staff member already uses this email.',
         );
       }
       throw err;
@@ -477,7 +502,7 @@ export function updateStaffUser(
       throw new AuthError(
         404,
         'USER_NOT_FOUND',
-        'Akun staf tidak ditemukan.',
+        'Staff account not found.',
       );
     }
 
@@ -500,7 +525,7 @@ export function updateStaffUser(
         throw new AuthError(
           400,
           'LAST_OWNER',
-          'Minimal satu akun Pemilik aktif harus tersedia.',
+          'There must be at least one active Owner account.',
         );
       }
     }
@@ -520,7 +545,7 @@ export function updateStaffUser(
       throw new AuthError(
         400,
         'CREDENTIALS_INCOMPLETE',
-        'Email dan kata sandi harus diisi bersamaan.',
+        'Enter the email and password together.',
       );
     }
 
@@ -532,7 +557,7 @@ export function updateStaffUser(
         throw new AuthError(
           400,
           'PASSWORD_REQUIRED',
-          'Kata sandi tidak boleh dikosongkan selama email login aktif.',
+          "The password can't be empty while email login is on.",
         );
       }
       nextPasswordHash = hashSecret(input.password);
@@ -540,7 +565,7 @@ export function updateStaffUser(
       throw new AuthError(
         400,
         'PASSWORD_REQUIRED',
-        'Kata sandi wajib diisi saat menambahkan email login.',
+        'A password is required when adding a login email.',
       );
     }
 
@@ -555,7 +580,7 @@ export function updateStaffUser(
         throw new AuthError(
           409,
           'DUPLICATE_EMAIL',
-          'Email sudah digunakan oleh staf lain.',
+          'Another staff member already uses this email.',
         );
       }
     }
@@ -574,7 +599,7 @@ export function updateStaffUser(
       throw new AuthError(
         400,
         'LOGIN_METHOD_REQUIRED',
-        'Minimal email dengan kata sandi atau PIN harus diisi.',
+        'Enter at least an email with a password, or a PIN.',
       );
     }
 
@@ -600,7 +625,7 @@ export function updateStaffUser(
         throw new AuthError(
           409,
           'DUPLICATE_EMAIL',
-          'Email sudah digunakan oleh staf lain.',
+          'Another staff member already uses this email.',
         );
       }
       throw err;
@@ -648,7 +673,7 @@ export function switchUserByPin(
     }
 
     if (matches.length !== 1) {
-      throw new AuthError(401, 'INVALID_PIN', 'PIN tidak valid.');
+      throw new AuthError(401, 'INVALID_PIN', 'Invalid PIN.');
     }
 
     if (previousSessionToken) {

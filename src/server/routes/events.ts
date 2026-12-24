@@ -15,9 +15,9 @@ const DEFAULT_INVALID_TOKEN_MAX_FAILURES = 20;
 const DEFAULT_INVALID_TOKEN_WINDOW_MS = 60_000;
 const DEFAULT_MAX_PUBLIC_ORDER_STREAMS = 10;
 const RATE_LIMIT_MESSAGE_ID =
-  'Terlalu banyak permintaan. Silakan coba lagi sebentar lagi.';
+  'Too many requests. Please try again shortly.';
 const TOO_MANY_CONNECTIONS_MESSAGE_ID =
-  'Terlalu banyak koneksi pemantauan aktif untuk pesanan ini. Coba lagi sebentar lagi.';
+  'Too many live tracking connections for this order. Try again shortly.';
 const STAFF_CHANNELS = new Set(['pos', 'kds', 'catalog']);
 const PUBLIC_ORDER_CHANNEL_RE = /^order:([A-Za-z0-9_-]{1,128})$/;
 
@@ -44,7 +44,7 @@ function parseChannels(
   if (singleParams.length === 0 && multiParams.length === 0) {
     return {
       ok: false,
-      error: 'Parameter channel atau channels wajib diisi.',
+      error: 'The channel or channels parameter is required.',
       code: 'VALIDATION_ERROR',
     };
   }
@@ -66,7 +66,7 @@ function parseChannels(
     if (!trimmed) {
       return {
         ok: false,
-        error: 'Daftar channel tidak boleh mengandung nilai kosong.',
+        error: "The channel list can't contain empty values.",
         code: 'INVALID_CHANNEL',
       };
     }
@@ -79,7 +79,7 @@ function parseChannels(
   if (channels.length === 0) {
     return {
       ok: false,
-      error: 'Parameter channel atau channels wajib diisi.',
+      error: 'The channel or channels parameter is required.',
       code: 'VALIDATION_ERROR',
     };
   }
@@ -108,7 +108,7 @@ export function createEventRoutes(
     if (!db || !hub) {
       return c.json(
         {
-          error: 'Layanan real-time belum tersedia.',
+          error: "The real-time service isn't available yet.",
           code: 'SERVER_ERROR',
         },
         500,
@@ -135,7 +135,7 @@ export function createEventRoutes(
       }
       return c.json(
         {
-          error: `Channel '${ch}' tidak valid.`,
+          error: `Channel '${ch}' is invalid.`,
           code: 'INVALID_CHANNEL',
         },
         400,
@@ -146,7 +146,7 @@ export function createEventRoutes(
       return c.json(
         {
           error:
-            'Tidak dapat menggabungkan channel staf dan channel pesanan dalam satu koneksi.',
+            "Staff and order channels can't share one connection.",
           code: 'MIXED_CHANNELS',
         },
         400,
@@ -160,7 +160,7 @@ export function createEventRoutes(
       if (orderChannels.length > 1) {
         return c.json(
           {
-            error: 'Channel pesanan hanya mendukung satu pesanan per koneksi.',
+            error: 'The order channel supports only one order per connection.',
             code: 'INVALID_CHANNEL',
           },
           400,
@@ -185,7 +185,7 @@ export function createEventRoutes(
         invalidTokenLimiter.recordFailure(probeKey);
         return c.json(
           {
-            error: 'Token pelacakan pesanan wajib disertakan.',
+            error: 'An order tracking token is required.',
             code: 'UNAUTHORIZED',
           },
           401,
@@ -209,7 +209,7 @@ export function createEventRoutes(
         invalidTokenLimiter.recordFailure(probeKey);
         return c.json(
           {
-            error: 'Token pelacakan pesanan tidak valid.',
+            error: 'Invalid order tracking token.',
             code: 'FORBIDDEN',
           },
           403,
@@ -236,7 +236,7 @@ export function createEventRoutes(
       if (invalidHeader || !token) {
         return c.json(
           {
-            error: 'Sesi tidak ditemukan. Silakan masuk terlebih dahulu.',
+            error: 'No session found. Please sign in first.',
             code: 'UNAUTHORIZED',
           },
           401,
@@ -247,7 +247,7 @@ export function createEventRoutes(
       if (!session) {
         return c.json(
           {
-            error: 'Sesi tidak valid atau sudah kedaluwarsa.',
+            error: 'The session is invalid or has expired.',
             code: 'SESSION_EXPIRED',
           },
           401,
@@ -259,7 +259,7 @@ export function createEventRoutes(
         if (!allowed || !allowed.includes(session.user.role)) {
           return c.json(
             {
-              error: 'Anda tidak memiliki akses untuk channel ini.',
+              error: "You don't have access to this channel.",
               code: 'FORBIDDEN',
             },
             403,

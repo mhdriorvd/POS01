@@ -126,7 +126,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       label: 'Meja 1',
       capacity: 4,
     });
-    const cat = createCategory(db, outletId, { name: 'Paket', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1 });
     const pBar = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -220,8 +220,8 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     const kitchenTicketRow = db
       .prepare("SELECT items_json FROM kds_tickets WHERE order_id = ? AND kds_station = 'KITCHEN'")
       .get(paid.order.id) as { items_json: string };
-    expect(barTicketRow.items_json).toContain('[Paket Paket Pagi]');
-    expect(kitchenTicketRow.items_json).toContain('[Paket Paket Pagi]');
+    expect(barTicketRow.items_json).toContain('[Combo Paket Pagi]');
+    expect(kitchenTicketRow.items_json).toContain('[Combo Paket Pagi]');
 
     // Print jobs created: RECEIPT + BAR + KITCHEN
     expect(paid.printJobs.map((j) => j.target).sort()).toEqual(['BAR', 'KITCHEN', 'RECEIPT']);
@@ -312,7 +312,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       baseRecipe: [{ ingredientId: coffee.id, qty: 20, roleTag: 'coffee' }],
       variantGroups: [
         {
-          name: 'Tambahan',
+          name: 'Add-on',
           isRequired: false,
           isMultiSelect: true,
           variants: [
@@ -916,7 +916,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     });
     expect(badRes.status).toBe(400);
     const badBody = (await badRes.json()) as { error: string };
-    expect(badBody.error).toMatch(/item|pesanan|minimal/i);
+    expect(badBody.error).toMatch(/item|order|at least/i);
 
     // Void/Refund invalid PIN returns 401
     const badPinRes = await app.request(`/api/orders/${checkoutBody.order.id}/void-refund`, {
@@ -1018,7 +1018,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     recordStockIn(db, outletId, ownerId, { ingredientId: coffee.id, qtyBase: 100, totalCostRp: 20_000 });
     recordStockIn(db, outletId, ownerId, { ingredientId: roti.id, qtyBase: 10, totalCostRp: 50_000 });
 
-    const cat = createCategory(db, outletId, { name: 'Paket', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1 });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -1064,7 +1064,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     expect(getStock(db, roti.id)).toBe(9);
     expect(result.order.items.filter((i) => i.comboParentItemId === 'qr-combo-item-1')).toHaveLength(2);
     expect(result.kdsTickets.map((t) => t.station).sort()).toEqual(['BAR', 'KITCHEN']);
-    expect(result.kdsTickets.find((t) => t.station === 'BAR')?.items[0].displayName).toContain('[Paket Paket Sarapan]');
+    expect(result.kdsTickets.find((t) => t.station === 'BAR')?.items[0].displayName).toContain('[Combo Paket Sarapan]');
   });
 
   it('rolls back draft conversion cleanly on STOCK_DEPLETED and consumes coupon when converting draft to PAID', () => {
@@ -1148,7 +1148,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     recordStockIn(db, outletId, ownerId, { ingredientId: oat.id, qtyBase: 500, totalCostRp: 25_000 }); // 50 Rp/ml
     recordStockIn(db, outletId, ownerId, { ingredientId: roti.id, qtyBase: 10, totalCostRp: 50_000 }); // 5000 Rp/pcs
 
-    const cat = createCategory(db, outletId, { name: 'Paket', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1 });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',

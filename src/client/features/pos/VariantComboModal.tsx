@@ -14,12 +14,12 @@ import type {
 } from './CartPanel';
 import type { NormalizedPosProduct } from './CatalogPanel';
 
-const PRESET_NOTES = ['Less Sugar', 'Less Ice', 'Extra Hot', 'Pisah saus'] as const;
+const PRESET_NOTES = ['Less sugar', 'Less ice', 'Extra hot', 'Sauce on the side'] as const;
 
 const STATION_LABELS: Record<Station, string> = {
   BAR: 'Bar',
-  KITCHEN: 'Dapur',
-  NONE: 'Tanpa stasiun',
+  KITCHEN: 'Kitchen',
+  NONE: 'No station',
 };
 
 export interface VariantComboSelectionResult {
@@ -135,10 +135,10 @@ function VariantGroupSection({
               : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]'
           }`}
         >
-          {group.isRequired ? 'Wajib' : 'Opsional'}
+          {group.isRequired ? 'Required' : 'Optional'}
         </span>
         <span className="text-[0.8125rem] font-normal text-[var(--color-text-secondary)]">
-          {group.isMultiSelect ? 'Pilih banyak' : 'Pilih satu'}
+          {group.isMultiSelect ? 'Multiple choice' : 'Choose one'}
         </span>
       </legend>
 
@@ -186,7 +186,7 @@ function VariantGroupSection({
                 ) : null}
                 {isUnavailable ? (
                   <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[#FFFFFF]">
-                    Habis
+                    Sold out
                   </span>
                 ) : null}
               </span>
@@ -325,9 +325,9 @@ export function VariantComboModal({
       );
       if (group.isRequired && pickedVariants.length === 0) {
         if (activeAvailableIds.length === 0) {
-          validationErrors.push(`Semua opsi pada "${group.name}" sedang habis.`);
+          validationErrors.push(`Every option in "${group.name}" is sold out.`);
         } else {
-          validationErrors.push(`Pilih minimal satu opsi untuk "${group.name}".`);
+          validationErrors.push(`Choose at least one option for "${group.name}".`);
         }
       }
       for (const v of pickedVariants) {
@@ -366,11 +366,11 @@ export function VariantComboModal({
             if (group.isRequired && pickedVariants.length === 0) {
               if (activeAvailableIds.length === 0) {
                 validationErrors.push(
-                  `Semua opsi "${group.name}" untuk ${comp.componentName} sedang habis.`,
+                  `Every "${group.name}" option for ${comp.componentName} is sold out.`,
                 );
               } else {
                 validationErrors.push(
-                  `Pilih "${group.name}" untuk komponen ${comp.componentName}.`,
+                  `Choose "${group.name}" for ${comp.componentName}.`,
                 );
               }
             }
@@ -456,16 +456,16 @@ export function VariantComboModal({
   return (
     <Modal
       open={open && product !== null}
-      title={product ? product.name : 'Pilih varian'}
+      title={product ? product.name : 'Choose variant'}
       onClose={onClose}
       maxWidthClass="max-w-xl"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
-            Batal
+            Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="pay"
             disabled={!canSubmit}
             onClick={() => {
               if (!canSubmit) return;
@@ -479,8 +479,8 @@ export function VariantComboModal({
             }}
           >
             {existingItem
-              ? `Simpan perubahan • ${formatRupiah(itemTotalRp)}`
-              : `Tambah ke keranjang • ${formatRupiah(itemTotalRp)}`}
+              ? `Save changes • ${formatRupiah(itemTotalRp)}`
+              : `Add to cart • ${formatRupiah(itemTotalRp)}`}
           </Button>
         </>
       }
@@ -490,7 +490,7 @@ export function VariantComboModal({
           <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-3">
             <div>
               <p className="text-[0.875rem] font-medium text-[var(--color-text-secondary)]">
-                Harga dasar
+                Base price
               </p>
               <p className="text-[1rem] font-bold tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(baseUnitPriceRp)}
@@ -499,7 +499,7 @@ export function VariantComboModal({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                aria-label="Kurangi jumlah item"
+                aria-label="Decrease item quantity"
                 disabled={qty <= 1}
                 onClick={() => setQty((prev) => Math.max(1, prev - 1))}
                 className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-50"
@@ -514,7 +514,7 @@ export function VariantComboModal({
               </span>
               <button
                 type="button"
-                aria-label="Tambah jumlah item"
+                aria-label="Increase item quantity"
                 onClick={() => setQty((prev) => Math.min(999, prev + 1))}
                 className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
@@ -541,7 +541,7 @@ export function VariantComboModal({
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-[0.875rem] font-bold text-[var(--color-text-primary)]">
                 <Package size={18} weight="regular" aria-hidden="true" />
-                <span>Komponen paket</span>
+                <span>Combo components</span>
               </div>
 
               {sortedComboItems.map((comp) => {
@@ -585,7 +585,7 @@ export function VariantComboModal({
                       </div>
                     ) : !comp.allowVariantSelection ? (
                       <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                        Varian komponen mengikuti standar paket.
+                        Component variants follow the combo default.
                       </p>
                     ) : null}
                   </div>
@@ -596,7 +596,7 @@ export function VariantComboModal({
 
           <div className="space-y-2.5">
             <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-              Catatan cepat
+              Quick notes
             </p>
             <div className="flex flex-wrap gap-2">
               {PRESET_NOTES.map((preset) => {
@@ -628,10 +628,10 @@ export function VariantComboModal({
             </div>
             <LabeledInput
               id="variant-combo-notes"
-              label="Catatan tambahan (opsional)"
+              label="Extra note (optional)"
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
-              placeholder="Contoh: Hangat saja, tanpa sedotan"
+              placeholder="e.g. Warm only, no straw"
               maxLength={300}
             />
           </div>

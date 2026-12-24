@@ -161,8 +161,8 @@ function requireOutletUser(
     throw new ShiftError(
       404,
       'USER_NOT_FOUND',
-      'Pengguna tidak ditemukan pada outlet ini.',
-      'USER_NOT_FOUND: Pengguna tidak ditemukan pada outlet ini.',
+      'User not found at this outlet.',
+      'USER_NOT_FOUND: User not found at this outlet.',
     );
   }
 }
@@ -186,8 +186,8 @@ function requireActiveShiftRow(db: DatabaseSync, outletId: string): ShiftRow {
     throw new ShiftError(
       409,
       'NO_ACTIVE_SHIFT',
-      'Tidak ada shift aktif saat ini. Buka shift terlebih dahulu.',
-      'NO_ACTIVE_SHIFT: Tidak ada shift aktif saat ini.',
+      'No shift is open right now. Open a shift first.',
+      'NO_ACTIVE_SHIFT: No shift is open right now.',
     );
   }
   return row;
@@ -326,8 +326,8 @@ export function calculateShiftExpectedCash(
     throw new ShiftError(
       404,
       'SHIFT_NOT_FOUND',
-      'Shift tidak ditemukan.',
-      'SHIFT_NOT_FOUND: Shift tidak ditemukan.',
+      'Shift not found.',
+      'SHIFT_NOT_FOUND: Shift not found.',
     );
   }
 
@@ -356,8 +356,8 @@ export function getShiftSummary(
     throw new ShiftError(
       404,
       'SHIFT_NOT_FOUND',
-      'Shift tidak ditemukan.',
-      'SHIFT_NOT_FOUND: Shift tidak ditemukan.',
+      'Shift not found.',
+      'SHIFT_NOT_FOUND: Shift not found.',
     );
   }
 
@@ -375,7 +375,7 @@ export function openShift(
       throw new ShiftError(
         400,
         'VALIDATION_ERROR',
-        'Kas awal harus berupa bilangan bulat Rupiah dan tidak boleh negatif.',
+        'Opening cash must be a whole Rupiah amount and not negative.',
       );
     }
 
@@ -386,8 +386,8 @@ export function openShift(
       throw new ShiftError(
         409,
         'SHIFT_ALREADY_OPEN',
-        'Masih ada shift yang sedang aktif di outlet ini. Tutup shift aktif terlebih dahulu.',
-        'SHIFT_ALREADY_OPEN: Masih ada shift yang sedang aktif di outlet ini.',
+        'A shift is still open at this outlet. Close it first.',
+        'SHIFT_ALREADY_OPEN: A shift is still open at this outlet.',
       );
     }
 
@@ -403,8 +403,8 @@ export function openShift(
         throw new ShiftError(
           409,
           'SHIFT_ALREADY_OPEN',
-          'Masih ada shift yang sedang aktif di outlet ini. Tutup shift aktif terlebih dahulu.',
-          'SHIFT_ALREADY_OPEN: Masih ada shift yang sedang aktif di outlet ini.',
+          'A shift is still open at this outlet. Close it first.',
+          'SHIFT_ALREADY_OPEN: A shift is still open at this outlet.',
         );
       }
       throw err;
@@ -428,14 +428,14 @@ export function recordCashMovement(
       throw new ShiftError(
         400,
         'VALIDATION_ERROR',
-        'Tipe kas harus Kas Masuk (CASH_IN) atau Kas Keluar (CASH_OUT).',
+        'The cash type must be cash in (CASH_IN) or cash out (CASH_OUT).',
       );
     }
     if (!Number.isInteger(input.amountRp) || input.amountRp <= 0) {
       throw new ShiftError(
         400,
         'VALIDATION_ERROR',
-        'Nominal kas harus berupa bilangan bulat Rupiah lebih dari 0.',
+        'The cash amount must be a whole Rupiah amount greater than 0.',
       );
     }
     const note = typeof input.note === 'string' ? input.note.trim() : '';
@@ -443,14 +443,14 @@ export function recordCashMovement(
       throw new ShiftError(
         400,
         'VALIDATION_ERROR',
-        'Catatan kas wajib diisi.',
+        'Enter a cash note.',
       );
     }
     if (note.length > 240) {
       throw new ShiftError(
         400,
         'VALIDATION_ERROR',
-        'Catatan kas maksimal 240 karakter.',
+        'The cash note can be at most 240 characters.',
       );
     }
 
@@ -500,7 +500,7 @@ export function closeShift(
       throw new ShiftError(
         400,
         'VALIDATION_ERROR',
-        'Kas fisik harus berupa bilangan bulat Rupiah dan tidak boleh negatif.',
+        'Counted cash must be a whole Rupiah amount and not negative.',
       );
     }
 
@@ -542,8 +542,8 @@ export function closeShift(
       throw new ShiftError(
         409,
         'NO_ACTIVE_SHIFT',
-        'Tidak ada shift aktif saat ini. Buka shift terlebih dahulu.',
-        'NO_ACTIVE_SHIFT: Tidak ada shift aktif saat ini.',
+        'No shift is open right now. Open a shift first.',
+        'NO_ACTIVE_SHIFT: No shift is open right now.',
       );
     }
 

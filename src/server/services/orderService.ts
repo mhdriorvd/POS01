@@ -739,14 +739,14 @@ function resolveDeliveryChannelConfig(
     throw new OrderError(
       400,
       'CHANNEL_NOT_FOUND',
-      'Channel pengiriman tidak tersedia di outlet ini.',
+      "That delivery channel isn't available at this outlet.",
     );
   }
   if (!allowInactive && row.is_active !== 1 && OJOL_CHANNELS.has(channel)) {
     throw new OrderError(
       400,
       'CHANNEL_INACTIVE',
-      'Channel pengiriman sedang tidak aktif.',
+      'That delivery channel is inactive.',
     );
   }
   return {
@@ -798,7 +798,7 @@ function validateAndResolveVariants(
       throw new OrderError(
         400,
         'INVALID_VARIANT',
-        'Varian produk tidak ditemukan atau tidak valid.',
+        'Product variant not found or invalid.',
       );
     }
 
@@ -809,7 +809,7 @@ function validateAndResolveVariants(
         throw new OrderError(
           400,
           'INVALID_VARIANT',
-          'Varian produk tidak sesuai atau sedang tidak aktif.',
+          "The product variant doesn't match or is inactive.",
         );
       }
       const nextCount = (countByGroup.get(row.variant_group_id) ?? 0) + 1;
@@ -817,7 +817,7 @@ function validateAndResolveVariants(
         throw new OrderError(
           400,
           'INVALID_VARIANT',
-          `Grup varian "${row.group_name}" hanya boleh memilih 1 opsi.`,
+          `Variant group "${row.group_name}" allows only 1 option.`,
         );
       }
       countByGroup.set(row.variant_group_id, nextCount);
@@ -836,7 +836,7 @@ function validateAndResolveVariants(
         throw new OrderError(
           400,
           'REQUIRED_VARIANT_MISSING',
-          `Varian wajib "${group.name}" harus dipilih.`,
+          `Choose the required variant "${group.name}".`,
         );
       }
     }
@@ -878,21 +878,21 @@ function resolveCouponForOrder(
     throw new OrderError(
       404,
       'COUPON_NOT_FOUND',
-      `Kode kupon "${normalized}" tidak ditemukan.`,
+      `Coupon code "${normalized}" not found.`,
     );
   }
   if (!isOfflineSync && row.is_active !== 1) {
     throw new OrderError(
       400,
       'COUPON_INACTIVE',
-      `Kupon "${normalized}" sedang tidak aktif.`,
+      `Coupon "${normalized}" is inactive.`,
     );
   }
   if (row.channel_scope !== 'BOTH' && row.channel_scope !== source) {
     throw new OrderError(
       400,
       'COUPON_CHANNEL_MISMATCH',
-      `Kupon "${normalized}" tidak berlaku untuk channel ${source}.`,
+      `Coupon "${normalized}" doesn't apply to the ${source} channel.`,
     );
   }
   const nowMs = options?.referenceTimeMs ?? Date.now();
@@ -902,7 +902,7 @@ function resolveCouponForOrder(
       throw new OrderError(
         400,
         'COUPON_NOT_YET_VALID',
-        `Kupon "${normalized}" belum memasuki masa berlaku.`,
+        `Coupon "${normalized}" isn't valid yet.`,
       );
     }
   }
@@ -912,7 +912,7 @@ function resolveCouponForOrder(
       throw new OrderError(
         400,
         'COUPON_EXPIRED',
-        `Kupon "${normalized}" sudah kedaluwarsa.`,
+        `Coupon "${normalized}" has expired.`,
       );
     }
   }
@@ -921,7 +921,7 @@ function resolveCouponForOrder(
       throw new OrderError(
         409,
         'COUPON_QUOTA_EXCEEDED',
-        `Kuota kupon "${normalized}" sudah habis.`,
+        `The quota for coupon "${normalized}" is used up.`,
       );
     }
     if (subtotalRp < row.min_order_amount) {
@@ -932,7 +932,7 @@ function resolveCouponForOrder(
       throw new OrderError(
         400,
         'COUPON_MIN_ORDER',
-        `Total belanja belum memenuhi minimum Rp ${row.min_order_amount.toLocaleString('id-ID')} untuk kupon "${normalized}".`,
+        `The order total hasn't reached the Rp ${row.min_order_amount.toLocaleString('id-ID')} minimum for coupon "${normalized}".`,
       );
     }
   }
@@ -964,7 +964,7 @@ function resolveOrderContext(
     throw new OrderError(
       400,
       'VALIDATION_ERROR',
-      'Minimal 1 item pesanan wajib dipilih.',
+      'Choose at least 1 item.',
     );
   }
 
@@ -977,7 +977,7 @@ function resolveOrderContext(
       throw new OrderError(
         404,
         'TABLE_NOT_FOUND',
-        'Meja tidak ditemukan atau sedang tidak aktif.',
+        'Table not found or inactive.',
       );
     }
     tableId = tableRow.id;
@@ -1004,7 +1004,7 @@ function resolveOrderContext(
       throw new OrderError(
         400,
         'VALIDATION_ERROR',
-        'Jumlah item pesanan harus berupa bilangan bulat lebih dari 0.',
+        'Item quantities must be whole numbers greater than 0.',
       );
     }
     const cleanNotes = typeof item.notes === 'string' ? item.notes.trim() : '';
@@ -1015,7 +1015,7 @@ function resolveOrderContext(
         throw new OrderError(
           400,
           'VALIDATION_ERROR',
-          'Nama item kustom wajib diisi.',
+          'Enter a custom item name.',
         );
       }
       if (
@@ -1026,7 +1026,7 @@ function resolveOrderContext(
         throw new OrderError(
           400,
           'VALIDATION_ERROR',
-          'Harga item kustom harus berupa bilangan bulat Rupiah minimal 0.',
+          'The custom item price must be a whole Rupiah amount of 0 or more.',
         );
       }
       const station: Station = item.station ?? 'NONE';
@@ -1034,7 +1034,7 @@ function resolveOrderContext(
         throw new OrderError(
           400,
           'VALIDATION_ERROR',
-          'Stasiun item kustom tidak valid.',
+          'Invalid custom item station.',
         );
       }
       preparedItems.push({
@@ -1062,7 +1062,7 @@ function resolveOrderContext(
       throw new OrderError(
         400,
         'VALIDATION_ERROR',
-        'ID produk wajib diisi untuk item menu.',
+        'A product ID is required for menu items.',
       );
     }
     const product = db
@@ -1076,7 +1076,7 @@ function resolveOrderContext(
       throw new OrderError(
         404,
         'PRODUCT_NOT_FOUND',
-        'Produk tidak ditemukan atau sedang tidak aktif.',
+        'Product not found or inactive.',
       );
     }
 
@@ -1154,7 +1154,7 @@ function resolveOrderContext(
         throw new OrderError(
           400,
           'INVALID_COMBO',
-          `Paket "${product.name}" belum memiliki komponen produk.`,
+          `Combo "${product.name}" has no product components yet.`,
         );
       }
 
@@ -1169,7 +1169,7 @@ function resolveOrderContext(
           throw new OrderError(
             400,
             'VARIANT_SELECTION_NOT_ALLOWED',
-            `Pemilihan varian tidak diizinkan untuk komponen "${comp.component_name}" pada paket "${product.name}".`,
+            `Variant choice isn't allowed for component "${comp.component_name}" in combo "${product.name}".`,
           );
         }
         const compVariants = validateAndResolveVariants(
@@ -1412,7 +1412,7 @@ function validateAndInsertPayments(
       throw new OrderError(
         400,
         'PAYMENT_AMOUNT_MISMATCH',
-        'Pesanan dengan total Rp 0 tidak memerlukan pembayaran.',
+        "An order with a Rp 0 total doesn't need payment.",
       );
     }
     if (payments.length === 0) {
@@ -1424,7 +1424,7 @@ function validateAndInsertPayments(
     throw new OrderError(
       400,
       'VALIDATION_ERROR',
-      'Pembayaran harus terdiri dari 1 atau maksimal 2 metode pembayaran.',
+      'Payment must use 1 or at most 2 methods.',
     );
   }
 
@@ -1449,21 +1449,21 @@ function validateAndInsertPayments(
       throw new OrderError(
         400,
         'INVALID_PAYMENT_METHOD',
-        'Metode pembayaran tidak valid.',
+        'Invalid payment method.',
       );
     }
     if (!allowedMethods.has(p.method)) {
       throw new OrderError(
         400,
         'OFFLINE_PAYMENT_NOT_ALLOWED',
-        'Metode pembayaran QRIS/Transfer tidak tersedia saat offline. Gunakan Tunai, Kartu EDC, atau Settlement Ojol.',
+        "QRIS/transfer payment isn't available offline. Use cash, EDC card, or a delivery app settlement.",
       );
     }
     if (!Number.isSafeInteger(p.amountRp) || p.amountRp <= 0) {
       throw new OrderError(
         400,
         'VALIDATION_ERROR',
-        'Nominal pembayaran harus berupa bilangan bulat Rupiah lebih dari 0.',
+        'The payment amount must be a whole Rupiah amount greater than 0.',
       );
     }
 
@@ -1475,7 +1475,7 @@ function validateAndInsertPayments(
         throw new OrderError(
           400,
           'INSUFFICIENT_CASH',
-          'Nominal uang tunai diterima kurang dari jumlah yang harus dibayar.',
+          'The cash received is less than the amount due.',
         );
       }
       cashReceived = received;
@@ -1497,7 +1497,7 @@ function validateAndInsertPayments(
     throw new OrderError(
       400,
       'PAYMENT_AMOUNT_MISMATCH',
-      `Total pembayaran (Rp ${sum.toLocaleString('id-ID')}) tidak sesuai dengan tagihan (Rp ${totalRp.toLocaleString('id-ID')}).`,
+      `The payment total (Rp ${sum.toLocaleString('id-ID')}) doesn't match the bill (Rp ${totalRp.toLocaleString('id-ID')}).`,
     );
   }
 
@@ -1720,7 +1720,7 @@ export function getOrderById(
     .prepare('SELECT * FROM orders WHERE id = ? AND outlet_id = ?')
     .get(orderId, outletId) as unknown as OrderRow | undefined;
   if (!row) {
-    throw new OrderError(404, 'ORDER_NOT_FOUND', 'Pesanan tidak ditemukan.');
+    throw new OrderError(404, 'ORDER_NOT_FOUND', 'Order not found.');
   }
   return hydrateOrders(db, [row])[0];
 }
@@ -1798,14 +1798,14 @@ export function saveHoldDraft(
         throw new OrderError(
           404,
           'DRAFT_NOT_FOUND',
-          'Draf pesanan tidak ditemukan.',
+          'Draft order not found.',
         );
       }
       if (existing.status !== 'DRAFT') {
         throw new OrderError(
           409,
           'INVALID_ORDER_STATUS',
-          'Pesanan ini sudah diproses dan tidak dapat diubah sebagai draf.',
+          "This order has already been processed and can't be edited as a draft.",
         );
       }
       db.prepare('DELETE FROM order_items WHERE outlet_id = ? AND order_id = ?').run(
@@ -1896,14 +1896,14 @@ export function deleteHoldDraft(
       throw new OrderError(
         404,
         'DRAFT_NOT_FOUND',
-        'Draf pesanan tidak ditemukan.',
+        'Draft order not found.',
       );
     }
     if (existing.status !== 'DRAFT') {
       throw new OrderError(
         409,
         'INVALID_ORDER_STATUS',
-        'Hanya draf pesanan yang dapat dihapus.',
+        'Only draft orders can be deleted.',
       );
     }
     db.prepare('DELETE FROM orders WHERE id = ? AND outlet_id = ?').run(
@@ -1917,7 +1917,7 @@ export function deleteHoldDraft(
  * Atomically transitions a DRAFT, AWAITING_PAYMENT, or AWAITING_VERIFICATION order
  * to PAID: expands/resolves BOM for regular & combo items, validates/deducts stock,
  * records SALE movements & COGS snapshots, consumes coupon quota, splits BAR/KITCHEN
- * KDS tickets (tagging combo children with [Paket <comboName>]), queues print jobs,
+ * KDS tickets (tagging combo children with [Combo <comboName>]), queues print jobs,
  * marks DINE_IN table OCCUPIED, and recomputes product availability.
  *
  * Exported for reuse by Plan 3 QR table ordering (qrOrderService.ts).
@@ -1933,13 +1933,13 @@ export function finalizeOrderToPaid(
       .prepare('SELECT * FROM orders WHERE id = ? AND outlet_id = ?')
       .get(orderId, outletId) as unknown as OrderRow | undefined;
     if (!orderRow) {
-      throw new OrderError(404, 'ORDER_NOT_FOUND', 'Pesanan tidak ditemukan.');
+      throw new OrderError(404, 'ORDER_NOT_FOUND', 'Order not found.');
     }
     if (!FINALIZABLE_STATUSES.has(orderRow.status)) {
       throw new OrderError(
         409,
         'INVALID_ORDER_STATUS',
-        'Pesanan ini tidak dapat diproses untuk pembayaran.',
+        "This order can't be processed for payment.",
       );
     }
 
@@ -2266,13 +2266,13 @@ export function finalizeOrderToPaid(
         const summary = shortages
           .map(
             (s) =>
-              `${s.name} (butuh ${s.neededQty} ${s.baseUnit}, sisa ${s.availableQty} ${s.baseUnit})`,
+              `${s.name} (needs ${s.neededQty} ${s.baseUnit}, ${s.availableQty} ${s.baseUnit} left)`,
           )
           .join(', ');
         throw new OrderError(
           409,
           'STOCK_DEPLETED',
-          `Stok bahan tidak mencukupi: ${summary}.`,
+          `Not enough ingredient stock: ${summary}.`,
           `STOCK_DEPLETED: ${summary}`,
           { shortages },
         );
@@ -2301,7 +2301,7 @@ export function finalizeOrderToPaid(
         throw new OrderError(
           404,
           'INGREDIENT_NOT_FOUND',
-          'Bahan resep tidak ditemukan di inventori outlet.',
+          "A recipe ingredient wasn't found in the outlet inventory.",
         );
       }
       const usedQty = roundQty(rawUsedQty);
@@ -2373,7 +2373,7 @@ export function finalizeOrderToPaid(
         throw new OrderError(
           409,
           'COUPON_QUOTA_EXCEEDED',
-          'Kuota kupon sudah habis.',
+          "This coupon's quota is used up.",
         );
       }
       db.prepare(
@@ -2411,7 +2411,7 @@ export function finalizeOrderToPaid(
         : undefined;
       const comboParentName = parentItem ? parentItem.product_name_snapshot : null;
       const displayName = comboParentName
-        ? `${item.product_name_snapshot} [Paket ${comboParentName}]`
+        ? `${item.product_name_snapshot} [Combo ${comboParentName}]`
         : item.product_name_snapshot;
       const variantNames = (variantsByItem.get(item.id) ?? []).map(
         (v) => v.variant_name_snapshot,
@@ -2611,7 +2611,7 @@ export function checkoutPosOrder(
       throw new OrderError(
         409,
         'NO_ACTIVE_SHIFT',
-        'Tidak ada shift aktif saat ini. Buka shift terlebih dahulu sebelum memproses pembayaran.',
+        'No shift is open right now. Open a shift before taking payment.',
       );
     }
 
@@ -2631,14 +2631,14 @@ export function checkoutPosOrder(
         throw new OrderError(
           404,
           'DRAFT_NOT_FOUND',
-          'Draf pesanan tidak ditemukan.',
+          'Draft order not found.',
         );
       }
       if (existing.status !== 'DRAFT') {
         throw new OrderError(
           409,
           'INVALID_ORDER_STATUS',
-          'Draf pesanan ini sudah pernah dibayar atau dibatalkan.',
+          'This draft order has already been paid or cancelled.',
         );
       }
       db.prepare('DELETE FROM order_items WHERE outlet_id = ? AND order_id = ?').run(
@@ -2757,7 +2757,7 @@ export function syncOfflineOrders(
         ok: false,
         duplicate: false,
         hasStockAnomaly: false,
-        error: 'ID unik transaksi offline (offlineClientId) wajib diisi.',
+        error: 'An offline transaction ID (offlineClientId) is required.',
         code: 'VALIDATION_ERROR',
       });
       continue;
@@ -2803,14 +2803,14 @@ export function syncOfflineOrders(
             throw new OrderError(
               400,
               'INVALID_PAYMENT_METHOD',
-              'Metode pembayaran tidak valid.',
+              'Invalid payment method.',
             );
           }
           if (!OFFLINE_ALLOWED_PAYMENT_METHODS.has(p.method)) {
             throw new OrderError(
               400,
               'OFFLINE_PAYMENT_NOT_ALLOWED',
-              'Metode pembayaran QRIS/Transfer tidak tersedia saat offline. Gunakan Tunai, Kartu EDC, atau Settlement Ojol.',
+              "QRIS/transfer payment isn't available offline. Use cash, EDC card, or a delivery app settlement.",
             );
           }
         }
@@ -2991,28 +2991,28 @@ export function voidAndRefundOrder(
     throw new OrderError(
       400,
       'VALIDATION_ERROR',
-      'Alasan void/refund wajib diisi.',
+      'Enter a void/refund reason.',
     );
   }
   if (cleanReason.length > 500) {
     throw new OrderError(
       400,
       'VALIDATION_ERROR',
-      'Alasan void/refund maksimal 500 karakter.',
+      'The void/refund reason can be at most 500 characters.',
     );
   }
   if (input.restockDecision !== 'RESTOCK' && input.restockDecision !== 'WASTE') {
     throw new OrderError(
       400,
       'VALIDATION_ERROR',
-      'Keputusan stok harus RESTOCK atau WASTE.',
+      'The stock decision must be RESTOCK or WASTE.',
     );
   }
   if (!VALID_PAYMENT_METHODS.has(input.refundMethod)) {
     throw new OrderError(
       400,
       'INVALID_PAYMENT_METHOD',
-      'Metode refund tidak valid.',
+      'Invalid refund method.',
     );
   }
 
@@ -3021,7 +3021,7 @@ export function voidAndRefundOrder(
     throw new OrderError(
       401,
       'INVALID_OWNER_PIN',
-      'PIN Pemilik tidak valid.',
+      'Invalid owner PIN.',
     );
   }
   const approvedByOwnerId = pinResult.ownerId;
@@ -3031,7 +3031,7 @@ export function voidAndRefundOrder(
       .prepare('SELECT * FROM orders WHERE id = ? AND outlet_id = ?')
       .get(orderId, outletId) as unknown as OrderRow | undefined;
     if (!orderRow) {
-      throw new OrderError(404, 'ORDER_NOT_FOUND', 'Pesanan tidak ditemukan.');
+      throw new OrderError(404, 'ORDER_NOT_FOUND', 'Order not found.');
     }
 
     const existingRefund = db
@@ -3045,7 +3045,7 @@ export function voidAndRefundOrder(
       throw new OrderError(
         409,
         'ALREADY_REFUNDED',
-        'Pesanan ini sudah pernah dibatalkan atau di-refund.',
+        'This order has already been voided or refunded.',
       );
     }
 
@@ -3053,7 +3053,7 @@ export function voidAndRefundOrder(
       throw new OrderError(
         409,
         'INVALID_ORDER_STATUS',
-        'Hanya pesanan yang sudah dibayar yang dapat di-void atau di-refund.',
+        'Only paid orders can be voided or refunded.',
       );
     }
 
@@ -3077,7 +3077,7 @@ export function voidAndRefundOrder(
         throw new OrderError(
           409,
           'NO_ACTIVE_SHIFT',
-          'Tidak ada shift aktif saat ini. Buka shift terlebih dahulu untuk refund tunai.',
+          'No shift is open right now. Open a shift first for a cash refund.',
         );
       }
       refundShiftId = activeShift?.id ?? null;

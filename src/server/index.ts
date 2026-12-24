@@ -22,13 +22,13 @@ const expirySweepTimer = setInterval(() => {
   try {
     expireStaleQrOrdersAllOutlets(db, hub);
   } catch (err) {
-    console.error('Gagal menjalankan pembersihan pesanan QR kedaluwarsa:', err);
+    console.error('Expired QR order cleanup failed:', err);
   }
 }, QR_EXPIRY_SWEEP_INTERVAL_MS);
 expirySweepTimer.unref?.();
 
 const server = serve({ fetch: app.fetch, port }, (info) => {
-  console.log(`POS01 API aktif di http://localhost:${info.port}`);
+  console.log(`POS01 API running at http://localhost:${info.port}`);
 });
 
 let shuttingDown = false;

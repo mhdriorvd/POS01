@@ -400,7 +400,7 @@ describe('15-min QR expiry sweep (RF-3.4)', () => {
       .prepare('SELECT status, reject_reason FROM orders WHERE id = ?')
       .get('o-stale-verify') as { status: string; reject_reason: string };
     expect(rowVerify.status).toBe('CANCELLED');
-    expect(rowVerify.reject_reason).toBe('Waktu pembayaran habis (15 menit).');
+    expect(rowVerify.reject_reason).toBe('Payment time ran out (15 minutes).');
 
     expect(
       (
@@ -474,7 +474,7 @@ describe('15-min QR expiry sweep (RF-3.4)', () => {
         orderId: 'o-stale-verify',
         orderNumber: '#QR-001',
         status: 'CANCELLED',
-        reason: 'Waktu pembayaran habis (15 menit).',
+        reason: 'Payment time ran out (15 minutes).',
         expired: true,
         updatedAt: expect.any(String),
       }),

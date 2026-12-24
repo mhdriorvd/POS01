@@ -23,8 +23,8 @@ export interface CustomItemModalProps {
 
 const STATION_OPTIONS: { value: Station; label: string }[] = [
   { value: 'BAR', label: 'Bar' },
-  { value: 'KITCHEN', label: 'Dapur' },
-  { value: 'NONE', label: 'Tanpa stasiun' },
+  { value: 'KITCHEN', label: 'Kitchen' },
+  { value: 'NONE', label: 'No station' },
 ];
 
 export function CustomItemModal({
@@ -61,11 +61,11 @@ export function CustomItemModal({
     setError('');
     const cleanName = name.trim();
     if (!cleanName) {
-      setError('Nama item custom wajib diisi.');
+      setError('Enter a name for the custom item.');
       return;
     }
     if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
-      setError('Masukkan harga satuan Rupiah yang valid (minimal Rp0).');
+      setError('Enter a valid unit price in Rupiah (Rp0 or more).');
       return;
     }
     onAdd({
@@ -80,28 +80,28 @@ export function CustomItemModal({
   return (
     <Modal
       open={open}
-      title={initialItem ? 'Ubah item custom' : 'Tambah item custom'}
+      title={initialItem ? 'Edit custom item' : 'Add custom item'}
       onClose={onClose}
       maxWidthClass="max-w-xl"
       footer={
         <Button variant="secondary" onClick={onClose}>
-          Batal
+          Cancel
         </Button>
       }
     >
       <div className="space-y-4">
         <LabeledInput
           id="custom-item-name"
-          label="Nama item custom"
+          label="Custom item name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder="Contoh: Tambah sirup karamel"
+          placeholder="e.g. Extra caramel syrup"
           maxLength={120}
         />
 
         <fieldset className="space-y-2">
           <legend className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-            Stasiun tiket KDS
+            KDS ticket station
           </legend>
           <div className="grid grid-cols-3 gap-2">
             {STATION_OPTIONS.map((option) => {
@@ -141,10 +141,10 @@ export function CustomItemModal({
 
         <LabeledInput
           id="custom-item-note"
-          label="Catatan item (opsional)"
+          label="Item note (optional)"
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
-          placeholder="Contoh: Disajikan terpisah"
+          placeholder="e.g. Serve separately"
           maxLength={300}
         />
 
@@ -152,16 +152,16 @@ export function CustomItemModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
             <LabeledInput
               id="custom-item-price"
-              label="Harga satuan (Rp)"
+              label="Unit price (Rp)"
               type="text"
               inputMode="numeric"
               value={priceStr}
               onChange={(event) => setPriceStr(event.target.value.replace(/[^\d]/g, ''))}
-              placeholder="Contoh: 15000"
+              placeholder="e.g. 15000"
               className="tabular-nums"
             />
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-2.5 text-right">
-              <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">Pratinjau harga</p>
+              <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">Price preview</p>
               <p className="text-[1.125rem] font-extrabold tabular-nums text-[var(--color-accent-pay)]">
                 {formatRupiah(Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : 0)}
               </p>
@@ -172,7 +172,7 @@ export function CustomItemModal({
             value={priceStr}
             onChange={setPriceStr}
             onSubmit={handleSubmit}
-            submitLabel={initialItem ? 'Simpan item custom' : 'Tambah ke keranjang'}
+            submitLabel={initialItem ? 'Save custom item' : 'Add to cart'}
             maxLength={9}
           />
         </div>

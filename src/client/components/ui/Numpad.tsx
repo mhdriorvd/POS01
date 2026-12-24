@@ -9,6 +9,8 @@ export interface NumpadProps {
   maxLength?: number;
   disabled?: boolean;
   submitDisabled?: boolean;
+  /** `pay` only when the submit key settles a payment (cash checkout). */
+  submitVariant?: 'primary' | 'pay';
 }
 
 const DIGIT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
@@ -17,10 +19,11 @@ export function Numpad({
   value,
   onChange,
   onSubmit,
-  submitLabel = 'Terapkan',
+  submitLabel = 'Apply',
   maxLength,
   disabled = false,
   submitDisabled = false,
+  submitVariant = 'primary',
 }: NumpadProps) {
   const appendDigit = (digit: string) => {
     if (disabled) {
@@ -52,7 +55,7 @@ export function Numpad({
   const clearCellClasses = `${baseCellClasses} text-[0.875rem] font-semibold`;
 
   return (
-    <div role="group" className="flex flex-col gap-3" aria-label="Papan angka">
+    <div role="group" className="flex flex-col gap-3" aria-label="Number pad">
       <div className="grid grid-cols-3 gap-2">
         {DIGIT_KEYS.map((digit) => (
           <button
@@ -71,7 +74,7 @@ export function Numpad({
           onClick={handleClear}
           className={clearCellClasses}
         >
-          Bersihkan
+          Clear
         </button>
         <button
           type="button"
@@ -84,7 +87,7 @@ export function Numpad({
         <button
           type="button"
           disabled={disabled}
-          aria-label="Hapus satu digit"
+          aria-label="Delete one digit"
           onClick={handleBackspace}
           className={baseCellClasses}
         >
@@ -92,7 +95,7 @@ export function Numpad({
         </button>
       </div>
       <Button
-        variant="primary"
+        variant={submitVariant}
         size="lg"
         fullWidth
         disabled={disabled || submitDisabled}

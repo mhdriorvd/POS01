@@ -142,13 +142,13 @@ describe('Non-blocking Bluetooth print queue (RF-4.3)', () => {
     const queue = createPrintQueue({ printEscPosRaw: printRaw }, onError);
 
     const jobId = await queue.enqueue({
-      label: 'Struk #001',
+      label: 'Receipt #001',
       macAddress: 'AA:BB:CC:DD:EE:01',
       base64Bytes: 'G0A=',
     });
     await queue.drain();
     expect(onError).toHaveBeenCalledWith(
-      expect.objectContaining({ jobId, label: 'Struk #001' }),
+      expect.objectContaining({ jobId, label: 'Receipt #001' }),
     );
     expect(queue.getFailedJobs()).toHaveLength(1);
 
@@ -235,7 +235,7 @@ describe('Non-blocking Bluetooth print queue (RF-4.3)', () => {
     const unsub = queue.subscribe(listener);
 
     const jobId = await queue.enqueue({
-      label: 'Struk #002',
+      label: 'Receipt #002',
       macAddress: 'AA:BB:CC:DD:EE:01',
       base64Bytes: 'G0A=',
     });
@@ -258,9 +258,9 @@ describe('Non-blocking Bluetooth print queue (RF-4.3)', () => {
   it('dismisses every failed job at once with dismissAllFailedJobs and notifies subscribers once', async () => {
     const printRaw = vi.fn().mockRejectedValue(new Error('BLUETOOTH_DISCONNECTED'));
     const queue = createPrintQueue({ printEscPosRaw: printRaw });
-    await queue.enqueue({ label: 'Tiket Bar #1', macAddress: 'AA:BB:CC:DD:EE:02', base64Bytes: 'G0A=' });
-    await queue.enqueue({ label: 'Tiket Bar #2', macAddress: 'AA:BB:CC:DD:EE:02', base64Bytes: 'G0A=' });
-    await queue.enqueue({ label: 'Struk #3', macAddress: 'AA:BB:CC:DD:EE:01', base64Bytes: 'G0A=' });
+    await queue.enqueue({ label: 'Bar ticket #1', macAddress: 'AA:BB:CC:DD:EE:02', base64Bytes: 'G0A=' });
+    await queue.enqueue({ label: 'Bar ticket #2', macAddress: 'AA:BB:CC:DD:EE:02', base64Bytes: 'G0A=' });
+    await queue.enqueue({ label: 'Receipt #3', macAddress: 'AA:BB:CC:DD:EE:01', base64Bytes: 'G0A=' });
     await queue.drain();
     expect(queue.getFailedJobs()).toHaveLength(3);
 
@@ -278,7 +278,7 @@ describe('Non-blocking Bluetooth print queue (RF-4.3)', () => {
 
   it('keeps a PRINTER_PAPER_OUT rejection from the native plugin retryable, never throws, and does not block other printers', async () => {
     expect(PRINTER_PAPER_OUT_CODE).toBe('PRINTER_PAPER_OUT');
-    const paperOutMessage = 'Kertas printer habis. Isi ulang kertas lalu tekan Coba cetak ulang.';
+    const paperOutMessage = 'Printer is out of paper. Load more paper, then tap Retry print.';
     let receiptAttempts = 0;
     const printEscPosRaw = vi.fn(async (options: { macAddress: string; base64Bytes: string }) => {
       if (options.macAddress === 'AA:BB:CC:DD:EE:01') {
@@ -303,12 +303,12 @@ describe('Non-blocking Bluetooth print queue (RF-4.3)', () => {
     const queue = createPrintQueue(bridge, onError);
 
     const receiptJobId = await queue.enqueue({
-      label: 'Struk #003',
+      label: 'Receipt #003',
       macAddress: 'AA:BB:CC:DD:EE:01',
       base64Bytes: 'G0A=',
     });
     const barJobId = await queue.enqueue({
-      label: 'Tiket Bar #003',
+      label: 'Bar ticket #003',
       macAddress: 'AA:BB:CC:DD:EE:02',
       base64Bytes: 'G0E=',
     });
@@ -343,7 +343,7 @@ describe('PrintErrorToast placement and Tutup semua', () => {
   function makeFailure(index: number): PrintJobFailure {
     return {
       jobId: `print-${index}`,
-      label: `Tiket Bar POS-00${index}`,
+      label: `Bar ticket POS-00${index}`,
       macAddress: 'AA:BB:CC:DD:EE:02',
       base64Bytes: 'G0A=',
       target: 'BAR',
@@ -377,7 +377,7 @@ describe('PrintErrorToast placement and Tutup semua', () => {
     expect(document.activeElement).toBe(document.body);
 
     // A single failure has no Tutup semua; retry and dismiss stay >= 48px
-    expect(screen.queryByRole('button', { name: 'Tutup semua' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Dismiss all' })).not.toBeInTheDocument();
     for (const button of within(alert).getAllByRole('button')) {
       expect(button.className).toContain('min-h-[48px]');
     }
@@ -397,10 +397,10 @@ describe('PrintErrorToast placement and Tutup semua', () => {
     );
 
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Gagal mencetak: Tiket Bar POS-003 (+2 antrean lain)');
-    const dismissAll = within(alert).getByRole('button', { name: 'Tutup semua' });
+    expect(alert).toHaveTextContent("Couldn't print: Bar ticket POS-003 (+2 more in queue)");
+    const dismissAll = within(alert).getByRole('button', { name: 'Dismiss all' });
     expect(dismissAll.className).toContain('min-h-[48px]');
-    expect(within(alert).getByRole('button', { name: 'Coba cetak ulang' })).toBeInTheDocument();
+    expect(within(alert).getByRole('button', { name: 'Retry print' })).toBeInTheDocument();
 
     fireEvent.click(dismissAll);
     expect(onDismissAll).toHaveBeenCalledTimes(1);
@@ -460,7 +460,7 @@ describe('Printer config & station routing', () => {
         items: [{ name: 'Es Kopi Susu', qty: 1, lineTotalRp: 20000 }],
         subtotalRp: 20000,
         totalRp: 20000,
-        payments: [{ label: 'Tunai', amountRp: 20000 }],
+        payments: [{ label: 'Cash', amountRp: 20000 }],
       },
       [
         {
@@ -614,7 +614,7 @@ describe('Station ticket builders: combo tag and offline combo routing', () => {
             {
               orderItemId: 'oi-2',
               productName: 'Caffe Latte',
-              displayName: 'Caffe Latte [Paket Paket Pagi]',
+              displayName: 'Caffe Latte [Combo Paket Pagi]',
               comboParentName: 'Paket Pagi',
               qty: 2,
               variants: ['Soy Milk'],
@@ -623,7 +623,7 @@ describe('Station ticket builders: combo tag and offline combo routing', () => {
             {
               orderItemId: 'oi-4',
               productName: 'Es Teh',
-              displayName: 'Es Teh [Paket Hemat]',
+              displayName: 'Es Teh [Combo Hemat]',
               comboParentName: 'Hemat',
               qty: 1,
               variants: [],
@@ -651,16 +651,16 @@ describe('Station ticket builders: combo tag and offline combo routing', () => {
     expect(tickets).toHaveLength(1);
     expect(tickets[0].items).toEqual([
       { name: 'Caffe Latte', qty: 2, comboTag: 'Paket Pagi', details: ['Soy Milk'], note: undefined },
-      { name: 'Es Teh', qty: 1, comboTag: 'Paket Hemat', details: undefined, note: undefined },
+      { name: 'Es Teh', qty: 1, comboTag: 'Combo Hemat', details: undefined, note: undefined },
       { name: 'Americano', qty: 1, comboTag: null, details: undefined, note: undefined },
     ]);
 
     const text = decodeTicket(tickets[0]);
     expect(text.match(/Paket Pagi/g)).toHaveLength(1);
-    expect(text.match(/Paket Hemat/g)).toHaveLength(1);
+    expect(text.match(/Combo Hemat/g)).toHaveLength(1);
     expect(text).toContain('[Paket Pagi]');
-    expect(text).toContain('[Paket Hemat]');
-    expect(text).not.toContain('Paket:');
+    expect(text).toContain('[Combo Hemat]');
+    expect(text).not.toContain('Combo:');
     expect(text).toContain('2x Caffe Latte');
   });
 
@@ -713,7 +713,7 @@ describe('Station ticket builders: combo tag and offline combo routing', () => {
           variantsDeltaRp: 0,
           selectedVariants: [{ name: 'Fresh Milk' }],
           comboSelections: [],
-          notes: 'Less Sugar',
+          notes: 'Less sugar',
         },
       ],
       productsById,
@@ -732,7 +732,7 @@ describe('Station ticket builders: combo tag and offline combo routing', () => {
     const kitchen = tickets[1];
     expect(bar.items).toEqual([
       { name: 'Caffe Latte', qty: 2, comboTag: 'Paket Pagi', details: ['Soy Milk'], note: undefined },
-      { name: 'Caffe Latte', qty: 1, details: ['Fresh Milk'], note: 'Less Sugar' },
+      { name: 'Caffe Latte', qty: 1, details: ['Fresh Milk'], note: 'Less sugar' },
     ]);
     expect(kitchen.items).toEqual([
       { name: 'Roti Bakar', qty: 1, comboTag: 'Paket Pagi', details: undefined, note: undefined },
@@ -823,7 +823,7 @@ describe('androidBridge native vs web contract', () => {
       items: [{ name: 'Teh', qty: 1, lineTotalRp: 10000 }],
       subtotalRp: 10000,
       totalRp: 10000,
-      payments: [{ label: 'Tunai', amountRp: 10000 }],
+      payments: [{ label: 'Cash', amountRp: 10000 }],
     });
     expect(resultBlocked).toBe(false);
     expect(blockedOpen).toHaveBeenCalledTimes(1);
@@ -849,7 +849,7 @@ describe('androidBridge native vs web contract', () => {
         items: [{ name: 'Teh <b>Manis</b>', qty: 1, lineTotalRp: 10000 }],
         subtotalRp: 10000,
         totalRp: 10000,
-        payments: [{ label: 'Tunai', amountRp: 10000 }],
+        payments: [{ label: 'Cash', amountRp: 10000 }],
       },
       58,
     );
@@ -1018,19 +1018,19 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp20\.000/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Pay • Rp20\.000/i }));
     const dialog = screen.getByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: /Selesaikan pembayaran/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Complete payment/i }));
 
     expect(await screen.findByText('POS-099')).toBeInTheDocument();
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/Struk POS-099/i);
+    expect(alert).toHaveTextContent(/Receipt POS-099/i);
     expect(alert).toHaveTextContent(/BLUETOOTH_DISCONNECTED/i);
     // Top-left placement keeps the cart footer (Bayar) uncovered
     expect(alert).toHaveClass('fixed', 'left-4', 'top-[calc(12px+env(safe-area-inset-top))]');
     expect(alert.className).not.toMatch(/(^|\s)(bottom|right)-/);
 
-    fireEvent.click(within(alert).getByRole('button', { name: 'Coba cetak ulang' }));
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry print' }));
     await waitFor(() => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
@@ -1042,11 +1042,11 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     ]);
 
     // Drawer opens Printer Bluetooth modal cleanly
-    fireEvent.click(screen.getByRole('button', { name: 'Pesanan baru' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Buka menu navigasi' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Printer Bluetooth' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New order' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bluetooth printer' }));
     expect(
-      await screen.findByRole('heading', { name: /Pengaturan printer Bluetooth/i }),
+      await screen.findByRole('heading', { name: /Bluetooth printer settings/i }),
     ).toBeInTheDocument();
   });
 
@@ -1148,10 +1148,10 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp20\.000/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Pay • Rp20\.000/i }));
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', {
-        name: /Selesaikan pembayaran/i,
+        name: /Complete payment/i,
       }),
     );
 
@@ -1250,7 +1250,7 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
 
     expect(await screen.findByText('Matcha Latte')).toBeInTheDocument();
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/Tiket Bar POS-099/i);
+    expect(alert).toHaveTextContent(/Bar ticket POS-099/i);
 
     // Emit duplicate kds.ticket.created for the same ticket: must NOT double-print
     act(() => {
@@ -1260,7 +1260,7 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     expect(printRaw).toHaveBeenCalledTimes(1);
 
     // Retry clears error toast
-    fireEvent.click(within(alert).getByRole('button', { name: 'Coba cetak ulang' }));
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry print' }));
     await waitFor(() => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
@@ -1333,30 +1333,30 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     );
 
     expect(
-      await screen.findByText('Semua pesanan di stasiun Dapur Makanan sudah selesai.'),
+      await screen.findByText('Every order at the Kitchen (food) station is done.'),
     ).toBeInTheDocument();
 
-    const openButton = screen.getByRole('button', { name: 'Printer Bluetooth' });
+    const openButton = screen.getByRole('button', { name: 'Bluetooth printer' });
     expect(openButton.className).toContain('min-h-[48px]');
     fireEvent.click(openButton);
 
     const dialog = await screen.findByRole('dialog');
     expect(
-      within(dialog).getByRole('heading', { name: /Pengaturan printer Bluetooth/i }),
+      within(dialog).getByRole('heading', { name: /Bluetooth printer settings/i }),
     ).toBeInTheDocument();
     // Station-only: no customer receipt section and no receipt test print
-    expect(within(dialog).queryByRole('heading', { name: 'Printer Struk Kasir' })).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: /Tes cetak kasir/i })).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('heading', { name: 'Printer Bar Minuman' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('heading', { name: 'Cashier receipt printer' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /Cashier test print/i })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: 'Bar (drinks) printer' })).toBeInTheDocument();
     const kitchenSection = within(dialog)
-      .getByRole('heading', { name: 'Printer Dapur Makanan' })
+      .getByRole('heading', { name: 'Kitchen (food) printer' })
       .closest('section') as HTMLElement;
 
-    fireEvent.click(within(dialog).getByRole('button', { name: /Cari printer terpasang/i }));
-    const pairedSelect = await within(kitchenSection).findByLabelText('Pilih printer terpasang');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Find paired printers/i }));
+    const pairedSelect = await within(kitchenSection).findByLabelText('Choose a paired printer');
     fireEvent.change(pairedSelect, { target: { value: 'AA:BB:CC:DD:EE:02' } });
-    fireEvent.click(within(kitchenSection).getByRole('button', { name: 'Relay Tablet KDS' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Simpan pengaturan' }));
+    fireEvent.click(within(kitchenSection).getByRole('button', { name: 'KDS tablet relay' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save settings' }));
 
     const saved = loadDevicePrinterConfig();
     expect(saved.kitchen).toEqual({
@@ -1367,7 +1367,7 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     });
     expect(saved.receipt).toEqual({ enabled: true, macAddress: '', name: '' });
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Tutup' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
@@ -1461,7 +1461,7 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     );
 
     expect(
-      await screen.findByText('Semua pesanan di stasiun Bar Minuman sudah selesai.'),
+      await screen.findByText('Every order at the Bar (drinks) station is done.'),
     ).toBeInTheDocument();
     const es = FakeEventSource.instances[0];
     visible = [ticketA];
@@ -1477,16 +1477,16 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
       es.emitMessage('kds.ticket.created', { ticketId: 'kds-bar-b', station: 'BAR' });
     });
 
-    const alert = await screen.findByText(/\(\+1 antrean lain\)/);
+    const alert = await screen.findByText(/\(\+1 more in queue\)/);
     const toast = alert.closest('[role="alert"]') as HTMLElement;
     expect(toast).toHaveClass('fixed', 'left-4', 'top-[calc(12px+env(safe-area-inset-top))]');
     expect(toast.className).not.toMatch(/(^|\s)(bottom|right)-/);
     // Ticket action buttons stay reachable while the toast is shown
-    expect(screen.getAllByRole('button', { name: /Mulai buat/i })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /Start making/i })).toHaveLength(2);
 
-    fireEvent.click(within(toast).getByRole('button', { name: 'Tutup semua' }));
+    fireEvent.click(within(toast).getByRole('button', { name: 'Dismiss all' }));
     await waitFor(() => {
-      expect(screen.queryByText(/Gagal mencetak/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Couldn't print/)).not.toBeInTheDocument();
     });
     expect(printRaw).toHaveBeenCalledTimes(2);
   });
@@ -1650,7 +1650,7 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     expect(await screen.findByText('Americano Lama')).toBeInTheDocument();
 
     // Switch tab BAR -> KITCHEN (kitchenBacklogTicket is unseen on tab switch)
-    fireEvent.click(screen.getByRole('tab', { name: 'Dapur Makanan' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Kitchen (food)' }));
     expect(await screen.findByText('Roti Bakar Lama')).toBeInTheDocument();
     expect(screen.getByText('Nasi Goreng Baru')).toBeInTheDocument();
 
@@ -1756,7 +1756,7 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     );
 
     expect(
-      await screen.findByText('Semua pesanan di stasiun Bar Minuman sudah selesai.'),
+      await screen.findByText('Every order at the Bar (drinks) station is done.'),
     ).toBeInTheDocument();
 
     const es = FakeEventSource.instances[0];

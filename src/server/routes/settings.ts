@@ -14,30 +14,30 @@ const updateOutletSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(1, 'Nama outlet wajib diisi.')
-    .max(120, 'Nama outlet maksimal 120 karakter.')
+    .min(1, 'Enter the outlet name.')
+    .max(120, 'The outlet name can be at most 120 characters.')
     .optional(),
-  address: z.string().max(300, 'Alamat maksimal 300 karakter.').optional(),
-  phone: z.string().max(40, 'Nomor telepon maksimal 40 karakter.').optional(),
+  address: z.string().max(300, 'The address can be at most 300 characters.').optional(),
+  phone: z.string().max(40, 'The phone number can be at most 40 characters.').optional(),
   logoUrl: z.string().nullable().optional(),
   staticQrisUrl: z.string().nullable().optional(),
   demoPaymentEnabled: z.boolean().optional(),
   kdsSlaWarnMin: z
     .number()
-    .int('Batas peringatan SLA KDS harus berupa bilangan bulat.')
-    .positive('Batas peringatan SLA KDS harus lebih besar dari 0.')
+    .int('The KDS SLA warning limit must be a whole number.')
+    .positive('The KDS SLA warning limit must be greater than 0.')
     .optional(),
   kdsSlaCriticalMin: z
     .number()
-    .int('Batas kritis SLA KDS harus berupa bilangan bulat.')
-    .positive('Batas kritis SLA KDS harus lebih besar dari 0.')
+    .int('The KDS SLA critical limit must be a whole number.')
+    .positive('The KDS SLA critical limit must be greater than 0.')
     .optional(),
   printerConfig: z.record(z.string(), z.unknown()).optional(),
   language: z
     .string()
     .trim()
-    .min(2, 'Bahasa tidak valid.')
-    .max(10, 'Bahasa tidak valid.')
+    .min(2, 'Invalid language.')
+    .max(10, 'Invalid language.')
     .optional(),
 });
 
@@ -46,22 +46,22 @@ const taxRulesBodySchema = z.object({
     .array(
       z.object({
         orderType: z.enum(['DINE_IN', 'TAKEAWAY', 'DELIVERY'], {
-          message: 'Tipe pesanan tidak valid.',
+          message: 'Invalid order type.',
         }),
         serviceChargePct: z
           .number()
-          .finite('Persentase service charge tidak valid.')
-          .min(0, 'Persentase service charge tidak boleh negatif.')
-          .max(100, 'Persentase service charge maksimal 100.'),
+          .finite('Invalid service charge percentage.')
+          .min(0, "The service charge percentage can't be negative.")
+          .max(100, 'The service charge percentage can be at most 100.'),
         taxPct: z
           .number()
-          .finite('Persentase pajak PB1 tidak valid.')
-          .min(0, 'Persentase pajak PB1 tidak boleh negatif.')
-          .max(100, 'Persentase pajak PB1 maksimal 100.'),
+          .finite('Invalid PB1 tax percentage.')
+          .min(0, "The PB1 tax percentage can't be negative.")
+          .max(100, 'The PB1 tax percentage can be at most 100.'),
         taxIncludesService: z.boolean(),
       }),
     )
-    .min(1, 'Minimal satu aturan pajak harus diisi.'),
+    .min(1, 'Fill in at least one tax rule.'),
 });
 
 const deliveryChannelsBodySchema = z.object({
@@ -70,26 +70,26 @@ const deliveryChannelsBodySchema = z.object({
       z.object({
         channelCode: z.enum(
           ['GOFOOD', 'GRABFOOD', 'SHOPEEFOOD', 'CAFE_COURIER'],
-          { message: 'Kode channel pengiriman tidak valid.' },
+          { message: 'Invalid delivery channel code.' },
         ),
         displayName: z
           .string()
           .trim()
-          .max(60, 'Nama tampilan channel maksimal 60 karakter.')
+          .max(60, 'The channel display name can be at most 60 characters.')
           .optional(),
         isActive: z.boolean(),
         defaultMarkupPct: z
           .number()
-          .finite('Persentase markup default tidak valid.')
-          .min(0, 'Persentase markup default tidak boleh negatif.'),
+          .finite('Invalid default markup percentage.')
+          .min(0, "The default markup percentage can't be negative."),
         commissionPct: z
           .number()
-          .finite('Persentase komisi platform tidak valid.')
-          .min(0, 'Persentase komisi platform tidak boleh negatif.')
-          .max(100, 'Persentase komisi platform maksimal 100.'),
+          .finite('Invalid platform commission percentage.')
+          .min(0, "The platform commission percentage can't be negative.")
+          .max(100, 'The platform commission percentage can be at most 100.'),
       }),
     )
-    .min(1, 'Minimal satu channel pengiriman harus diisi.'),
+    .min(1, 'Fill in at least one delivery channel.'),
 });
 
 async function readJsonBody(
@@ -102,7 +102,7 @@ async function readJsonBody(
     return {
       ok: false,
       response: c.json(
-        { error: 'Format JSON tidak valid.', code: 'INVALID_JSON' },
+        { error: 'Invalid JSON format.', code: 'INVALID_JSON' },
         400,
       ),
     };
@@ -142,7 +142,7 @@ export function createSettingsRoutes(): Hono<AppEnv> {
         {
           error: formatZodErrorId(
             parsed.error,
-            'Data profil outlet tidak valid.',
+            'Invalid outlet profile data.',
           ),
           code: 'VALIDATION_ERROR',
         },
@@ -171,7 +171,7 @@ export function createSettingsRoutes(): Hono<AppEnv> {
         {
           error: formatZodErrorId(
             parsed.error,
-            'Data aturan pajak tidak valid.',
+            'Invalid tax rule data.',
           ),
           code: 'VALIDATION_ERROR',
         },
@@ -200,7 +200,7 @@ export function createSettingsRoutes(): Hono<AppEnv> {
         {
           error: formatZodErrorId(
             parsed.error,
-            'Data channel pengiriman tidak valid.',
+            'Invalid delivery channel data.',
           ),
           code: 'VALIDATION_ERROR',
         },

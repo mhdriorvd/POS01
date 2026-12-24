@@ -30,11 +30,11 @@ import type { DeliveryChannelCode, OrderType, Role } from '../../../shared/types
 type SettingsTab = 'coupons' | 'outlet' | 'tax' | 'channels' | 'staff';
 
 const TABS: { id: SettingsTab; label: string }[] = [
-  { id: 'coupons', label: 'Kupon Promo' },
-  { id: 'outlet', label: 'Profil Outlet & QRIS' },
-  { id: 'tax', label: 'Pajak & Layanan' },
-  { id: 'channels', label: 'Channel Ojol' },
-  { id: 'staff', label: 'Staf & PIN' },
+  { id: 'coupons', label: 'Promo coupons' },
+  { id: 'outlet', label: 'Outlet profile & QRIS' },
+  { id: 'tax', label: 'Tax & service' },
+  { id: 'channels', label: 'Delivery channels' },
+  { id: 'staff', label: 'Staff & PIN' },
 ];
 
 const ORDER_TYPE_ORDER: OrderType[] = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
@@ -45,16 +45,16 @@ const OJOL_CHANNEL_ORDER: DeliveryChannelCode[] = [
 ];
 
 const ORDER_TYPE_LABELS: Record<OrderType, string> = {
-  DINE_IN: 'Makan di Tempat',
-  TAKEAWAY: 'Bungkus',
-  DELIVERY: 'Antar',
+  DINE_IN: 'Dine in',
+  TAKEAWAY: 'Takeaway',
+  DELIVERY: 'Delivery',
 };
 
 const CHANNEL_LABELS: Record<DeliveryChannelCode, string> = {
   GOFOOD: 'GoFood',
   GRABFOOD: 'GrabFood',
   SHOPEEFOOD: 'ShopeeFood',
-  CAFE_COURIER: 'Kurir Kafe',
+  CAFE_COURIER: 'Cafe courier',
 };
 
 interface TaxRuleDraft {
@@ -114,16 +114,16 @@ function formatDraftPctForHeading(raw: string): string {
 }
 
 const ROLE_LABELS: Record<Role, string> = {
-  OWNER: 'Pemilik',
-  CASHIER: 'Kasir',
+  OWNER: 'Owner',
+  CASHIER: 'Cashier',
   BARISTA: 'Barista',
-  KITCHEN: 'Dapur',
+  KITCHEN: 'Kitchen',
 };
 
 const SCOPE_LABELS: Record<CouponChannelScope, string> = {
-  BOTH: 'Kasir & QR',
-  POS: 'Khusus Kasir',
-  QR: 'Khusus QR',
+  BOTH: 'Cashier & QR',
+  POS: 'Cashier only',
+  QR: 'QR only',
 };
 
 const SELECT_CLASS =
@@ -247,7 +247,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
   const [savingStaff, setSavingStaff] = useState(false);
 
   useEffect(() => {
-    document.title = 'Kupon & Pengaturan | POS01';
+    document.title = 'Coupons & settings | POS01';
   }, []);
 
   const loadCoupons = useCallback(async () => {
@@ -257,7 +257,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       const res = await catalogApi.listCoupons(true);
       setCoupons(res.coupons);
     } catch (err) {
-      setCouponsError(getErrorMessage(err, 'Daftar kupon gagal dimuat dari server.'));
+      setCouponsError(getErrorMessage(err, "Couldn't load the coupon list from the server."));
     } finally {
       setLoadingCoupons(false);
     }
@@ -276,7 +276,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       setTaxRules(buildOrderedTaxRuleDrafts(res.taxRules));
       setChannels(buildOrderedChannelDrafts(res.deliveryChannels));
     } catch (err) {
-      setSettingsError(getErrorMessage(err, 'Pengaturan outlet gagal dimuat dari server.'));
+      setSettingsError(getErrorMessage(err, "Couldn't load outlet settings from the server."));
     } finally {
       setLoadingSettings(false);
     }
@@ -289,7 +289,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       const res = await authApi.listUsers();
       setUsers(res.users);
     } catch (err) {
-      setUsersError(getErrorMessage(err, 'Daftar staf gagal dimuat dari server.'));
+      setUsersError(getErrorMessage(err, "Couldn't load the staff list from the server."));
     } finally {
       setLoadingUsers(false);
     }
@@ -348,22 +348,22 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       : null;
     const quota = couponForm.quota.trim() ? Number(couponForm.quota) : null;
 
-    if (!code) return setCouponFormError('Kode kupon wajib diisi.');
-    if (!name) return setCouponFormError('Nama kupon wajib diisi.');
+    if (!code) return setCouponFormError('Enter a coupon code.');
+    if (!name) return setCouponFormError('Enter a coupon name.');
     if (!Number.isInteger(discountValue) || discountValue <= 0) {
-      return setCouponFormError('Nilai diskon harus bilangan bulat lebih dari 0.');
+      return setCouponFormError('The discount value must be a whole number greater than 0.');
     }
     if (couponForm.discountType === 'PERCENT' && discountValue > 100) {
-      return setCouponFormError('Diskon persen tidak boleh melebihi 100.');
+      return setCouponFormError("A percentage discount can't be more than 100.");
     }
     if (!Number.isInteger(minOrderAmount) || minOrderAmount < 0) {
-      return setCouponFormError('Minimum belanja harus bilangan bulat non-negatif.');
+      return setCouponFormError('The minimum spend must be a whole number of 0 or more.');
     }
     if (maxDiscountAmount !== null && (!Number.isInteger(maxDiscountAmount) || maxDiscountAmount < 0)) {
-      return setCouponFormError('Maksimum diskon harus bilangan bulat non-negatif.');
+      return setCouponFormError('The maximum discount must be a whole number of 0 or more.');
     }
     if (quota !== null && (!Number.isInteger(quota) || quota < 0)) {
-      return setCouponFormError('Kuota harus bilangan bulat non-negatif.');
+      return setCouponFormError('The quota must be a whole number of 0 or more.');
     }
 
     const trimmedValidFrom = couponForm.validFrom.trim();
@@ -399,15 +399,15 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
     try {
       if (couponForm.id) {
         await catalogApi.updateCoupon(couponForm.id, payload);
-        setBanner({ kind: 'success', text: `Kupon "${code}" berhasil diperbarui.` });
+        setBanner({ kind: 'success', text: `Coupon "${code}" updated.` });
       } else {
         await catalogApi.createCoupon(payload);
-        setBanner({ kind: 'success', text: `Kupon "${code}" berhasil ditambahkan.` });
+        setBanner({ kind: 'success', text: `Coupon "${code}" added.` });
       }
       setCouponModalOpen(false);
       await loadCoupons();
     } catch (err) {
-      setCouponFormError(getErrorMessage(err, 'Gagal menyimpan kupon.'));
+      setCouponFormError(getErrorMessage(err, "Couldn't save the coupon."));
     } finally {
       setSavingCoupon(false);
     }
@@ -419,11 +419,11 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       await catalogApi.updateCoupon(coupon.id, { isActive: !coupon.isActive });
       setBanner({
         kind: 'success',
-        text: `Status kupon "${coupon.code}" diperbarui.`,
+        text: `Coupon "${coupon.code}" status updated.`,
       });
       await loadCoupons();
     } catch (err) {
-      setBanner({ kind: 'error', text: getErrorMessage(err, 'Gagal mengubah status kupon.') });
+      setBanner({ kind: 'error', text: getErrorMessage(err, "Couldn't change the coupon status.") });
     }
   }
 
@@ -434,7 +434,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
     setBanner(null);
 
     if (!outlet.name.trim()) {
-      return setBanner({ kind: 'error', text: 'Nama outlet wajib diisi.' });
+      return setBanner({ kind: 'error', text: 'Enter the outlet name.' });
     }
     const warnRaw = outletSlaDraft.warn.trim();
     const criticalRaw = outletSlaDraft.critical.trim();
@@ -448,7 +448,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
     ) {
       return setBanner({
         kind: 'error',
-        text: 'Batas SLA KDS harus berupa bilangan bulat lebih dari 0 menit.',
+        text: 'The KDS SLA limit must be a whole number of minutes greater than 0.',
       });
     }
 
@@ -470,9 +470,9 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
         critical: String(res.outlet.kdsSlaCriticalMin),
       });
       onOutletNameChange?.(res.outlet.name);
-      setBanner({ kind: 'success', text: 'Profil outlet dan konfigurasi QRIS berhasil disimpan.' });
+      setBanner({ kind: 'success', text: 'Outlet profile and QRIS settings saved.' });
     } catch (err) {
-      setBanner({ kind: 'error', text: getErrorMessage(err, 'Gagal menyimpan profil outlet.') });
+      setBanner({ kind: 'error', text: getErrorMessage(err, "Couldn't save the outlet profile.") });
     } finally {
       setSavingOutlet(false);
     }
@@ -499,13 +499,13 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       ) {
         return setBanner({
           kind: 'error',
-          text: `Service charge untuk ${ORDER_TYPE_LABELS[rule.orderType]} harus berupa angka 0 sampai 100.`,
+          text: `Service charge for ${ORDER_TYPE_LABELS[rule.orderType]} must be a number from 0 to 100.`,
         });
       }
       if (!Number.isFinite(taxPct) || taxPct < 0 || taxPct > 100) {
         return setBanner({
           kind: 'error',
-          text: `Pajak PB1 untuk ${ORDER_TYPE_LABELS[rule.orderType]} harus berupa angka 0 sampai 100.`,
+          text: `PB1 tax for ${ORDER_TYPE_LABELS[rule.orderType]} must be a number from 0 to 100.`,
         });
       }
       parsedRules.push({
@@ -520,9 +520,9 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
     try {
       const res = await settingsApi.updateTaxRules(parsedRules);
       setTaxRules(buildOrderedTaxRuleDrafts(res.taxRules));
-      setBanner({ kind: 'success', text: 'Aturan pajak dan biaya layanan berhasil disimpan.' });
+      setBanner({ kind: 'success', text: 'Tax and service charge rules saved.' });
     } catch (err) {
-      setBanner({ kind: 'error', text: getErrorMessage(err, 'Gagal menyimpan aturan pajak.') });
+      setBanner({ kind: 'error', text: getErrorMessage(err, "Couldn't save the tax rules.") });
     } finally {
       setSavingTax(false);
     }
@@ -546,7 +546,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       if (!Number.isFinite(defaultMarkupPct) || defaultMarkupPct < 0) {
         return setBanner({
           kind: 'error',
-          text: `Markup default untuk ${CHANNEL_LABELS[ch.channelCode]} harus berupa angka non-negatif.`,
+          text: `Default markup for ${CHANNEL_LABELS[ch.channelCode]} must be a number of 0 or more.`,
         });
       }
       if (
@@ -556,7 +556,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       ) {
         return setBanner({
           kind: 'error',
-          text: `Komisi platform untuk ${CHANNEL_LABELS[ch.channelCode]} harus berupa angka 0 sampai 100.`,
+          text: `Platform commission for ${CHANNEL_LABELS[ch.channelCode]} must be a number from 0 to 100.`,
         });
       }
       parsedChannels.push({
@@ -574,12 +574,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       setChannels(buildOrderedChannelDrafts(res.deliveryChannels));
       setBanner({
         kind: 'success',
-        text: 'Pengaturan markup dan komisi channel ojol berhasil disimpan.',
+        text: 'Delivery channel markup and commission saved.',
       });
     } catch (err) {
       setBanner({
         kind: 'error',
-        text: getErrorMessage(err, 'Gagal menyimpan pengaturan channel ojol.'),
+        text: getErrorMessage(err, "Couldn't save the delivery channel settings."),
       });
     } finally {
       setSavingChannels(false);
@@ -617,12 +617,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
     const password = staffForm.password;
     const pin = staffForm.pin.trim();
 
-    if (!name) return setStaffFormError('Nama staf wajib diisi.');
+    if (!name) return setStaffFormError("Enter the staff member's name.");
     if (pin && !/^\d{4,8}$/.test(pin)) {
-      return setStaffFormError('PIN harus berupa 4 sampai 8 digit angka.');
+      return setStaffFormError('The PIN must be 4 to 8 digits.');
     }
     if (password && password.length < 6) {
-      return setStaffFormError('Kata sandi minimal 6 karakter.');
+      return setStaffFormError('The password needs at least 6 characters.');
     }
 
     setSavingStaff(true);
@@ -641,7 +641,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           payload.pin = pin;
         }
         await authApi.updateUser(staffForm.id, payload);
-        setBanner({ kind: 'success', text: `Data staf "${name}" berhasil diperbarui.` });
+        setBanner({ kind: 'success', text: `Staff "${name}" updated.` });
       } else {
         await authApi.createUser({
           name,
@@ -651,12 +651,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           pin: pin || null,
           is_active: staffForm.isActive,
         });
-        setBanner({ kind: 'success', text: `Staf "${name}" berhasil ditambahkan.` });
+        setBanner({ kind: 'success', text: `Staff "${name}" added.` });
       }
       setStaffModalOpen(false);
       await loadUsers();
     } catch (err) {
-      setStaffFormError(getErrorMessage(err, 'Gagal menyimpan data staf.'));
+      setStaffFormError(getErrorMessage(err, "Couldn't save the staff member."));
     } finally {
       setSavingStaff(false);
     }
@@ -668,13 +668,13 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       await authApi.updateUser(user.id, { is_active: !user.is_active });
       setBanner({
         kind: 'success',
-        text: `Status akun "${user.name}" berhasil diperbarui.`,
+        text: `Account status for "${user.name}" updated.`,
       });
       await loadUsers();
     } catch (err) {
       setBanner({
         kind: 'error',
-        text: getErrorMessage(err, 'Gagal mengubah status aktif staf.'),
+        text: getErrorMessage(err, "Couldn't change the staff member's status."),
       });
     }
   }
@@ -684,21 +684,21 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div className="space-y-1">
           <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Kupon & Pengaturan
+            Coupons & settings
           </h1>
           <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-            Kelola kupon promo, profil outlet, QRIS statis, pajak PB1, layanan, channel ojol, serta akun dan PIN staf.
+            Manage promo coupons, outlet profile, static QRIS, PB1 tax, service charge, delivery channels, and staff accounts and PINs.
           </p>
         </div>
         {activeTab === 'coupons' ? (
           <Button variant="primary" onClick={openCreateCoupon}>
             <Plus size={18} weight="regular" aria-hidden="true" />
-            <span>Tambah kupon</span>
+            <span>Add coupon</span>
           </Button>
         ) : activeTab === 'staff' ? (
           <Button variant="primary" onClick={openCreateStaff}>
             <Plus size={18} weight="regular" aria-hidden="true" />
-            <span>Tambah staf</span>
+            <span>Add staff</span>
           </Button>
         ) : null}
       </header>
@@ -724,12 +724,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
             onClick={() => setBanner(null)}
             className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.8125rem] font-semibold underline"
           >
-            Tutup
+            Close
           </button>
         </div>
       ) : null}
 
-      <div role="tablist" aria-label="Bagian pengaturan" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Settings sections" className="flex flex-wrap gap-2">
         {TABS.map((tab, index) => {
           const selected = activeTab === tab.id;
           return (
@@ -771,21 +771,21 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           tabIndex={0}
         >
           {loadingCoupons ? (
-            <StateView status="loading" title="Memuat daftar kupon..." />
+            <StateView status="loading" title="Loading coupons..." />
           ) : couponsError ? (
             <StateView
               status="error"
-              title="Daftar kupon gagal dimuat."
+              title="Couldn't load coupons."
               description={couponsError}
-              actionLabel="Coba lagi"
+              actionLabel="Try again"
               onAction={() => void loadCoupons()}
             />
           ) : coupons.length === 0 ? (
             <StateView
               status="empty"
-              title="Belum ada kupon promo."
-              description="Tambahkan kode kupon persen atau potongan nominal untuk transaksi kasir maupun QR."
-              actionLabel="Tambah kupon"
+              title="No promo coupons yet."
+              description="Add a percentage or fixed-amount coupon code for cashier and QR orders."
+              actionLabel="Add coupon"
               onAction={openCreateCoupon}
             />
           ) : (
@@ -793,13 +793,13 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               <table className="w-full min-w-[780px] border-collapse text-left text-[0.875rem]">
                 <thead>
                   <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                    <th className="px-4 py-3">Kode & Nama</th>
-                    <th className="px-4 py-3 text-right">Potongan</th>
-                    <th className="px-4 py-3 text-right">Min. Belanja</th>
-                    <th className="px-4 py-3">Cakupan</th>
-                    <th className="px-4 py-3 text-right">Kuota Terpakai</th>
+                    <th className="px-4 py-3">Code & name</th>
+                    <th className="px-4 py-3 text-right">Discount</th>
+                    <th className="px-4 py-3 text-right">Min. spend</th>
+                    <th className="px-4 py-3">Scope</th>
+                    <th className="px-4 py-3 text-right">Quota used</th>
                     <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
+                    <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border-divider)]">
@@ -819,7 +819,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                           : formatRupiah(coupon.discountValue)}
                         {coupon.maxDiscountAmount !== null ? (
                           <p className="text-[0.8125rem] font-normal text-[var(--color-text-secondary)]">
-                            Maks {formatRupiah(coupon.maxDiscountAmount)}
+                            Max {formatRupiah(coupon.maxDiscountAmount)}
                           </p>
                         ) : null}
                       </td>
@@ -828,17 +828,17 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                       </td>
                       <td className="px-4 py-3">{SCOPE_LABELS[coupon.channelScope]}</td>
                       <td className="px-4 py-3 text-right tabular-nums">
-                        {coupon.usedCount} / {coupon.quota !== null ? coupon.quota : 'Tanpa batas'}
+                        {coupon.usedCount} / {coupon.quota !== null ? coupon.quota : 'No limit'}
                       </td>
                       <td className="px-4 py-3">
                         <span
                           className={
                             coupon.isActive
-                              ? 'rounded-[var(--radius-xs)] bg-[var(--color-status-online-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]'
+                              ? 'rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]'
                               : 'rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]'
                           }
                         >
-                          {coupon.isActive ? 'Aktif' : 'Nonaktif'}
+                          {coupon.isActive ? 'Active' : 'Inactive'}
                         </span>
                       </td>
                       <td className="px-4 py-3">
@@ -847,11 +847,11 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                             variant="secondary"
                             onClick={() => void handleToggleCoupon(coupon)}
                           >
-                            {coupon.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                            {coupon.isActive ? 'Deactivate' : 'Activate'}
                           </Button>
                           <Button variant="secondary" onClick={() => openEditCoupon(coupon)}>
                             <PencilSimple size={16} weight="regular" aria-hidden="true" />
-                            <span>Ubah</span>
+                            <span>Edit</span>
                           </Button>
                         </div>
                       </td>
@@ -874,13 +874,13 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           className="max-w-2xl"
         >
           {loadingSettings ? (
-            <StateView status="loading" title="Memuat profil outlet..." />
+            <StateView status="loading" title="Loading outlet profile..." />
           ) : settingsError || !outlet ? (
             <StateView
               status="error"
-              title="Profil outlet gagal dimuat."
+              title="Couldn't load the outlet profile."
               description={settingsError}
-              actionLabel="Coba lagi"
+              actionLabel="Try again"
               onAction={() => void loadSettings()}
             />
           ) : (
@@ -889,36 +889,36 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               noValidate
               className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
             >
-              <h2 className="text-[1.125rem] font-bold">Profil Outlet & QRIS Statis</h2>
+              <h2 className="text-[1.125rem] font-bold">Outlet profile & static QRIS</h2>
 
               <LabeledInput
                 id="outlet-name"
-                label="Nama outlet"
+                label="Outlet name"
                 value={outlet.name}
                 onChange={(event) => setOutlet({ ...outlet, name: event.target.value })}
               />
               <LabeledInput
                 id="outlet-address"
-                label="Alamat"
+                label="Address"
                 value={outlet.address}
                 onChange={(event) => setOutlet({ ...outlet, address: event.target.value })}
               />
               <LabeledInput
                 id="outlet-phone"
-                label="Nomor telepon"
+                label="Phone number"
                 value={outlet.phone}
                 onChange={(event) => setOutlet({ ...outlet, phone: event.target.value })}
               />
               <LabeledInput
                 id="outlet-logo"
-                label="URL logo kafe (opsional)"
-                placeholder="Kosongkan untuk menampilkan [LOGO KAFE]"
+                label="Cafe logo URL (optional)"
+                placeholder="https://... or /logo.svg"
                 value={outlet.logoUrl ?? ''}
                 onChange={(event) => setOutlet({ ...outlet, logoUrl: event.target.value })}
               />
               <LabeledInput
                 id="outlet-qris"
-                label="URL gambar QRIS statis (opsional)"
+                label="Static QRIS image URL (optional)"
                 placeholder="https://..."
                 value={outlet.staticQrisUrl ?? ''}
                 onChange={(event) => setOutlet({ ...outlet, staticQrisUrl: event.target.value })}
@@ -927,7 +927,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               <div className="grid gap-4 sm:grid-cols-2">
                 <LabeledInput
                   id="outlet-sla-warn"
-                  label="Peringatan SLA KDS (menit)"
+                  label="KDS SLA warning (minutes)"
                   type="number"
                   step="1"
                   min="1"
@@ -938,7 +938,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                 />
                 <LabeledInput
                   id="outlet-sla-crit"
-                  label="Batas kritis SLA KDS (menit)"
+                  label="KDS SLA critical limit (minutes)"
                   type="number"
                   step="1"
                   min="1"
@@ -959,12 +959,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                   className="h-5 w-5 accent-[var(--color-nav-active)]"
                 />
                 <span className="text-[0.875rem] font-medium">
-                  Aktifkan mode simulasi pembayaran (demo)
+                  Turn on payment simulation mode (demo)
                 </span>
               </label>
 
               <Button type="submit" variant="primary" disabled={savingOutlet}>
-                <span>{savingOutlet ? 'Menyimpan...' : 'Simpan profil outlet'}</span>
+                <span>{savingOutlet ? 'Saving...' : 'Save outlet profile'}</span>
               </Button>
             </form>
           )}
@@ -981,13 +981,13 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           className="max-w-3xl"
         >
           {loadingSettings ? (
-            <StateView status="loading" title="Memuat aturan pajak..." />
+            <StateView status="loading" title="Loading tax rules..." />
           ) : settingsError ? (
             <StateView
               status="error"
-              title="Aturan pajak gagal dimuat."
+              title="Couldn't load the tax rules."
               description={settingsError}
-              actionLabel="Coba lagi"
+              actionLabel="Try again"
               onAction={() => void loadSettings()}
             />
           ) : (
@@ -996,9 +996,9 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               noValidate
               className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
             >
-              <h2 className="text-[1.125rem] font-bold">Pajak PB1 & Biaya Layanan per Tipe Pesanan</h2>
+              <h2 className="text-[1.125rem] font-bold">PB1 tax & service charge by order type</h2>
               <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                Atur persentase service charge dan pajak PB1 untuk setiap tipe pesanan.
+                Set the service charge and PB1 tax percentage for each order type.
               </p>
 
               <div className="space-y-4">
@@ -1029,7 +1029,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                       />
                       <LabeledInput
                         id={`tax-pb1-${rule.orderType}`}
-                        label="Pajak PB1 (%)"
+                        label="PB1 tax (%)"
                         type="number"
                         step="any"
                         min="0"
@@ -1062,7 +1062,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                         className="h-5 w-5 accent-[var(--color-nav-active)]"
                       />
                       <span className="text-[0.875rem]">
-                        Hitung pajak PB1 setelah ditambah biaya layanan
+                        Calculate PB1 tax after adding the service charge
                       </span>
                     </label>
                   </div>
@@ -1070,7 +1070,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               </div>
 
               <Button type="submit" variant="primary" disabled={savingTax}>
-                <span>{savingTax ? 'Menyimpan...' : 'Simpan aturan pajak'}</span>
+                <span>{savingTax ? 'Saving...' : 'Save tax rules'}</span>
               </Button>
             </form>
           )}
@@ -1087,13 +1087,13 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           className="max-w-3xl"
         >
           {loadingSettings ? (
-            <StateView status="loading" title="Memuat pengaturan channel ojol..." />
+            <StateView status="loading" title="Loading delivery channel settings..." />
           ) : settingsError ? (
             <StateView
               status="error"
-              title="Pengaturan channel ojol gagal dimuat."
+              title="Couldn't load the delivery channel settings."
               description={settingsError}
-              actionLabel="Coba lagi"
+              actionLabel="Try again"
               onAction={() => void loadSettings()}
             />
           ) : (
@@ -1102,9 +1102,9 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               noValidate
               className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
             >
-              <h2 className="text-[1.125rem] font-bold">Markup & Komisi Channel Pengiriman</h2>
+              <h2 className="text-[1.125rem] font-bold">Delivery channel markup & commission</h2>
               <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                Harga khusus menu per channel dapat diubah di halaman Menu & Resep. Jika tidak diisi, harga dihitung dari markup default ini.
+                You can set per-channel menu prices on the Menu & recipes page. Menus without one use this default markup.
               </p>
 
               <div className="space-y-4">
@@ -1116,7 +1116,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-[1rem] font-bold">
                         {CHANNEL_LABELS[ch.channelCode]} ({formatDraftPctForHeading(ch.defaultMarkupPct)} markup /{' '}
-                        {formatDraftPctForHeading(ch.commissionPct)} komisi)
+                        {formatDraftPctForHeading(ch.commissionPct)} commission)
                       </p>
                       <label className="flex min-h-[48px] items-center gap-2 text-[0.875rem] font-medium">
                         <input
@@ -1133,13 +1133,13 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                           }
                           className="h-5 w-5 accent-[var(--color-nav-active)]"
                         />
-                        <span>Aktif</span>
+                        <span>Active</span>
                       </label>
                     </div>
                     <div className="grid gap-4 sm:grid-cols-3">
                       <LabeledInput
                         id={`ch-name-${ch.channelCode}`}
-                        label="Nama tampilan"
+                        label="Display name"
                         value={ch.displayName}
                         onChange={(event) =>
                           setChannels((prev) =>
@@ -1153,7 +1153,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                       />
                       <LabeledInput
                         id={`ch-markup-${ch.channelCode}`}
-                        label="Markup default (%)"
+                        label="Default markup (%)"
                         type="number"
                         step="any"
                         min="0"
@@ -1170,7 +1170,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                       />
                       <LabeledInput
                         id={`ch-comm-${ch.channelCode}`}
-                        label="Komisi platform (%)"
+                        label="Platform commission (%)"
                         type="number"
                         step="any"
                         min="0"
@@ -1192,7 +1192,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               </div>
 
               <Button type="submit" variant="primary" disabled={savingChannels}>
-                <span>{savingChannels ? 'Menyimpan...' : 'Simpan pengaturan channel'}</span>
+                <span>{savingChannels ? 'Saving...' : 'Save channel settings'}</span>
               </Button>
             </form>
           )}
@@ -1208,21 +1208,21 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           tabIndex={0}
         >
           {loadingUsers ? (
-            <StateView status="loading" title="Memuat daftar staf..." />
+            <StateView status="loading" title="Loading staff..." />
           ) : usersError ? (
             <StateView
               status="error"
-              title="Daftar staf gagal dimuat."
+              title="Couldn't load the staff list."
               description={usersError}
-              actionLabel="Coba lagi"
+              actionLabel="Try again"
               onAction={() => void loadUsers()}
             />
           ) : users.length === 0 ? (
             <StateView
               status="empty"
-              title="Belum ada akun staf terdaftar."
-              description="Tambahkan akun kasir, barista, atau dapur beserta PIN untuk pergantian shift cepat."
-              actionLabel="Tambah staf"
+              title="No staff accounts yet."
+              description="Add cashier, barista, or kitchen accounts with a PIN for quick shift changes."
+              actionLabel="Add staff"
               onAction={openCreateStaff}
             />
           ) : (
@@ -1230,12 +1230,12 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               <table className="w-full min-w-[700px] border-collapse text-left text-[0.875rem]">
                 <thead>
                   <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                    <th className="px-4 py-3">Nama Staf</th>
-                    <th className="px-4 py-3">Peran</th>
+                    <th className="px-4 py-3">Staff name</th>
+                    <th className="px-4 py-3">Role</th>
                     <th className="px-4 py-3">Email</th>
                     <th className="px-4 py-3">PIN</th>
                     <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
+                    <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border-divider)]">
@@ -1244,16 +1244,16 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                       <td className="px-4 py-3 font-semibold">{user.name}</td>
                       <td className="px-4 py-3">{ROLE_LABELS[user.role]}</td>
                       <td className="px-4 py-3 text-[var(--color-text-secondary)]">
-                        {user.email ?? 'Hanya PIN'}
+                        {user.email ?? 'PIN only'}
                       </td>
                       <td className="px-4 py-3">
                         {user.has_pin ? (
-                          <span className="rounded-[var(--radius-xs)] bg-[var(--color-status-online-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
-                            Terpasang
+                          <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                            Set
                           </span>
                         ) : (
                           <span className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                            Belum ada
+                            None
                           </span>
                         )}
                       </td>
@@ -1261,11 +1261,11 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                         <span
                           className={
                             user.is_active
-                              ? 'rounded-[var(--radius-xs)] bg-[var(--color-status-online-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]'
+                              ? 'rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]'
                               : 'rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]'
                           }
                         >
-                          {user.is_active ? 'Aktif' : 'Nonaktif'}
+                          {user.is_active ? 'Active' : 'Inactive'}
                         </span>
                       </td>
                       <td className="px-4 py-3">
@@ -1274,11 +1274,11 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                             variant="secondary"
                             onClick={() => void handleToggleStaffActive(user)}
                           >
-                            {user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                            {user.is_active ? 'Deactivate' : 'Activate'}
                           </Button>
                           <Button variant="secondary" onClick={() => openEditStaff(user)}>
                             <PencilSimple size={16} weight="regular" aria-hidden="true" />
-                            <span>Ubah</span>
+                            <span>Edit</span>
                           </Button>
                         </div>
                       </td>
@@ -1294,15 +1294,15 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       {/* Modal Coupon */}
       <Modal
         open={couponModalOpen}
-        title={couponForm.id ? 'Ubah Kupon Promo' : 'Tambah Kupon Baru'}
+        title={couponForm.id ? 'Edit promo coupon' : 'New coupon'}
         onClose={() => setCouponModalOpen(false)}
         footer={
           <>
             <Button variant="secondary" onClick={() => setCouponModalOpen(false)}>
-              Batal
+              Cancel
             </Button>
             <Button type="submit" form="coupon-form" variant="primary" disabled={savingCoupon}>
-              <span>{savingCoupon ? 'Menyimpan...' : 'Simpan kupon'}</span>
+              <span>{savingCoupon ? 'Saving...' : 'Save coupon'}</span>
             </Button>
           </>
         }
@@ -1320,7 +1320,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           <div className="grid gap-4 sm:grid-cols-2">
             <LabeledInput
               id="coupon-code"
-              label="Kode kupon"
+              label="Coupon code"
               placeholder="PAGI10"
               value={couponForm.code}
               onChange={(event) =>
@@ -1329,8 +1329,8 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
             />
             <LabeledInput
               id="coupon-name"
-              label="Nama promo"
-              placeholder="Diskon Pagi 10%"
+              label="Promo name"
+              placeholder="Morning discount 10%"
               value={couponForm.name}
               onChange={(event) =>
                 setCouponForm((prev) => ({ ...prev, name: event.target.value }))
@@ -1340,7 +1340,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="coupon-type" className="text-[0.875rem] font-semibold">
-                Tipe diskon
+                Discount type
               </label>
               <select
                 id="coupon-type"
@@ -1353,14 +1353,14 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                 }
                 className={SELECT_CLASS}
               >
-                <option value="PERCENT">Persen (%)</option>
-                <option value="FIXED">Nominal tetap (Rp)</option>
+                <option value="PERCENT">Percent (%)</option>
+                <option value="FIXED">Fixed amount (Rp)</option>
               </select>
             </div>
             <LabeledInput
               id="coupon-value"
               label={
-                couponForm.discountType === 'PERCENT' ? 'Nilai diskon (%)' : 'Nilai diskon (Rp)'
+                couponForm.discountType === 'PERCENT' ? 'Discount value (%)' : 'Discount value (Rp)'
               }
               type="number"
               step="1"
@@ -1374,7 +1374,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           <div className="grid gap-4 sm:grid-cols-3">
             <LabeledInput
               id="coupon-min"
-              label="Min. belanja (Rp)"
+              label="Min. spend (Rp)"
               type="number"
               step="1"
               min="0"
@@ -1385,11 +1385,11 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
             />
             <LabeledInput
               id="coupon-max"
-              label="Maks. diskon (Rp)"
+              label="Max. discount (Rp)"
               type="number"
               step="1"
               min="0"
-              placeholder="Opsional"
+              placeholder="Optional"
               value={couponForm.maxDiscountAmount}
               onChange={(event) =>
                 setCouponForm((prev) => ({ ...prev, maxDiscountAmount: event.target.value }))
@@ -1397,11 +1397,11 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
             />
             <LabeledInput
               id="coupon-quota"
-              label="Kuota pakai"
+              label="Usage quota"
               type="number"
               step="1"
               min="0"
-              placeholder="Tanpa batas"
+              placeholder="No limit"
               value={couponForm.quota}
               onChange={(event) =>
                 setCouponForm((prev) => ({ ...prev, quota: event.target.value }))
@@ -1411,7 +1411,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="coupon-scope" className="text-[0.875rem] font-semibold">
-                Cakupan channel
+                Channel scope
               </label>
               <select
                 id="coupon-scope"
@@ -1424,14 +1424,14 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                 }
                 className={SELECT_CLASS}
               >
-                <option value="BOTH">Kasir & QR</option>
-                <option value="POS">Khusus Kasir</option>
-                <option value="QR">Khusus QR</option>
+                <option value="BOTH">Cashier & QR</option>
+                <option value="POS">Cashier only</option>
+                <option value="QR">QR only</option>
               </select>
             </div>
             <LabeledInput
               id="coupon-from"
-              label="Berlaku dari"
+              label="Valid from"
               type="date"
               value={couponForm.validFrom}
               onChange={(event) =>
@@ -1440,7 +1440,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
             />
             <LabeledInput
               id="coupon-until"
-              label="Berlaku sampai"
+              label="Valid until"
               type="date"
               value={couponForm.validUntil}
               onChange={(event) =>
@@ -1457,7 +1457,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               }
               className="h-5 w-5 accent-[var(--color-nav-active)]"
             />
-            <span className="text-[0.875rem] font-medium">Kupon aktif digunakan</span>
+            <span className="text-[0.875rem] font-medium">Coupon is active</span>
           </label>
         </form>
       </Modal>
@@ -1465,15 +1465,15 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
       {/* Modal Staff */}
       <Modal
         open={staffModalOpen}
-        title={staffForm.id ? 'Ubah Data Staf' : 'Tambah Staf Baru'}
+        title={staffForm.id ? 'Edit staff' : 'New staff'}
         onClose={() => setStaffModalOpen(false)}
         footer={
           <>
             <Button variant="secondary" onClick={() => setStaffModalOpen(false)}>
-              Batal
+              Cancel
             </Button>
             <Button type="submit" form="staff-form" variant="primary" disabled={savingStaff}>
-              <span>{savingStaff ? 'Menyimpan...' : 'Simpan staf'}</span>
+              <span>{savingStaff ? 'Saving...' : 'Save staff'}</span>
             </Button>
           </>
         }
@@ -1490,13 +1490,13 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           ) : null}
           <LabeledInput
             id="staff-name"
-            label="Nama lengkap"
+            label="Full name"
             value={staffForm.name}
             onChange={(event) => setStaffForm((prev) => ({ ...prev, name: event.target.value }))}
           />
           <div className="flex flex-col gap-1.5">
             <label htmlFor="staff-role" className="text-[0.875rem] font-semibold">
-              Peran
+              Role
             </label>
             <select
               id="staff-role"
@@ -1506,22 +1506,22 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               }
               className={SELECT_CLASS}
             >
-              <option value="CASHIER">Kasir</option>
+              <option value="CASHIER">Cashier</option>
               <option value="BARISTA">Barista</option>
-              <option value="KITCHEN">Dapur</option>
-              <option value="OWNER">Pemilik</option>
+              <option value="KITCHEN">Kitchen</option>
+              <option value="OWNER">Owner</option>
             </select>
           </div>
           <LabeledInput
             id="staff-email"
-            label="Email (opsional untuk staf PIN)"
+            label="Email (optional for PIN-only staff)"
             type="email"
             value={staffForm.email}
             onChange={(event) => setStaffForm((prev) => ({ ...prev, email: event.target.value }))}
           />
           <LabeledInput
             id="staff-password"
-            label={staffForm.id ? 'Kata sandi baru (kosongkan bila tidak diubah)' : 'Kata sandi (opsional)'}
+            label={staffForm.id ? 'New password (leave blank to keep it)' : 'Password (optional)'}
             type="password"
             value={staffForm.password}
             onChange={(event) =>
@@ -1530,7 +1530,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
           />
           <LabeledInput
             id="staff-pin"
-            label={staffForm.id ? 'PIN baru (4-8 digit, kosongkan bila tetap)' : 'PIN (4-8 digit angka)'}
+            label={staffForm.id ? 'New PIN (4-8 digits, leave blank to keep it)' : 'PIN (4-8 digits)'}
             type="password"
             inputMode="numeric"
             value={staffForm.pin}
@@ -1551,7 +1551,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                 }
                 className="h-5 w-5 accent-[var(--color-nav-active)]"
               />
-              <span className="text-[0.875rem] font-medium">Hapus PIN staf ini</span>
+              <span className="text-[0.875rem] font-medium">Remove this staff member's PIN</span>
             </label>
           ) : null}
           <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
@@ -1563,7 +1563,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               }
               className="h-5 w-5 accent-[var(--color-nav-active)]"
             />
-            <span className="text-[0.875rem] font-medium">Akun staf aktif</span>
+            <span className="text-[0.875rem] font-medium">Staff account is active</span>
           </label>
         </form>
       </Modal>

@@ -94,11 +94,11 @@ function formatReceiptPlainText(data: ReceiptPrintData, paperWidth: PaperWidthMm
   if (data.outletAddress) lines.push(...wrapText(data.outletAddress, cols));
   if (data.outletPhone) lines.push(...wrapText(data.outletPhone, cols));
   lines.push(divider);
-  lines.push(...wrapText(`No     : ${data.orderNumber}`, cols));
-  lines.push(...wrapText(`Waktu  : ${data.timestampLabel}`, cols));
-  if (data.cashierName) lines.push(...wrapText(`Kasir  : ${data.cashierName}`, cols));
-  if (data.locationLabel) lines.push(...wrapText(`Lokasi : ${data.locationLabel}`, cols));
-  if (data.customerName) lines.push(...wrapText(`Tamu   : ${data.customerName}`, cols));
+  lines.push(...wrapText(`Order   : ${data.orderNumber}`, cols));
+  lines.push(...wrapText(`Time    : ${data.timestampLabel}`, cols));
+  if (data.cashierName) lines.push(...wrapText(`Cashier : ${data.cashierName}`, cols));
+  if (data.locationLabel) lines.push(...wrapText(`Location: ${data.locationLabel}`, cols));
+  if (data.customerName) lines.push(...wrapText(`Guest   : ${data.customerName}`, cols));
   lines.push(divider);
 
   for (const item of data.items) {
@@ -107,7 +107,7 @@ function formatReceiptPlainText(data: ReceiptPrintData, paperWidth: PaperWidthMm
     for (const detail of item.details ?? []) {
       lines.push(...wrapText(`  - ${detail}`, cols));
     }
-    if (item.note) lines.push(...wrapText(`  Catatan: ${item.note}`, cols));
+    if (item.note) lines.push(...wrapText(`  Note: ${item.note}`, cols));
   }
 
   lines.push(divider);
@@ -115,7 +115,7 @@ function formatReceiptPlainText(data: ReceiptPrintData, paperWidth: PaperWidthMm
   if ((data.discountRp ?? 0) > 0) {
     lines.push(
       ...formatTwoColumnsPlain(
-        data.discountLabel || 'Diskon',
+        data.discountLabel || 'Discount',
         formatRupiahAscii(-(data.discountRp ?? 0)),
         cols,
       ),
@@ -124,7 +124,7 @@ function formatReceiptPlainText(data: ReceiptPrintData, paperWidth: PaperWidthMm
   if ((data.serviceChargeRp ?? 0) > 0) {
     lines.push(
       ...formatTwoColumnsPlain(
-        data.serviceChargeLabel || 'Layanan',
+        data.serviceChargeLabel || 'Service',
         formatRupiahAscii(data.serviceChargeRp ?? 0),
         cols,
       ),
@@ -133,7 +133,7 @@ function formatReceiptPlainText(data: ReceiptPrintData, paperWidth: PaperWidthMm
   if ((data.taxRp ?? 0) > 0) {
     lines.push(
       ...formatTwoColumnsPlain(
-        data.taxLabel || 'Pajak PB1',
+        data.taxLabel || 'PB1 tax',
         formatRupiahAscii(data.taxRp ?? 0),
         cols,
       ),
@@ -146,14 +146,14 @@ function formatReceiptPlainText(data: ReceiptPrintData, paperWidth: PaperWidthMm
     lines.push(...formatTwoColumnsPlain(payment.label, formatRupiahAscii(payment.amountRp), cols));
   }
   if ((data.changeRp ?? 0) > 0) {
-    lines.push(...formatTwoColumnsPlain('Kembalian', formatRupiahAscii(data.changeRp ?? 0), cols));
+    lines.push(...formatTwoColumnsPlain('Change', formatRupiahAscii(data.changeRp ?? 0), cols));
   }
   if (data.notes) {
     lines.push(divider);
-    lines.push(...wrapText(`Catatan: ${data.notes}`, cols));
+    lines.push(...wrapText(`Note: ${data.notes}`, cols));
   }
   lines.push('');
-  lines.push(...wrapText(data.footerText ?? 'Terima kasih', cols));
+  lines.push(...wrapText(data.footerText ?? 'Thank you', cols));
 
   return lines.join('\n');
 }
@@ -175,13 +175,13 @@ export function openBrowserReceiptPrint(
     if (!popup) return false;
     popup.opener = null;
 
-    const escapedTitle = escapeHtml(`Struk ${data.orderNumber}`);
+    const escapedTitle = escapeHtml(`Receipt ${data.orderNumber}`);
     const escapedBody = escapeHtml(formatReceiptPlainText(data, paperWidth));
     const widthMm = paperWidth === 80 ? '80mm' : '58mm';
 
     popup.document.open();
     popup.document.write(`<!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <title>${escapedTitle}</title>
@@ -224,7 +224,7 @@ export function createAndroidBridge(deps: AndroidBridgeDeps = {}): AndroidHardwa
       if (!isNativeAndroid()) {
         throw new HardwareBridgeError(
           KIOSK_UNAVAILABLE_CODE,
-          'Mode kios hanya tersedia di aplikasi Android native.',
+          'Kiosk mode is only available in the native Android app.',
         );
       }
       await plugin.enableKioskMode();
@@ -234,7 +234,7 @@ export function createAndroidBridge(deps: AndroidBridgeDeps = {}): AndroidHardwa
       if (!isNativeAndroid()) {
         throw new HardwareBridgeError(
           KIOSK_UNAVAILABLE_CODE,
-          'Mode kios hanya tersedia di aplikasi Android native.',
+          'Kiosk mode is only available in the native Android app.',
         );
       }
       await plugin.disableKioskMode();
@@ -248,7 +248,7 @@ export function createAndroidBridge(deps: AndroidBridgeDeps = {}): AndroidHardwa
       const rawList = Array.isArray(res?.printers) ? res.printers : [];
       return rawList
         .map((item) => ({
-          name: typeof item?.name === 'string' && item.name.trim() ? item.name.trim() : 'Printer Bluetooth',
+          name: typeof item?.name === 'string' && item.name.trim() ? item.name.trim() : 'Bluetooth printer',
           macAddress: typeof item?.macAddress === 'string' ? item.macAddress.trim() : '',
         }))
         .filter((item) => item.macAddress.length > 0);
@@ -258,20 +258,20 @@ export function createAndroidBridge(deps: AndroidBridgeDeps = {}): AndroidHardwa
       if (!isNativeAndroid()) {
         throw new HardwareBridgeError(
           BLUETOOTH_UNAVAILABLE_CODE,
-          'Printer Bluetooth memerlukan aplikasi Android native.',
+          'Bluetooth printing needs the native Android app.',
         );
       }
       const normalizedMac = macAddress.trim();
       if (!normalizedMac) {
         throw new HardwareBridgeError(
           INVALID_PRINTER_MAC_CODE,
-          'Alamat MAC printer belum diisi.',
+          "The printer's MAC address is empty.",
         );
       }
       if (!base64Bytes || !base64Bytes.trim()) {
         throw new HardwareBridgeError(
           EMPTY_PRINT_DATA_CODE,
-          'Data struk kosong sehingga tidak dapat dicetak.',
+          'The receipt is empty, so there is nothing to print.',
         );
       }
       await plugin.printEscPosRaw({

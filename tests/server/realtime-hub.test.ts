@@ -600,7 +600,7 @@ describe('GET /api/events SSE endpoint', () => {
     expect(capped.status).toBe(429);
     const cappedBody = (await capped.json()) as { code: string; error: string };
     expect(cappedBody.code).toBe('TOO_MANY_CONNECTIONS');
-    expect(cappedBody.error).toMatch(/Terlalu banyak koneksi/i);
+    expect(cappedBody.error).toMatch(/Too many live tracking connections/i);
 
     c1.abort();
     await vi.waitFor(() => {
@@ -711,7 +711,7 @@ describe('Post-commit SSE emissions from orderService and inventoryService', () 
         items: [{ productId: drink.id, qty: 10 }],
         payments: [{ method: 'CASH', amountRp: 220_000 }],
       }),
-    ).toThrow(/STOCK_DEPLETED|tidak mencukupi/i);
+    ).toThrow(/STOCK_DEPLETED|not enough/i);
     expect(posEvents).toHaveLength(0);
     expect(kdsEvents).toHaveLength(0);
     expect(catalogEvents).toHaveLength(0);

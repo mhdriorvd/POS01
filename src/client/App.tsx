@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BrowserRouter,
   Link,
@@ -51,7 +51,7 @@ function RoutePlaceholder({
           {title}
         </h1>
         <p className="mt-1 text-[0.875rem] text-[var(--color-text-secondary)]">
-          Sistem kasir kedai kopi POS01
+          POS01 coffee shop point of sale
         </p>
       </header>
       <main id="main-content" tabIndex={-1} className="flex-1 space-y-4">
@@ -62,7 +62,7 @@ function RoutePlaceholder({
               to="/login"
               className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
             >
-              Masuk ke Panel Admin
+              Sign in to the admin panel
             </Link>
           </div>
         ) : null}
@@ -92,11 +92,11 @@ export function PosGuard({
 
   useEffect(() => {
     if (checking) {
-      document.title = 'Memeriksa sesi | POS01';
+      document.title = 'Checking session | POS01';
     } else if (authError) {
-      document.title = 'Gagal memeriksa sesi | POS01';
+      document.title = 'Session check failed | POS01';
     } else if (user && user.role !== 'OWNER' && user.role !== 'CASHIER') {
-      document.title = 'Akses ditolak | POS01';
+      document.title = 'Access denied | POS01';
     }
   }, [checking, authError, user]);
 
@@ -108,7 +108,7 @@ export function PosGuard({
         className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
       >
         <div className="w-full">
-          <StateView status="loading" title="Memeriksa sesi masuk..." />
+          <StateView status="loading" title="Checking your session..." />
         </div>
       </main>
     );
@@ -124,9 +124,9 @@ export function PosGuard({
         <div className="w-full">
           <StateView
             status="error"
-            title="Sesi kasir gagal diperiksa."
+            title="Couldn't check the cashier session."
             description={authError}
-            actionLabel="Coba lagi"
+            actionLabel="Try again"
             onAction={onRetry}
           />
         </div>
@@ -148,9 +148,9 @@ export function PosGuard({
         <div className="w-full space-y-4">
           <StateView
             status="error"
-            title="Akses khusus Kasir dan Pemilik kafe."
-            description={`Akun ${user.name} tidak memiliki izin untuk membuka layar kasir.`}
-            actionLabel="Keluar"
+            title="Only cashiers and the cafe owner can open this screen."
+            description={`${user.name} doesn't have access to the cashier screen.`}
+            actionLabel="Sign out"
             onAction={onLogout}
           />
         </div>
@@ -187,9 +187,9 @@ export function KdsGuard({
 
   useEffect(() => {
     if (checking) {
-      document.title = 'Memeriksa sesi | POS01';
+      document.title = 'Checking session | POS01';
     } else if (authError) {
-      document.title = 'Gagal memeriksa sesi | POS01';
+      document.title = 'Session check failed | POS01';
     } else if (
       user &&
       user.role !== 'OWNER' &&
@@ -197,7 +197,7 @@ export function KdsGuard({
       user.role !== 'BARISTA' &&
       user.role !== 'KITCHEN'
     ) {
-      document.title = 'Akses ditolak | POS01';
+      document.title = 'Access denied | POS01';
     }
   }, [checking, authError, user]);
 
@@ -209,7 +209,7 @@ export function KdsGuard({
         className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
       >
         <div className="w-full">
-          <StateView status="loading" title="Memeriksa sesi masuk..." />
+          <StateView status="loading" title="Checking your session..." />
         </div>
       </main>
     );
@@ -225,9 +225,9 @@ export function KdsGuard({
         <div className="w-full">
           <StateView
             status="error"
-            title="Sesi KDS gagal diperiksa."
+            title="Couldn't check the KDS session."
             description={authError}
-            actionLabel="Coba lagi"
+            actionLabel="Try again"
             onAction={onRetry}
           />
         </div>
@@ -254,9 +254,9 @@ export function KdsGuard({
         <div className="w-full space-y-4">
           <StateView
             status="error"
-            title="Akses khusus tim operasional kafe."
-            description={`Akun ${user.name} tidak memiliki izin untuk membuka layar dapur dan bar.`}
-            actionLabel="Keluar"
+            title="Only the cafe operations team can open this screen."
+            description={`${user.name} doesn't have access to the kitchen and bar screen.`}
+            actionLabel="Sign out"
             onAction={onLogout}
           />
         </div>
@@ -286,11 +286,11 @@ function AdminGuard({
 
   useEffect(() => {
     if (checking) {
-      document.title = 'Memeriksa sesi | POS01';
+      document.title = 'Checking session | POS01';
     } else if (authError) {
-      document.title = 'Gagal memeriksa sesi | POS01';
+      document.title = 'Session check failed | POS01';
     } else if (user && user.role !== 'OWNER') {
-      document.title = 'Akses ditolak | POS01';
+      document.title = 'Access denied | POS01';
     }
   }, [checking, authError, user]);
 
@@ -302,7 +302,7 @@ function AdminGuard({
         className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
       >
         <div className="w-full">
-          <StateView status="loading" title="Memeriksa sesi masuk..." />
+          <StateView status="loading" title="Checking your session..." />
         </div>
       </main>
     );
@@ -318,9 +318,9 @@ function AdminGuard({
         <div className="w-full">
           <StateView
             status="error"
-            title="Sesi admin gagal diperiksa."
+            title="Couldn't check the admin session."
             description={authError}
-            actionLabel="Coba lagi"
+            actionLabel="Try again"
             onAction={onRetry}
           />
         </div>
@@ -342,9 +342,9 @@ function AdminGuard({
         <div className="w-full space-y-4">
           <StateView
             status="error"
-            title="Akses khusus Pemilik kafe."
-            description={`Akun ${user.name} tidak memiliki izin untuk membuka panel admin.`}
-            actionLabel="Keluar"
+            title="Only the cafe owner can open this screen."
+            description={`${user.name} doesn't have access to the admin panel.`}
+            actionLabel="Sign out"
             onAction={onLogout}
           />
         </div>
@@ -359,8 +359,13 @@ function AdminGuard({
   );
 }
 
-function AppRoutes() {
+export function AppRoutes() {
   const navigate = useNavigate();
+  const location = useLocation();
+  // Guest QR menu (/m/...) never uses a staff session, so checking it there
+  // only produces a 401 in the customer's browser console.
+  const isGuestRoute = location.pathname.startsWith('/m/');
+  const sessionCheckedRef = useRef(false);
   const [user, setUser] = useState<PublicUserDto | null>(null);
   const [outletName, setOutletName] = useState('');
   const [checking, setChecking] = useState(true);
@@ -385,7 +390,7 @@ function AppRoutes() {
         setAuthError(
           err instanceof ApiError
             ? err.message
-            : 'Koneksi ke server terputus saat memeriksa sesi.',
+            : 'Lost the connection to the server while checking your session.',
         );
       }
     } finally {
@@ -406,10 +411,15 @@ function AppRoutes() {
   }, [navigate]);
 
   useEffect(() => {
+    if (isGuestRoute || sessionCheckedRef.current) {
+      return;
+    }
+    sessionCheckedRef.current = true;
     void loadSession();
-  }, [loadSession]);
+  }, [isGuestRoute, loadSession]);
 
   const handleLoginSuccess = useCallback(async (loggedInUser: PublicUserDto) => {
+    sessionCheckedRef.current = true;
     setUser(loggedInUser);
     setAuthError('');
     setChecking(false);
@@ -495,9 +505,9 @@ function AppRoutes() {
         path="*"
         element={
           <RoutePlaceholder
-            docTitle="Halaman tidak ditemukan | POS01"
-            title="Halaman tidak ditemukan"
-            description="Periksa kembali alamat rute yang dibuka."
+            docTitle="Page not found | POS01"
+            title="Page not found"
+            description="Check the address you opened."
             showLoginLink
           />
         }

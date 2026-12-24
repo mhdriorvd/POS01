@@ -61,7 +61,7 @@ import {
   resolveOfflineComboComponentStations,
 } from '../../lib/hardware/receiptFormat';
 import { useChimePreference } from '../../lib/chime';
-import { formatRupiah } from '../../lib/format';
+import { countLabel, formatRupiah } from '../../lib/format';
 import { useRealtime } from '../../lib/useRealtime';
 import {
   cacheCatalogSnapshot,
@@ -154,7 +154,7 @@ export function syncOfflineOutboxBatched(): Promise<FlushOfflineOutboxResult> {
         const errorMessage =
           err instanceof Error && err.message.trim().length > 0
             ? err.message
-            : 'Gagal menyinkronkan pesanan offline ke server.';
+            : "Couldn't sync offline orders to the server.";
         if (collectedAcks.length > 0) {
           partialChunkError = errorMessage;
           // Preserve prior acknowledged chunks and stamp unsent items with the real error.
@@ -294,7 +294,7 @@ function summarizePayments(payments: CheckoutPaymentSubmission[]): {
   changeRp: number;
 } {
   if (payments.length === 0) {
-    return { paymentSummary: 'Rp0 (Kupon)', changeRp: 0 };
+    return { paymentSummary: 'Rp0 (coupon)', changeRp: 0 };
   }
   const paymentSummary = payments
     .map((p) => PAYMENT_METHOD_LABELS[p.method] ?? p.method)
@@ -373,7 +373,7 @@ export function PosWorkspace({
   }, [pendingOfflineCount]);
 
   useEffect(() => {
-    document.title = 'Layar Kasir | POS01';
+    document.title = 'Cashier screen | POS01';
   }, []);
 
   useEffect(() => {
@@ -405,6 +405,13 @@ export function PosWorkspace({
   const [deliveryChannel, setDeliveryChannel] = useState<DeliveryChannelCode | null>(null);
   const [externalOrderRef, setExternalOrderRef] = useState('');
   const [selectedTable, setSelectedTable] = useState<TableDto | null>(null);
+  const hasActiveTables = useMemo(
+    () => initialTables.some((table) => table.isActive),
+    [initialTables],
+  );
+  // Dine-in orders must carry a table so KDS tickets and receipts show where to serve.
+  // Outlets without any active table keep the old behaviour (no table needed).
+  const tableRequired = orderType === 'DINE_IN' && selectedTable === null && hasActiveTables;
   const [customerName, setCustomerName] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
   const [activeDraftId, setActiveDraftId] = useState<string | undefined>(undefined);
@@ -747,11 +754,11 @@ export function PosWorkspace({
           product.sku.trim().toLowerCase() === target,
       );
       if (!matched) {
-        showNotice(`Kode barcode "${rawCode}" tidak ditemukan.`);
+        showNotice(`Barcode "${rawCode}" not found.`);
         return;
       }
       if (!matched.isAvailable) {
-        showNotice(`Menu "${matched.name}" sedang habis.`);
+        showNotice(`"${matched.name}" is sold out.`);
         return;
       }
       handleSelectProduct(matched);
@@ -908,7 +915,7 @@ export function PosWorkspace({
     }
 
     if (!isOnline) {
-      showNotice('Simpan draf ke server memerlukan koneksi online.');
+      showNotice('Saving a draft to the server needs an internet connection.');
       return;
     }
 
@@ -926,9 +933,9 @@ export function PosWorkspace({
         items: toOrderItemInputs(payload.items),
       });
       setActiveDraftId(response.draft.id);
-      showNotice(`Draf ${response.draft.orderNumber} tersimpan.`);
+      showNotice(`Draft ${response.draft.orderNumber} saved.`);
     } catch (err) {
-      showNotice(err instanceof ApiError ? err.message : 'Gagal menyimpan draf pesanan.');
+      showNotice(err instanceof ApiError ? err.message : "Couldn't save the draft.");
     } finally {
       setSavingDraft(false);
     }
@@ -973,7 +980,7 @@ export function PosWorkspace({
         setAppliedCoupon(null);
       }
       setDraftsModalOpen(false);
-      showNotice(`Draf ${draft.orderNumber} dilanjutkan ke keranjang.`);
+      showNotice(`Draft ${draft.orderNumber} moved back to the cart.`);
     },
     [initialCoupons, initialTables, productsById, showNotice],
   );
@@ -996,7 +1003,7 @@ export function PosWorkspace({
       setAppliedCoupon(result.applied);
       setCouponError('');
       setCouponModalOpen(false);
-      showNotice(`Kupon ${result.applied.code} diterapkan.`);
+      showNotice(`Coupon ${result.applied.code} applied.`);
     },
     [initialCoupons, showNotice, totals.subtotalRp],
   );
@@ -1006,7 +1013,7 @@ export function PosWorkspace({
       if (checkoutSubmitting) return;
       if (!activeShift) {
         setCheckoutError(
-          'Shift kasir belum dibuka. Buka shift terlebih dahulu sebelum memproses pembayaran.',
+          "The cashier shift isn't open. Open a shift before taking payment.",
         );
         return;
       }
@@ -1150,7 +1157,7 @@ export function PosWorkspace({
         setCheckoutError(
           err instanceof Error
             ? err.message
-            : 'Pembayaran gagal diproses. Coba periksa koneksi lalu ulangi.',
+            : "Payment couldn't be processed. Check the connection and try again.",
         );
       } finally {
         setCheckoutSubmitting(false);
@@ -1213,14 +1220,14 @@ export function PosWorkspace({
         }
         showNotice(
           wasZeroAmount
-            ? `Pesanan ${orderNumber} berhasil dibatalkan.`
-            : `Pesanan ${orderNumber} berhasil dibatalkan dan di-refund.`,
+            ? `Order ${orderNumber} voided.`
+            : `Order ${orderNumber} voided and refunded.`,
         );
       } catch (err) {
         setVoidError(
           err instanceof ApiError
             ? err.message
-            : 'Pembatalan dan refund gagal diproses.',
+            : "Couldn't process the void and refund.",
         );
       } finally {
         setVoidSubmitting(false);
@@ -1229,14 +1236,14 @@ export function PosWorkspace({
     [onCatalogRefreshNeeded, onShiftChanged, showNotice, voidRefundOrder, voidSubmitting],
   );
 
-  const displayOutlet = outletName.trim().length > 0 ? outletName.trim() : '[LOGO KAFE]';
-  const displayCashier = currentUser?.name ?? 'Kasir';
+  const displayOutlet = outletName.trim().length > 0 ? outletName.trim() : 'POS01';
+  const displayCashier = currentUser?.name ?? 'Cashier';
   const isOwner = currentUser?.role === 'OWNER';
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-canvas)] lg:h-screen lg:flex-row lg:overflow-hidden">
       <a href="#main-content" className="skip-link">
-        Lewati ke daftar menu
+        Skip to menu
       </a>
 
       {/* Left 64% Column: Header + Catalog (AUD-01) */}
@@ -1246,7 +1253,7 @@ export function PosWorkspace({
             <button
               ref={navTriggerRef}
               type="button"
-              aria-label="Buka menu navigasi"
+              aria-label="Open navigation menu"
               aria-expanded={navOpen}
               onClick={() => setNavOpen(true)}
               className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
@@ -1259,14 +1266,14 @@ export function PosWorkspace({
                 {displayOutlet}
               </h1>
               <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[0.8125rem] leading-tight text-[var(--color-text-secondary)]">
-                <span className="min-w-0 truncate">Kasir: {displayCashier}</span>
+                <span className="min-w-0 truncate">Cashier: {displayCashier}</span>
                 {activeShift ? (
                   <span className="shrink-0 font-medium text-[var(--color-text-primary)]">
-                    Shift aktif
+                    Shift open
                   </span>
                 ) : (
                   <span className="shrink-0 font-medium text-[var(--color-warning-text)]">
-                    Shift tutup
+                    Shift closed
                   </span>
                 )}
               </div>
@@ -1287,7 +1294,7 @@ export function PosWorkspace({
               className="pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-2.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
             >
               <UserSwitch size={18} weight="regular" aria-hidden="true" />
-              <span>Ganti kasir</span>
+              <span>Switch cashier</span>
             </button>
 
             <button
@@ -1296,9 +1303,9 @@ export function PosWorkspace({
               aria-label={
                 isOnline
                   ? displayPendingCount > 0
-                    ? `Antrean offline (${displayPendingCount} menunggu sinkronisasi)`
-                    : 'Status Online. Lihat antrean offline'
-                  : `Status Offline (${displayPendingCount} antrean). Lihat antrean offline`
+                    ? `Offline queue (${displayPendingCount} waiting to sync)`
+                    : 'Online. View offline queue'
+                  : `Offline (${displayPendingCount} queued). View offline queue`
               }
               onClick={() => {
                 setOfflineQueueRefreshToken((prev) => prev + 1);
@@ -1323,14 +1330,14 @@ export function PosWorkspace({
                   <ArrowsClockwise size={16} weight="bold" aria-hidden="true" className="shrink-0" />
                   <span>
                     {syncingOutbox
-                      ? 'Menyinkronkan...'
-                      : `Antrean (${displayPendingCount})`}
+                      ? 'Syncing...'
+                      : `Queue (${displayPendingCount})`}
                   </span>
                 </>
               ) : (
                 <>
                   <Warning size={16} weight="fill" aria-hidden="true" className="shrink-0" />
-                  <span>Offline ({displayPendingCount} antrean)</span>
+                  <span>Offline ({displayPendingCount} queued)</span>
                 </>
               )}
             </button>
@@ -1343,7 +1350,7 @@ export function PosWorkspace({
               className="pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-2.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
             >
               <QrCode size={18} weight="regular" aria-hidden="true" />
-              <span>QR Masuk{qrQueueCount > 0 ? ` (${qrQueueCount})` : ''}</span>
+              <span>Incoming QR{qrQueueCount > 0 ? ` (${qrQueueCount})` : ''}</span>
             </button>
           </div>
         </header>
@@ -1395,12 +1402,13 @@ export function PosWorkspace({
             setTableModalOpen(true);
           }
         }}
+        tableRequired={tableRequired}
         customerName={customerName}
         onOpenCustomerModal={() => {
           setCustomerDraft(customerName);
           setCustomerModalOpen(true);
         }}
-        orderNumberLabel={activeDraftId ? 'Draf aktif' : 'Pesanan baru'}
+        orderNumberLabel={activeDraftId ? 'Active draft' : 'New order'}
         orderNotes={orderNotes}
         onOpenOrderNotes={() => {
           setOrderNotesDraft(orderNotes);
@@ -1456,6 +1464,14 @@ export function PosWorkspace({
         onOpenQrTable={() => setQrTableModalOpen(true)}
         onOpenCheckout={() => {
           if (cartItems.length === 0) return;
+          if (tableRequired) {
+            if (onOpenTablePicker) {
+              onOpenTablePicker(selectedTable);
+            } else {
+              setTableModalOpen(true);
+            }
+            return;
+          }
           if (onOpenCheckout) {
             onOpenCheckout({
               items: cartItems,
@@ -1472,7 +1488,7 @@ export function PosWorkspace({
           }
           if (!activeShift) {
             showNotice(
-              'Shift kasir belum dibuka. Buka shift terlebih dahulu sebelum memproses pembayaran.',
+              "The cashier shift isn't open. Open a shift before taking payment.",
             );
             setShiftModalOpen(true);
             return;
@@ -1488,13 +1504,13 @@ export function PosWorkspace({
           aria-live="polite"
           className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 flex max-w-md items-center gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-nav-active)] px-4 py-2.5 text-[0.875rem] text-[var(--color-on-nav-active)] shadow-[var(--shadow-modal)]"
         >
-          <span>{undoToast.item.name} dihapus dari keranjang.</span>
+          <span>{undoToast.item.name} removed from cart.</span>
           <button
             type="button"
             onClick={handleUndoDelete}
             className="pressable inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[#FFFFFF] px-3 font-bold text-[#FFFFFF] hover:bg-[#44403C]"
           >
-            Urungkan
+            Undo
           </button>
         </div>
       ) : noticeMessage ? (
@@ -1510,8 +1526,8 @@ export function PosWorkspace({
       <PosDrawer
         open={navOpen}
         side="left"
-        ariaLabel="Menu navigasi kasir"
-        closeAriaLabel="Tutup menu navigasi"
+        ariaLabel="Cashier navigation menu"
+        closeAriaLabel="Close navigation menu"
         onClose={() => setNavOpen(false)}
         triggerRef={navTriggerRef}
         headerContent={
@@ -1535,15 +1551,15 @@ export function PosWorkspace({
               className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 text-[0.875rem] font-semibold text-[var(--color-destructive-text)] hover:bg-[#FEE2E2]"
             >
               <SignOut size={18} weight="regular" aria-hidden="true" />
-              <span>Keluar</span>
+              <span>Sign out</span>
             </button>
           ) : undefined
         }
       >
-        <nav aria-label="Navigasi utama kasir" className="space-y-5 px-3 py-4">
+        <nav aria-label="Main cashier navigation" className="space-y-5 px-3 py-4">
           <div className="space-y-2">
             <p className="px-3 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-              Operasional
+              Operations
             </p>
             <button
               type="button"
@@ -1551,7 +1567,7 @@ export function PosWorkspace({
               className="flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-md)] bg-[var(--color-nav-active)] px-3 text-left text-[0.875rem] font-bold text-[var(--color-on-nav-active)]"
             >
               <CashRegister size={20} weight="fill" aria-hidden="true" />
-              <span>Kasir</span>
+              <span>Cashier</span>
             </button>
             <button
               type="button"
@@ -1566,7 +1582,7 @@ export function PosWorkspace({
               className={DRAWER_ITEM_CLASS}
             >
               <FloppyDisk size={20} weight="regular" aria-hidden="true" />
-              <span>Draf tersimpan</span>
+              <span>Saved drafts</span>
             </button>
             <button
               type="button"
@@ -1581,7 +1597,7 @@ export function PosWorkspace({
               className={DRAWER_ITEM_CLASS}
             >
               <ClockCounterClockwise size={20} weight="regular" aria-hidden="true" />
-              <span>Riwayat transaksi</span>
+              <span>Transaction history</span>
             </button>
             <button
               type="button"
@@ -1596,7 +1612,7 @@ export function PosWorkspace({
               className={DRAWER_ITEM_CLASS}
             >
               <ShieldCheck size={20} weight="regular" aria-hidden="true" />
-              <span>Shift kasir</span>
+              <span>Cashier shift</span>
             </button>
             <button
               type="button"
@@ -1609,18 +1625,18 @@ export function PosWorkspace({
             >
               <ArrowsClockwise size={20} weight="regular" aria-hidden="true" />
               <span className="tabular-nums">
-                Antrean offline{displayPendingCount > 0 ? ` (${displayPendingCount})` : ''}
+                Offline queue{displayPendingCount > 0 ? ` (${displayPendingCount})` : ''}
               </span>
             </button>
           </div>
 
           <div className="space-y-2">
             <p className="px-3 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-              Layar lain
+              Other screens
             </p>
             <Link to="/kds" onClick={() => setNavOpen(false)} className={DRAWER_ITEM_CLASS}>
               <Monitor size={20} weight="regular" aria-hidden="true" />
-              <span>KDS Bar/Dapur</span>
+              <span>KDS bar/kitchen</span>
             </Link>
             {isOwner ? (
               <Link
@@ -1629,14 +1645,14 @@ export function PosWorkspace({
                 className={DRAWER_ITEM_CLASS}
               >
                 <ShieldCheck size={20} weight="regular" aria-hidden="true" />
-                <span>Admin Back-Office</span>
+                <span>Admin back office</span>
               </Link>
             ) : null}
           </div>
 
           <div className="space-y-2">
             <p className="px-3 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-              Perangkat
+              Device
             </p>
             <button
               type="button"
@@ -1647,7 +1663,7 @@ export function PosWorkspace({
               className={DRAWER_ITEM_CLASS}
             >
               <Printer size={20} weight="regular" aria-hidden="true" />
-              <span>Printer Bluetooth</span>
+              <span>Bluetooth printer</span>
             </button>
           </div>
         </nav>
@@ -1693,19 +1709,19 @@ export function PosWorkspace({
                 return result;
               }
             : async () => {
-                throw new Error('Layanan konfirmasi QR belum terhubung.');
+                throw new Error("The QR confirmation service isn't connected.");
               }
         }
         onRejectOrder={
           onRejectQrOrder ??
           (async () => {
-            throw new Error('Layanan penolakan QR belum terhubung.');
+            throw new Error("The QR rejection service isn't connected.");
           })
         }
         onReleaseTable={
           onReleaseTable ??
           (async () => {
-            throw new Error('Layanan pengosongan meja belum terhubung.');
+            throw new Error("The table clearing service isn't connected.");
           })
         }
       />
@@ -1776,7 +1792,7 @@ export function PosWorkspace({
             await shiftsApi.open(openingCashRp);
             onShiftChanged?.();
           }
-          showNotice('Shift kasir berhasil dibuka.');
+          showNotice('Cashier shift opened.');
         }}
         onRecordCashMovement={async (payload) => {
           if (onCashMovementSubmit) {
@@ -1807,7 +1823,7 @@ export function PosWorkspace({
         onClose={() => setSwitchPinOpen(false)}
         onSwitched={(nextUser) => {
           onUserSwitched?.(nextUser);
-          showNotice(`Kasir aktif berganti ke ${nextUser.name}.`);
+          showNotice(`${nextUser.name} is now the active cashier.`);
         }}
       />
 
@@ -1820,7 +1836,7 @@ export function PosWorkspace({
           if (activeDraftId === deletedId) {
             setActiveDraftId(undefined);
           }
-          showNotice('Draf pesanan dihapus.');
+          showNotice('Draft deleted.');
         }}
       />
 
@@ -1967,11 +1983,11 @@ export function PosWorkspace({
                 [],
               );
               showNotice(
-                `Struk ${receipt.orderNumber} dikirim ulang ke printer kasir.`,
+                `Receipt ${receipt.orderNumber} sent to the cashier printer again.`,
               );
             } else {
               showNotice(
-                'Alamat MAC printer kasir belum diatur. Buka menu Printer Bluetooth untuk menghubungkan printer.',
+                "The cashier printer's MAC address isn't set. Open Bluetooth printer in the menu to connect a printer.",
               );
             }
             return;
@@ -1980,7 +1996,7 @@ export function PosWorkspace({
             openBrowserReceiptPrint(receipt.printData, activePrinterConfig.paperWidth);
           }
           showNotice(
-            `Cetak ulang struk ${receipt.orderNumber} memerlukan jembatan printer Bluetooth Android yang belum terhubung di browser ini.`,
+            `Reprinting receipt ${receipt.orderNumber} needs the Android Bluetooth printer bridge, which isn't connected in this browser.`,
           );
         }}
       />
@@ -2120,7 +2136,7 @@ export function PosPage({
     } catch (err) {
       if (!isMountedRef.current || seq !== qrLoadSeqRef.current) return;
       setQrQueueError(
-        err instanceof ApiError ? err.message : 'Gagal memuat antrean QR.',
+        err instanceof ApiError ? err.message : "Couldn't load the QR queue.",
       );
     } finally {
       if (isMountedRef.current && seq === qrLoadSeqRef.current) {
@@ -2219,7 +2235,7 @@ export function PosPage({
       setError(
         reason instanceof ApiError
           ? reason.message
-          : 'Periksa koneksi jaringan lalu coba muat ulang katalog.',
+          : 'Check your network connection, then reload the catalog.',
       );
       setLoading(false);
     },
@@ -2237,18 +2253,18 @@ export function PosPage({
       }
       if (result.error && result.syncedCount > 0) {
         emitNotice(
-          `Berhasil menyinkronkan ${result.syncedCount} pesanan; ${result.failedCount} gagal: ${result.error}`,
+          `Synced ${countLabel(result.syncedCount, 'order')}; ${result.failedCount} failed: ${result.error}`,
         );
       } else if (result.error) {
         emitNotice(
-          `Sinkronisasi gagal (${result.failedCount} pesanan tertahan): ${result.error}`,
+          `Sync failed (${countLabel(result.failedCount, 'order')} on hold): ${result.error}`,
         );
       } else if (result.failedCount > 0) {
         emitNotice(
-          `${result.syncedCount} pesanan tersinkron, ${result.failedCount} pesanan perlu ditinjau ulang.`,
+          `${countLabel(result.syncedCount, 'order')} synced, ${result.failedCount} to review.`,
         );
       } else if (result.syncedCount > 0) {
-        emitNotice(`${result.syncedCount} pesanan offline berhasil disinkronkan.`);
+        emitNotice(`${countLabel(result.syncedCount, 'offline order')} synced.`);
       }
       return result;
     } finally {
@@ -2285,8 +2301,8 @@ export function PosPage({
             : '';
         emitNotice(
           tableLabel
-            ? `Pesanan QR baru masuk dari ${tableLabel}!`
-            : 'Pesanan QR baru masuk!',
+            ? `New QR order from ${tableLabel}`
+            : 'New QR order',
         );
         void refreshQrQueue({ silent: true });
       },
@@ -2381,17 +2397,17 @@ export function PosPage({
         if (result.hasStockAnomaly) {
           const names = result.negativeStockIngredients.map((i) => i.name).join(', ');
           emitNotice(
-            `Pesanan ${result.order.orderNumber} dikonfirmasi lunas (peringatan stok minus${names ? `: ${names}` : ''}).`,
+            `Order ${result.order.orderNumber} confirmed as paid (negative stock warning${names ? `: ${names}` : ''}).`,
           );
         } else {
-          emitNotice(`Pesanan ${result.order.orderNumber} dikonfirmasi lunas.`);
+          emitNotice(`Order ${result.order.orderNumber} confirmed as paid.`);
         }
         return result;
       }}
       onRejectQrOrder={async (orderId, reason) => {
         const res = await posQrApi.rejectOrder(orderId, reason);
         await refreshQrQueue({ silent: true });
-        emitNotice(`Pesanan ${res.order.orderNumber} ditolak.`);
+        emitNotice(`Order ${res.order.orderNumber} rejected.`);
       }}
       onReleaseTable={async (tableId) => {
         const res = await posQrApi.releaseTable(tableId);

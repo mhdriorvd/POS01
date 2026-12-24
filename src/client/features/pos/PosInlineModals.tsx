@@ -51,61 +51,61 @@ const ORDER_STATUS_META: Record<
   { label: string; className: string; kind: 'ok' | 'warn' | 'bad' | 'neutral' }
 > = {
   DRAFT: {
-    label: 'Draf',
+    label: 'Draft',
     className: 'bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]',
     kind: 'neutral',
   },
   AWAITING_PAYMENT: {
-    label: 'Menunggu bayar',
+    label: 'Awaiting payment',
     className: 'bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]',
     kind: 'warn',
   },
   AWAITING_VERIFICATION: {
-    label: 'Perlu verifikasi',
+    label: 'Needs verification',
     className: 'bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]',
     kind: 'warn',
   },
   PAID: {
-    label: 'Lunas',
+    label: 'Paid',
     className: 'bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
     kind: 'ok',
   },
   IN_PROGRESS: {
-    label: 'Diproses',
+    label: 'In progress',
     className: 'bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]',
     kind: 'warn',
   },
   READY: {
-    label: 'Siap',
+    label: 'Ready',
     className: 'bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
     kind: 'ok',
   },
   COMPLETED: {
-    label: 'Selesai',
+    label: 'Completed',
     className: 'bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
     kind: 'ok',
   },
   CANCELLED: {
-    label: 'Dibatalkan',
+    label: 'Cancelled',
     className: 'bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]',
     kind: 'bad',
   },
   VOIDED: {
-    label: 'Di-void',
+    label: 'Voided',
     className: 'bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]',
     kind: 'bad',
   },
   REFUNDED: {
-    label: 'Di-refund',
+    label: 'Refunded',
     className: 'bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]',
     kind: 'bad',
   },
 };
 
 const ORDER_TYPE_LABELS: Record<OrderType, string> = {
-  DINE_IN: 'Makan di Tempat',
-  TAKEAWAY: 'Bungkus',
-  DELIVERY: 'Antar',
+  DINE_IN: 'Dine in',
+  TAKEAWAY: 'Takeaway',
+  DELIVERY: 'Delivery',
 };
 
 function StatusBadge({ status }: { status: OrderStatus }) {
@@ -271,7 +271,7 @@ export function PosInlineModals({
           setQrError(
             err instanceof ApiError
               ? err.message
-              : 'Kode QR meja gagal dimuat dari server.',
+              : "Couldn't load the table QR code from the server.",
           );
         }
       })
@@ -328,7 +328,7 @@ export function PosInlineModals({
           setHistoryError(
             err instanceof ApiError
               ? err.message
-              : 'Riwayat transaksi gagal dimuat dari server.',
+              : "Couldn't load transaction history from the server.",
           );
         }
       })
@@ -346,7 +346,7 @@ export function PosInlineModals({
     <>
       <Modal
         open={qtyEditItem !== null}
-        title={qtyEditItem ? `Ubah jumlah: ${qtyEditItem.name}` : 'Ubah jumlah'}
+        title={qtyEditItem ? `Change quantity: ${qtyEditItem.name}` : 'Change quantity'}
         onClose={onCloseQtyModal}
         maxWidthClass="max-w-sm"
       >
@@ -358,7 +358,7 @@ export function PosInlineModals({
             value={qtyInputValue}
             onChange={onQtyInputChange}
             onSubmit={onQtySubmit}
-            submitLabel="Simpan jumlah"
+            submitLabel="Save quantity"
             maxLength={3}
           />
         </div>
@@ -366,41 +366,41 @@ export function PosInlineModals({
 
       <Modal
         open={customerModalOpen}
-        title={orderType === 'TAKEAWAY' ? 'Nama atau antrean' : 'Nama pelanggan'}
+        title={orderType === 'TAKEAWAY' ? 'Name or queue no.' : 'Customer name'}
         onClose={onCloseCustomerModal}
         maxWidthClass="max-w-md"
         footer={
           <>
             <Button variant="secondary" onClick={onCloseCustomerModal}>
-              Batal
+              Cancel
             </Button>
             <Button variant="primary" onClick={onSaveCustomer}>
-              Simpan nama
+              Save name
             </Button>
           </>
         }
       >
         <LabeledInput
           id="pos-customer-name-input"
-          label="Nama pelanggan (opsional)"
+          label="Customer name (optional)"
           value={customerDraft}
           onChange={(event) => onCustomerDraftChange(event.target.value)}
-          placeholder="Contoh: Budi"
+          placeholder="e.g. Budi"
         />
       </Modal>
 
       <Modal
         open={orderNotesModalOpen}
-        title="Catatan pesanan"
+        title="Order note"
         onClose={onCloseOrderNotesModal}
         maxWidthClass="max-w-md"
         footer={
           <>
             <Button variant="secondary" onClick={onCloseOrderNotesModal}>
-              Batal
+              Cancel
             </Button>
             <Button variant="primary" onClick={onSaveOrderNotes}>
-              Simpan catatan
+              Save note
             </Button>
           </>
         }
@@ -410,14 +410,14 @@ export function PosInlineModals({
             htmlFor="pos-order-notes-input"
             className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
           >
-            Catatan untuk seluruh pesanan
+            Note for the whole order
           </label>
           <textarea
             id="pos-order-notes-input"
             rows={3}
             value={orderNotesDraft}
             onChange={(event) => onOrderNotesDraftChange(event.target.value)}
-            placeholder="Contoh: Sajikan bersamaan, pisah saus"
+            placeholder="e.g. Serve together, sauce on the side"
             className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-3 text-[0.9375rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
           />
         </div>
@@ -425,67 +425,67 @@ export function PosInlineModals({
 
       <Modal
         open={editItemTarget !== null}
-        title={editItemTarget ? `Catatan: ${editItemTarget.name}` : 'Ubah item'}
+        title={editItemTarget ? `Note: ${editItemTarget.name}` : 'Edit item'}
         onClose={onCloseEditItemModal}
         maxWidthClass="max-w-md"
         footer={
           <>
             <Button variant="secondary" onClick={onCloseEditItemModal}>
-              Batal
+              Cancel
             </Button>
             <Button variant="primary" onClick={onSaveItemNote}>
-              Simpan perubahan
+              Save changes
             </Button>
           </>
         }
       >
         <LabeledInput
           id="pos-item-note-input"
-          label="Catatan item"
+          label="Item note"
           value={editItemNoteDraft}
           onChange={(event) => onEditItemNoteDraftChange(event.target.value)}
-          placeholder="Contoh: Kurangi gula, pisah es"
+          placeholder="e.g. Less sugar, ice on the side"
         />
       </Modal>
 
       <Modal
         open={clearConfirmOpen}
-        title="Kosongkan keranjang?"
+        title="Clear the cart?"
         onClose={onCloseClearConfirm}
         maxWidthClass="max-w-sm"
         footer={
           <>
             <Button variant="secondary" onClick={onCloseClearConfirm}>
-              Batal
+              Cancel
             </Button>
             <Button variant="danger" onClick={onConfirmClearCart}>
-              Kosongkan sekarang
+              Clear now
             </Button>
           </>
         }
       >
         <p className="text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
-          Semua item di keranjang saat ini akan dihapus dan kupon yang diterapkan dilepas.
+          Every item in the cart will be removed and the applied coupon released.
         </p>
       </Modal>
 
       <Modal
         open={couponModalOpen}
-        title="Terapkan kupon"
+        title="Apply coupon"
         onClose={onCloseCouponModal}
         maxWidthClass="max-w-md"
         footer={
           <>
             {appliedCoupon ? (
               <Button variant="danger" onClick={onRemoveCoupon}>
-                Lepas kupon
+                Remove coupon
               </Button>
             ) : null}
             <Button variant="secondary" onClick={onCloseCouponModal}>
-              Tutup
+              Close
             </Button>
             <Button variant="primary" onClick={() => onApplyCoupon(couponCodeDraft)}>
-              Gunakan kupon
+              Use coupon
             </Button>
           </>
         }
@@ -493,16 +493,16 @@ export function PosInlineModals({
         <div className="space-y-4">
           <LabeledInput
             id="pos-coupon-code"
-            label="Kode kupon"
+            label="Coupon code"
             value={couponCodeDraft}
             error={couponError}
             onChange={(event) => onCouponCodeDraftChange(event.target.value.toUpperCase())}
-            placeholder="Contoh: NGOPI10"
+            placeholder="e.g. NGOPI10"
           />
           {posCoupons.length > 0 ? (
             <div className="space-y-2">
               <p className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                Kupon aktif
+                Active coupon
               </p>
               <div className="flex flex-wrap gap-2">
                 {posCoupons.map((coupon) => (
@@ -524,20 +524,20 @@ export function PosInlineModals({
       {/* QR Meja Quick Modal */}
       <Modal
         open={qrTableModalOpen}
-        title="QR Meja"
+        title="Table QR"
         onClose={onCloseQrTableModal}
         maxWidthClass="max-w-md"
         footer={
           <Button variant="secondary" onClick={onCloseQrTableModal}>
-            Tutup
+            Close
           </Button>
         }
       >
         {activeTables.length === 0 ? (
           <StateView
             status="empty"
-            title="Belum ada meja aktif."
-            description="Tambahkan meja di menu Meja & QR pada Admin untuk menampilkan kode QR."
+            title="No active tables yet."
+            description="Add tables under Tables & QR in Admin to show QR codes."
           />
         ) : (
           <div className="space-y-4">
@@ -546,7 +546,7 @@ export function PosInlineModals({
                 htmlFor="pos-qr-table-select"
                 className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
               >
-                Pilih meja
+                Choose table
               </label>
               <select
                 id="pos-qr-table-select"
@@ -556,7 +556,7 @@ export function PosInlineModals({
               >
                 {activeTables.map((table) => (
                   <option key={table.id} value={table.id}>
-                    {table.label} ({table.area || 'Utama'})
+                    {table.label} ({table.area || 'Main'})
                   </option>
                 ))}
               </select>
@@ -569,15 +569,15 @@ export function PosInlineModals({
               >
                 <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                 <span>
-                  Memuat gambar kode QR meja memerlukan koneksi internet.
+                  Loading table QR codes needs an internet connection.
                 </span>
               </div>
             ) : qrLoading ? (
-              <StateView status="loading" title="Memuat kode QR meja..." />
+              <StateView status="loading" title="Loading table QR code..." />
             ) : qrError ? (
               <StateView
                 status="error"
-                title="Kode QR gagal dimuat."
+                title="Couldn't load the QR code."
                 description={qrError}
               />
             ) : activeQrTable && qrBlobUrl ? (
@@ -585,7 +585,7 @@ export function PosInlineModals({
                 <div className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[#FFFFFF] p-4">
                   <img
                     src={qrBlobUrl}
-                    alt={`Kode QR ${activeQrTable.label}`}
+                    alt={`QR code for ${activeQrTable.label}`}
                     width={240}
                     height={240}
                     className="h-[240px] w-[240px] object-contain"
@@ -596,7 +596,7 @@ export function PosInlineModals({
                     {activeQrTable.label}
                   </p>
                   <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
-                    Kode: {activeQrTable.code}
+                    Code: {activeQrTable.code}
                   </p>
                 </div>
               </div>
@@ -608,12 +608,12 @@ export function PosInlineModals({
       {/* Riwayat Transaksi Modal */}
       <Modal
         open={historyModalOpen}
-        title="Riwayat transaksi"
+        title="Transaction history"
         onClose={onCloseHistoryModal}
         maxWidthClass="max-w-2xl"
         footer={
           <Button variant="secondary" onClick={onCloseHistoryModal}>
-            Tutup
+            Close
           </Button>
         }
       >
@@ -624,22 +624,22 @@ export function PosInlineModals({
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
-              Riwayat transaksi dan pembatalan/refund memerlukan koneksi internet.
+              Transaction history and voids/refunds need an internet connection.
             </span>
           </div>
         ) : historyLoading ? (
-          <StateView status="loading" title="Memuat riwayat transaksi..." />
+          <StateView status="loading" title="Loading transaction history..." />
         ) : historyError ? (
           <StateView
             status="error"
-            title="Riwayat transaksi gagal dimuat."
+            title="Couldn't load transaction history."
             description={historyError}
           />
         ) : historyOrders.length === 0 ? (
           <StateView
             status="empty"
-            title="Belum ada transaksi tercatat."
-            description="Pesanan yang sudah dibayar akan tampil di sini."
+            title="No transactions recorded yet."
+            description="Paid orders show up here."
           />
         ) : (
           <ul className="space-y-3">
@@ -651,7 +651,7 @@ export function PosInlineModals({
                   ? order.payments
                       .map((p) => PAYMENT_METHOD_LABELS[p.method as PaymentMethod] ?? p.method)
                       .join(' + ')
-                  : 'Rp0 (Kupon)';
+                  : 'Rp0 (coupon)';
 
               return (
                 <li
@@ -689,7 +689,7 @@ export function PosInlineModals({
                       disabled={!isOnline || !canRefund}
                       onClick={() => onRequestVoidRefund(order)}
                     >
-                      Batal & Refund
+                      Void & refund
                     </Button>
                   </div>
                 </li>
@@ -704,8 +704,8 @@ export function PosInlineModals({
         open={receiptModal !== null}
         title={
           receiptModal?.mode === 'offline'
-            ? 'Tersimpan di antrean offline'
-            : 'Pembayaran berhasil'
+            ? 'Saved to the offline queue'
+            : 'Payment complete'
         }
         onClose={onCloseReceiptModal}
         maxWidthClass="max-w-md"
@@ -717,10 +717,10 @@ export function PosInlineModals({
                 onClick={() => onReprintReceipt(receiptModal)}
               >
                 <Printer size={18} weight="regular" aria-hidden="true" />
-                <span>Cetak ulang struk</span>
+                <span>Reprint receipt</span>
               </Button>
               <Button variant="primary" onClick={onCloseReceiptModal}>
-                Pesanan baru
+                New order
               </Button>
             </>
           ) : null
@@ -741,7 +741,7 @@ export function PosInlineModals({
                 <CheckCircle size={28} weight="fill" aria-hidden="true" className="shrink-0" />
               )}
               <div>
-                <p className="text-[0.8125rem] font-medium">Nomor struk</p>
+                <p className="text-[0.8125rem] font-medium">Receipt number</p>
                 <p className="font-mono-code text-[1.25rem] font-extrabold text-[var(--color-text-primary)]">
                   {receiptModal.orderNumber}
                 </p>
@@ -750,13 +750,13 @@ export function PosInlineModals({
 
             <dl className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4 text-[0.9375rem]">
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-[var(--color-text-secondary)]">Metode bayar</dt>
+                <dt className="text-[var(--color-text-secondary)]">Payment method</dt>
                 <dd className="font-semibold text-[var(--color-text-primary)]">
                   {receiptModal.paymentSummary}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-[var(--color-text-secondary)]">Total transaksi</dt>
+                <dt className="text-[var(--color-text-secondary)]">Transaction total</dt>
                 <dd className="font-bold tabular-nums text-[var(--color-text-primary)]">
                   {formatRupiah(receiptModal.totalRp)}
                 </dd>
@@ -769,7 +769,7 @@ export function PosInlineModals({
                   />
                   <div className="flex items-baseline justify-between gap-2">
                     <dt className="text-[1rem] font-bold text-[var(--color-text-primary)]">
-                      Kembalian
+                      Change
                     </dt>
                     <dd className="text-[1.375rem] font-extrabold tabular-nums text-[var(--color-accent-pay)]">
                       {formatRupiah(receiptModal.changeRp)}
@@ -781,8 +781,7 @@ export function PosInlineModals({
 
             {receiptModal.mode === 'offline' ? (
               <p className="text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
-                Transaksi disimpan lokal di perangkat ini dan akan dikirim otomatis ke server
-                begitu koneksi internet kembali.
+                The transaction is saved on this device and will be sent to the server automatically once the internet is back.
               </p>
             ) : null}
 
@@ -795,11 +794,11 @@ export function PosInlineModals({
               >
                 <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                 <span>
-                  Perhatian stok negatif:{' '}
+                  Negative stock warning:{' '}
                   {receiptModal.negativeStockIngredients
                     .map((item) => `${item.name} (${item.balanceAfter} ${item.baseUnit})`)
                     .join(', ')}
-                  . Segera lakukan penyesuaian stok di Admin.
+                  . Adjust the stock in Admin soon.
                 </span>
               </div>
             ) : null}

@@ -2,15 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { Warning, WarningCircle } from '@phosphor-icons/react';
 import type { OrderType } from '../../../shared/types';
 import { ApiError, ordersApi, type OrderRecordDto } from '../../lib/api';
-import { formatDateTimeWib, formatRupiah } from '../../lib/format';
+import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { StateView } from '../../components/ui/StateView';
 
 const ORDER_TYPE_LABELS: Record<OrderType, string> = {
-  DINE_IN: 'Makan di Tempat',
-  TAKEAWAY: 'Bungkus',
-  DELIVERY: 'Antar',
+  DINE_IN: 'Dine in',
+  TAKEAWAY: 'Takeaway',
+  DELIVERY: 'Delivery',
 };
 
 export interface DraftsModalProps {
@@ -51,7 +51,7 @@ export function DraftsModal({
       setError(
         err instanceof ApiError
           ? err.message
-          : 'Daftar draf pesanan gagal dimuat dari server.',
+          : "Couldn't load drafts from the server.",
       );
     } finally {
       setLoading(false);
@@ -88,7 +88,7 @@ export function DraftsModal({
       setError(
         err instanceof ApiError
           ? err.message
-          : 'Draf pesanan gagal dihapus dari server.',
+          : "Couldn't delete the draft from the server.",
       );
     } finally {
       setDeletingId(null);
@@ -98,7 +98,7 @@ export function DraftsModal({
   return (
     <Modal
       open={open}
-      title="Draf tersimpan"
+      title="Saved drafts"
       onClose={onClose}
       maxWidthClass="max-w-2xl"
       footer={
@@ -108,10 +108,10 @@ export function DraftsModal({
             disabled={!isOnline || loading}
             onClick={() => void loadDrafts()}
           >
-            Muat ulang
+            Reload
           </Button>
           <Button variant="secondary" onClick={onClose}>
-            Tutup
+            Close
           </Button>
         </>
       }
@@ -124,25 +124,24 @@ export function DraftsModal({
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
-              Daftar draf tersimpan memerlukan koneksi internet. Muat ulang saat jaringan kembali
-              tersambung.
+              Saved drafts need an internet connection. Reload when the network is back.
             </span>
           </div>
         ) : loading ? (
-          <StateView status="loading" title="Memuat daftar draf tersimpan..." />
+          <StateView status="loading" title="Loading saved drafts..." />
         ) : error && drafts.length === 0 ? (
           <StateView
             status="error"
-            title="Draf tersimpan gagal dimuat."
+            title="Couldn't load saved drafts."
             description={error}
-            actionLabel="Coba lagi"
+            actionLabel="Try again"
             onAction={() => void loadDrafts()}
           />
         ) : drafts.length === 0 ? (
           <StateView
             status="empty"
-            title="Belum ada draf pesanan tersimpan."
-            description="Tekan tombol Simpan di keranjang untuk menahan pesanan sementara sebelum dibayar."
+            title="No saved drafts yet."
+            description="Press Save in the cart to hold an order before payment."
           />
         ) : (
           <ul className="space-y-3">
@@ -182,7 +181,7 @@ export function DraftsModal({
                         {formatRupiah(draft.totalRp)}
                       </p>
                       <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                        {totalQty} item
+                        {countLabel(totalQty, 'item')}
                       </p>
                     </div>
                   </div>
@@ -190,7 +189,7 @@ export function DraftsModal({
                   {previewText ? (
                     <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
                       {previewText}
-                      {topItems.length > 3 ? ` +${topItems.length - 3} item lainnya` : ''}
+                      {topItems.length > 3 ? ` +${topItems.length - 3} more` : ''}
                     </p>
                   ) : null}
 
@@ -198,21 +197,21 @@ export function DraftsModal({
                     {isConfirming ? (
                       <>
                         <span className="mr-auto text-[0.875rem] font-medium text-[var(--color-destructive-text)]">
-                          Hapus draf ini secara permanen?
+                          Delete this draft permanently?
                         </span>
                         <Button
                           variant="secondary"
                           disabled={isDeleting}
                           onClick={() => setConfirmDeleteId(null)}
                         >
-                          Batal
+                          Cancel
                         </Button>
                         <Button
                           variant="danger"
                           disabled={isDeleting}
                           onClick={() => void handleConfirmDelete(draft.id)}
                         >
-                          {isDeleting ? 'Menghapus...' : 'Ya, hapus'}
+                          {isDeleting ? 'Deleting...' : 'Yes, delete'}
                         </Button>
                       </>
                     ) : (
@@ -222,14 +221,14 @@ export function DraftsModal({
                           disabled={!isOnline || Boolean(deletingId)}
                           onClick={() => setConfirmDeleteId(draft.id)}
                         >
-                          Hapus draf
+                          Delete draft
                         </Button>
                         <Button
                           variant="primary"
                           disabled={!isOnline || Boolean(deletingId)}
                           onClick={() => onResumeDraft(draft)}
                         >
-                          Lanjutkan
+                          Continue
                         </Button>
                       </>
                     )}

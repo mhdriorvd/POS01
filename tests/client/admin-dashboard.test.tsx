@@ -71,7 +71,9 @@ function makeSummary(overrides: Partial<FinancialSummaryDto> = {}): FinancialSum
       QR: { orderCount: 3, subtotalRp: 80000, totalRp: 88000 },
     },
     hourlyOrderCounts: [
+      { hour: 8, label: '08:00', count: 2, totalRp: 61000 },
       { hour: 9, label: '09:00', count: 5, totalRp: 150000 },
+      { hour: 10, label: '10:00', count: 3, totalRp: 93000 },
       { hour: 12, label: '12:00', count: 9, totalRp: 270000 },
     ],
     ...overrides,
@@ -140,7 +142,7 @@ function makeInventoryReport(overrides: Partial<InventoryReportDto> = {}): Inven
           actualQty: 250,
           diffQty: -50,
           reason: 'Selisih ukur pagi',
-          userName: 'Pemilik',
+          userName: 'Owner',
           createdAt: '2026-12-23T02:00:00.000Z',
         },
       ],
@@ -251,12 +253,59 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/Belum ada transaksi hari ini/i)).toBeInTheDocument();
+    expect(screen.getByText(/No transactions yet today/i)).toBeInTheDocument();
     expect(screen.queryByText(/\+\d+%/)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Buka kasir/i })).toHaveAttribute('href', '/pos');
-    expect(screen.getByText(/Semua stok bahan baku berada di atas batas minimum/i)).toBeInTheDocument();
-    expect(screen.getByText(/Belum ada shift kasir tercatat/i)).toBeInTheDocument();
-    expect(screen.getByText('Jam ramai pesanan hari ini (per jam)')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Open cashier$/i })).toHaveAttribute('href', '/pos');
+    expect(screen.getByText(/Every ingredient is above its minimum stock/i)).toBeInTheDocument();
+    expect(screen.getByText(/No cashier shifts recorded yet/i)).toBeInTheDocument();
+    expect(screen.getByText('Orders by hour today')).toBeInTheDocument();
+  });
+
+  it('replaces the hourly chart with a sentence and a visible table when orders fall in fewer than 4 hours', () => {
+    render(
+      <MemoryRouter>
+        <DailyDecisionDashboardView
+          summary={makeSummary({
+            orderCount: 3,
+            hourlyOrderCounts: [{ hour: 15, label: '15:00', count: 3, totalRp: 42000 }],
+          })}
+          lowStockItems={[]}
+          latestShift={null}
+        />
+      </MemoryRouter>,
+    );
+
+    const figure = screen.getByRole('figure');
+    expect(within(figure).getByText('Orders by hour today')).toBeInTheDocument();
+    expect(within(figure).getByText('All 3 orders came in at 15:00.')).toBeInTheDocument();
+    expect(figure.querySelector('svg[role="img"]')).toBeNull();
+    expect(within(figure).queryByRole('button', { name: /Show table/i })).not.toBeInTheDocument();
+    const dataTable = within(figure).getByRole('table');
+    expect(dataTable.parentElement).not.toHaveClass('sr-only');
+    expect(within(dataTable).getByText('15:00')).toBeInTheDocument();
+    expect(within(dataTable).getByText('Rp42.000')).toBeInTheDocument();
+  });
+
+  it('names the busiest hour when orders fall in 2 or 3 hours', () => {
+    render(
+      <MemoryRouter>
+        <DailyDecisionDashboardView
+          summary={makeSummary({
+            hourlyOrderCounts: [
+              { hour: 9, label: '09:00', count: 5, totalRp: 150000 },
+              { hour: 12, label: '12:00', count: 9, totalRp: 270000 },
+            ],
+          })}
+          lowStockItems={[]}
+          latestShift={null}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText('Orders came in across 2 different hours. Busiest hour: 12:00, 9 orders.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('figure').querySelector('svg[role="img"]')).toBeNull();
   });
 
   it('renders P&L ledger, named-question SVG chart with toggleable table, low-stock action link, and active/closed shift status', () => {
@@ -274,7 +323,7 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Ringkasan Harian' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Daily summary' })).toBeInTheDocument();
     expect(screen.getByText('Rp420.000')).toBeInTheDocument();
     expect(screen.getByText('-Rp20.000')).toBeInTheDocument();
     expect(screen.getByText('-Rp30.000')).toBeInTheDocument();
@@ -288,24 +337,27 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
 
     // Low stock actionable row links straight to the Stok Masuk tab with the ingredient preselected
     expect(screen.getByText('Susu Oat Barista')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Stok Masuk/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Stock in/i })).toHaveAttribute(
       'href',
       '/admin/inventory?tab=stock-in&ingredientId=ing-1',
     );
 
     // Active shift status
-    expect(screen.getByText('Shift Aktif')).toBeInTheDocument();
+    expect(screen.getByText('Open shift')).toBeInTheDocument();
     expect(screen.getByText('Budi')).toBeInTheDocument();
     expect(screen.getByText('Rp450.000')).toBeInTheDocument();
 
     // Named-question figure + high-contrast SVG bars + accessible table
     const figure = screen.getByRole('figure');
-    expect(within(figure).getByText('Jam ramai pesanan hari ini (per jam)')).toBeInTheDocument();
+    expect(within(figure).getByText('Orders by hour today')).toBeInTheDocument();
+    const chartSvg = figure.querySelector('svg[role="img"]');
+    // Capped at its intrinsic width so the 13px labels never scale up on a wide card
+    expect(chartSvg).toHaveStyle({ maxWidth: '480px' });
     const rect = figure.querySelector('rect');
     expect(rect).not.toBeNull();
     expect(rect?.getAttribute('fill')).toBe('#292524');
 
-    const toggleTableBtn = within(figure).getByRole('button', { name: /Tampilkan tabel/i });
+    const toggleTableBtn = within(figure).getByRole('button', { name: /Show table/i });
     expect(toggleTableBtn).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggleTableBtn);
     expect(toggleTableBtn).toHaveAttribute('aria-expanded', 'true');
@@ -329,9 +381,9 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.getByText('Shift Terakhir Ditutup')).toBeInTheDocument();
+    expect(screen.getByText('Last closed shift')).toBeInTheDocument();
     expect(screen.getByText('Ani')).toBeInTheDocument();
-    expect(screen.getByText(/Kurang Rp5\.000/i)).toBeInTheDocument();
+    expect(screen.getByText(/Short Rp5\.000/i)).toBeInTheDocument();
   });
 
   it('loads data, handles error retry, and falls back to latest shift history when no active shift exists', async () => {
@@ -376,18 +428,18 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('status')).toHaveTextContent(/Memuat ringkasan harian/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/Loading the daily summary/i);
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(/Ringkasan harian gagal dimuat/i);
+      expect(screen.getByRole('alert')).toHaveTextContent(/Couldn't load the daily summary/i);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Coba lagi/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Try again/i }));
     await waitFor(() => {
       expect(screen.getByText('Rp222.000')).toBeInTheDocument();
     });
     expect(screen.getByText('Citra')).toBeInTheDocument();
-    expect(screen.getByText(/Lebih Rp5\.000/i)).toBeInTheDocument();
-    expect(document.title).toBe('Ringkasan Harian | POS01');
+    expect(screen.getByText(/Over Rp5\.000/i)).toBeInTheDocument();
+    expect(document.title).toBe('Daily summary | POS01');
   });
 });
 
@@ -415,7 +467,7 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
             status: 200,
             headers: {
               'Content-Type': 'text/csv; charset=utf-8',
-              'Content-Disposition': 'attachment; filename="laporan-orders-2026-12-23.csv"',
+              'Content-Disposition': 'attachment; filename="report-orders-2026-12-23.csv"',
             },
           }),
         );
@@ -437,34 +489,34 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
     await waitFor(() => {
       expect(screen.getByText('Rp370.000')).toBeInTheDocument();
     });
-    expect(document.title).toBe('Laporan | POS01');
+    expect(document.title).toBe('Reports | POS01');
 
     // Verify all 8 payment methods are separated cleanly
-    expect(screen.getByText('Tunai')).toBeInTheDocument();
-    expect(screen.getByText('QRIS Kasir')).toBeInTheDocument();
-    expect(screen.getByText('QRIS Meja')).toBeInTheDocument();
-    expect(screen.getByText('Kartu Debit/Kredit')).toBeInTheDocument();
-    expect(screen.getByText('Transfer')).toBeInTheDocument();
-    expect(screen.getByText('Settlement GoFood')).toBeInTheDocument();
-    expect(screen.getByText('Settlement GrabFood')).toBeInTheDocument();
-    expect(screen.getByText('Settlement ShopeeFood')).toBeInTheDocument();
+    expect(screen.getByText('Cash')).toBeInTheDocument();
+    expect(screen.getByText('Cashier QRIS')).toBeInTheDocument();
+    expect(screen.getByText('Table QRIS')).toBeInTheDocument();
+    expect(screen.getByText('Debit/credit card')).toBeInTheDocument();
+    expect(screen.getByText('Bank transfer')).toBeInTheDocument();
+    expect(screen.getByText('GoFood settlement')).toBeInTheDocument();
+    expect(screen.getByText('GrabFood settlement')).toBeInTheDocument();
+    expect(screen.getByText('ShopeeFood settlement')).toBeInTheDocument();
 
     // Date validation: from > to shows inline alert
-    fireEvent.change(screen.getByLabelText('Dari tanggal'), { target: { value: '2026-12-25' } });
-    fireEvent.change(screen.getByLabelText('Sampai tanggal'), { target: { value: '2026-12-20' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-12-25' } });
+    fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-12-20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(screen.getByRole('alert')).toHaveTextContent(
-      /Tanggal awal tidak boleh lebih besar dari tanggal akhir/i,
+      /The start date can't be later than the end date/i,
     );
 
     // Quick range button triggers fetch with updated params
-    fireEvent.click(screen.getByRole('button', { name: '7 hari terakhir' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
     await waitFor(() => {
       expect(requestedUrls.filter((u) => u.includes('/api/reports/summary')).length).toBeGreaterThanOrEqual(2);
     });
 
     // CSV download uses fetch with credentials: 'include'
-    fireEvent.click(screen.getByRole('button', { name: /Unduh CSV Transaksi/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Download transactions CSV/i }));
     await waitFor(() => {
       expect(anchorClickSpy).toHaveBeenCalledTimes(1);
     });
@@ -480,26 +532,26 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
     expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:csv-file');
 
     // Keyboard tab navigation across all 4 tabs
-    const finTab = screen.getByRole('tab', { name: 'Keuangan & Pembayaran' });
+    const finTab = screen.getByRole('tab', { name: 'Finance & payments' });
     finTab.focus();
     fireEvent.keyDown(finTab, { key: 'ArrowRight' });
-    const prodTab = screen.getByRole('tab', { name: 'Performa Menu & Paket' });
+    const prodTab = screen.getByRole('tab', { name: 'Menu & combo performance' });
     expect(prodTab).toHaveFocus();
     expect(prodTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Kopi Susu Gula Aren')).toBeInTheDocument();
 
     fireEvent.keyDown(prodTab, { key: 'ArrowRight' });
-    const invTab = screen.getByRole('tab', { name: 'Inventory, Waste & Sub-Resep' });
+    const invTab = screen.getByRole('tab', { name: 'Inventory, waste & sub-recipes' });
     expect(invTab).toHaveFocus();
     expect(screen.getByText('Sirup Gula Aren')).toBeInTheDocument();
     expect(screen.getByText('Tumpah saat steaming')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Stok Masuk/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Stock in/i })).toHaveAttribute(
       'href',
       '/admin/inventory?tab=stock-in&ingredientId=ing-1',
     );
 
     fireEvent.keyDown(invTab, { key: 'ArrowRight' });
-    const shiftTab = screen.getByRole('tab', { name: 'Riwayat Shift Kasir' });
+    const shiftTab = screen.getByRole('tab', { name: 'Cashier shift history' });
     expect(shiftTab).toHaveFocus();
     expect(screen.getByText('Selisih uang koin')).toBeInTheDocument();
   });
@@ -543,10 +595,10 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Belum ada transaksi pada rentang tanggal ini/i)).toBeInTheDocument();
+      expect(screen.getByText(/No transactions in this date range/i)).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Unduh CSV Transaksi/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Download transactions CSV/i }));
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Sesi berakhir. Silakan masuk kembali.');
     });
@@ -565,9 +617,9 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(/Laporan gagal dihitung/i);
+      expect(screen.getByRole('alert')).toHaveTextContent(/Couldn't calculate the report/i);
     });
-    expect(screen.getByRole('button', { name: /Muat ulang laporan/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Reload report/i })).toBeInTheDocument();
   });
 });
 
@@ -616,18 +668,18 @@ describe('Stok Masuk deep link from the dashboard into InventoryBatchPage', () =
       </MemoryRouter>,
     );
 
-    const stockInTab = screen.getByRole('tab', { name: 'Stok Masuk' });
+    const stockInTab = screen.getByRole('tab', { name: 'Stock in' });
     expect(stockInTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Daftar Bahan' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: 'Ingredients' })).toHaveAttribute(
       'aria-selected',
       'false',
     );
 
-    const select = await screen.findByLabelText('Pilih bahan');
+    const select = await screen.findByLabelText('Choose ingredient');
     // The select first renders with the default first option; the reconcile effect
     // then applies the deep-linked ingredient, so wait for it instead of asserting once.
     await waitFor(() => expect(select).toHaveValue('ing-1'));
-    expect(screen.getByRole('heading', { name: 'Catat Stok Masuk' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Record stock in' })).toBeInTheDocument();
   });
 
   it('falls back to the Daftar Bahan tab and the first ingredient for an unknown tab or ingredient', async () => {
@@ -649,13 +701,13 @@ describe('Stok Masuk deep link from the dashboard into InventoryBatchPage', () =
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('tab', { name: 'Daftar Bahan' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: 'Ingredients' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
     expect(await screen.findByText('Kopi Arabika')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Stok Masuk' }));
-    expect(await screen.findByLabelText('Pilih bahan')).toHaveValue('ing-0');
+    fireEvent.click(screen.getByRole('tab', { name: 'Stock in' }));
+    expect(await screen.findByLabelText('Choose ingredient')).toHaveValue('ing-0');
   });
 });
 
@@ -663,32 +715,32 @@ describe('AdminShell route matching for /admin index', () => {
   it('marks only Ringkasan Harian active on /admin and never on /admin/inventory, with no Segera tersedia badge', () => {
     const first = render(
       <MemoryRouter initialEntries={['/admin']}>
-        <AdminShell outletName="Kafe Uji" userName="Pemilik" onLogout={vi.fn()}>
-          <h1>Ringkasan Harian</h1>
+        <AdminShell outletName="Kafe Uji" userName="Owner" onLogout={vi.fn()}>
+          <h1>Daily summary</h1>
         </AdminShell>
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('link', { name: 'Ringkasan Harian' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Daily summary' })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    expect(screen.getByRole('link', { name: 'Stok & Bahan' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Stock & ingredients' })).not.toHaveAttribute('aria-current');
     expect(screen.queryByText('Segera tersedia')).not.toBeInTheDocument();
     first.unmount();
 
     render(
       <MemoryRouter initialEntries={['/admin/inventory']}>
-        <AdminShell outletName="Kafe Uji" userName="Pemilik" onLogout={vi.fn()}>
-          <h1>Stok & Bahan</h1>
+        <AdminShell outletName="Kafe Uji" userName="Owner" onLogout={vi.fn()}>
+          <h1>Stock & ingredients</h1>
         </AdminShell>
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('link', { name: 'Ringkasan Harian' })).not.toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Daily summary' })).not.toHaveAttribute(
       'aria-current',
     );
-    expect(screen.getByRole('link', { name: 'Stok & Bahan' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Stock & ingredients' })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -722,13 +774,13 @@ describe('Fix Round 1: refund P&L reconciliation and deferred CSV object URL rev
       </MemoryRouter>,
     );
 
-    const netRefundLabel = screen.getByText('Pengembalian Dana (subtotal)');
+    const netRefundLabel = screen.getByText('Refunds (subtotal)');
     expect(netRefundLabel.nextElementSibling).toHaveTextContent('-Rp100.000');
 
-    const netSalesLabel = screen.getByText('Omzet Bersih');
+    const netSalesLabel = screen.getByText('Net sales');
     expect(netSalesLabel.nextElementSibling).toHaveTextContent('Rp0');
 
-    const cashRefundNote = screen.getByText('Total kas refund (termasuk layanan & PB1)');
+    const cashRefundNote = screen.getByText('Total cash refunded (incl. service & PB1)');
     expect(cashRefundNote.nextElementSibling).toHaveTextContent('Rp115.500');
   });
 
@@ -785,14 +837,14 @@ describe('Fix Round 1: refund P&L reconciliation and deferred CSV object URL rev
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Pengembalian Dana (subtotal)')).toBeInTheDocument();
+      expect(screen.getByText('Refunds (subtotal)')).toBeInTheDocument();
     });
-    expect(screen.getByText('Pengembalian Dana (subtotal)').nextElementSibling).toHaveTextContent(
+    expect(screen.getByText('Refunds (subtotal)').nextElementSibling).toHaveTextContent(
       '-Rp100.000',
     );
-    expect(screen.getByText('Omzet Bersih').nextElementSibling).toHaveTextContent('Rp0');
+    expect(screen.getByText('Net sales').nextElementSibling).toHaveTextContent('Rp0');
     expect(
-      screen.getByText('Total kas refund (termasuk layanan & PB1)').nextElementSibling,
+      screen.getByText('Total cash refunded (incl. service & PB1)').nextElementSibling,
     ).toHaveTextContent('Rp115.500');
   });
 });

@@ -32,7 +32,7 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
         serviceChargeRp: 1600,
         taxRp: 3360,
         totalRp: 36960,
-        payments: [{ label: 'Tunai', amountRp: 50000 }],
+        payments: [{ label: 'Cash', amountRp: 50000 }],
         changeRp: 13040,
       },
       58,
@@ -64,7 +64,7 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
             name: 'Es Kopi Susu',
             qty: 2,
             comboTag: 'Paket Hemat',
-            details: ['Oat Milk', 'Less Ice'],
+            details: ['Oat Milk', 'Less ice'],
           },
         ],
       },
@@ -76,7 +76,7 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
     expect(Array.from(bytes.slice(-4))).toEqual([0x1d, 0x56, 0x42, 0x00]);
 
     const decoded = new TextDecoder('ascii').decode(bytes);
-    expect(decoded).toContain('BAR MINUMAN');
+    expect(decoded).toContain('BAR (DRINKS)');
     expect(decoded).toContain('[Paket Hemat]');
     expect(decoded).toContain('2x Es Kopi Susu');
     expect(decoded).not.toContain('Rp');
@@ -108,7 +108,7 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
         serviceChargeRp: 0,
         taxRp: 8400,
         totalRp: 92400,
-        payments: [{ label: 'QRIS Kasir', amountRp: 92400 }],
+        payments: [{ label: 'Cashier QRIS', amountRp: 92400 }],
         changeRp: 0,
       },
       80,
@@ -120,9 +120,9 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
     expect(lines.some((l) => l === '-'.repeat(48))).toBe(true);
     expect(stripped).toContain('Rp84.000');
     expect(stripped).toContain('Rp92.400');
-    expect(stripped).not.toContain('Diskon');
-    expect(stripped).not.toContain('Layanan');
-    expect(stripped).not.toContain('Kembalian');
+    expect(stripped).not.toContain('Discount');
+    expect(stripped).not.toContain('Service');
+    expect(stripped).not.toContain('Change');
   });
 
   it('sanitizes non-ASCII punctuation, diacritics, and emojis to pure 7-bit ASCII', () => {
@@ -143,7 +143,7 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
         ],
         subtotalRp: 45000,
         totalRp: 45000,
-        payments: [{ label: 'Tunai', amountRp: 45000 }],
+        payments: [{ label: 'Cash', amountRp: 45000 }],
         notes: 'Catatan: jangan pakai sedotan — terima kasih…',
       },
       58,
@@ -178,7 +178,7 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
         ],
         subtotalRp: 15000,
         totalRp: 15000,
-        payments: [{ label: 'Tunai', amountRp: 15000 }],
+        payments: [{ label: 'Cash', amountRp: 15000 }],
       },
       58,
     );
@@ -227,8 +227,8 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
         taxRp: 6300,
         totalRp: 69300,
         payments: [
-          { label: 'QRIS Kasir', amountRp: 50000 },
-          { label: 'Tunai', amountRp: 20000 },
+          { label: 'Cashier QRIS', amountRp: 50000 },
+          { label: 'Cash', amountRp: 20000 },
         ],
         changeRp: 700,
         footerText: 'Terima kasih sudah memesan!',
@@ -239,19 +239,19 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
     const stripped = stripControlBytesKeepNewlines(bytes);
     expect(stripped).toContain('Subtotal');
     expect(stripped).toContain('Rp70.000');
-    expect(stripped).toContain('Diskon');
+    expect(stripped).toContain('Discount');
     expect(stripped).toContain('-Rp10.000');
-    expect(stripped).toContain('Layanan');
+    expect(stripped).toContain('Service');
     expect(stripped).toContain('Rp3.000');
-    expect(stripped).toContain('Pajak PB1');
+    expect(stripped).toContain('PB1 tax');
     expect(stripped).toContain('Rp6.300');
     expect(stripped).toContain('Total');
     expect(stripped).toContain('Rp69.300');
-    expect(stripped).toContain('QRIS Kasir');
+    expect(stripped).toContain('Cashier QRIS');
     expect(stripped).toContain('Rp50.000');
-    expect(stripped).toContain('Tunai');
+    expect(stripped).toContain('Cash');
     expect(stripped).toContain('Rp20.000');
-    expect(stripped).toContain('Kembalian');
+    expect(stripped).toContain('Change');
     expect(stripped).toContain('Rp700');
     expect(stripped).toContain('Terima kasih sudah memesan!');
 
@@ -296,7 +296,7 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
     expect(hasSizeReset).toBe(true);
 
     const decoded = new TextDecoder('ascii').decode(bytes);
-    expect(decoded).toContain('DAPUR MAKANAN');
+    expect(decoded).toContain('KITCHEN (FOOD)');
     expect(decoded).toContain('GoFood #GF-882');
     expect(decoded).toContain('[Paket Pagi]');
     expect(decoded).not.toContain('[[Paket Pagi]]');
@@ -321,7 +321,7 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
           locationLabel: 'Meja 07',
           timestampLabel: '12:30',
           items: [
-            { name: 'Es Kopi Susu', qty: 2, details: ['Less Ice'], note: 'Pisah gula' },
+            { name: 'Es Kopi Susu', qty: 2, details: ['Less ice'], note: 'Pisah gula' },
             { name: longName, qty: 1, comboTag: 'Paket Hemat' },
           ],
         },
@@ -342,7 +342,7 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
       );
 
       // Details, notes and combo badge stay at normal size (no double-height command on those lines)
-      for (const marker of ['Less Ice', 'Pisah gula', '[Paket Hemat]']) {
+      for (const marker of ['Less ice', 'Pisah gula', '[Paket Hemat]']) {
         const line = lines.find((l) => l.includes(marker));
         expect(line).toBeDefined();
         expect(line).not.toContain('\x1d\x21\x01');
@@ -384,7 +384,7 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
         items: [{ name: 'Americano', qty: 1, lineTotalRp: 22000 }],
         subtotalRp: 22000,
         totalRp: 22000,
-        payments: [{ label: 'Tunai', amountRp: 22000 }],
+        payments: [{ label: 'Cash', amountRp: 22000 }],
       },
       58,
     );
@@ -444,7 +444,7 @@ describe('ESC/POS 58mm & 80mm generator (RF-4.2)', () => {
           items: [{ name: 'Teh Tarik', qty: 1, lineTotalRp: 18000 }],
           subtotalRp: 18000,
           totalRp: 18000,
-          payments: [{ label: 'Tunai', amountRp: 18000 }],
+          payments: [{ label: 'Cash', amountRp: 18000 }],
         },
         58,
       );

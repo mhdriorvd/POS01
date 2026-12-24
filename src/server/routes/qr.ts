@@ -33,7 +33,7 @@ const DEFAULT_INVALID_TOKEN_MAX_FAILURES = 20;
 const DEFAULT_INVALID_TOKEN_WINDOW_MS = 60_000;
 
 const RATE_LIMIT_PUBLIC_MESSAGE =
-  'Terlalu banyak permintaan. Silakan coba lagi sebentar lagi.';
+  'Too many requests. Please try again shortly.';
 
 const DEFAULT_LIMITER_MAX_KEYS = 10_000;
 
@@ -113,8 +113,8 @@ export interface QrRoutesOptions {
 
 const comboSelectionSchema = z.object({
   componentProductId: z
-    .string({ message: 'ID komponen paket tidak valid.' })
-    .min(1, 'ID komponen paket wajib diisi.'),
+    .string({ message: 'Invalid combo component ID.' })
+    .min(1, 'A combo component ID is required.'),
   variantIds: z.array(z.string().min(1)).optional(),
 });
 
@@ -122,36 +122,36 @@ const qrOrderItemSchema = z.object({
   productId: z.string().min(1).optional(),
   isCustom: z.boolean().optional(),
   qty: z
-    .number({ message: 'Jumlah item wajib berupa angka.' })
-    .int('Jumlah item harus berupa bilangan bulat.')
-    .positive('Jumlah item harus lebih dari 0.'),
+    .number({ message: 'The item quantity must be a number.' })
+    .int('The item quantity must be a whole number.')
+    .positive('The item quantity must be more than 0.'),
   variantIds: z.array(z.string().min(1)).optional(),
   comboSelections: z.array(comboSelectionSchema).optional(),
-  notes: z.string().max(300, 'Catatan item maksimal 300 karakter.').optional(),
+  notes: z.string().max(300, 'The item note can be at most 300 characters.').optional(),
 });
 
 const createQrOrderSchema = z.object({
   qrToken: z.string().optional(),
-  customerName: z.string().max(120, 'Nama pelanggan maksimal 120 karakter.').optional(),
-  couponCode: z.string().max(40, 'Kode kupon maksimal 40 karakter.').nullable().optional(),
-  notes: z.string().max(500, 'Catatan pesanan maksimal 500 karakter.').optional(),
+  customerName: z.string().max(120, 'The customer name can be at most 120 characters.').optional(),
+  couponCode: z.string().max(40, 'The coupon code can be at most 40 characters.').nullable().optional(),
+  notes: z.string().max(500, 'The order note can be at most 500 characters.').optional(),
   items: z
-    .array(qrOrderItemSchema, { message: 'Daftar item pesanan wajib diisi.' })
-    .min(1, 'Minimal 1 item pesanan wajib dipilih.')
-    .max(50, 'Maksimal 50 baris item per pesanan.'),
+    .array(qrOrderItemSchema, { message: 'The order item list is required.' })
+    .min(1, 'Choose at least 1 item.')
+    .max(50, 'An order can have at most 50 item lines.'),
 });
 
 const validateCouponSchema = z.object({
   qrToken: z.string().optional(),
   couponCode: z
-    .string({ message: 'Kode kupon wajib diisi.' })
+    .string({ message: 'Enter a coupon code.' })
     .trim()
-    .min(1, 'Kode kupon wajib diisi.')
-    .max(40, 'Kode kupon maksimal 40 karakter.'),
+    .min(1, 'Enter a coupon code.')
+    .max(40, 'The coupon code can be at most 40 characters.'),
   items: z
-    .array(qrOrderItemSchema, { message: 'Daftar item pesanan wajib diisi.' })
-    .min(1, 'Minimal 1 item pesanan wajib dipilih.')
-    .max(50, 'Maksimal 50 baris item per pesanan.'),
+    .array(qrOrderItemSchema, { message: 'The order item list is required.' })
+    .min(1, 'Choose at least 1 item.')
+    .max(50, 'An order can have at most 50 item lines.'),
 });
 
 const markPaidSchema = z.object({
@@ -170,10 +170,10 @@ const confirmQrOrderSchema = z.object({
 
 const rejectQrOrderSchema = z.object({
   reason: z
-    .string({ message: 'Alasan penolakan wajib diisi.' })
+    .string({ message: 'Enter a rejection reason.' })
     .trim()
-    .min(1, 'Alasan penolakan wajib diisi.')
-    .max(500, 'Alasan penolakan maksimal 500 karakter.'),
+    .min(1, 'Enter a rejection reason.')
+    .max(500, 'The rejection reason can be at most 500 characters.'),
 });
 
 function redactOrderForRole<
@@ -205,7 +205,7 @@ async function readJsonBody(
       return {
         ok: false,
         response: c.json(
-          { error: 'Body JSON wajib diisi.', code: 'INVALID_JSON' },
+          { error: 'A JSON body is required.', code: 'INVALID_JSON' },
           400,
         ),
       };
@@ -215,7 +215,7 @@ async function readJsonBody(
     return {
       ok: false,
       response: c.json(
-        { error: 'Format JSON tidak valid.', code: 'INVALID_JSON' },
+        { error: 'Invalid JSON format.', code: 'INVALID_JSON' },
         400,
       ),
     };
@@ -311,7 +311,7 @@ export function createQrRoutes(options?: QrRoutesOptions): Hono<AppEnv> {
         {
           error: formatZodErrorId(
             parsed.error,
-            'Data konfirmasi pembayaran tidak valid.',
+            'Invalid payment confirmation data.',
           ),
           code: 'VALIDATION_ERROR',
         },
@@ -365,7 +365,7 @@ export function createQrRoutes(options?: QrRoutesOptions): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Data validasi kupon tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid coupon validation data.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -420,7 +420,7 @@ export function createQrRoutes(options?: QrRoutesOptions): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json(
         {
-          error: formatZodErrorId(parsed.error, 'Data pesanan QR tidak valid.'),
+          error: formatZodErrorId(parsed.error, 'Invalid QR order data.'),
           code: 'VALIDATION_ERROR',
         },
         400,
@@ -527,7 +527,7 @@ export function createPosQrRoutes(): Hono<AppEnv> {
           {
             error: formatZodErrorId(
               parsed.error,
-              'Data konfirmasi pesanan tidak valid.',
+              'Invalid order confirmation data.',
             ),
             code: 'VALIDATION_ERROR',
           },
@@ -570,7 +570,7 @@ export function createPosQrRoutes(): Hono<AppEnv> {
           {
             error: formatZodErrorId(
               parsed.error,
-              'Alasan penolakan wajib diisi.',
+              'Enter a rejection reason.',
             ),
             code: 'VALIDATION_ERROR',
           },

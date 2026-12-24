@@ -55,18 +55,18 @@ function buildHeaders(hasBody: boolean): HeadersInit {
 
 function defaultErrorMessage(status: number): string {
   if (status === 401) {
-    return 'Sesi masuk tidak valid atau sudah berakhir. Silakan masuk kembali.';
+    return 'Your session is invalid or has expired. Please sign in again.';
   }
   if (status === 403) {
-    return 'Akun ini tidak memiliki izin untuk menjalankan tindakan tersebut.';
+    return "This account doesn't have permission to do that.";
   }
   if (status === 404) {
-    return 'Data yang diminta tidak ditemukan di server.';
+    return "The requested data wasn't found on the server.";
   }
   if (status >= 500) {
-    return 'Terjadi gangguan pada server. Coba beberapa saat lagi.';
+    return 'The server ran into a problem. Try again in a moment.';
   }
-  return 'Permintaan gagal diproses. Periksa kembali data yang diisi.';
+  return "The request couldn't be processed. Check the data you entered.";
 }
 
 async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -86,7 +86,7 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     throw new ApiError(
       0,
       'NETWORK_ERROR',
-      'Tidak dapat terhubung ke server. Periksa koneksi jaringan lalu coba lagi.',
+      "Can't reach the server. Check your network connection and try again.",
     );
   }
 
@@ -183,7 +183,15 @@ export interface UpdateUserPayload {
   is_active?: boolean;
 }
 
+export interface LoginBrandingDto {
+  name: string;
+  logoUrl: string | null;
+}
+
 export const authApi = {
+  branding(): Promise<{ branding: LoginBrandingDto | null }> {
+    return apiRequest<{ branding: LoginBrandingDto | null }>('/api/auth/branding');
+  },
   login(email: string, password: string): Promise<AuthTokenDto> {
     return apiRequest<AuthTokenDto>('/api/auth/login', {
       method: 'POST',
@@ -1326,7 +1334,7 @@ async function publicApiRequest<T>(path: string, options: RequestOptions = {}): 
     throw new ApiError(
       0,
       'NETWORK_ERROR',
-      'Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.',
+      "Can't reach the server. Check your internet connection and try again.",
     );
   }
 
@@ -1979,7 +1987,7 @@ function parseCsvFilename(
   contentDisposition: string | null,
   fallbackType: ReportExportType,
 ): string {
-  const fallback = `laporan-${fallbackType}.csv`;
+  const fallback = `report-${fallbackType}.csv`;
   if (!contentDisposition) return fallback;
   const utf8Match = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(contentDisposition);
   if (utf8Match?.[1]) {
@@ -2052,7 +2060,7 @@ export const reportsApi = {
       throw new ApiError(
         0,
         'NETWORK_ERROR',
-        'Tidak dapat terhubung ke server saat mengunduh CSV. Periksa koneksi jaringan lalu coba lagi.',
+        "Can't reach the server to download the CSV. Check your network connection and try again.",
       );
     }
 

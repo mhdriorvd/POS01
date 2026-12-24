@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   CheckCircle,
   PencilSimple,
@@ -36,24 +36,24 @@ const SELECT_CLASS =
 
 const STATION_LABELS: Record<Station, string> = {
   BAR: 'Bar',
-  KITCHEN: 'Dapur',
-  NONE: 'Tanpa stasiun',
+  KITCHEN: 'Kitchen',
+  NONE: 'No station',
 };
 
 const RULE_TYPE_LABELS: Record<RecipeRuleType, string> = {
-  ADD: 'Tambah bahan',
-  REPLACE: 'Ganti bahan',
-  REMOVE: 'Hapus bahan',
-  SCALE: 'Skala takaran',
+  ADD: 'Add ingredient',
+  REPLACE: 'Replace ingredient',
+  REMOVE: 'Remove ingredient',
+  SCALE: 'Scale amount',
 };
 
 const MENU_TABS: { id: MenuTab; label: string }[] = [
-  { id: 'products', label: 'Daftar Menu & Resep' },
-  { id: 'categories', label: 'Kategori Menu' },
+  { id: 'products', label: 'Menus & recipes' },
+  { id: 'categories', label: 'Menu categories' },
 ];
 
 function formatIngredientOption(ing: IngredientDto): string {
-  return `${ing.name} (${ing.baseUnit})${ing.isActive ? '' : ' (Nonaktif)'}`;
+  return `${ing.name} (${ing.baseUnit})${ing.isActive ? '' : ' (inactive)'}`;
 }
 
 interface RecipeLineDraft {
@@ -111,6 +111,7 @@ interface ProductFormState {
   station: Station;
   priceRp: string;
   isActive: boolean;
+  manualAvailableOverride: boolean;
   baseRecipe: RecipeLineDraft[];
   variantGroups: VariantGroupDraft[];
   comboItems: ComboItemDraft[];
@@ -130,6 +131,7 @@ function emptyProductForm(): ProductFormState {
     station: 'BAR',
     priceRp: '',
     isActive: true,
+    manualAvailableOverride: false,
     baseRecipe: [],
     variantGroups: [],
     comboItems: [],
@@ -154,6 +156,7 @@ function productToForm(product: CatalogProductDto): ProductFormState {
     station: product.station,
     priceRp: String(product.priceRp),
     isActive: product.isActive,
+    manualAvailableOverride: product.manualAvailableOverride,
     baseRecipe: product.baseRecipe.map((line, i) => ({
       key: `br-${line.ingredientId}-${i}`,
       ingredientId: line.ingredientId,
@@ -256,7 +259,7 @@ export function MenuRecipePage() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = 'Menu & Resep | POS01';
+    document.title = 'Menu & recipes | POS01';
   }, []);
 
   const loadAll = useCallback(async () => {
@@ -278,7 +281,7 @@ export function MenuRecipePage() {
       setDeliveryChannels(catalogRes.deliveryChannels);
       setIngredients(sortedIngredients);
     } catch (err) {
-      setError(getErrorMessage(err, 'Katalog menu gagal dimuat dari server.'));
+      setError(getErrorMessage(err, "Couldn't load the menu catalog from the server."));
     } finally {
       setLoading(false);
     }
@@ -393,8 +396,8 @@ export function MenuRecipePage() {
     setCatError('');
     const name = catForm.name.trim();
     const sortOrder = Number(catForm.sortOrder || '0');
-    if (!name) return setCatError('Nama kategori wajib diisi.');
-    if (!Number.isInteger(sortOrder)) return setCatError('Urutan kategori harus bilangan bulat.');
+    if (!name) return setCatError('Enter a category name.');
+    if (!Number.isInteger(sortOrder)) return setCatError('Category order must be a whole number.');
 
     setSavingCat(true);
     try {
@@ -404,15 +407,15 @@ export function MenuRecipePage() {
           sortOrder,
           isActive: catForm.isActive,
         });
-        setBanner({ kind: 'success', text: `Kategori "${name}" berhasil diperbarui.` });
+        setBanner({ kind: 'success', text: `Category "${name}" updated.` });
       } else {
         await catalogApi.createCategory({ name, sortOrder, isActive: catForm.isActive });
-        setBanner({ kind: 'success', text: `Kategori "${name}" berhasil ditambahkan.` });
+        setBanner({ kind: 'success', text: `Category "${name}" added.` });
       }
       setCatModalOpen(false);
       await loadAll();
     } catch (err) {
-      setCatError(getErrorMessage(err, 'Gagal menyimpan kategori.'));
+      setCatError(getErrorMessage(err, "Couldn't save the category."));
     } finally {
       setSavingCat(false);
     }
@@ -426,14 +429,14 @@ export function MenuRecipePage() {
       await catalogApi.deleteCategory(deleteCatTarget.id);
       setBanner({
         kind: 'success',
-        text: `Kategori "${deleteCatTarget.name}" berhasil dihapus.`,
+        text: `Category "${deleteCatTarget.name}" deleted.`,
       });
       setDeleteCatTarget(null);
       await loadAll();
     } catch (err) {
       setBanner({
         kind: 'error',
-        text: getErrorMessage(err, 'Kategori gagal dihapus. Pastikan tidak sedang dipakai.'),
+        text: getErrorMessage(err, "Couldn't delete the category. Make sure no menu uses it."),
       });
       setDeleteCatTarget(null);
     } finally {
@@ -460,20 +463,20 @@ export function MenuRecipePage() {
 
     const name = prodForm.name.trim();
     const priceRp = Number(prodForm.priceRp);
-    if (!name) return setProdError('Nama menu wajib diisi.');
+    if (!name) return setProdError('Enter a menu name.');
     if (!Number.isInteger(priceRp) || priceRp < 0) {
-      return setProdError('Harga jual harus berupa bilangan bulat Rupiah non-negatif.');
+      return setProdError('The selling price must be a whole Rupiah amount of 0 or more.');
     }
 
     const baseRecipe: SaveProductPayload['baseRecipe'] = [];
     if (prodForm.productType === 'REGULAR') {
       for (const line of prodForm.baseRecipe) {
         if (!line.ingredientId) {
-          return setProdError('Semua baris resep dasar wajib memilih bahan.');
+          return setProdError('Every base recipe row needs an ingredient.');
         }
         const qty = Number(line.qty);
         if (!Number.isFinite(qty) || qty <= 0) {
-          return setProdError('Takaran bahan resep dasar harus lebih besar dari 0.');
+          return setProdError('Base recipe amounts must be greater than 0.');
         }
         baseRecipe.push({
           ingredientId: line.ingredientId,
@@ -486,16 +489,16 @@ export function MenuRecipePage() {
     const comboItems: SaveProductPayload['comboItems'] = [];
     if (prodForm.productType === 'COMBO') {
       if (prodForm.comboItems.length === 0) {
-        return setProdError('Paket combo minimal memiliki satu komponen produk reguler.');
+        return setProdError('A combo needs at least one regular product.');
       }
       for (let i = 0; i < prodForm.comboItems.length; i++) {
         const item = prodForm.comboItems[i];
         if (!item.productId) {
-          return setProdError('Semua komponen paket wajib memilih produk.');
+          return setProdError('Every combo component needs a product.');
         }
         const qty = Number(item.qty);
         if (!Number.isInteger(qty) || qty <= 0) {
-          return setProdError('Jumlah komponen paket harus berupa bilangan bulat lebih dari 0.');
+          return setProdError('Combo component quantities must be whole numbers greater than 0.');
         }
         comboItems.push({
           productId: item.productId,
@@ -510,20 +513,20 @@ export function MenuRecipePage() {
     for (let gi = 0; gi < prodForm.variantGroups.length; gi++) {
       const group = prodForm.variantGroups[gi];
       if (!group.name.trim()) {
-        return setProdError(`Nama grup varian #${gi + 1} wajib diisi.`);
+        return setProdError(`Enter a name for variant group #${gi + 1}.`);
       }
       if (group.variants.length === 0) {
-        return setProdError(`Grup varian "${group.name}" minimal memiliki satu opsi.`);
+        return setProdError(`Variant group "${group.name}" needs at least one option.`);
       }
       const variants = [];
       for (let vi = 0; vi < group.variants.length; vi++) {
         const v = group.variants[vi];
         if (!v.name.trim()) {
-          return setProdError(`Nama opsi varian pada grup "${group.name}" wajib diisi.`);
+          return setProdError(`Every option in variant group "${group.name}" needs a name.`);
         }
         const delta = Number(v.priceDeltaRp || '0');
         if (!Number.isInteger(delta)) {
-          return setProdError(`Selisih harga opsi "${v.name}" harus bilangan bulat Rupiah.`);
+          return setProdError(`The price difference for "${v.name}" must be a whole Rupiah amount.`);
         }
         const rules = [];
         for (const r of v.rules) {
@@ -535,10 +538,10 @@ export function MenuRecipePage() {
 
           if (r.ruleType === 'ADD') {
             if (!targetIng) {
-              return setProdError(`Aturan Tambah bahan pada "${v.name}" wajib memilih bahan tambahan.`);
+              return setProdError(`The Add ingredient rule on "${v.name}" needs an ingredient to add.`);
             }
             if (qty === null || !Number.isFinite(qty) || qty <= 0) {
-              return setProdError(`Aturan Tambah bahan pada "${v.name}" wajib mengisi takaran lebih dari 0.`);
+              return setProdError(`The Add ingredient rule on "${v.name}" needs an amount greater than 0.`);
             }
             rules.push({
               ruleType: r.ruleType,
@@ -548,11 +551,11 @@ export function MenuRecipePage() {
           } else if (r.ruleType === 'REPLACE') {
             if (!roleTag && !targetIng) {
               return setProdError(
-                `Aturan Ganti bahan pada "${v.name}" wajib mengisi tag peran atau bahan target.`,
+                `The Replace ingredient rule on "${v.name}" needs a role tag or a target ingredient.`,
               );
             }
             if (!replIng) {
-              return setProdError(`Aturan Ganti bahan pada "${v.name}" wajib memilih bahan pengganti.`);
+              return setProdError(`The Replace ingredient rule on "${v.name}" needs a replacement ingredient.`);
             }
             rules.push({
               ruleType: r.ruleType,
@@ -564,7 +567,7 @@ export function MenuRecipePage() {
           } else if (r.ruleType === 'REMOVE') {
             if (!roleTag && !targetIng) {
               return setProdError(
-                `Aturan Hapus bahan pada "${v.name}" wajib mengisi tag peran atau bahan target.`,
+                `The Remove ingredient rule on "${v.name}" needs a role tag or a target ingredient.`,
               );
             }
             rules.push({
@@ -575,11 +578,11 @@ export function MenuRecipePage() {
           } else if (r.ruleType === 'SCALE') {
             if (!roleTag && !targetIng) {
               return setProdError(
-                `Aturan Skala takaran pada "${v.name}" wajib mengisi tag peran atau bahan target.`,
+                `The Scale amount rule on "${v.name}" needs a role tag or a target ingredient.`,
               );
             }
             if (scaleFactor === null || !Number.isFinite(scaleFactor) || scaleFactor <= 0) {
-              return setProdError(`Aturan Skala takaran pada "${v.name}" wajib mengisi faktor skala lebih dari 0.`);
+              return setProdError(`The Scale amount rule on "${v.name}" needs a scale factor greater than 0.`);
             }
             rules.push({
               ruleType: r.ruleType,
@@ -616,7 +619,7 @@ export function MenuRecipePage() {
       if (!raw) continue;
       const num = Number(raw);
       if (!Number.isInteger(num) || num < 0) {
-        return setProdError(`Harga khusus ${ch.displayName} harus bilangan bulat non-negatif.`);
+        return setProdError(`The ${ch.displayName} price must be a whole number of 0 or more.`);
       }
       channelPrices.push({ channelCode: ch.channelCode, overridePriceRp: num });
     }
@@ -640,17 +643,26 @@ export function MenuRecipePage() {
 
     setSavingProd(true);
     try {
+      // The override has its own endpoint; send it only when the checkbox changed.
       if (prodForm.id) {
         await catalogApi.updateProduct(prodForm.id, payload);
-        setBanner({ kind: 'success', text: `Menu "${name}" berhasil diperbarui.` });
+        const savedOverride =
+          products.find((product) => product.id === prodForm.id)?.manualAvailableOverride ?? false;
+        if (prodForm.manualAvailableOverride !== savedOverride) {
+          await catalogApi.setManualOverride(prodForm.id, prodForm.manualAvailableOverride);
+        }
+        setBanner({ kind: 'success', text: `Menu "${name}" updated.` });
       } else {
-        await catalogApi.createProduct(payload);
-        setBanner({ kind: 'success', text: `Menu "${name}" berhasil ditambahkan.` });
+        const created = await catalogApi.createProduct(payload);
+        if (prodForm.manualAvailableOverride) {
+          await catalogApi.setManualOverride(created.product.id, true);
+        }
+        setBanner({ kind: 'success', text: `Menu "${name}" added.` });
       }
       setProdModalOpen(false);
       await loadAll();
     } catch (err) {
-      setProdError(getErrorMessage(err, 'Gagal menyimpan menu.'));
+      setProdError(getErrorMessage(err, "Couldn't save the menu."));
     } finally {
       setSavingProd(false);
     }
@@ -665,14 +677,14 @@ export function MenuRecipePage() {
       setBanner({
         kind: 'success',
         text: next
-          ? `Override tersedia diaktifkan untuk "${product.name}".`
-          : `Override tersedia dinonaktifkan untuk "${product.name}".`,
+          ? `"${product.name}" is now forced available.`
+          : `Availability override turned off for "${product.name}".`,
       });
       await loadAll();
     } catch (err) {
       setBanner({
         kind: 'error',
-        text: getErrorMessage(err, 'Gagal mengubah status override ketersediaan.'),
+        text: getErrorMessage(err, "Couldn't change the availability override."),
       });
     } finally {
       setTogglingId(null);
@@ -684,20 +696,20 @@ export function MenuRecipePage() {
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div className="space-y-1">
           <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Menu & Resep
+            Menu & recipes
           </h1>
           <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-            Atur kategori, menu reguler, paket combo, resep bahan baku, aturan varian, harga ojol, serta pantau HPP dan margin bersih.
+            Set categories, regular menus, combos, ingredient recipes, variant rules, and delivery app prices, and watch cost of goods and net margin.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={openCreateCategory}>
             <Plus size={18} weight="regular" aria-hidden="true" />
-            <span>Tambah kategori</span>
+            <span>Add category</span>
           </Button>
           <Button variant="primary" onClick={openCreateProduct}>
             <Plus size={18} weight="regular" aria-hidden="true" />
-            <span>Tambah menu</span>
+            <span>Add menu</span>
           </Button>
         </div>
       </header>
@@ -723,12 +735,12 @@ export function MenuRecipePage() {
             onClick={() => setBanner(null)}
             className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.8125rem] font-semibold underline"
           >
-            Tutup
+            Close
           </button>
         </div>
       ) : null}
 
-      <div role="tablist" aria-label="Bagian katalog" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Catalog sections" className="flex flex-wrap gap-2">
         {MENU_TABS.map((tab, index) => {
           const selected = activeTab === tab.id;
           return (
@@ -759,13 +771,13 @@ export function MenuRecipePage() {
       </div>
 
       {loading ? (
-        <StateView status="loading" title="Memuat katalog menu dan resep..." />
+        <StateView status="loading" title="Loading menus and recipes..." />
       ) : error ? (
         <StateView
           status="error"
-          title="Katalog menu gagal dimuat dari server."
+          title="Couldn't load the menu catalog from the server."
           description={error}
-          actionLabel="Coba lagi"
+          actionLabel="Try again"
           onAction={() => void loadAll()}
         />
       ) : activeTab === 'products' ? (
@@ -779,9 +791,9 @@ export function MenuRecipePage() {
           {products.length === 0 ? (
             <StateView
               status="empty"
-              title="Belum ada menu aktif."
-              description="Tambahkan menu reguler atau paket combo pertama beserta resepnya untuk mulai menghitung HPP dan ketersediaan stok."
-              actionLabel="Tambah menu"
+              title="No active menus yet."
+              description="Add your first regular menu or combo with its recipe to start tracking cost of goods and stock availability."
+              actionLabel="Add menu"
               onAction={openCreateProduct}
             />
           ) : (
@@ -790,15 +802,15 @@ export function MenuRecipePage() {
                 <div className="min-w-[220px] flex-1">
                   <LabeledInput
                     id="menu-search"
-                    label="Cari menu, SKU, atau barcode"
-                    placeholder="Contoh: Kopi Susu, MNU-001"
+                    label="Search menu, SKU, or barcode"
+                    placeholder="e.g. Kopi Susu, MNU-001"
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
                   />
                 </div>
                 <div className="min-w-[180px]">
                   <label htmlFor="menu-cat-filter" className="mb-1.5 block text-[0.875rem] font-semibold">
-                    Kategori
+                    Category
                   </label>
                   <select
                     id="menu-cat-filter"
@@ -806,8 +818,8 @@ export function MenuRecipePage() {
                     onChange={(event) => setCategoryFilter(event.target.value)}
                     className={SELECT_CLASS}
                   >
-                    <option value="ALL">Semua kategori</option>
-                    <option value="NONE">Tanpa kategori</option>
+                    <option value="ALL">All categories</option>
+                    <option value="NONE">No category</option>
                     {categories.map((cat) => (
                       <option key={cat.id} value={cat.id}>
                         {cat.name}
@@ -817,7 +829,7 @@ export function MenuRecipePage() {
                 </div>
                 <div className="min-w-[150px]">
                   <label htmlFor="menu-type-filter" className="mb-1.5 block text-[0.875rem] font-semibold">
-                    Tipe menu
+                    Menu type
                   </label>
                   <select
                     id="menu-type-filter"
@@ -825,9 +837,9 @@ export function MenuRecipePage() {
                     onChange={(event) => setTypeFilter(event.target.value as 'ALL' | ProductType)}
                     className={SELECT_CLASS}
                   >
-                    <option value="ALL">Semua tipe</option>
-                    <option value="REGULAR">Reguler</option>
-                    <option value="COMBO">Paket</option>
+                    <option value="ALL">All types</option>
+                    <option value="REGULAR">Regular</option>
+                    <option value="COMBO">Combo</option>
                   </select>
                 </div>
               </div>
@@ -835,9 +847,9 @@ export function MenuRecipePage() {
               {filteredProducts.length === 0 ? (
                 <StateView
                   status="empty"
-                  title="Menu sesuai filter tidak ditemukan."
-                  description="Ubah pencarian atau reset filter kategori dan tipe menu."
-                  actionLabel="Reset filter"
+                  title="No menus match the filter."
+                  description="Change the search or reset the category and menu type filters."
+                  actionLabel="Reset filters"
                   onAction={() => {
                     setSearchQuery('');
                     setCategoryFilter('ALL');
@@ -849,68 +861,69 @@ export function MenuRecipePage() {
                   <table className="w-full min-w-[920px] border-collapse text-left text-[0.875rem]">
                     <thead>
                       <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                        <th className="px-4 py-3">Menu</th>
-                        <th className="px-4 py-3">Ketersediaan</th>
-                        <th className="px-4 py-3 text-right">Harga Jual</th>
-                        <th className="px-4 py-3 text-right">HPP Estimasi</th>
-                        <th className="px-4 py-3 text-right">Margin Normal</th>
-                        <th className="px-4 py-3">Margin Bersih Ojol</th>
-                        <th className="px-4 py-3 text-right">Aksi</th>
+                        <th className="px-3 py-3">Menu</th>
+                        <th className="px-3 py-3">Availability</th>
+                        <th className="px-3 py-3 text-right">Price</th>
+                        <th className="px-3 py-3 text-right">Est. COGS</th>
+                        <th className="px-3 py-3 text-right">Margin</th>
+                        <th className="px-3 py-3">Net delivery margin</th>
+                        <th className="px-3 py-3 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--color-border-divider)]">
                       {filteredProducts.map((product) => {
                         const catName = product.categoryId
-                          ? categoryMap.get(product.categoryId)?.name ?? 'Tanpa kategori'
-                          : 'Tanpa kategori';
+                          ? categoryMap.get(product.categoryId)?.name ?? 'No category'
+                          : 'No category';
                         return (
                           <tr key={product.id} className="align-top">
-                            <td className="px-4 py-3">
+                            <td className="px-3 py-3">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-semibold text-[var(--color-text-primary)]">
                                   {product.name}
                                 </span>
                                 {product.productType === 'COMBO' ? (
                                   <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-semibold">
-                                    Paket
+                                    Combo
                                   </span>
                                 ) : null}
                               </div>
-                              <p className="mt-0.5 font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
-                                {product.sku} | {catName} | {STATION_LABELS[product.station]}
+                              <p className="mt-0.5 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                                <span className="font-mono-code">{product.sku}</span> · {catName} ·{' '}
+                                {STATION_LABELS[product.station]}
                               </p>
                             </td>
-                            <td className="px-4 py-3">
+                            <td className="px-3 py-3">
                               <div className="flex flex-col items-start gap-1">
                                 {!product.isActive ? (
                                   <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                                    Nonaktif
+                                    Inactive
                                   </span>
                                 ) : product.isAvailable ? (
-                                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-status-online-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
-                                    Tersedia
+                                  <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                                    Available
                                   </span>
                                 ) : (
                                   <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-white">
-                                    Habis
+                                    Sold out
                                   </span>
                                 )}
                                 {product.manualAvailableOverride ? (
                                   <span className="rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
-                                    Override aktif
+                                    Override on
                                   </span>
                                 ) : null}
                               </div>
                             </td>
-                            <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                            <td className="px-3 py-3 text-right font-semibold tabular-nums">
                               {formatRupiah(product.priceRp)}
                             </td>
-                            <td className="px-4 py-3 text-right tabular-nums text-[var(--color-text-secondary)]">
+                            <td className="px-3 py-3 text-right tabular-nums text-[var(--color-text-secondary)]">
                               {formatRupiah(product.estimatedCogsRp)}
                             </td>
                             <td
                               className={[
-                                'px-4 py-3 text-right font-semibold tabular-nums',
+                                'px-3 py-3 text-right font-semibold tabular-nums',
                                 product.normalMarginPct < 0
                                   ? 'text-[var(--color-destructive-text)]'
                                   : 'text-[var(--color-text-primary)]',
@@ -918,58 +931,63 @@ export function MenuRecipePage() {
                             >
                               {formatPct(product.normalMarginPct)}
                             </td>
-                            <td className="px-4 py-3 text-[0.8125rem] tabular-nums">
+                            <td className="px-3 py-3 text-[0.8125rem] tabular-nums">
                               {activeDeliveryChannels.length === 0 ? (
                                 <span className="text-[var(--color-text-secondary)]">
-                                  Tidak ada channel aktif
+                                  No active channels
                                 </span>
                               ) : (
-                                <div className="space-y-0.5">
+                                // One line per channel (name, price, net margin) keeps the row at button height.
+                                <dl className="grid grid-cols-[auto_auto_auto] gap-x-2.5 whitespace-nowrap leading-4">
                                   {activeDeliveryChannels.map((ch) => {
                                     const net = product.ojolNetMarginPct[ch.channelCode];
                                     const price = product.channelPrices[ch.channelCode];
                                     return (
-                                      <p key={ch.channelCode}>
-                                        <span className="font-semibold">{ch.displayName}:</span>{' '}
-                                        {price !== undefined ? formatRupiah(price) : 'Belum diatur'}{' '}
-                                        {net !== undefined ? (
-                                          <span
-                                            className={
-                                              net < 0
-                                                ? 'font-semibold text-[var(--color-destructive-text)]'
-                                                : 'text-[var(--color-text-secondary)]'
-                                            }
-                                          >
-                                            ({formatPct(net)})
-                                          </span>
-                                        ) : null}
-                                      </p>
+                                      <Fragment key={ch.channelCode}>
+                                        <dt className="font-semibold">{ch.displayName}</dt>
+                                        <dd className="text-right">
+                                          {price !== undefined ? formatRupiah(price) : 'Not set'}
+                                        </dd>
+                                        <dd
+                                          className={[
+                                            'text-right',
+                                            net !== undefined && net < 0
+                                              ? 'font-semibold text-[var(--color-destructive-text)]'
+                                              : 'text-[var(--color-text-secondary)]',
+                                          ].join(' ')}
+                                        >
+                                          {net !== undefined ? formatPct(net) : '–'}
+                                        </dd>
+                                      </Fragment>
                                     );
                                   })}
-                                </div>
+                                </dl>
                               )}
                             </td>
-                            <td className="px-4 py-3">
+                            <td className="px-3 py-3">
                               <div className="flex flex-wrap justify-end gap-2">
-                                <Button
-                                  variant={product.manualAvailableOverride ? 'primary' : 'secondary'}
-                                  disabled={togglingId === product.id}
-                                  aria-pressed={product.manualAvailableOverride}
-                                  onClick={() => void handleToggleOverride(product)}
-                                >
-                                  <span>
-                                    {product.manualAvailableOverride
-                                      ? 'Matikan override'
-                                      : 'Override tersedia'}
-                                  </span>
-                                </Button>
+                                {/* Quick override only where it changes something: a sold-out menu, or one already overridden. Otherwise it lives in the edit form. */}
+                                {product.manualAvailableOverride || (product.isActive && !product.isAvailable) ? (
+                                  <Button
+                                    variant={product.manualAvailableOverride ? 'primary' : 'secondary'}
+                                    disabled={togglingId === product.id}
+                                    aria-pressed={product.manualAvailableOverride}
+                                    onClick={() => void handleToggleOverride(product)}
+                                  >
+                                    <span>
+                                      {product.manualAvailableOverride
+                                        ? 'Turn off override'
+                                        : 'Force available'}
+                                    </span>
+                                  </Button>
+                                ) : null}
                                 <Button
                                   variant="secondary"
-                                  aria-label={`Ubah ${product.name}`}
+                                  aria-label={`Edit ${product.name}`}
                                   onClick={() => openEditProduct(product)}
                                 >
                                   <PencilSimple size={16} weight="regular" aria-hidden="true" />
-                                  <span>Ubah</span>
+                                  <span>Edit</span>
                                 </Button>
                               </div>
                             </td>
@@ -994,9 +1012,9 @@ export function MenuRecipePage() {
           {categories.length === 0 ? (
             <StateView
               status="empty"
-              title="Belum ada kategori menu."
-              description="Tambahkan kategori seperti Kopi, Non-Kopi, Makanan, atau Paket Hemat."
-              actionLabel="Tambah kategori"
+              title="No menu categories yet."
+              description="Add categories such as Coffee, Non-coffee, Food, or Value combos."
+              actionLabel="Add category"
               onAction={openCreateCategory}
             />
           ) : (
@@ -1004,10 +1022,10 @@ export function MenuRecipePage() {
               <table className="w-full min-w-[540px] border-collapse text-left text-[0.875rem]">
                 <thead>
                   <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                    <th className="px-4 py-3">Nama Kategori</th>
-                    <th className="px-4 py-3 text-right">Urutan</th>
+                    <th className="px-4 py-3">Category name</th>
+                    <th className="px-4 py-3 text-right">Order</th>
                     <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
+                    <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border-divider)]">
@@ -1019,26 +1037,26 @@ export function MenuRecipePage() {
                         <span
                           className={
                             cat.isActive
-                              ? 'rounded-[var(--radius-xs)] bg-[var(--color-status-online-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]'
+                              ? 'rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]'
                               : 'rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]'
                           }
                         >
-                          {cat.isActive ? 'Aktif' : 'Nonaktif'}
+                          {cat.isActive ? 'Active' : 'Inactive'}
                         </span>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-2">
                           <Button variant="secondary" onClick={() => openEditCategory(cat)}>
                             <PencilSimple size={16} weight="regular" aria-hidden="true" />
-                            <span>Ubah</span>
+                            <span>Edit</span>
                           </Button>
                           <Button
                             variant="danger"
-                            aria-label={`Hapus kategori ${cat.name}`}
+                            aria-label={`Delete category ${cat.name}`}
                             onClick={() => setDeleteCatTarget(cat)}
                           >
                             <Trash size={16} weight="regular" aria-hidden="true" />
-                            <span>Hapus</span>
+                            <span>Delete</span>
                           </Button>
                         </div>
                       </td>
@@ -1054,15 +1072,15 @@ export function MenuRecipePage() {
       {/* Modal Category */}
       <Modal
         open={catModalOpen}
-        title={catForm.id ? 'Ubah Kategori' : 'Tambah Kategori'}
+        title={catForm.id ? 'Edit category' : 'Add category'}
         onClose={() => setCatModalOpen(false)}
         footer={
           <>
             <Button variant="secondary" onClick={() => setCatModalOpen(false)}>
-              Batal
+              Cancel
             </Button>
             <Button type="submit" form="category-form" variant="primary" disabled={savingCat}>
-              <span>{savingCat ? 'Menyimpan...' : 'Simpan kategori'}</span>
+              <span>{savingCat ? 'Saving...' : 'Save category'}</span>
             </Button>
           </>
         }
@@ -1079,13 +1097,13 @@ export function MenuRecipePage() {
           ) : null}
           <LabeledInput
             id="cat-name"
-            label="Nama kategori"
+            label="Category name"
             value={catForm.name}
             onChange={(event) => setCatForm((prev) => ({ ...prev, name: event.target.value }))}
           />
           <LabeledInput
             id="cat-order"
-            label="Urutan tampilan"
+            label="Display order"
             type="number"
             step="1"
             value={catForm.sortOrder}
@@ -1102,7 +1120,7 @@ export function MenuRecipePage() {
               }
               className="h-5 w-5 accent-[var(--color-nav-active)]"
             />
-            <span className="text-[0.875rem] font-medium">Aktif di katalog kasir dan QR</span>
+            <span className="text-[0.875rem] font-medium">Active in the cashier and QR catalog</span>
           </label>
         </form>
       </Modal>
@@ -1110,41 +1128,41 @@ export function MenuRecipePage() {
       {/* Modal Confirm Delete Category */}
       <Modal
         open={Boolean(deleteCatTarget)}
-        title="Hapus kategori?"
+        title="Delete category?"
         onClose={() => setDeleteCatTarget(null)}
         footer={
           <>
             <Button variant="secondary" onClick={() => setDeleteCatTarget(null)}>
-              Batal
+              Cancel
             </Button>
             <Button
               variant="danger"
               disabled={deletingCat}
               onClick={() => void handleConfirmDeleteCategory()}
             >
-              <span>{deletingCat ? 'Menghapus...' : 'Ya, hapus kategori'}</span>
+              <span>{deletingCat ? 'Deleting...' : 'Yes, delete category'}</span>
             </Button>
           </>
         }
       >
         <p className="text-[0.875rem] text-[var(--color-text-primary)]">
-          Kategori <strong>{deleteCatTarget?.name}</strong> akan dihapus permanen.
+          Category <strong>{deleteCatTarget?.name}</strong> will be deleted permanently.
         </p>
       </Modal>
 
       {/* Modal Product / Recipe / Variants / Combo / Channel Prices */}
       <Modal
         open={prodModalOpen}
-        title={prodForm.id ? 'Ubah Menu & Resep' : 'Tambah Menu Baru'}
+        title={prodForm.id ? 'Edit menu & recipe' : 'New menu'}
         onClose={() => setProdModalOpen(false)}
         maxWidthClass="max-w-4xl"
         footer={
           <>
             <Button variant="secondary" onClick={() => setProdModalOpen(false)}>
-              Batal
+              Cancel
             </Button>
             <Button type="submit" form="product-form" variant="primary" disabled={savingProd}>
-              <span>{savingProd ? 'Menyimpan...' : 'Simpan menu'}</span>
+              <span>{savingProd ? 'Saving...' : 'Save menu'}</span>
             </Button>
           </>
         }
@@ -1162,11 +1180,11 @@ export function MenuRecipePage() {
 
           {/* Basic Info */}
           <div className="space-y-4">
-            <h3 className="text-[1rem] font-bold">Informasi Dasar</h3>
+            <h3 className="text-[1rem] font-bold">Basics</h3>
             <div className="grid gap-4 sm:grid-cols-2">
               <LabeledInput
                 id="prod-name"
-                label="Nama menu"
+                label="Menu name"
                 value={prodForm.name}
                 onChange={(event) =>
                   setProdForm((prev) => ({ ...prev, name: event.target.value }))
@@ -1174,7 +1192,7 @@ export function MenuRecipePage() {
               />
               <LabeledInput
                 id="prod-price"
-                label="Harga jual dasar (Rp)"
+                label="Base price (Rp)"
                 type="number"
                 step="1"
                 min="0"
@@ -1188,7 +1206,7 @@ export function MenuRecipePage() {
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="prod-cat" className="text-[0.875rem] font-semibold">
-                  Kategori
+                  Category
                 </label>
                 <select
                   id="prod-cat"
@@ -1198,7 +1216,7 @@ export function MenuRecipePage() {
                   }
                   className={SELECT_CLASS}
                 >
-                  <option value="">Tanpa kategori</option>
+                  <option value="">No category</option>
                   {categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
                       {cat.name}
@@ -1208,7 +1226,7 @@ export function MenuRecipePage() {
               </div>
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="prod-type" className="text-[0.875rem] font-semibold">
-                  Tipe menu
+                  Menu type
                 </label>
                 <select
                   id="prod-type"
@@ -1221,13 +1239,13 @@ export function MenuRecipePage() {
                   }
                   className={SELECT_CLASS}
                 >
-                  <option value="REGULAR">Reguler</option>
-                  <option value="COMBO">Paket</option>
+                  <option value="REGULAR">Regular</option>
+                  <option value="COMBO">Combo</option>
                 </select>
               </div>
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="prod-station" className="text-[0.875rem] font-semibold">
-                  Stasiun KDS
+                  KDS station
                 </label>
                 <select
                   id="prod-station"
@@ -1241,8 +1259,8 @@ export function MenuRecipePage() {
                   className={SELECT_CLASS}
                 >
                   <option value="BAR">Bar</option>
-                  <option value="KITCHEN">Dapur</option>
-                  <option value="NONE">Tanpa stasiun</option>
+                  <option value="KITCHEN">Kitchen</option>
+                  <option value="NONE">No station</option>
                 </select>
               </div>
             </div>
@@ -1250,13 +1268,13 @@ export function MenuRecipePage() {
             <div className="grid gap-4 sm:grid-cols-3">
               <LabeledInput
                 id="prod-sku"
-                label="SKU (opsional saat tambah)"
+                label="SKU (optional when adding)"
                 value={prodForm.sku}
                 onChange={(event) => setProdForm((prev) => ({ ...prev, sku: event.target.value }))}
               />
               <LabeledInput
                 id="prod-barcode"
-                label="Barcode (opsional)"
+                label="Barcode (optional)"
                 value={prodForm.barcode}
                 onChange={(event) =>
                   setProdForm((prev) => ({ ...prev, barcode: event.target.value }))
@@ -1264,7 +1282,7 @@ export function MenuRecipePage() {
               />
               <LabeledInput
                 id="prod-image"
-                label="URL foto (opsional)"
+                label="Photo URL (optional)"
                 placeholder="https://..."
                 value={prodForm.imageUrl}
                 onChange={(event) =>
@@ -1275,7 +1293,7 @@ export function MenuRecipePage() {
 
             <LabeledInput
               id="prod-desc"
-              label="Deskripsi singkat (opsional)"
+              label="Short description (optional)"
               value={prodForm.description}
               onChange={(event) =>
                 setProdForm((prev) => ({ ...prev, description: event.target.value }))
@@ -1291,7 +1309,31 @@ export function MenuRecipePage() {
                 }
                 className="h-5 w-5 accent-[var(--color-nav-active)]"
               />
-              <span className="text-[0.875rem] font-medium">Tampilkan aktif di kasir dan menu QR</span>
+              <span className="text-[0.875rem] font-medium">Show as active in the cashier and QR menu</span>
+            </label>
+
+            <label className="flex min-h-[48px] items-start gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={prodForm.manualAvailableOverride}
+                onChange={(event) =>
+                  setProdForm((prev) => ({
+                    ...prev,
+                    manualAvailableOverride: event.target.checked,
+                  }))
+                }
+                aria-describedby="prod-override-hint"
+                className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-nav-active)]"
+              />
+              <span>
+                <span className="block text-[0.875rem] font-medium">Force available</span>
+                <span
+                  id="prod-override-hint"
+                  className="block text-[0.8125rem] text-[var(--color-text-secondary)]"
+                >
+                  The menu stays on sale even when the recipe says an ingredient is out of stock.
+                </span>
+              </span>
             </label>
           </div>
 
@@ -1300,13 +1342,13 @@ export function MenuRecipePage() {
             <div className="grid gap-3 text-[0.875rem] tabular-nums sm:grid-cols-3">
               <div>
                 <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                  Estimasi HPP (langsung)
+                  Estimated COGS (live)
                 </p>
                 <p className="text-[1rem] font-bold">{formatRupiah(livePreviewCogsRp)}</p>
               </div>
               <div>
                 <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                  Harga jual normal
+                  Regular price
                 </p>
                 <p className="text-[1rem] font-bold">
                   {Number.isFinite(formPriceNum) && formPriceNum >= 0
@@ -1316,7 +1358,7 @@ export function MenuRecipePage() {
               </div>
               <div>
                 <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                  Estimasi margin normal
+                  Estimated margin
                 </p>
                 <p
                   className={[
@@ -1338,9 +1380,9 @@ export function MenuRecipePage() {
               <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-[1rem] font-bold">Resep Dasar</h3>
+                    <h3 className="text-[1rem] font-bold">Base recipe</h3>
                     <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                      Gunakan tag peran (misal MILK atau SHOT) agar aturan varian dapat mengganti atau menskalakan takaran dengan tepat.
+                      Use role tags (e.g. MILK or SHOT) so variant rules can replace or scale amounts accurately.
                     </p>
                   </div>
                   <Button
@@ -1361,13 +1403,13 @@ export function MenuRecipePage() {
                     }
                   >
                     <Plus size={16} weight="regular" aria-hidden="true" />
-                    <span>Tambah bahan resep</span>
+                    <span>Add recipe ingredient</span>
                   </Button>
                 </div>
 
                 {prodForm.baseRecipe.length === 0 ? (
                   <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                    Belum ada baris resep. Tambahkan bahan baku atau sub-resep untuk memotong stok otomatis saat penjualan.
+                    No recipe rows yet. Add ingredients or sub-recipes so stock is deducted automatically on each sale.
                   </p>
                 ) : (
                   prodForm.baseRecipe.map((line, index) => (
@@ -1377,7 +1419,7 @@ export function MenuRecipePage() {
                           htmlFor={`br-ing-${line.key}`}
                           className="mb-1 block text-[0.8125rem] font-semibold"
                         >
-                          Bahan #{index + 1}
+                          Ingredient #{index + 1}
                         </label>
                         <select
                           id={`br-ing-${line.key}`}
@@ -1394,7 +1436,7 @@ export function MenuRecipePage() {
                           }
                           className={SELECT_CLASS}
                         >
-                          <option value="">Pilih bahan...</option>
+                          <option value="">Choose ingredient...</option>
                           {ingredients.map((ing) => (
                             <option key={ing.id} value={ing.id}>
                               {formatIngredientOption(ing)}
@@ -1404,7 +1446,7 @@ export function MenuRecipePage() {
                       </div>
                       <LabeledInput
                         id={`br-qty-${line.key}`}
-                        label="Takaran"
+                        label="Amount"
                         type="number"
                         step="any"
                         min="0"
@@ -1420,7 +1462,7 @@ export function MenuRecipePage() {
                       />
                       <LabeledInput
                         id={`br-role-${line.key}`}
-                        label="Tag peran"
+                        label="Role tag"
                         placeholder="MILK"
                         value={line.roleTag}
                         onChange={(event) =>
@@ -1436,7 +1478,7 @@ export function MenuRecipePage() {
                       />
                       <Button
                         variant="danger"
-                        aria-label={`Hapus bahan resep ${index + 1}`}
+                        aria-label={`Remove recipe ingredient ${index + 1}`}
                         onClick={() =>
                           setProdForm((prev) => ({
                             ...prev,
@@ -1455,9 +1497,9 @@ export function MenuRecipePage() {
               <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-[1rem] font-bold">Grup Varian & Aturan Resep</h3>
+                    <h3 className="text-[1rem] font-bold">Variant groups & recipe rules</h3>
                     <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                      Aturan Ganti bahan diterapkan sebelum Skala takaran agar perubahan susu dan ukuran gelas tetap akurat.
+                      Replace ingredient rules run before Scale amount rules, so milk swaps and cup sizes stay accurate.
                     </p>
                   </div>
                   <Button
@@ -1479,7 +1521,7 @@ export function MenuRecipePage() {
                     }
                   >
                     <Plus size={16} weight="regular" aria-hidden="true" />
-                    <span>Tambah grup varian</span>
+                    <span>Add variant group</span>
                   </Button>
                 </div>
 
@@ -1492,8 +1534,8 @@ export function MenuRecipePage() {
                       <div className="min-w-[200px] flex-1">
                         <LabeledInput
                           id={`vg-name-${group.key}`}
-                          label={`Nama grup varian #${gi + 1}`}
-                          placeholder="Misal: Ukuran atau Jenis Susu"
+                          label={`Variant group #${gi + 1} name`}
+                          placeholder="e.g. Size or Milk type"
                           value={group.name}
                           onChange={(event) =>
                             setProdForm((prev) => ({
@@ -1521,7 +1563,7 @@ export function MenuRecipePage() {
                           }
                           className="h-4 w-4 accent-[var(--color-nav-active)]"
                         />
-                        <span>Wajib</span>
+                        <span>Required</span>
                       </label>
                       <label className="flex min-h-[48px] items-center gap-2 text-[0.8125rem] font-medium">
                         <input
@@ -1539,11 +1581,11 @@ export function MenuRecipePage() {
                           }
                           className="h-4 w-4 accent-[var(--color-nav-active)]"
                         />
-                        <span>Pilih banyak</span>
+                        <span>Multiple choice</span>
                       </label>
                       <Button
                         variant="danger"
-                        aria-label={`Hapus grup varian ${gi + 1}`}
+                        aria-label={`Remove variant group ${gi + 1}`}
                         onClick={() =>
                           setProdForm((prev) => ({
                             ...prev,
@@ -1565,7 +1607,7 @@ export function MenuRecipePage() {
                             <div className="min-w-[160px] flex-1">
                               <LabeledInput
                                 id={`vo-name-${variant.key}`}
-                                label={`Opsi #${vi + 1}`}
+                                label={`Option #${vi + 1}`}
                                 value={variant.name}
                                 onChange={(event) =>
                                   setProdForm((prev) => ({
@@ -1589,7 +1631,7 @@ export function MenuRecipePage() {
                             <div className="w-[140px]">
                               <LabeledInput
                                 id={`vo-delta-${variant.key}`}
-                                label="Selisih harga (Rp)"
+                                label="Price difference (Rp)"
                                 type="number"
                                 step="1"
                                 value={variant.priceDeltaRp}
@@ -1635,11 +1677,11 @@ export function MenuRecipePage() {
                                 }
                                 className="h-4 w-4 accent-[var(--color-nav-active)]"
                               />
-                              <span>Bawaan</span>
+                              <span>Default</span>
                             </label>
                             <Button
                               variant="danger"
-                              aria-label={`Hapus opsi ${variant.name || vi + 1}`}
+                              aria-label={`Remove option ${variant.name || vi + 1}`}
                               onClick={() =>
                                 setProdForm((prev) => ({
                                   ...prev,
@@ -1669,7 +1711,7 @@ export function MenuRecipePage() {
                                     htmlFor={`vr-type-${rule.key}`}
                                     className="mb-1 block text-[0.8125rem] font-semibold"
                                   >
-                                    Aturan #{ri + 1}
+                                    Rule #{ri + 1}
                                   </label>
                                   <select
                                     id={`vr-type-${rule.key}`}
@@ -1727,7 +1769,7 @@ export function MenuRecipePage() {
                                         htmlFor={`vr-add-ing-${rule.key}`}
                                         className="mb-1 block text-[0.8125rem] font-semibold"
                                       >
-                                        Bahan tambahan
+                                        Ingredient to add
                                       </label>
                                       <select
                                         id={`vr-add-ing-${rule.key}`}
@@ -1762,7 +1804,7 @@ export function MenuRecipePage() {
                                         }
                                         className={SELECT_CLASS}
                                       >
-                                        <option value="">Pilih bahan...</option>
+                                        <option value="">Choose ingredient...</option>
                                         {ingredients.map((ing) => (
                                           <option key={ing.id} value={ing.id}>
                                             {formatIngredientOption(ing)}
@@ -1772,7 +1814,7 @@ export function MenuRecipePage() {
                                     </div>
                                     <LabeledInput
                                       id={`vr-add-qty-${rule.key}`}
-                                      label="Takaran tambah"
+                                      label="Amount to add"
                                       type="number"
                                       step="any"
                                       min="0"
@@ -1807,7 +1849,7 @@ export function MenuRecipePage() {
                                   <>
                                     <LabeledInput
                                       id={`vr-role-${rule.key}`}
-                                      label="Tag peran target"
+                                      label="Target role tag"
                                       placeholder="MILK"
                                       value={rule.targetRoleTag}
                                       onChange={(event) =>
@@ -1845,7 +1887,7 @@ export function MenuRecipePage() {
                                             htmlFor={`vr-target-ing-${rule.key}`}
                                             className="mb-1 block text-[0.8125rem] font-semibold"
                                           >
-                                            Atau bahan target
+                                            Or target ingredient
                                           </label>
                                           <select
                                             id={`vr-target-ing-${rule.key}`}
@@ -1880,7 +1922,7 @@ export function MenuRecipePage() {
                                             }
                                             className={SELECT_CLASS}
                                           >
-                                            <option value="">Berdasarkan tag peran</option>
+                                            <option value="">By role tag</option>
                                             {ingredients.map((ing) => (
                                               <option key={ing.id} value={ing.id}>
                                                 {formatIngredientOption(ing)}
@@ -1893,7 +1935,7 @@ export function MenuRecipePage() {
                                             htmlFor={`vr-repl-${rule.key}`}
                                             className="mb-1 block text-[0.8125rem] font-semibold"
                                           >
-                                            Ganti dengan
+                                            Replace with
                                           </label>
                                           <select
                                             id={`vr-repl-${rule.key}`}
@@ -1928,7 +1970,7 @@ export function MenuRecipePage() {
                                             }
                                             className={SELECT_CLASS}
                                           >
-                                            <option value="">Pilih bahan pengganti...</option>
+                                            <option value="">Choose replacement ingredient...</option>
                                             {ingredients.map((ing) => (
                                               <option key={ing.id} value={ing.id}>
                                                 {formatIngredientOption(ing)}
@@ -1944,7 +1986,7 @@ export function MenuRecipePage() {
                                             htmlFor={`vr-scale-ing-${rule.key}`}
                                             className="mb-1 block text-[0.8125rem] font-semibold"
                                           >
-                                            Atau bahan target
+                                            Or target ingredient
                                           </label>
                                           <select
                                             id={`vr-scale-ing-${rule.key}`}
@@ -1979,7 +2021,7 @@ export function MenuRecipePage() {
                                             }
                                             className={SELECT_CLASS}
                                           >
-                                            <option value="">Berdasarkan tag peran</option>
+                                            <option value="">By role tag</option>
                                             {ingredients.map((ing) => (
                                               <option key={ing.id} value={ing.id}>
                                                 {formatIngredientOption(ing)}
@@ -1989,7 +2031,7 @@ export function MenuRecipePage() {
                                         </div>
                                         <LabeledInput
                                           id={`vr-scale-${rule.key}`}
-                                          label="Faktor skala"
+                                          label="Scale factor"
                                           type="number"
                                           step="any"
                                           min="0"
@@ -2030,7 +2072,7 @@ export function MenuRecipePage() {
                                           htmlFor={`vr-rem-ing-${rule.key}`}
                                           className="mb-1 block text-[0.8125rem] font-semibold"
                                         >
-                                          Atau bahan target
+                                          Or target ingredient
                                         </label>
                                         <select
                                           id={`vr-rem-ing-${rule.key}`}
@@ -2065,7 +2107,7 @@ export function MenuRecipePage() {
                                           }
                                           className={SELECT_CLASS}
                                         >
-                                          <option value="">Berdasarkan tag peran</option>
+                                          <option value="">By role tag</option>
                                           {ingredients.map((ing) => (
                                             <option key={ing.id} value={ing.id}>
                                               {formatIngredientOption(ing)}
@@ -2079,7 +2121,7 @@ export function MenuRecipePage() {
 
                                 <Button
                                   variant="danger"
-                                  aria-label={`Hapus aturan resep ${ri + 1}`}
+                                  aria-label={`Remove recipe rule ${ri + 1}`}
                                   onClick={() =>
                                     setProdForm((prev) => ({
                                       ...prev,
@@ -2143,7 +2185,7 @@ export function MenuRecipePage() {
                               }
                             >
                               <Plus size={14} weight="regular" aria-hidden="true" />
-                              <span>Tambah aturan resep</span>
+                              <span>Add recipe rule</span>
                             </Button>
                           </div>
                         </div>
@@ -2176,7 +2218,7 @@ export function MenuRecipePage() {
                         }
                       >
                         <Plus size={14} weight="regular" aria-hidden="true" />
-                        <span>Tambah opsi varian</span>
+                        <span>Add variant option</span>
                       </Button>
                     </div>
                   </div>
@@ -2188,9 +2230,9 @@ export function MenuRecipePage() {
             <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-[1rem] font-bold">Komponen Paket</h3>
+                  <h3 className="text-[1rem] font-bold">Combo components</h3>
                   <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                    Jika salah satu komponen wajib habis, seluruh paket otomatis berstatus Habis.
+                    If any required component sells out, the whole combo shows as Sold out.
                   </p>
                 </div>
                 <Button
@@ -2211,19 +2253,19 @@ export function MenuRecipePage() {
                   }
                 >
                   <Plus size={16} weight="regular" aria-hidden="true" />
-                  <span>Tambah komponen</span>
+                  <span>Add component</span>
                 </Button>
               </div>
 
               {regularProducts.length === 0 ? (
                 <StateView
                   status="empty"
-                  title="Belum ada produk reguler untuk dijadikan komponen paket."
-                  description="Simpan minimal satu produk bertipe Reguler terlebih dahulu."
+                  title="No regular products to use as combo components yet."
+                  description="Save at least one Regular product first."
                 />
               ) : prodForm.comboItems.length === 0 ? (
                 <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                  Belum ada komponen paket dipilih.
+                  No combo components chosen yet.
                 </p>
               ) : (
                 prodForm.comboItems.map((item, index) => (
@@ -2236,7 +2278,7 @@ export function MenuRecipePage() {
                         htmlFor={`ci-prod-${item.key}`}
                         className="mb-1 block text-[0.8125rem] font-semibold"
                       >
-                        Komponen #{index + 1}
+                        Component #{index + 1}
                       </label>
                       <select
                         id={`ci-prod-${item.key}`}
@@ -2251,10 +2293,10 @@ export function MenuRecipePage() {
                         }
                         className={SELECT_CLASS}
                       >
-                        <option value="">Pilih produk reguler...</option>
+                        <option value="">Choose regular product...</option>
                         {regularProducts.map((rp) => (
                           <option key={rp.id} value={rp.id}>
-                            {rp.name} (HPP {formatRupiah(rp.estimatedCogsRp)})
+                            {rp.name} (COGS {formatRupiah(rp.estimatedCogsRp)})
                           </option>
                         ))}
                       </select>
@@ -2293,11 +2335,11 @@ export function MenuRecipePage() {
                         }
                         className="h-4 w-4 accent-[var(--color-nav-active)]"
                       />
-                      <span>Boleh pilih varian</span>
+                      <span>Variants allowed</span>
                     </label>
                     <Button
                       variant="danger"
-                      aria-label={`Hapus komponen ${index + 1}`}
+                      aria-label={`Remove component ${index + 1}`}
                       onClick={() =>
                         setProdForm((prev) => ({
                           ...prev,
@@ -2316,9 +2358,9 @@ export function MenuRecipePage() {
           {/* Delivery Channel Price Overrides */}
           <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
             <div>
-              <h3 className="text-[1rem] font-bold">Harga Khusus Channel Ojol</h3>
+              <h3 className="text-[1rem] font-bold">Delivery channel prices</h3>
               <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                Kosongkan jika ingin memakai markup otomatis channel. Saat menyimpan, semua override yang terisi dikirim lengkap.
+                Leave blank to use the channel's automatic markup. Saving sends every filled-in price.
               </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -2348,11 +2390,11 @@ export function MenuRecipePage() {
                   >
                     <LabeledInput
                       id={`ch-ov-${ch.channelCode}`}
-                      label={`${ch.displayName} (markup ${formatPct(ch.defaultMarkupPct)}, komisi ${formatPct(ch.commissionPct)})`}
+                      label={`${ch.displayName} (markup ${formatPct(ch.defaultMarkupPct)}, commission ${formatPct(ch.commissionPct)})`}
                       type="number"
                       step="1"
                       min="0"
-                      placeholder={`Otomatis: ${formatRupiah(defaultMarkedUp)}`}
+                      placeholder={`Automatic: ${formatRupiah(defaultMarkedUp)}`}
                       value={rawVal}
                       onChange={(event) =>
                         setProdForm((prev) => ({
@@ -2365,7 +2407,7 @@ export function MenuRecipePage() {
                       }
                     />
                     <p className="mt-1.5 text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]">
-                      Harga efektif: {formatRupiah(effectivePrice)} | Est. margin bersih:{' '}
+                      Effective price: {formatRupiah(effectivePrice)} | Est. net margin:{' '}
                       <span
                         className={
                           netMargin < 0

@@ -55,7 +55,7 @@
   --shadow-sticky: 0 -2px 8px rgba(28, 25, 23, 0.08);
   --shadow-modal: 0 12px 32px rgba(28, 25, 23, 0.18);
 
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 }
 

@@ -81,8 +81,8 @@ export function KdsTicketCard({
         ? 'bg-[var(--color-status-online-bg)]'
         : 'bg-[var(--color-surface-receipt)]';
 
-  const stationText = ticket.station === 'BAR' ? 'Bar Minuman' : 'Dapur Makanan';
-  const sourceText = ticket.source === 'QR' ? 'QR' : 'Kasir';
+  const stationText = ticket.station === 'BAR' ? 'Bar (drinks)' : 'Kitchen (food)';
+  const sourceText = ticket.source === 'QR' ? 'QR' : 'Cashier';
 
   return (
     <article
@@ -108,22 +108,22 @@ export function KdsTicketCard({
           {isReady ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-status-online-text)] tabular-nums">
               <CheckCircle size={14} weight="fill" aria-hidden="true" />
-              <span>Selesai • {elapsedMinutes} mnt</span>
+              <span>Done • {elapsedMinutes} min</span>
             </span>
           ) : isCritical ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-destructive)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-destructive-text)] tabular-nums">
               <Warning size={14} weight="fill" aria-hidden="true" />
-              <span>Lewat batas • {elapsedMinutes} mnt</span>
+              <span>Overdue • {elapsedMinutes} min</span>
             </span>
           ) : isWarning ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-warning-border)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-warning-text)] tabular-nums">
               <Clock size={14} weight="fill" aria-hidden="true" />
-              <span>Perlu perhatian • {elapsedMinutes} mnt</span>
+              <span>Needs attention • {elapsedMinutes} min</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)] tabular-nums">
               <Clock size={14} weight="regular" aria-hidden="true" />
-              <span>{elapsedMinutes} mnt</span>
+              <span>{elapsedMinutes} min</span>
             </span>
           )}
         </div>
@@ -176,7 +176,7 @@ export function KdsTicketCard({
             onClick={() => onAdvance(ticket.id, 'PREPARING')}
             className="pressable inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 border-[var(--color-nav-active)] bg-[var(--color-nav-active)] px-5 py-3 text-[1.125rem] font-bold leading-tight text-[var(--color-on-nav-active)] hover:bg-[#44403C] active:bg-[#44403C] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {busy ? 'Memperbarui...' : 'Mulai buat'}
+            {busy ? 'Updating...' : 'Start making'}
           </button>
         ) : ticket.status === 'PREPARING' ? (
           <Button
@@ -186,7 +186,7 @@ export function KdsTicketCard({
             disabled={busy}
             onClick={() => onAdvance(ticket.id, 'READY')}
           >
-            {busy ? 'Memperbarui...' : 'Siap antar'}
+            {busy ? 'Updating...' : 'Ready to serve'}
           </Button>
         ) : (
           <Button
@@ -196,7 +196,7 @@ export function KdsTicketCard({
             disabled={busy || !onUndo}
             onClick={() => onUndo?.(ticket.id)}
           >
-            {busy ? 'Mengembalikan...' : 'Kembalikan ke antrean'}
+            {busy ? 'Sending back...' : 'Back to queue'}
           </Button>
         )}
       </div>

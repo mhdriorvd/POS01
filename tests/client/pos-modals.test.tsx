@@ -74,6 +74,13 @@ const sampleTables: TableDto[] = [
   },
 ];
 
+/** Dine-in checkout needs a table once the outlet has active tables. */
+function pickTableFromCart(label: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Choose table' }));
+  const tableDialog = screen.getByRole('dialog', { name: 'Choose table' });
+  fireEvent.click(within(tableDialog).getByRole('button', { name: new RegExp(label, 'i') }));
+}
+
 const sampleDrinkProduct: NormalizedPosProduct = {
   id: 'p-latte',
   categoryId: 'c1',
@@ -282,7 +289,7 @@ const sampleDraft: OrderRecordDto = {
       unitPriceRp: 28000,
       variantTotalDeltaRp: 0,
       lineTotalRp: 28000,
-      notes: 'Less Sugar',
+      notes: 'Less sugar',
       variants: [
         {
           id: 'div-1',
@@ -315,13 +322,13 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
         onConfirm={onConfirm}
       />,
     );
-    expect(screen.getByRole('button', { name: /Uang pas/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Exact/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rp130.000' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rp200.000' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Rp150.000' }));
     expect(screen.getByText('Rp25.050')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Complete payment/i }));
     expect(onConfirm).toHaveBeenCalledWith([
       { method: 'CASH', amountRp: 124950, tenderRp: 150000 },
     ]);
@@ -340,29 +347,29 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Bayar terpisah/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Split payment/i }));
 
-    fireEvent.change(screen.getByLabelText('Nominal metode 1 (Rp)'), {
+    fireEvent.change(screen.getByLabelText('Method 1 amount (Rp)'), {
       target: { value: '60000' },
     });
-    fireEvent.change(screen.getByLabelText('Nominal metode 2 (Rp)'), {
+    fireEvent.change(screen.getByLabelText('Method 2 amount (Rp)'), {
       target: { value: '30000' },
     });
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/harus sama dengan/i);
-    expect(screen.getByRole('button', { name: /Selesaikan pembayaran/i })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/must add up to/i);
+    expect(screen.getByRole('button', { name: /Complete payment/i })).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText('Nominal metode 2 (Rp)'), {
+    fireEvent.change(screen.getByLabelText('Method 2 amount (Rp)'), {
       target: { value: '40000' },
     });
-    fireEvent.change(screen.getByLabelText('Metode pembayaran 2'), {
+    fireEvent.change(screen.getByLabelText('Payment method 2'), {
       target: { value: 'CARD' },
     });
-    fireEvent.change(screen.getByLabelText('No. referensi EDC metode 2'), {
+    fireEvent.change(screen.getByLabelText('Method 2 EDC reference no.'), {
       target: { value: 'EDC-99' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Complete payment/i }));
     expect(onConfirm).toHaveBeenCalledWith([
       { method: 'CASH', amountRp: 60000, tenderRp: 60000 },
       { method: 'CARD', amountRp: 40000, referenceNo: 'EDC-99' },
@@ -381,11 +388,11 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /QRIS Statis/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Transfer Bank/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /^Tunai$/i })).not.toBeDisabled();
-    expect(screen.getByRole('button', { name: /Kartu Debit\/Kredit/i })).not.toBeDisabled();
-    expect(screen.getByText(/Mode offline aktif/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Static QRIS/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Bank transfer/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Cash$/i })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /Debit\/credit card/i })).not.toBeDisabled();
+    expect(screen.getByText(/Offline mode is on/i)).toBeInTheDocument();
   });
 
   it('auto-selects GOFOOD_SETTLEMENT for GoFood delivery orders', () => {
@@ -402,11 +409,11 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /Settlement GoFood/i })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /GoFood settlement/i })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Complete payment/i }));
     expect(onConfirm).toHaveBeenCalledWith([
       { method: 'GOFOOD_SETTLEMENT', amountRp: 65000 },
     ]);
@@ -425,8 +432,8 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       />,
     );
 
-    expect(screen.getByText(/Total tagihan Rp0/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pesanan Rp0/i }));
+    expect(screen.getByText(/The total is Rp0/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Complete Rp0 order/i }));
     expect(onConfirm).toHaveBeenCalledWith([]);
   });
 
@@ -441,14 +448,14 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
         onSubmit={onSubmit}
       />,
     );
-    fireEvent.change(screen.getByLabelText('PIN Owner / Supervisor'), {
+    fireEvent.change(screen.getByLabelText('Owner / supervisor PIN'), {
       target: { value: '1234' },
     });
-    fireEvent.change(screen.getByLabelText('Alasan pembatalan'), {
+    fireEvent.change(screen.getByLabelText('Void reason'), {
       target: { value: 'Salah input' },
     });
-    fireEvent.click(screen.getByLabelText(/Sudah dibuat \(catat sebagai Waste\)/i));
-    fireEvent.click(screen.getByRole('button', { name: /Konfirmasi batal & refund/i }));
+    fireEvent.click(screen.getByLabelText(/Already made \(record as waste\)/i));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm void & refund/i }));
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ ownerPin: '1234', restockDecision: 'WASTE' }),
     );
@@ -466,9 +473,9 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       />,
     );
     expect(
-      screen.getByText(/Pembatalan dan refund memerlukan koneksi internet/i),
+      screen.getByText(/Voids and refunds need an internet connection/i),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Konfirmasi batal & refund/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Confirm void & refund/i })).toBeDisabled();
 
     rerender(
       <VoidRefundModal
@@ -481,8 +488,8 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
         onSubmit={vi.fn()}
       />,
     );
-    expect(screen.getByText(/Shift kasir belum dibuka/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Konfirmasi batal & refund/i })).toBeDisabled();
+    expect(screen.getByText(/The cashier shift isn't open/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Confirm void & refund/i })).toBeDisabled();
   });
 
   it('keeps cash Numpad digits enabled after Bersihkan while disabling submit until tender >= total', () => {
@@ -498,8 +505,8 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bersihkan' }));
-    expect(screen.getByRole('button', { name: /Selesaikan pembayaran/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.getByRole('button', { name: /Complete payment/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: '1' })).not.toBeDisabled();
     expect(screen.getByRole('button', { name: '5' })).not.toBeDisabled();
     expect(screen.getByRole('button', { name: '0' })).not.toBeDisabled();
@@ -512,8 +519,8 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     fireEvent.click(screen.getByRole('button', { name: '0' }));
 
     expect(screen.getByText('Rp25.050')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Selesaikan pembayaran/i })).not.toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    expect(screen.getByRole('button', { name: /Complete payment/i })).not.toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Complete payment/i }));
     expect(onConfirm).toHaveBeenCalledWith([
       { method: 'CASH', amountRp: 124950, tenderRp: 150000 },
     ]);
@@ -532,32 +539,32 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Kartu Debit\/Kredit/i }));
-    fireEvent.change(screen.getByLabelText('Nomor referensi EDC (opsional)'), {
+    fireEvent.click(screen.getByRole('button', { name: /Debit\/credit card/i }));
+    fireEvent.change(screen.getByLabelText('EDC reference number (optional)'), {
       target: { value: 'EDC-STALE' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /^Tunai$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Cash$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Complete payment/i }));
     expect(onConfirm).toHaveBeenCalledWith([
       { method: 'CASH', amountRp: 50000, tenderRp: 50000 },
     ]);
 
     onConfirm.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: /Bayar terpisah/i }));
-    fireEvent.change(screen.getByLabelText('Metode pembayaran 2'), {
+    fireEvent.click(screen.getByRole('button', { name: /Split payment/i }));
+    fireEvent.change(screen.getByLabelText('Payment method 2'), {
       target: { value: 'CARD' },
     });
-    fireEvent.change(screen.getByLabelText('No. referensi EDC metode 2'), {
+    fireEvent.change(screen.getByLabelText('Method 2 EDC reference no.'), {
       target: { value: 'EDC-SPLIT-STALE' },
     });
-    fireEvent.change(screen.getByLabelText('Metode pembayaran 2'), {
+    fireEvent.change(screen.getByLabelText('Payment method 2'), {
       target: { value: 'GOFOOD_SETTLEMENT' },
     });
     // Switch to CASH to confirm non-reference method omits referenceNo
-    fireEvent.change(screen.getByLabelText('Metode pembayaran 2'), {
+    fireEvent.change(screen.getByLabelText('Payment method 2'), {
       target: { value: 'CASH' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Selesaikan pembayaran/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Complete payment/i }));
     expect(onConfirm).toHaveBeenCalledWith([
       { method: 'CASH', amountRp: 25000, tenderRp: 25000 },
       { method: 'CASH', amountRp: 25000, tenderRp: 25000 },
@@ -578,15 +585,15 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       />,
     );
 
-    expect(screen.getByLabelText('Metode pengembalian dana')).toHaveValue('QRIS_TABLE');
-    fireEvent.change(screen.getByLabelText('PIN Owner / Supervisor'), {
+    expect(screen.getByLabelText('Refund method')).toHaveValue('QRIS_TABLE');
+    fireEvent.change(screen.getByLabelText('Owner / supervisor PIN'), {
       target: { value: '1234' },
     });
-    fireEvent.change(screen.getByLabelText('Alasan pembatalan'), {
+    fireEvent.change(screen.getByLabelText('Void reason'), {
       target: { value: 'Pesanan dobel' },
     });
-    fireEvent.click(screen.getByLabelText(/Belum dibuat \(kembalikan stok\)/i));
-    fireEvent.click(screen.getByRole('button', { name: /Konfirmasi batal & refund/i }));
+    fireEvent.click(screen.getByLabelText(/Not made yet \(return to stock\)/i));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm void & refund/i }));
     expect(onSubmit).toHaveBeenCalledWith({
       ownerPin: '1234',
       reason: 'Pesanan dobel',
@@ -613,13 +620,13 @@ describe('POS ShiftModal', () => {
     );
 
     expect(
-      screen.getByText(/Buka\/Tutup shift dan kas masuk\/keluar memerlukan koneksi internet/i),
+      screen.getByText(/Opening or closing a shift and cash in\/out need an internet connection/i),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: /Kas masuk \/ keluar/i }));
-    expect(screen.getByRole('button', { name: /Catat kas/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole('tab', { name: /Cash in \/ out/i }));
+    expect(screen.getByRole('button', { name: /Record cash/i })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('tab', { name: /Tutup shift/i }));
-    expect(screen.getByRole('button', { name: /Tutup shift dan cetak/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole('tab', { name: /Close shift/i }));
+    expect(screen.getByRole('button', { name: /Close shift and print/i })).toBeDisabled();
   });
 
   it('displays cash summary, records CASH_IN, and previews live variance on close shift', async () => {
@@ -649,10 +656,10 @@ describe('POS ShiftModal', () => {
     expect(screen.getByText('Rp300.000')).toBeInTheDocument();
     expect(screen.getByText('Rp470.000')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: /Kas masuk \/ keluar/i }));
-    fireEvent.change(screen.getByLabelText('Nominal (Rp)'), { target: { value: '25000' } });
-    fireEvent.change(screen.getByLabelText('Catatan'), { target: { value: 'Tukar receh' } });
-    fireEvent.click(screen.getByRole('button', { name: /Catat kas masuk/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Cash in \/ out/i }));
+    fireEvent.change(screen.getByLabelText('Amount (Rp)'), { target: { value: '25000' } });
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Tukar receh' } });
+    fireEvent.click(screen.getByRole('button', { name: /Record cash in/i }));
     await waitFor(() => {
       expect(onRecordCashMovement).toHaveBeenCalledWith({
         type: 'CASH_IN',
@@ -661,12 +668,12 @@ describe('POS ShiftModal', () => {
       });
     });
 
-    fireEvent.click(screen.getByRole('tab', { name: /Tutup shift/i }));
-    fireEvent.change(screen.getByLabelText('Kas fisik di laci (Rp)'), {
+    fireEvent.click(screen.getByRole('tab', { name: /Close shift/i }));
+    fireEvent.change(screen.getByLabelText('Counted cash in drawer (Rp)'), {
       target: { value: '465000' },
     });
-    expect(screen.getByText(/Kurang Rp5\.000/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Tutup shift dan cetak/i }));
+    expect(screen.getByText(/Short Rp5\.000/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Close shift and print/i }));
     await waitFor(() => {
       expect(onCloseShift).toHaveBeenCalledWith(465000, '');
     });
@@ -689,7 +696,7 @@ describe('POS ShiftModal', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Rp200.000' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Buka shift' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Open shift' })).toBeDisabled();
 
     rerender(
       <ShiftModal
@@ -706,7 +713,7 @@ describe('POS ShiftModal', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Rp200.000' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Buka shift' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open shift' }));
     await waitFor(() => {
       expect(onOpenShift).toHaveBeenCalledWith(200000);
     });
@@ -737,17 +744,17 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
 
     const oatBtn = screen.getByRole('button', { name: /Oat Milk/i });
     expect(oatBtn).toBeDisabled();
-    expect(within(oatBtn).getByText('Habis')).toBeInTheDocument();
+    expect(within(oatBtn).getByText('Sold out')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Soy Milk/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Less Sugar' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Pisah saus' }));
-    fireEvent.click(screen.getByRole('button', { name: /Tambah ke keranjang/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Less sugar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sauce on the side' }));
+    fireEvent.click(screen.getByRole('button', { name: /Add to cart/i }));
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
         variantsDeltaRp: 4000,
-        notes: 'Less Sugar, Pisah saus',
+        notes: 'Less sugar, Sauce on the side',
         qty: 1,
       }),
     );
@@ -767,10 +774,10 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
     );
 
     expect(screen.getByText('Bar')).toBeInTheDocument();
-    expect(screen.getByText('Dapur')).toBeInTheDocument();
+    expect(screen.getByText('Kitchen')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Oat Milk/i })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: /Soy Milk/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Tambah ke keranjang/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Add to cart/i }));
 
     // Combo qty of Caffe Latte is 2, so +Rp4.000 * 2 = +Rp8.000
     expect(onSave).toHaveBeenCalledWith(
@@ -821,7 +828,7 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
           ],
           comboSelections: [],
           variantsDeltaRp: 4000,
-          notes: 'Less Ice',
+          notes: 'Less ice',
         }}
         onClose={vi.fn()}
         onSave={onSave}
@@ -832,15 +839,15 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
       'aria-pressed',
       'true',
     );
-    expect(screen.getByLabelText('Catatan tambahan (opsional)')).toHaveValue('Less Ice');
+    expect(screen.getByLabelText('Extra note (optional)')).toHaveValue('Less ice');
     fireEvent.click(screen.getByRole('button', { name: /Extra Shot/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Tambah jumlah item/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Simpan perubahan/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Increase item quantity/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
         variantsDeltaRp: 9000,
-        notes: 'Less Ice',
+        notes: 'Less ice',
         qty: 3,
       }),
     );
@@ -860,11 +867,11 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
 
     expect(screen.getByText('Indoor')).toBeInTheDocument();
     expect(screen.getByText('Outdoor')).toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /Meja 01/i })).getByText('Dipilih')).toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /Meja 02/i })).getByText('Terisi')).toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /Teras 01/i })).getByText('Kosong')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: /Meja 01/i })).getByText('Selected')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: /Meja 02/i })).getByText('Occupied')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: /Teras 01/i })).getByText('Free')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lepas meja' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Release table' }));
     expect(onSelect).toHaveBeenCalledWith(null);
   });
 
@@ -872,17 +879,17 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
     const onAdd = vi.fn();
     render(<CustomItemModal open onClose={vi.fn()} onAdd={onAdd} />);
 
-    fireEvent.change(screen.getByLabelText('Nama item custom'), {
+    fireEvent.change(screen.getByLabelText('Custom item name'), {
       target: { value: 'Sirup Ekstra' },
     });
-    fireEvent.change(screen.getByLabelText('Harga satuan (Rp)'), {
+    fireEvent.change(screen.getByLabelText('Unit price (Rp)'), {
       target: { value: '7000' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Dapur' }));
-    fireEvent.change(screen.getByLabelText('Catatan item (opsional)'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Kitchen' }));
+    fireEvent.change(screen.getByLabelText('Item note (optional)'), {
       target: { value: 'Tanpa botol' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Tambah ke keranjang/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Add to cart/i }));
 
     expect(onAdd).toHaveBeenCalledWith({
       name: 'Sirup Ekstra',
@@ -921,8 +928,8 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
         onSwitched={onSwitched}
       />,
     );
-    expect(screen.getByText(/memerlukan koneksi internet/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ganti kasir' })).toBeDisabled();
+    expect(screen.getByText(/needs? an internet connection/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch cashier' })).toBeDisabled();
 
     rerender(
       <SwitchPinModal
@@ -937,7 +944,7 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
     fireEvent.click(screen.getByRole('button', { name: '2' }));
     fireEvent.click(screen.getByRole('button', { name: '3' }));
     fireEvent.click(screen.getByRole('button', { name: '4' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Ganti kasir' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Switch cashier' }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('PIN kasir tidak sesuai.');
@@ -947,7 +954,7 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
     fireEvent.click(screen.getByRole('button', { name: '6' }));
     fireEvent.click(screen.getByRole('button', { name: '7' }));
     fireEvent.click(screen.getByRole('button', { name: '8' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Ganti kasir' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Switch cashier' }));
 
     await waitFor(() => {
       expect(onSwitched).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sari' }));
@@ -969,7 +976,7 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
         deleteDraft={deleteDraft}
       />,
     );
-    expect(screen.getByText(/memerlukan koneksi internet/i)).toBeInTheDocument();
+    expect(screen.getByText(/needs? an internet connection/i)).toBeInTheDocument();
     expect(fetchDrafts).not.toHaveBeenCalled();
 
     rerender(
@@ -984,11 +991,11 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
     );
 
     expect(await screen.findByText('#D-001')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Lanjutkan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(onResumeDraft).toHaveBeenCalledWith(sampleDraft);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hapus draf' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Ya, hapus' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     await waitFor(() => {
       expect(deleteDraft).toHaveBeenCalledWith('draft-1');
     });
@@ -1002,6 +1009,56 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('requires a table before dine-in payment when the outlet has active tables', () => {
+    render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={{
+            categories: [{ id: 'c2', name: 'Makanan', sortOrder: 1 }],
+            products: [sampleSnackProduct],
+            deliveryChannels: [],
+            taxRules: {
+              DINE_IN: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+              TAKEAWAY: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+              DELIVERY: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+            },
+          }}
+          activeShift={sampleActiveShift}
+          shiftSummary={sampleShiftSummary}
+          initialTables={sampleTables}
+          isOnlineOverride={false}
+          outletName="Kopi Nusantara"
+        />
+      </MemoryRouter>,
+    );
+
+    // Empty cart: no table warning yet.
+    expect(screen.queryByText(/Dine-in orders need a table number/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Roti Bakar/i }));
+    expect(screen.getByText(/Dine-in orders need a table number/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pay •/i })).not.toBeInTheDocument();
+
+    // The pay button routes to the table picker instead of checkout.
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a table first' }));
+    const tableDialog = screen.getByRole('dialog', { name: 'Choose table' });
+    fireEvent.click(within(tableDialog).getByRole('button', { name: /Meja 01/i }));
+
+    expect(screen.queryByText(/Dine-in orders need a table number/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Pay • Rp18\.000/i })).toBeEnabled();
+
+    // Takeaway never needs a table.
+    fireEvent.click(screen.getByRole('button', { name: 'Meja 01' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Choose table' })).getByRole('button', {
+        name: 'Release table',
+      }),
+    );
+    expect(screen.getByRole('button', { name: 'Choose a table first' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
+    expect(screen.getByRole('button', { name: /Pay • Rp18\.000/i })).toBeInTheDocument();
   });
 
   it('opens VariantComboModal for variant/combo products, opens CheckoutModal on Bayar, and enqueues #OFF-001 offline', async () => {
@@ -1032,15 +1089,16 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
     const variantDialog = screen.getByRole('dialog');
     expect(within(variantDialog).getByRole('button', { name: /Oat Milk/i })).toBeDisabled();
-    fireEvent.click(within(variantDialog).getByRole('button', { name: /Tambah ke keranjang/i }));
+    fireEvent.click(within(variantDialog).getByRole('button', { name: /Add to cart/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp32\.340/i }));
+    pickTableFromCart('Meja 01');
+    fireEvent.click(screen.getByRole('button', { name: /Pay • Rp32\.340/i }));
     const checkoutDialog = screen.getByRole('dialog');
-    expect(within(checkoutDialog).getByRole('button', { name: /QRIS Statis/i })).toBeDisabled();
+    expect(within(checkoutDialog).getByRole('button', { name: /Static QRIS/i })).toBeDisabled();
 
     fireEvent.click(within(checkoutDialog).getByRole('button', { name: 'Rp50.000' }));
     expect(within(checkoutDialog).getByText('Rp17.660')).toBeInTheDocument();
-    fireEvent.click(within(checkoutDialog).getByRole('button', { name: /Selesaikan pembayaran/i }));
+    fireEvent.click(within(checkoutDialog).getByRole('button', { name: /Complete payment/i }));
 
     expect(await screen.findByText('#OFF-001')).toBeInTheDocument();
     expect(screen.getByText('Rp17.660')).toBeInTheDocument();
@@ -1086,12 +1144,12 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
           hardwareBridge={nativeBridge}
           printerConfig={{
             paperWidth: 58,
-            receipt: { enabled: true, macAddress: 'AA:BB:CC:DD:EE:01', name: 'Kasir' },
+            receipt: { enabled: true, macAddress: 'AA:BB:CC:DD:EE:01', name: 'Cashier' },
             bar: { enabled: true, macAddress: 'AA:BB:CC:DD:EE:02', name: 'Bar', relayMode: 'POS' },
             kitchen: {
               enabled: true,
               macAddress: 'AA:BB:CC:DD:EE:03',
-              name: 'Dapur',
+              name: 'Kitchen',
               relayMode: 'POS',
             },
           }}
@@ -1102,12 +1160,13 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     fireEvent.click(screen.getByRole('button', { name: /Paket Pagi/i }));
     const comboDialog = screen.getByRole('dialog');
     fireEvent.click(within(comboDialog).getByRole('button', { name: /Soy Milk/i }));
-    fireEvent.click(within(comboDialog).getByRole('button', { name: /Tambah ke keranjang/i }));
+    fireEvent.click(within(comboDialog).getByRole('button', { name: /Add to cart/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp78\.540/i }));
+    pickTableFromCart('Meja 01');
+    fireEvent.click(screen.getByRole('button', { name: /Pay • Rp78\.540/i }));
     const checkoutDialog = screen.getByRole('dialog');
     fireEvent.click(within(checkoutDialog).getByRole('button', { name: 'Rp100.000' }));
-    fireEvent.click(within(checkoutDialog).getByRole('button', { name: /Selesaikan pembayaran/i }));
+    fireEvent.click(within(checkoutDialog).getByRole('button', { name: /Complete payment/i }));
 
     expect(await screen.findByText('#OFF-001')).toBeInTheDocument();
     await waitFor(() => {
@@ -1122,14 +1181,14 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     const barText = decodeCall('AA:BB:CC:DD:EE:02');
     const kitchenText = decodeCall('AA:BB:CC:DD:EE:03');
 
-    expect(barText).toContain('BAR MINUMAN');
+    expect(barText).toContain('BAR (DRINKS)');
     expect(barText).toContain('#OFF-001');
     expect(barText).toContain('[Paket Pagi]');
     expect(barText).toContain('2x Caffe Latte');
     expect(barText).toContain('Soy Milk');
     expect(barText).not.toContain('Roti Bakar');
 
-    expect(kitchenText).toContain('DAPUR MAKANAN');
+    expect(kitchenText).toContain('KITCHEN (FOOD)');
     expect(kitchenText).toContain('#OFF-001');
     expect(kitchenText).toContain('[Paket Pagi]');
     expect(kitchenText).toContain('1x Roti Bakar');
@@ -1179,20 +1238,20 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Buka menu navigasi' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Riwayat transaksi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Transaction history' }));
 
     expect(await screen.findByText('#007')).toBeInTheDocument();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole('button', { name: /Batal & Refund/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Void & refund/i }));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(screen.getByText('Batal & Refund #007')).toBeInTheDocument();
-    expect(screen.getByLabelText('Metode pengembalian dana')).toHaveValue('QRIS_TABLE');
+    expect(screen.getByText('Void & refund #007')).toBeInTheDocument();
+    expect(screen.getByLabelText('Refund method')).toHaveValue('QRIS_TABLE');
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(await screen.findByText('Riwayat transaksi')).toBeInTheDocument();
+    expect(await screen.findByText('Transaction history')).toBeInTheDocument();
   });
 
   it('renders QR Meja SVG safely via Blob URL img without injecting raw SVG', async () => {
@@ -1256,7 +1315,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       />,
     );
 
-    const qrImg = await screen.findByAltText('Kode QR Meja 01');
+    const qrImg = await screen.findByAltText('QR code for Meja 01');
     expect(qrImg).toHaveAttribute('src', 'blob:qr-preview-test');
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('dialog').querySelector('svg rect')).toBeNull();
@@ -1362,24 +1421,26 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     fireEvent.click(screen.getByRole('button', { name: /Paket Pagi/i }));
     const comboDialog = screen.getByRole('dialog');
     fireEvent.click(within(comboDialog).getByRole('button', { name: /Soy Milk/i }));
-    fireEvent.click(within(comboDialog).getByRole('button', { name: /Tambah ke keranjang/i }));
+    fireEvent.click(within(comboDialog).getByRole('button', { name: /Add to cart/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp78\.540/i }));
+    pickTableFromCart('Meja 01');
+    fireEvent.click(screen.getByRole('button', { name: /Pay • Rp78\.540/i }));
     const checkoutDialog = screen.getByRole('dialog');
     fireEvent.click(within(checkoutDialog).getByRole('button', { name: 'Rp100.000' }));
-    fireEvent.click(within(checkoutDialog).getByRole('button', { name: /Selesaikan pembayaran/i }));
+    fireEvent.click(within(checkoutDialog).getByRole('button', { name: /Complete payment/i }));
 
     expect(await screen.findByText('#001')).toBeInTheDocument();
     expect(screen.getByText('Rp21.460')).toBeInTheDocument();
     expect(checkoutSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         orderType: 'DINE_IN',
+        tableId: 't1',
         payments: [
           { method: 'CASH', amountRp: 78540, tenderRp: 100000, cashReceivedRp: 100000 },
         ],
       }),
     );
-    expect(screen.getByRole('button', { name: 'Pilih menu dulu' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add a menu item first' })).toBeDisabled();
   });
 
   it('chunks offline outbox sync requests to at most 100 orders per call', async () => {
@@ -1475,24 +1536,24 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     // Add 2 Caffe Latte (56.000) so MIN50 applies cleanly
     fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
     const vDialog = screen.getByRole('dialog');
-    fireEvent.click(within(vDialog).getByRole('button', { name: 'Tambah jumlah item' }));
-    fireEvent.click(within(vDialog).getByRole('button', { name: /Tambah ke keranjang/i }));
+    fireEvent.click(within(vDialog).getByRole('button', { name: 'Increase item quantity' }));
+    fireEvent.click(within(vDialog).getByRole('button', { name: /Add to cart/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kupon' }));
-    fireEvent.change(screen.getByLabelText('Kode kupon'), { target: { value: 'MIN50' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Gunakan kupon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Coupon' }));
+    fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'MIN50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use coupon' }));
 
     // Decrement qty 2 -> 1 (subtotal drops to 28.000 < 50.000)
-    fireEvent.click(screen.getByRole('button', { name: 'Kurangi jumlah Caffe Latte' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease Caffe Latte quantity' }));
 
     expect(
-      screen.getByText(/Kupon MIN50 belum aktif \(min\. belanja Rp50\.000\)/i),
+      screen.getByText(/Coupon MIN50 isn't active yet \(min\. spend Rp50\.000\)/i),
     ).toBeInTheDocument();
 
     // Online checkout omits couponCode
-    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp32\.340/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Pay • Rp32\.340/i }));
     const onlineDialog = screen.getByRole('dialog');
-    fireEvent.click(within(onlineDialog).getByRole('button', { name: /Selesaikan pembayaran/i }));
+    fireEvent.click(within(onlineDialog).getByRole('button', { name: /Complete payment/i }));
 
     await waitFor(() => {
       expect(checkoutSpy).toHaveBeenCalledTimes(1);
@@ -1503,16 +1564,16 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(await screen.findByText('#099')).toBeInTheDocument();
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
     try {
-      fireEvent.click(screen.getByRole('button', { name: /Cetak ulang struk/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Reprint receipt/i }));
       expect(openSpy).toHaveBeenCalledTimes(1);
       expect(
-        screen.getByText(/memerlukan jembatan printer Bluetooth Android/i),
+        screen.getByText(/needs the Android Bluetooth printer bridge/i),
       ).toBeInTheDocument();
-      expect(screen.queryByText(/dikirim ke antrean printer/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/sent to the printer queue/i)).not.toBeInTheDocument();
     } finally {
       openSpy.mockRestore();
     }
-    fireEvent.click(screen.getByRole('button', { name: 'Pesanan baru' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New order' }));
 
     // Offline checkout with dropped-below-min coupon also omits couponCode
     rerender(
@@ -1539,16 +1600,16 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
     const vDialog2 = screen.getByRole('dialog');
-    fireEvent.click(within(vDialog2).getByRole('button', { name: 'Tambah jumlah item' }));
-    fireEvent.click(within(vDialog2).getByRole('button', { name: /Tambah ke keranjang/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Kupon' }));
-    fireEvent.change(screen.getByLabelText('Kode kupon'), { target: { value: 'MIN50' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Gunakan kupon' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Kurangi jumlah Caffe Latte' }));
+    fireEvent.click(within(vDialog2).getByRole('button', { name: 'Increase item quantity' }));
+    fireEvent.click(within(vDialog2).getByRole('button', { name: /Add to cart/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Coupon' }));
+    fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'MIN50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use coupon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease Caffe Latte quantity' }));
 
-    fireEvent.click(screen.getByRole('button', { name: /Bayar • Rp32\.340/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Pay • Rp32\.340/i }));
     const offDialog = screen.getByRole('dialog');
-    fireEvent.click(within(offDialog).getByRole('button', { name: /Selesaikan pembayaran/i }));
+    fireEvent.click(within(offDialog).getByRole('button', { name: /Complete payment/i }));
 
     await waitFor(async () => {
       const pending = await getPendingOfflineOrders();
@@ -1591,19 +1652,19 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     expect(await screen.findByText('#OFF-001')).toBeInTheDocument();
     expect(screen.getByText('Produk tidak ditemukan di server')).toBeInTheDocument();
-    expect(screen.getByText('Gagal (1x)')).toBeInTheDocument();
+    expect(screen.getByText('Failed (1x)')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Coba sinkronkan/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Try syncing/i }));
     expect(onSyncNow).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: /Hapus antrean gagal/i }));
-    expect(screen.getByText(/Yakin hapus #OFF-001\?/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus antrean/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Remove failed order/i }));
+    expect(screen.getByText(/Delete #OFF-001\?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Yes, remove from queue/i }));
 
     await waitFor(() => {
       expect(onQueueChanged).toHaveBeenCalledTimes(1);
     });
-    expect(await screen.findByText('Tidak ada antrean offline.')).toBeInTheDocument();
+    expect(await screen.findByText('The offline queue is empty.')).toBeInTheDocument();
     expect(await getPendingOfflineOrders()).toHaveLength(0);
   });
 
@@ -1629,8 +1690,8 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Soy Milk/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Tambah jumlah item' }));
-    fireEvent.change(screen.getByLabelText('Catatan tambahan (opsional)'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Increase item quantity' }));
+    fireEvent.change(screen.getByLabelText('Extra note (optional)'), {
       target: { value: 'Tanpa sedotan' },
     });
 
@@ -1652,7 +1713,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       'true',
     );
     expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByLabelText('Catatan tambahan (opsional)')).toHaveValue('Tanpa sedotan');
+    expect(screen.getByLabelText('Extra note (optional)')).toHaveValue('Tanpa sedotan');
   });
 
   it('enables Batal & Refund for totalRp === 0 orders in Riwayat transaksi and allows VoidRefundModal without active shift', async () => {
@@ -1719,7 +1780,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     );
 
     expect(await screen.findByText('#015')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Batal & Refund/i })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /Void & refund/i })).not.toBeDisabled();
     unmount();
 
     const onSubmit = vi.fn();
@@ -1734,16 +1795,16 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
         onSubmit={onSubmit}
       />,
     );
-    expect(screen.getByText(/tidak memerlukan shift kasir aktif/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Konfirmasi batal & refund/i })).not.toBeDisabled();
-    fireEvent.change(screen.getByLabelText('PIN Owner / Supervisor'), {
+    expect(screen.getByText(/no open cashier shift is needed/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Confirm void & refund/i })).not.toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Owner / supervisor PIN'), {
       target: { value: '1234' },
     });
-    fireEvent.change(screen.getByLabelText('Alasan pembatalan'), {
+    fireEvent.change(screen.getByLabelText('Void reason'), {
       target: { value: 'Salah input kupon' },
     });
-    fireEvent.click(screen.getByLabelText(/Belum dibuat \(kembalikan stok\)/i));
-    fireEvent.click(screen.getByRole('button', { name: /Konfirmasi batal & refund/i }));
+    fireEvent.click(screen.getByLabelText(/Not made yet \(return to stock\)/i));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm void & refund/i }));
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ ownerPin: '1234', restockDecision: 'RESTOCK' }),
     );

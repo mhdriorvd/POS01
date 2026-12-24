@@ -22,7 +22,7 @@ import {
   type LowStockItemDto,
   type ShiftSummaryDto,
 } from '../../lib/api';
-import { formatDateTimeWib, formatRupiah } from '../../lib/format';
+import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 
 export interface DailyDecisionDashboardSummary {
   grossSalesRp: number;
@@ -74,10 +74,14 @@ function pickLatestShift(
   })[0];
 }
 
+// Below this many hours with orders, a sentence plus the table answers
+// "when was it busy" better than one or two stretched bars.
+const MIN_BUCKETS_FOR_CHART = 4;
+
 export function HourlyOrdersChart({
-  title = 'Jam ramai pesanan hari ini (per jam)',
+  title = 'Orders by hour today',
   buckets,
-  emptyMessage = 'Belum ada pesanan per jam untuk ditampilkan hari ini.',
+  emptyMessage = 'No hourly orders to show yet today.',
 }: HourlyOrdersChartProps) {
   const [showTable, setShowTable] = useState(false);
   const tableId = useId();
@@ -101,8 +105,49 @@ export function HourlyOrdersChart({
 
   const svgSummaryLabel =
     peakBucket && maxCount > 0
-      ? `${title}. Total ${totalOrders} pesanan. Jam tersibuk ${peakBucket.label} dengan ${peakBucket.count} pesanan.`
-      : `${title}. Belum ada pesanan.`;
+      ? `${title}. ${countLabel(totalOrders, 'order')} in total. Busiest hour: ${peakBucket.label}, ${countLabel(peakBucket.count, 'order')}.`
+      : `${title}. No orders yet.`;
+
+  const showChart = buckets.length >= MIN_BUCKETS_FOR_CHART;
+  const fewBucketsSummary =
+    buckets.length === 1
+      ? totalOrders === 1
+        ? `1 order came in at ${buckets[0].label}.`
+        : `All ${totalOrders} orders came in at ${buckets[0].label}.`
+      : peakBucket
+        ? `Orders came in across ${buckets.length} different hours. Busiest hour: ${peakBucket.label}, ${countLabel(peakBucket.count, 'order')}.`
+        : '';
+
+  const dataTable = (
+    <table className="w-full min-w-[280px] border-collapse text-left text-[0.875rem]">
+      <caption className="sr-only">Data table {title}</caption>
+      <thead>
+        <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+          <th scope="col" className="px-3 py-2.5">Hour</th>
+          <th scope="col" className="px-3 py-2.5 text-right">Orders</th>
+          <th scope="col" className="px-3 py-2.5 text-right">Total paid</th>
+        </tr>
+      </thead>
+      <tbody>
+        {buckets.map((bucket) => (
+          <tr
+            key={`${bucket.hour}-${bucket.label}`}
+            className="border-b border-[var(--color-border-divider)] last:border-b-0"
+          >
+            <td className="px-3 py-2.5 font-medium text-[var(--color-text-primary)] tabular-nums">
+              {bucket.label}
+            </td>
+            <td className="px-3 py-2.5 text-right font-semibold text-[var(--color-text-primary)] tabular-nums">
+              {bucket.count}
+            </td>
+            <td className="px-3 py-2.5 text-right text-[var(--color-text-primary)] tabular-nums">
+              {formatRupiah(bucket.totalRp)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 
   return (
     <figure className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
@@ -110,7 +155,7 @@ export function HourlyOrdersChart({
         <figcaption className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
           {title}
         </figcaption>
-        {buckets.length > 0 ? (
+        {showChart ? (
           <Button
             variant="secondary"
             aria-expanded={showTable}
@@ -118,21 +163,31 @@ export function HourlyOrdersChart({
             onClick={() => setShowTable((prev) => !prev)}
           >
             <Table size={18} weight="regular" aria-hidden="true" />
-            <span>{showTable ? 'Sembunyikan tabel' : 'Tampilkan tabel'}</span>
+            <span>{showTable ? 'Hide table' : 'Show table'}</span>
           </Button>
         ) : null}
       </div>
 
       {buckets.length === 0 ? (
         <p className="mt-4 text-[0.875rem] text-[var(--color-text-secondary)]">{emptyMessage}</p>
+      ) : !showChart ? (
+        <>
+          <p className="mt-3 text-[0.9375rem] text-[var(--color-text-primary)]">{fewBucketsSummary}</p>
+          <p className="mt-1 text-[0.8125rem] text-[var(--color-text-secondary)]">
+            The hourly chart appears once orders are recorded in {MIN_BUCKETS_FOR_CHART} or more hours.
+          </p>
+          <div className="mt-3 overflow-x-auto">{dataTable}</div>
+        </>
       ) : (
         <>
           <div className="mt-4 overflow-x-auto">
+            {/* maxWidth = intrinsic width, so the 13px labels never scale up on a wide card */}
             <svg
               role="img"
               aria-label={svgSummaryLabel}
               viewBox={`0 0 ${chartWidth} ${chartHeight}`}
               className="h-auto w-full min-w-[440px]"
+              style={{ maxWidth: chartWidth }}
             >
               <line
                 x1={chartPaddingLeft}
@@ -211,34 +266,7 @@ export function HourlyOrdersChart({
           </div>
 
           <div id={tableId} className={showTable ? 'mt-4 overflow-x-auto' : 'sr-only'}>
-            <table className="w-full min-w-[360px] border-collapse text-left text-[0.875rem]">
-              <caption className="sr-only">Tabel data {title}</caption>
-              <thead>
-                <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                  <th scope="col" className="px-3 py-2.5">Jam</th>
-                  <th scope="col" className="px-3 py-2.5 text-right">Jumlah Pesanan</th>
-                  <th scope="col" className="px-3 py-2.5 text-right">Omzet</th>
-                </tr>
-              </thead>
-              <tbody>
-                {buckets.map((bucket) => (
-                  <tr
-                    key={`${bucket.hour}-${bucket.label}`}
-                    className="border-b border-[var(--color-border-divider)] last:border-b-0"
-                  >
-                    <td className="px-3 py-2.5 font-medium text-[var(--color-text-primary)] tabular-nums">
-                      {bucket.label}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-semibold text-[var(--color-text-primary)] tabular-nums">
-                      {bucket.count}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-[var(--color-text-primary)] tabular-nums">
-                      {formatRupiah(bucket.totalRp)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {dataTable}
           </div>
         </>
       )}
@@ -251,7 +279,7 @@ function renderShiftVariance(varianceRp: number) {
     return (
       <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-status-online-text)] tabular-nums">
         <CheckCircle size={18} weight="fill" aria-hidden="true" />
-        <span>Sesuai (Rp0)</span>
+        <span>Matches (Rp0)</span>
       </span>
     );
   }
@@ -259,14 +287,14 @@ function renderShiftVariance(varianceRp: number) {
     return (
       <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-destructive-text)] tabular-nums">
         <WarningCircle size={18} weight="fill" aria-hidden="true" />
-        <span>Kurang {formatRupiah(Math.abs(varianceRp))}</span>
+        <span>Short {formatRupiah(Math.abs(varianceRp))}</span>
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-warning-text)] tabular-nums">
       <WarningCircle size={18} weight="fill" aria-hidden="true" />
-      <span>Lebih {formatRupiah(varianceRp)}</span>
+      <span>Over {formatRupiah(varianceRp)}</span>
     </span>
   );
 }
@@ -291,10 +319,10 @@ export function DailyDecisionDashboardView({
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div>
           <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Ringkasan Harian
+            Daily summary
           </h1>
           <p className="mt-1 text-[0.875rem] text-[var(--color-text-secondary)]">
-            Keuangan hari ini, bahan baku menipis, status shift kasir, dan jam ramai pesanan.
+            Today's sales, low-stock ingredients, cashier shift status, and busy hours.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -302,15 +330,15 @@ export function DailyDecisionDashboardView({
             to="/admin/reports"
             className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
           >
-            <span>Lihat laporan lengkap</span>
+            <span>See full report</span>
             <ArrowRight size={18} weight="regular" aria-hidden="true" />
           </Link>
           <Link
             to="/pos"
-            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-accent-pay)] px-4 text-[0.875rem] font-bold text-[var(--color-on-accent-pay)] hover:bg-[var(--color-accent-pay-pressed)]"
+            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-nav-active)] px-4 text-[0.875rem] font-bold text-[var(--color-on-nav-active)] hover:bg-[#44403C] active:bg-[var(--color-text-primary)]"
           >
             <Storefront size={18} weight="regular" aria-hidden="true" />
-            <span>Buka layar kasir</span>
+            <span>Open cashier screen</span>
           </Link>
         </div>
       </header>
@@ -326,13 +354,13 @@ export function DailyDecisionDashboardView({
               id="heading-daily-finance"
               className="text-[1.125rem] font-bold text-[var(--color-text-primary)]"
             >
-              Keuangan Hari Ini
+              Today's finances
             </h2>
             {hasTransactions ? (
               <p className="text-[0.875rem] font-medium text-[var(--color-text-secondary)] tabular-nums">
-                {summary.orderCount} pesanan lunas
+                {countLabel(summary.orderCount, 'paid order')}
                 {(summary.refundCount ?? 0) > 0
-                  ? ` (${summary.refundCount} refund)`
+                  ? ` (${countLabel(summary.refundCount ?? 0, 'refund')})`
                   : ''}
               </p>
             ) : null}
@@ -347,29 +375,29 @@ export function DailyDecisionDashboardView({
                 className="text-[var(--color-text-secondary)]"
               />
               <p className="text-[0.9375rem] font-semibold text-[var(--color-text-primary)]">
-                Belum ada transaksi hari ini.
+                No transactions yet today.
               </p>
               <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                Buka shift di layar kasir untuk mulai mencatat penjualan, komisi ojol, dan laba kotor.
+                Open a shift on the cashier screen to start recording sales, delivery app commissions, and gross profit.
               </p>
               <Link
                 to="/pos"
                 className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
-                <span>Buka kasir</span>
+                <span>Open cashier</span>
                 <ArrowRight size={18} weight="regular" aria-hidden="true" />
               </Link>
             </div>
           ) : (
             <dl className="mt-4 space-y-2.5 text-[0.9375rem]">
               <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--color-text-secondary)]">Omzet Kotor</dt>
+                <dt className="text-[var(--color-text-secondary)]">Gross sales</dt>
                 <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                   {formatRupiah(summary.grossSalesRp)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--color-text-secondary)]">Diskon</dt>
+                <dt className="text-[var(--color-text-secondary)]">Discount</dt>
                 <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                   {summary.discountRp > 0 ? formatRupiah(-summary.discountRp) : 'Rp0'}
                 </dd>
@@ -377,7 +405,7 @@ export function DailyDecisionDashboardView({
               {refundedSubtotalDeduction > 0 ? (
                 <div className="flex items-center justify-between gap-4">
                   <dt className="text-[var(--color-text-secondary)]">
-                    Pengembalian Dana (subtotal)
+                    Refunds (subtotal)
                   </dt>
                   <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
                     {formatRupiah(-refundedSubtotalDeduction)}
@@ -385,7 +413,7 @@ export function DailyDecisionDashboardView({
                 </div>
               ) : null}
               <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--color-text-secondary)]">Estimasi Komisi Ojol</dt>
+                <dt className="text-[var(--color-text-secondary)]">Estimated delivery app commission</dt>
                 <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                   {summary.ojolCommissionRp > 0
                     ? formatRupiah(-summary.ojolCommissionRp)
@@ -393,26 +421,26 @@ export function DailyDecisionDashboardView({
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5">
-                <dt className="font-bold text-[var(--color-text-primary)]">Omzet Bersih</dt>
+                <dt className="font-bold text-[var(--color-text-primary)]">Net sales</dt>
                 <dd className="font-bold text-[var(--color-text-primary)] tabular-nums">
                   {formatRupiah(summary.netSalesRp)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--color-text-secondary)]">Biaya Layanan</dt>
+                <dt className="text-[var(--color-text-secondary)]">Service charge</dt>
                 <dd className="font-medium text-[var(--color-text-primary)] tabular-nums">
                   {formatRupiah(summary.serviceChargeRp)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--color-text-secondary)]">Pajak PB1</dt>
+                <dt className="text-[var(--color-text-secondary)]">PB1 tax</dt>
                 <dd className="font-medium text-[var(--color-text-primary)] tabular-nums">
                   {formatRupiah(summary.taxRp)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <dt className="text-[var(--color-text-secondary)]">
-                  Total HPP (snapshot transaksi)
+                  Total COGS (at time of sale)
                 </dt>
                 <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                   {formatRupiah(summary.totalCogsRp)}
@@ -421,10 +449,10 @@ export function DailyDecisionDashboardView({
               <div className="flex flex-wrap items-baseline justify-between gap-4 border-t border-dashed border-[var(--color-border-control)] pt-3">
                 <dt>
                   <span className="block text-[1rem] font-extrabold text-[var(--color-text-primary)]">
-                    Laba Kotor
+                    Gross profit
                   </span>
                   <span className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)] tabular-nums">
-                    Margin kotor {formatPct(summary.grossMarginPct)}
+                    Gross margin {formatPct(summary.grossMarginPct)}
                   </span>
                 </dt>
                 <dd className="text-[1.375rem] font-extrabold text-[var(--color-text-primary)] tabular-nums">
@@ -434,7 +462,7 @@ export function DailyDecisionDashboardView({
               {showRefundCashNote ? (
                 <div className="flex items-center justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5 text-[0.8125rem]">
                   <dt className="text-[var(--color-text-secondary)]">
-                    Total kas refund (termasuk layanan &amp; PB1)
+                    Total cash refunded (incl. service &amp; PB1)
                   </dt>
                   <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
                     {formatRupiah(totalCashRefunds)}
@@ -454,49 +482,49 @@ export function DailyDecisionDashboardView({
             id="heading-daily-shift"
             className="text-[1.125rem] font-bold text-[var(--color-text-primary)]"
           >
-            Status Shift Kasir
+            Cashier shift status
           </h2>
 
           {!latestShift ? (
             <div className="mt-4 space-y-3">
               <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                Belum ada shift kasir tercatat. Buka shift di layar kasir sebelum menerima pembayaran tunai.
+                No cashier shifts recorded yet. Open a shift on the cashier screen before taking cash payments.
               </p>
               <Link
                 to="/admin/reports"
                 className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
-                <span>Riwayat shift</span>
+                <span>Shift history</span>
               </Link>
             </div>
           ) : latestShift.status === 'OPEN' ? (
             <div className="mt-4 space-y-4">
               <div className="inline-flex items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-status-online-bg)] px-3 py-1.5 text-[0.8125rem] font-bold text-[var(--color-status-online-text)]">
                 <Clock size={16} weight="fill" aria-hidden="true" />
-                <span>Shift Aktif</span>
+                <span>Open shift</span>
               </div>
               <dl className="space-y-2.5 text-[0.875rem]">
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-[var(--color-text-secondary)]">Dibuka oleh</dt>
+                  <dt className="text-[var(--color-text-secondary)]">Opened by</dt>
                   <dd className="font-semibold text-[var(--color-text-primary)]">
-                    {latestShift.openedByName ?? 'Kasir'}
+                    {latestShift.openedByName ?? 'Cashier'}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-[var(--color-text-secondary)]">Waktu buka</dt>
+                  <dt className="text-[var(--color-text-secondary)]">Opened at</dt>
                   <dd className="font-medium text-[var(--color-text-primary)] tabular-nums">
                     {formatDateTimeWib(latestShift.openedAt)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-[var(--color-text-secondary)]">Modal awal</dt>
+                  <dt className="text-[var(--color-text-secondary)]">Opening cash</dt>
                   <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                     {formatRupiah(latestShift.openingCashRp)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3 border-t border-[var(--color-border-divider)] pt-2.5">
                   <dt className="font-bold text-[var(--color-text-primary)]">
-                    Ekspektasi kas laci
+                    Expected cash in drawer
                   </dt>
                   <dd className="text-[1.0625rem] font-extrabold text-[var(--color-text-primary)] tabular-nums">
                     {formatRupiah(latestShift.expectedCashRp)}
@@ -507,50 +535,50 @@ export function DailyDecisionDashboardView({
                 to="/admin/reports"
                 className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
-                <span>Lihat riwayat shift</span>
+                <span>See shift history</span>
               </Link>
             </div>
           ) : (
             <div className="mt-4 space-y-4">
               <div className="inline-flex items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-3 py-1.5 text-[0.8125rem] font-bold text-[var(--color-text-primary)]">
                 <CheckCircle size={16} weight="fill" aria-hidden="true" />
-                <span>Shift Terakhir Ditutup</span>
+                <span>Last closed shift</span>
               </div>
               <dl className="space-y-2.5 text-[0.875rem]">
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-[var(--color-text-secondary)]">Ditutup oleh</dt>
+                  <dt className="text-[var(--color-text-secondary)]">Closed by</dt>
                   <dd className="font-semibold text-[var(--color-text-primary)]">
-                    {latestShift.closedByName ?? latestShift.openedByName ?? 'Kasir'}
+                    {latestShift.closedByName ?? latestShift.openedByName ?? 'Cashier'}
                   </dd>
                 </div>
                 {latestShift.closedAt ? (
                   <div className="flex items-center justify-between gap-3">
-                    <dt className="text-[var(--color-text-secondary)]">Waktu tutup</dt>
+                    <dt className="text-[var(--color-text-secondary)]">Closed at</dt>
                     <dd className="font-medium text-[var(--color-text-primary)] tabular-nums">
                       {formatDateTimeWib(latestShift.closedAt)}
                     </dd>
                   </div>
                 ) : null}
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-[var(--color-text-secondary)]">Ekspektasi kas</dt>
+                  <dt className="text-[var(--color-text-secondary)]">Expected cash</dt>
                   <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                     {formatRupiah(latestShift.expectedCashRp)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-[var(--color-text-secondary)]">Kas fisik</dt>
+                  <dt className="text-[var(--color-text-secondary)]">Counted cash</dt>
                   <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                     {formatRupiah(latestShift.actualCashRp ?? 0)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3 border-t border-[var(--color-border-divider)] pt-2.5">
-                  <dt className="font-bold text-[var(--color-text-primary)]">Selisih</dt>
+                  <dt className="font-bold text-[var(--color-text-primary)]">Difference</dt>
                   <dd>{renderShiftVariance(latestShift.varianceRp ?? 0)}</dd>
                 </div>
                 {latestShift.notes ? (
                   <div className="pt-1">
                     <dt className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                      Catatan penutup
+                      Closing note
                     </dt>
                     <dd className="mt-0.5 text-[0.875rem] text-[var(--color-text-primary)]">
                       {latestShift.notes}
@@ -562,7 +590,7 @@ export function DailyDecisionDashboardView({
                 to="/admin/reports"
                 className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
-                <span>Lihat riwayat shift</span>
+                <span>See shift history</span>
               </Link>
             </div>
           )}
@@ -580,16 +608,16 @@ export function DailyDecisionDashboardView({
               id="heading-low-stock"
               className="text-[1.125rem] font-bold text-[var(--color-text-primary)]"
             >
-              Bahan Menipis Perlu Dibeli Hari Ini
+              Low-stock ingredients to buy today
             </h2>
             <p className="mt-0.5 text-[0.875rem] text-[var(--color-text-secondary)]">
-              Daftar bahan baku dan sub-resep dengan stok di bawah atau sama dengan batas minimum.
+              Ingredients and sub-recipes at or below their minimum stock.
             </p>
           </div>
           {lowStockItems.length > 0 ? (
             <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-warning-bg)] px-3 py-1.5 text-[0.8125rem] font-bold text-[var(--color-warning-text)] tabular-nums">
               <WarningCircle size={16} weight="fill" aria-hidden="true" />
-              <span>{lowStockItems.length} bahan menipis</span>
+              <span>{countLabel(lowStockItems.length, 'low-stock item')}</span>
             </span>
           ) : null}
         </div>
@@ -604,14 +632,14 @@ export function DailyDecisionDashboardView({
                 className="shrink-0 text-[var(--color-accent-pay)]"
               />
               <span>
-                Semua stok bahan baku berada di atas batas minimum. Tidak ada belanja mendesak hari ini.
+                Every ingredient is above its minimum stock. Nothing urgent to buy today.
               </span>
             </div>
             <Link
               to="/admin/inventory"
               className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
             >
-              Kelola stok
+              Manage stock
             </Link>
           </div>
         ) : (
@@ -619,10 +647,10 @@ export function DailyDecisionDashboardView({
             <table className="w-full min-w-[540px] border-collapse text-left text-[0.875rem]">
               <thead>
                 <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                  <th scope="col" className="px-3 py-2.5">Bahan</th>
-                  <th scope="col" className="px-3 py-2.5 text-right">Kekurangan</th>
-                  <th scope="col" className="px-3 py-2.5 text-right">Stok Saat Ini / Min</th>
-                  <th scope="col" className="px-3 py-2.5 text-right">Aksi</th>
+                  <th scope="col" className="px-3 py-2.5">Ingredient</th>
+                  <th scope="col" className="px-3 py-2.5 text-right">Shortfall</th>
+                  <th scope="col" className="px-3 py-2.5 text-right">Current stock / min</th>
+                  <th scope="col" className="px-3 py-2.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -648,7 +676,7 @@ export function DailyDecisionDashboardView({
                         to={`/admin/inventory?tab=stock-in&ingredientId=${encodeURIComponent(item.id)}`}
                         className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                       >
-                        Stok Masuk
+                        Stock in
                       </Link>
                     </td>
                   </tr>
@@ -661,7 +689,7 @@ export function DailyDecisionDashboardView({
 
       {/* Blok 4: Grafik Jam Ramai */}
       <HourlyOrdersChart
-        title="Jam ramai pesanan hari ini (per jam)"
+        title="Orders by hour today"
         buckets={summary.hourlyOrderCounts}
       />
     </div>
@@ -677,7 +705,7 @@ export function DailyDecisionDashboard() {
   const reqSeqRef = useRef(0);
 
   useEffect(() => {
-    document.title = 'Ringkasan Harian | POS01';
+    document.title = 'Daily summary | POS01';
   }, []);
 
   const loadDashboard = useCallback(async () => {
@@ -710,7 +738,7 @@ export function DailyDecisionDashboard() {
     } catch (err) {
       if (seq !== reqSeqRef.current) return;
       setError(
-        getErrorMessage(err, 'Terjadi gangguan saat memuat data ringkasan harian.'),
+        getErrorMessage(err, 'Something went wrong while loading the daily summary.'),
       );
     } finally {
       if (seq === reqSeqRef.current) {
@@ -728,10 +756,10 @@ export function DailyDecisionDashboard() {
       <div className="space-y-6">
         <header className="border-b border-[var(--color-border-divider)] pb-4">
           <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Ringkasan Harian
+            Daily summary
           </h1>
         </header>
-        <StateView status="loading" title="Memuat ringkasan harian..." />
+        <StateView status="loading" title="Loading the daily summary..." />
       </div>
     );
   }
@@ -741,14 +769,14 @@ export function DailyDecisionDashboard() {
       <div className="space-y-6">
         <header className="border-b border-[var(--color-border-divider)] pb-4">
           <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Ringkasan Harian
+            Daily summary
           </h1>
         </header>
         <StateView
           status="error"
-          title="Ringkasan harian gagal dimuat."
-          description={error || 'Data ringkasan belum tersedia.'}
-          actionLabel="Coba lagi"
+          title="Couldn't load the daily summary."
+          description={error || "Summary data isn't available yet."}
+          actionLabel="Try again"
           onAction={() => void loadDashboard()}
         />
       </div>
@@ -760,7 +788,7 @@ export function DailyDecisionDashboard() {
       <div className="flex justify-end">
         <Button variant="secondary" onClick={() => void loadDashboard()}>
           <ArrowsClockwise size={18} weight="regular" aria-hidden="true" />
-          <span>Muat ulang</span>
+          <span>Reload</span>
         </Button>
       </div>
       <DailyDecisionDashboardView

@@ -119,7 +119,7 @@ export function CatalogPanel({
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex min-w-[200px] flex-1 items-center">
           <label htmlFor="pos-search" className="sr-only">
-            Cari menu atau pindai barcode
+            Search menu or scan a barcode
           </label>
           <MagnifyingGlass
             size={20}
@@ -132,7 +132,7 @@ export function CatalogPanel({
             type="search"
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Cari menu atau pindai barcode..."
+            placeholder="Search menu or scan a barcode..."
             autoComplete="off"
             className={`min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] pl-11 ${
               searchQuery.length > 0 ? 'pr-12' : 'pr-3.5'
@@ -141,7 +141,7 @@ export function CatalogPanel({
           {searchQuery.length > 0 ? (
             <button
               type="button"
-              aria-label="Hapus pencarian"
+              aria-label="Clear search"
               onClick={() => onSearchChange('')}
               className="pressable absolute right-0 inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
             >
@@ -156,7 +156,7 @@ export function CatalogPanel({
           className="shrink-0 whitespace-nowrap"
         >
           <Plus size={18} weight="bold" aria-hidden="true" />
-          <span>Item custom</span>
+          <span>Custom item</span>
         </Button>
 
         <button
@@ -164,10 +164,10 @@ export function CatalogPanel({
           aria-pressed={compactGrid}
           aria-label={
             compactGrid
-              ? 'Beralih ke grid foto 4 kolom'
-              : 'Beralih ke grid ringkas 5 kolom'
+              ? 'Switch to the 4-column photo grid'
+              : 'Switch to the 5-column compact grid'
           }
-          title={compactGrid ? 'Grid foto 4 kolom' : 'Grid ringkas 5 kolom'}
+          title={compactGrid ? '4-column photo grid' : '5-column compact grid'}
           onClick={onToggleCompactGrid}
           className={`pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] ${
             compactGrid
@@ -187,7 +187,7 @@ export function CatalogPanel({
       <div className="relative">
         <div
           role="tablist"
-          aria-label="Kategori menu"
+          aria-label="Menu categories"
           className="flex items-center gap-2 overflow-x-auto pb-1 pr-6"
         >
           <button
@@ -201,7 +201,7 @@ export function CatalogPanel({
                 : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
             }`}
           >
-            Semua
+            All
           </button>
           {categories.map((category) => {
             const isSelected = selectedCategoryId === category.id;
@@ -234,7 +234,7 @@ export function CatalogPanel({
         {loading ? (
           <div role="status" aria-live="polite" className="space-y-3">
             <p className="text-[0.875rem] font-medium text-[var(--color-text-secondary)]">
-              Memuat daftar menu...
+              Loading menu...
             </p>
             <div className={gridClasses} aria-hidden="true">
               {Array.from({ length: 8 }).map((_, idx) => (
@@ -254,27 +254,27 @@ export function CatalogPanel({
         ) : error ? (
           <StateView
             status="error"
-            title="Daftar menu gagal dimuat dari server."
+            title="Couldn't load the menu from the server."
             description={error}
-            actionLabel="Coba lagi"
+            actionLabel="Try again"
             onAction={onRetry}
           />
         ) : totalActiveProductCount === 0 ? (
           <StateView
             status="empty"
-            title="Belum ada menu aktif. Tambah menu di Admin untuk mulai bertransaksi."
-            actionLabel={isOwner ? 'Buka Admin' : undefined}
+            title="No active menus yet. Add menus in Admin to start selling."
+            actionLabel={isOwner ? 'Open Admin' : undefined}
             onAction={isOwner ? onOpenAdmin : undefined}
           />
         ) : products.length === 0 && hasSearchOrFilter ? (
           <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-6 py-8 text-center">
             <p className="text-[1rem] font-semibold text-[var(--color-text-primary)]">
               {trimmedQuery.length > 0
-                ? `Menu "${trimmedQuery}" tidak ditemukan.`
-                : 'Belum ada menu pada kategori ini.'}
+                ? `No menu matches "${trimmedQuery}".`
+                : 'No menus in this category yet.'}
             </p>
             <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-              Coba kata kunci lain, reset filter, atau tambahkan sebagai item custom.
+              Try another keyword, reset the filter, or add it as a custom item.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               <Button
@@ -284,11 +284,11 @@ export function CatalogPanel({
                   onSelectCategory(null);
                 }}
               >
-                Reset pencarian
+                Reset search
               </Button>
               <Button variant="secondary" onClick={onOpenCustomItem}>
                 <Plus size={18} weight="bold" aria-hidden="true" />
-                <span>Item custom</span>
+                <span>Custom item</span>
               </Button>
             </div>
           </div>
@@ -324,7 +324,7 @@ export function CatalogPanel({
                         </span>
                         {isInCart ? (
                           <span
-                            aria-label={`${inCartQty} di keranjang`}
+                            aria-label={`${inCartQty} in cart`}
                             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-pay)] text-[0.8125rem] font-bold tabular-nums text-[var(--color-on-accent-pay)]"
                           >
                             {inCartQty}
@@ -337,11 +337,11 @@ export function CatalogPanel({
                         </span>
                         {!product.isAvailable ? (
                           <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[#FFFFFF]">
-                            Habis
+                            Sold out
                           </span>
                         ) : product.productType === 'COMBO' ? (
                           <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
-                            Paket
+                            Combo
                           </span>
                         ) : null}
                       </div>
@@ -367,7 +367,7 @@ export function CatalogPanel({
 
                         {isInCart ? (
                           <span
-                            aria-label={`${inCartQty} di keranjang`}
+                            aria-label={`${inCartQty} in cart`}
                             className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-accent-pay)] text-[0.8125rem] font-bold tabular-nums text-[var(--color-on-accent-pay)]"
                           >
                             {inCartQty}
@@ -377,7 +377,7 @@ export function CatalogPanel({
                         {!product.isAvailable ? (
                           <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-scrim-solid)]">
                             <span className="text-[0.9375rem] font-bold text-[#FFFFFF]">
-                              Habis
+                              Sold out
                             </span>
                           </div>
                         ) : null}
@@ -390,7 +390,7 @@ export function CatalogPanel({
                           </span>
                           {product.productType === 'COMBO' ? (
                             <span className="shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
-                              Paket
+                              Combo
                             </span>
                           ) : null}
                         </div>

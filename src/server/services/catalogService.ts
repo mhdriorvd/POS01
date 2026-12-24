@@ -539,7 +539,7 @@ const DEFAULT_CHANNEL_LABELS: Record<DeliveryChannelCode, string> = {
   GOFOOD: 'GoFood',
   GRABFOOD: 'GrabFood',
   SHOPEEFOOD: 'ShopeeFood',
-  CAFE_COURIER: 'Kurir Kafe',
+  CAFE_COURIER: 'Cafe courier',
 };
 
 const VALID_CHANNEL_CODES = new Set<DeliveryChannelCode>([
@@ -584,7 +584,7 @@ function normalizeOptionalUrl(
       throw new CatalogError(
         400,
         'INVALID_URL',
-        `URL ${fieldLabel} tidak valid.`,
+        `Invalid ${fieldLabel} URL.`,
       );
     }
     return trimmed;
@@ -597,7 +597,7 @@ function normalizeOptionalUrl(
       throw new CatalogError(
         400,
         'INVALID_URL',
-        `URL ${fieldLabel} tidak valid atau ukuran gambar terlalu besar.`,
+        `Invalid ${fieldLabel} URL or the image is too large.`,
       );
     }
     return trimmed;
@@ -608,7 +608,7 @@ function normalizeOptionalUrl(
       throw new CatalogError(
         400,
         'INVALID_URL',
-        `URL ${fieldLabel} tidak valid.`,
+        `Invalid ${fieldLabel} URL.`,
       );
     }
     return trimmed;
@@ -619,7 +619,7 @@ function normalizeOptionalUrl(
     throw new CatalogError(
       400,
       'INVALID_URL',
-      `URL ${fieldLabel} tidak valid.`,
+      `Invalid ${fieldLabel} URL.`,
     );
   }
 }
@@ -630,7 +630,7 @@ function normalizeTableCode(rawCode: string): string {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Kode meja hanya boleh berisi huruf kecil, angka, tanda hubung, atau garis bawah.',
+      'Table codes can only contain lowercase letters, numbers, hyphens, or underscores.',
     );
   }
   return normalized;
@@ -642,7 +642,7 @@ function normalizeCouponCode(rawCode: string): string {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Kode kupon wajib diisi (maksimal 40 karakter).',
+      'Enter a coupon code (at most 40 characters).',
     );
   }
   return normalized;
@@ -658,8 +658,8 @@ function assertIntegerRp(
       400,
       'VALIDATION_ERROR',
       allowNegative
-        ? `${label} harus berupa bilangan bulat Rupiah.`
-        : `${label} harus berupa bilangan bulat Rupiah minimal 0.`,
+        ? `${label} must be a whole Rupiah amount.`
+        : `${label} must be a whole Rupiah amount of 0 or more.`,
     );
   }
   return value;
@@ -670,7 +670,7 @@ function assertPct(value: number, label: string, maxPct = 100): number {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      `${label} harus antara 0 sampai ${maxPct}.`,
+      `${label} must be between 0 and ${maxPct}.`,
     );
   }
   return value;
@@ -800,7 +800,7 @@ function requireCategoryRow(
     throw new CatalogError(
       404,
       'CATEGORY_NOT_FOUND',
-      'Kategori tidak ditemukan.',
+      'Category not found.',
     );
   }
   return row;
@@ -815,7 +815,7 @@ function requireProductRow(
     .prepare('SELECT * FROM products WHERE id = ? AND outlet_id = ?')
     .get(productId, outletId) as ProductRow | undefined;
   if (!row) {
-    throw new CatalogError(404, 'PRODUCT_NOT_FOUND', 'Produk tidak ditemukan.');
+    throw new CatalogError(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
   }
   return row;
 }
@@ -832,7 +832,7 @@ function requireIngredientExists(
     throw new CatalogError(
       404,
       'INGREDIENT_NOT_FOUND',
-      'Bahan tidak ditemukan.',
+      'Ingredient not found.',
     );
   }
 }
@@ -846,7 +846,7 @@ function requireTableRow(
     .prepare('SELECT * FROM tables WHERE id = ? AND outlet_id = ?')
     .get(tableId, outletId) as TableRow | undefined;
   if (!row) {
-    throw new CatalogError(404, 'TABLE_NOT_FOUND', 'Meja tidak ditemukan.');
+    throw new CatalogError(404, 'TABLE_NOT_FOUND', 'Table not found.');
   }
   return row;
 }
@@ -860,7 +860,7 @@ function requireCouponRow(
     .prepare('SELECT * FROM coupons WHERE id = ? AND outlet_id = ?')
     .get(couponId, outletId) as CouponRow | undefined;
   if (!row) {
-    throw new CatalogError(404, 'COUPON_NOT_FOUND', 'Kupon tidak ditemukan.');
+    throw new CatalogError(404, 'COUPON_NOT_FOUND', 'Coupon not found.');
   }
   return row;
 }
@@ -870,7 +870,7 @@ function requireOutletRow(db: DatabaseSync, outletId: string): OutletRow {
     .prepare('SELECT * FROM outlets WHERE id = ?')
     .get(outletId) as OutletRow | undefined;
   if (!row) {
-    throw new CatalogError(404, 'OUTLET_NOT_FOUND', 'Outlet tidak ditemukan.');
+    throw new CatalogError(404, 'OUTLET_NOT_FOUND', 'Outlet not found.');
   }
   return row;
 }
@@ -916,21 +916,21 @@ function saveProductBaseRecipe(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Bahan resep dasar wajib dipilih.',
+        'Choose a base recipe ingredient.',
       );
     }
     if (!Number.isFinite(line.qty) || line.qty <= 0) {
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Takaran bahan resep harus lebih besar dari 0.',
+        'Recipe ingredient amounts must be greater than 0.',
       );
     }
     if (seen.has(ingredientId)) {
       throw new CatalogError(
         400,
         'DUPLICATE_RECIPE_INGREDIENT',
-        'Bahan resep dasar tidak boleh duplikat.',
+        "Base recipe ingredients can't repeat.",
       );
     }
     seen.add(ingredientId);
@@ -970,19 +970,19 @@ function saveProductChannelPrices(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Kode channel pengiriman tidak valid.',
+        'Invalid delivery channel code.',
       );
     }
     if (seen.has(item.channelCode)) {
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Channel harga tidak boleh duplikat.',
+        "Price channels can't repeat.",
       );
     }
     seen.add(item.channelCode);
     if (item.overridePriceRp !== null) {
-      assertIntegerRp(item.overridePriceRp, 'Harga khusus channel');
+      assertIntegerRp(item.overridePriceRp, 'Channel price');
     }
   }
 
@@ -1039,7 +1039,7 @@ function normalizeAndValidateVariantRule(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Aturan ADD wajib memilih bahan yang ditambahkan.',
+        'ADD rules need an ingredient to add.',
       );
     }
     requireIngredientExists(db, outletId, addIngredientId);
@@ -1047,7 +1047,7 @@ function normalizeAndValidateVariantRule(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Aturan ADD wajib memiliki takaran lebih besar dari 0.',
+        'ADD rules need an amount greater than 0.',
       );
     }
     return {
@@ -1064,7 +1064,7 @@ function normalizeAndValidateVariantRule(
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      `Aturan ${rule.ruleType} wajib menentukan tag peran atau bahan target.`,
+      `${rule.ruleType} rules need a role tag or a target ingredient.`,
     );
   }
   if (targetIngredientId) {
@@ -1090,7 +1090,7 @@ function normalizeAndValidateVariantRule(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Aturan REPLACE wajib memilih bahan pengganti.',
+        'REPLACE rules need a replacement ingredient.',
       );
     }
     requireIngredientExists(db, outletId, replacementIngredientId);
@@ -1113,7 +1113,7 @@ function normalizeAndValidateVariantRule(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Aturan SCALE wajib memiliki faktor pengali lebih besar dari 0.',
+        'SCALE rules need a scale factor greater than 0.',
       );
     }
     return {
@@ -1129,7 +1129,7 @@ function normalizeAndValidateVariantRule(
   throw new CatalogError(
     400,
     'VALIDATION_ERROR',
-    'Jenis aturan resep varian tidak valid.',
+    'Invalid variant recipe rule type.',
   );
 }
 
@@ -1202,7 +1202,7 @@ function saveProductVariantGroups(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Nama grup varian wajib diisi.',
+        'Enter a variant group name.',
       );
     }
 
@@ -1213,14 +1213,14 @@ function saveProductVariantGroups(
         throw new CatalogError(
           404,
           'VARIANT_GROUP_NOT_FOUND',
-          'Grup varian tidak ditemukan pada produk ini.',
+          'Variant group not found on this product.',
         );
       }
       if (seenGroupIds.has(requestedId)) {
         throw new CatalogError(
           400,
           'VALIDATION_ERROR',
-          'ID grup varian tidak boleh duplikat.',
+          "Variant group IDs can't repeat.",
         );
       }
       seenGroupIds.add(requestedId);
@@ -1255,12 +1255,12 @@ function saveProductVariantGroups(
         throw new CatalogError(
           400,
           'VALIDATION_ERROR',
-          'Nama opsi varian wajib diisi.',
+          'Enter a variant option name.',
         );
       }
       const priceDeltaRp = assertIntegerRp(
         variant.priceDeltaRp ?? 0,
-        'Selisih harga varian',
+        'Variant price difference',
         true,
       );
 
@@ -1271,14 +1271,14 @@ function saveProductVariantGroups(
           throw new CatalogError(
             404,
             'VARIANT_NOT_FOUND',
-            'Opsi varian tidak ditemukan pada grup ini.',
+            'Variant option not found in this group.',
           );
         }
         if (seenVariantIds.has(requestedVariantId)) {
           throw new CatalogError(
             400,
             'VALIDATION_ERROR',
-            'ID opsi varian tidak boleh duplikat.',
+            "Variant option IDs can't repeat.",
           );
         }
         seenVariantIds.add(requestedVariantId);
@@ -1358,28 +1358,28 @@ function saveProductComboItems(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Komponen produk paket wajib dipilih.',
+        'Choose a combo component product.',
       );
     }
     if (componentId === comboProductId) {
       throw new CatalogError(
         400,
         'INVALID_COMBO_CYCLE',
-        'Menu paket tidak boleh berisi dirinya sendiri.',
+        "A combo can't contain itself.",
       );
     }
     if (!Number.isSafeInteger(item.qty) || item.qty <= 0) {
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Jumlah komponen paket harus berupa bilangan bulat lebih besar dari 0.',
+        'Combo component quantity must be a whole number greater than 0.',
       );
     }
     if (seen.has(componentId)) {
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Komponen paket tidak boleh duplikat.',
+        "Combo components can't repeat.",
       );
     }
     seen.add(componentId);
@@ -1408,7 +1408,7 @@ function saveProductComboItems(
     throw new CatalogError(
       400,
       'INVALID_COMBO_CYCLE',
-      'Komponen paket membentuk siklus yang tidak valid.',
+      'The combo components form an invalid cycle.',
     );
   }
 
@@ -1740,7 +1740,7 @@ function getHydratedProductById(
   });
   const found = products.find((p) => p.id === productId);
   if (!found) {
-    throw new CatalogError(404, 'PRODUCT_NOT_FOUND', 'Produk tidak ditemukan.');
+    throw new CatalogError(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
   }
   return found;
 }
@@ -1779,7 +1779,7 @@ export function createCategory(
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Nama kategori wajib diisi.',
+      'Enter a category name.',
     );
   }
   const sortOrder = input.sortOrder ?? 0;
@@ -1787,7 +1787,7 @@ export function createCategory(
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Urutan kategori harus berupa bilangan bulat.',
+      'Category order must be a whole number.',
     );
   }
   const isActive = input.isActive === false ? 0 : 1;
@@ -1803,7 +1803,7 @@ export function createCategory(
       throw new CatalogError(
         409,
         'DUPLICATE_CATEGORY',
-        'Nama kategori sudah digunakan.',
+        'That category name is already used.',
       );
     }
     throw err;
@@ -1828,7 +1828,7 @@ export function updateCategory(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Nama kategori wajib diisi.',
+        'Enter a category name.',
       );
     }
     updates.push('name = ?');
@@ -1839,7 +1839,7 @@ export function updateCategory(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Urutan kategori harus berupa bilangan bulat.',
+        'Category order must be a whole number.',
       );
     }
     updates.push('sort_order = ?');
@@ -1851,7 +1851,7 @@ export function updateCategory(
   }
 
   if (updates.length === 0) {
-    throw new CatalogError(400, 'EMPTY_UPDATE', 'Tidak ada data yang diubah.');
+    throw new CatalogError(400, 'EMPTY_UPDATE', 'Nothing was changed.');
   }
 
   params.push(categoryId, outletId);
@@ -1864,7 +1864,7 @@ export function updateCategory(
       throw new CatalogError(
         409,
         'DUPLICATE_CATEGORY',
-        'Nama kategori sudah digunakan.',
+        'That category name is already used.',
       );
     }
     throw err;
@@ -1889,7 +1889,7 @@ export function deleteCategory(
       throw new CatalogError(
         409,
         'CATEGORY_IN_USE',
-        'Kategori masih digunakan oleh produk. Pindahkan atau hapus produk terlebih dahulu.',
+        'The category is still used by products. Move or delete those products first.',
       );
     }
     db.prepare('DELETE FROM categories WHERE id = ? AND outlet_id = ?').run(
@@ -1911,20 +1911,20 @@ export function createProduct(
 ): CatalogProductRecord {
   const name = input.name.trim();
   if (!name) {
-    throw new CatalogError(400, 'VALIDATION_ERROR', 'Nama produk wajib diisi.');
+    throw new CatalogError(400, 'VALIDATION_ERROR', 'Enter a product name.');
   }
-  const priceRp = assertIntegerRp(input.priceRp, 'Harga produk');
+  const priceRp = assertIntegerRp(input.priceRp, 'Product price');
   const sortOrder = input.sortOrder ?? 0;
   if (!Number.isSafeInteger(sortOrder)) {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Urutan produk harus berupa bilangan bulat.',
+      'Product order must be a whole number.',
     );
   }
   const description = (input.description ?? '').trim();
   const barcode = input.barcode?.trim() ? input.barcode.trim() : null;
-  const imageUrl = normalizeOptionalUrl(input.imageUrl, 'foto produk');
+  const imageUrl = normalizeOptionalUrl(input.imageUrl, 'product photo');
   const categoryId = input.categoryId?.trim() ? input.categoryId.trim() : null;
   const hasExplicitSku = input.sku !== undefined && input.sku.trim().length > 0;
   const requestedSku = hasExplicitSku ? input.sku!.trim() : null;
@@ -1933,21 +1933,21 @@ export function createProduct(
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Menu paket (combo) menggunakan komponen produk, bukan resep bahan langsung.',
+      'A combo uses product components, not a direct ingredient recipe.',
     );
   }
   if (input.productType === 'COMBO' && input.variantGroups?.length) {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Menu paket tidak boleh memiliki grup varian langsung; atur varian pada produk komponennya.',
+      "A combo can't have its own variant groups; set variants on its component products.",
     );
   }
   if (input.productType === 'REGULAR' && input.comboItems?.length) {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Produk reguler tidak dapat memiliki komponen paket.',
+      "A regular product can't have combo components.",
     );
   }
 
@@ -1991,7 +1991,7 @@ export function createProduct(
             throw new CatalogError(
               409,
               'DUPLICATE_SKU',
-              'SKU produk sudah digunakan.',
+              'That product SKU is already used.',
             );
           }
           continue;
@@ -2004,7 +2004,7 @@ export function createProduct(
       throw new CatalogError(
         409,
         'DUPLICATE_SKU',
-        'Gagal membuat SKU produk unik. Silakan coba lagi.',
+        "Couldn't generate a unique product SKU. Please try again.",
       );
     }
 
@@ -2040,21 +2040,21 @@ export function updateProduct(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Menu paket (combo) menggunakan komponen produk, bukan resep bahan langsung.',
+        'A combo uses product components, not a direct ingredient recipe.',
       );
     }
     if (nextType === 'COMBO' && input.variantGroups?.length) {
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Menu paket tidak boleh memiliki grup varian langsung; atur varian pada produk komponennya.',
+        "A combo can't have its own variant groups; set variants on its component products.",
       );
     }
     if (nextType === 'REGULAR' && input.comboItems?.length) {
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Produk reguler tidak dapat memiliki komponen paket.',
+        "A regular product can't have combo components.",
       );
     }
 
@@ -2075,7 +2075,7 @@ export function updateProduct(
         throw new CatalogError(
           400,
           'VALIDATION_ERROR',
-          'SKU produk wajib diisi.',
+          'Enter a product SKU.',
         );
       }
       updates.push('sku = ?');
@@ -2091,7 +2091,7 @@ export function updateProduct(
         throw new CatalogError(
           400,
           'VALIDATION_ERROR',
-          'Nama produk wajib diisi.',
+          'Enter a product name.',
         );
       }
       updates.push('name = ?');
@@ -2103,7 +2103,7 @@ export function updateProduct(
     }
     if (input.imageUrl !== undefined) {
       updates.push('image_url = ?');
-      params.push(normalizeOptionalUrl(input.imageUrl, 'foto produk'));
+      params.push(normalizeOptionalUrl(input.imageUrl, 'product photo'));
     }
     if (input.productType !== undefined) {
       updates.push('product_type = ?');
@@ -2115,7 +2115,7 @@ export function updateProduct(
     }
     if (input.priceRp !== undefined) {
       updates.push('base_price = ?');
-      params.push(assertIntegerRp(input.priceRp, 'Harga produk'));
+      params.push(assertIntegerRp(input.priceRp, 'Product price'));
     }
     if (input.isActive !== undefined) {
       updates.push('is_active = ?');
@@ -2126,7 +2126,7 @@ export function updateProduct(
         throw new CatalogError(
           400,
           'VALIDATION_ERROR',
-          'Urutan produk harus berupa bilangan bulat.',
+          'Product order must be a whole number.',
         );
       }
       updates.push('sort_order = ?');
@@ -2140,7 +2140,7 @@ export function updateProduct(
       input.comboItems !== undefined;
 
     if (updates.length === 0 && !hasRelationUpdate) {
-      throw new CatalogError(400, 'EMPTY_UPDATE', 'Tidak ada data yang diubah.');
+      throw new CatalogError(400, 'EMPTY_UPDATE', 'Nothing was changed.');
     }
 
     if (updates.length > 0) {
@@ -2155,7 +2155,7 @@ export function updateProduct(
           throw new CatalogError(
             409,
             'DUPLICATE_SKU',
-            'SKU produk sudah digunakan.',
+            'That product SKU is already used.',
           );
         }
         throw err;
@@ -2277,18 +2277,18 @@ export function createTable(
   outletId: string,
   input: CreateTableInput,
 ): TableRecord {
-  const area = (input.area ?? 'Utama').trim() || 'Utama';
+  const area = (input.area ?? 'Main').trim() || 'Main';
   const code = normalizeTableCode(input.code);
   const label = input.label.trim();
   if (!label) {
-    throw new CatalogError(400, 'VALIDATION_ERROR', 'Label meja wajib diisi.');
+    throw new CatalogError(400, 'VALIDATION_ERROR', 'Enter a table label.');
   }
   const capacity = input.capacity ?? 2;
   if (!Number.isSafeInteger(capacity) || capacity <= 0) {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Kapasitas meja harus berupa bilangan bulat lebih besar dari 0.',
+      'Table capacity must be a whole number greater than 0.',
     );
   }
   const id = randomUUID();
@@ -2313,7 +2313,7 @@ export function createTable(
       throw new CatalogError(
         409,
         'DUPLICATE_TABLE_CODE',
-        'Kode meja sudah digunakan.',
+        'That table code is already used.',
       );
     }
     throw err;
@@ -2335,7 +2335,7 @@ export function updateTable(
   if (input.area !== undefined) {
     const area = input.area.trim();
     if (!area) {
-      throw new CatalogError(400, 'VALIDATION_ERROR', 'Area meja wajib diisi.');
+      throw new CatalogError(400, 'VALIDATION_ERROR', 'Enter a table area.');
     }
     updates.push('area = ?');
     params.push(area);
@@ -2350,7 +2350,7 @@ export function updateTable(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Label meja wajib diisi.',
+        'Enter a table label.',
       );
     }
     updates.push('label = ?');
@@ -2361,7 +2361,7 @@ export function updateTable(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Kapasitas meja harus berupa bilangan bulat lebih besar dari 0.',
+        'Table capacity must be a whole number greater than 0.',
       );
     }
     updates.push('capacity = ?');
@@ -2377,7 +2377,7 @@ export function updateTable(
   }
 
   if (updates.length === 0) {
-    throw new CatalogError(400, 'EMPTY_UPDATE', 'Tidak ada data yang diubah.');
+    throw new CatalogError(400, 'EMPTY_UPDATE', 'Nothing was changed.');
   }
 
   updates.push("updated_at = datetime('now')");
@@ -2391,7 +2391,7 @@ export function updateTable(
       throw new CatalogError(
         409,
         'DUPLICATE_TABLE_CODE',
-        'Kode meja sudah digunakan.',
+        'That table code is already used.',
       );
     }
     throw err;
@@ -2430,7 +2430,7 @@ export async function generateTableQrSvg(
         throw new CatalogError(
           400,
           'INVALID_URL',
-          'Origin URL QR tidak valid.',
+          'Invalid QR URL origin.',
         );
       }
       prefix = parsed.origin;
@@ -2441,7 +2441,7 @@ export async function generateTableQrSvg(
       throw new CatalogError(
         400,
         'INVALID_URL',
-        'Origin URL QR tidak valid.',
+        'Invalid QR URL origin.',
       );
     }
   }
@@ -2501,7 +2501,7 @@ function parseCouponDateMs(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        `${fieldLabel} tidak valid. Gunakan format tanggal YYYY-MM-DD atau ISO-8601.`,
+        `${fieldLabel} is invalid. Use the YYYY-MM-DD or ISO-8601 date format.`,
       );
     }
     return boundary === 'start'
@@ -2514,7 +2514,7 @@ function parseCouponDateMs(
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      `${fieldLabel} tidak valid. Gunakan format tanggal YYYY-MM-DD atau ISO-8601.`,
+      `${fieldLabel} is invalid. Use the YYYY-MM-DD or ISO-8601 date format.`,
     );
   }
   const year = Number(dtMatch[1]);
@@ -2537,7 +2537,7 @@ function parseCouponDateMs(
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      `${fieldLabel} tidak valid. Gunakan format tanggal YYYY-MM-DD atau ISO-8601.`,
+      `${fieldLabel} is invalid. Use the YYYY-MM-DD or ISO-8601 date format.`,
     );
   }
 
@@ -2546,7 +2546,7 @@ function parseCouponDateMs(
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      `${fieldLabel} tidak valid. Gunakan format tanggal YYYY-MM-DD atau ISO-8601.`,
+      `${fieldLabel} is invalid. Use the YYYY-MM-DD or ISO-8601 date format.`,
     );
   }
   return parsedMs;
@@ -2565,20 +2565,20 @@ function validateCouponState(state: {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Nilai diskon harus berupa bilangan bulat lebih besar dari 0.',
+      'The discount value must be a whole number greater than 0.',
     );
   }
   if (state.discountType === 'PERCENT' && state.discountValue > 100) {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Nilai diskon persen tidak boleh lebih dari 100.',
+      "A percentage discount can't be more than 100.",
     );
   }
   if (state.maxDiscountAmount !== null) {
-    assertIntegerRp(state.maxDiscountAmount, 'Batas maksimum diskon');
+    assertIntegerRp(state.maxDiscountAmount, 'Maximum discount');
   }
-  assertIntegerRp(state.minOrderAmount, 'Minimum belanja');
+  assertIntegerRp(state.minOrderAmount, 'Minimum spend');
   if (
     state.quota !== null &&
     (!Number.isSafeInteger(state.quota) || state.quota < 0)
@@ -2586,20 +2586,20 @@ function validateCouponState(state: {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Kuota kupon harus berupa bilangan bulat minimal 0.',
+      'The coupon quota must be a whole number of 0 or more.',
     );
   }
   const fromMs = state.validFrom
-    ? parseCouponDateMs(state.validFrom, 'Tanggal mulai kupon', 'start')
+    ? parseCouponDateMs(state.validFrom, 'Coupon start date', 'start')
     : null;
   const untilMs = state.validUntil
-    ? parseCouponDateMs(state.validUntil, 'Tanggal berakhir kupon', 'end')
+    ? parseCouponDateMs(state.validUntil, 'Coupon end date', 'end')
     : null;
   if (fromMs !== null && untilMs !== null && untilMs < fromMs) {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Tanggal berakhir kupon tidak boleh sebelum tanggal mulai.',
+      "The coupon end date can't be before the start date.",
     );
   }
 }
@@ -2612,7 +2612,7 @@ export function createCoupon(
   const code = normalizeCouponCode(input.code);
   const name = input.name.trim();
   if (!name) {
-    throw new CatalogError(400, 'VALIDATION_ERROR', 'Nama kupon wajib diisi.');
+    throw new CatalogError(400, 'VALIDATION_ERROR', 'Enter a coupon name.');
   }
   const validFrom = input.validFrom?.trim() ? input.validFrom.trim() : null;
   const validUntil = input.validUntil?.trim() ? input.validUntil.trim() : null;
@@ -2659,7 +2659,7 @@ export function createCoupon(
       throw new CatalogError(
         409,
         'DUPLICATE_COUPON_CODE',
-        'Kode kupon sudah digunakan.',
+        'That coupon code is already used.',
       );
     }
     throw err;
@@ -2688,7 +2688,7 @@ export function updateCoupon(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Nama kupon wajib diisi.',
+        'Enter a coupon name.',
       );
     }
     updates.push('name = ?');
@@ -2766,7 +2766,7 @@ export function updateCoupon(
   }
 
   if (updates.length === 0) {
-    throw new CatalogError(400, 'EMPTY_UPDATE', 'Tidak ada data yang diubah.');
+    throw new CatalogError(400, 'EMPTY_UPDATE', 'Nothing was changed.');
   }
 
   updates.push("updated_at = datetime('now')");
@@ -2780,7 +2780,7 @@ export function updateCoupon(
       throw new CatalogError(
         409,
         'DUPLICATE_COUPON_CODE',
-        'Kode kupon sudah digunakan.',
+        'That coupon code is already used.',
       );
     }
     throw err;
@@ -2835,7 +2835,7 @@ export function updateOutletProfile(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Nama outlet wajib diisi.',
+        'Enter the outlet name.',
       );
     }
     updates.push('name = ?');
@@ -2855,7 +2855,7 @@ export function updateOutletProfile(
   }
   if (input.staticQrisUrl !== undefined) {
     updates.push('static_qris_url = ?');
-    params.push(normalizeOptionalUrl(input.staticQrisUrl, 'QRIS statis'));
+    params.push(normalizeOptionalUrl(input.staticQrisUrl, 'static QRIS'));
   }
   if (input.demoPaymentEnabled !== undefined) {
     updates.push('demo_payment_enabled = ?');
@@ -2875,14 +2875,14 @@ export function updateOutletProfile(
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Batas peringatan SLA KDS harus berupa bilangan bulat lebih besar dari 0.',
+      'The KDS SLA warning limit must be a whole number greater than 0.',
     );
   }
   if (!Number.isSafeInteger(nextCritical) || nextCritical <= nextWarn) {
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Batas kritis SLA KDS harus lebih besar dari batas peringatan.',
+      'The KDS SLA critical limit must be greater than the warning limit.',
     );
   }
 
@@ -2902,7 +2902,7 @@ export function updateOutletProfile(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Konfigurasi printer tidak valid.',
+        'Invalid printer configuration.',
       );
     }
     updates.push('printer_config_json = ?');
@@ -2911,14 +2911,14 @@ export function updateOutletProfile(
   if (input.language !== undefined) {
     const lang = input.language.trim();
     if (!lang || lang.length > 10) {
-      throw new CatalogError(400, 'VALIDATION_ERROR', 'Bahasa tidak valid.');
+      throw new CatalogError(400, 'VALIDATION_ERROR', 'Invalid language.');
     }
     updates.push('language = ?');
     params.push(lang);
   }
 
   if (updates.length === 0) {
-    throw new CatalogError(400, 'EMPTY_UPDATE', 'Tidak ada data yang diubah.');
+    throw new CatalogError(400, 'EMPTY_UPDATE', 'Nothing was changed.');
   }
 
   updates.push("updated_at = datetime('now')");
@@ -2939,7 +2939,7 @@ export function updateTaxRules(
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Minimal satu aturan pajak harus diisi.',
+      'Fill in at least one tax rule.',
     );
   }
   const seen = new Set<OrderType>();
@@ -2948,12 +2948,12 @@ export function updateTaxRules(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Tipe pesanan pada aturan pajak tidak boleh duplikat.',
+        "Order types in the tax rules can't repeat.",
       );
     }
     seen.add(rule.orderType);
-    assertPct(rule.serviceChargePct, 'Persentase service charge', 100);
-    assertPct(rule.taxPct, 'Persentase pajak PB1', 100);
+    assertPct(rule.serviceChargePct, 'Service charge percentage', 100);
+    assertPct(rule.taxPct, 'PB1 tax percentage', 100);
   }
 
   return withTransaction(db, () => {
@@ -2998,7 +2998,7 @@ export function updateDeliveryChannels(
     throw new CatalogError(
       400,
       'VALIDATION_ERROR',
-      'Minimal satu channel pengiriman harus diisi.',
+      'Fill in at least one delivery channel.',
     );
   }
   const seen = new Set<DeliveryChannelCode>();
@@ -3007,14 +3007,14 @@ export function updateDeliveryChannels(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Kode channel pengiriman tidak valid.',
+        'Invalid delivery channel code.',
       );
     }
     if (seen.has(ch.channelCode)) {
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Channel pengiriman tidak boleh duplikat.',
+        "Delivery channels can't repeat.",
       );
     }
     seen.add(ch.channelCode);
@@ -3022,10 +3022,10 @@ export function updateDeliveryChannels(
       throw new CatalogError(
         400,
         'VALIDATION_ERROR',
-        'Persentase markup default tidak boleh negatif.',
+        "The default markup percentage can't be negative.",
       );
     }
-    assertPct(ch.commissionPct, 'Persentase komisi platform', 100);
+    assertPct(ch.commissionPct, 'Platform commission percentage', 100);
   }
 
   return withTransaction(db, () => {

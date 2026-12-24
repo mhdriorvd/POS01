@@ -37,6 +37,32 @@ function expectNoHashes(payload: unknown): void {
 }
 
 describe('Auth, RBAC, and PIN verification', () => {
+  it('serves the single outlet name and logo publicly for the login screen, and nothing once a second outlet exists', async () => {
+    const { app, db, outletId } = setupTestEnv();
+    db.prepare("UPDATE outlets SET name = ?, logo_url = ? WHERE id = ?").run(
+      '  Rindang Kopi & Dapur ',
+      '/demo/logo-rindang.svg',
+      outletId,
+    );
+
+    const res = await app.request('/api/auth/branding');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      branding: { name: 'Rindang Kopi & Dapur', logoUrl: '/demo/logo-rindang.svg' },
+    });
+
+    db.prepare('UPDATE outlets SET logo_url = ? WHERE id = ?').run('   ', outletId);
+    const noLogo = await app.request('/api/auth/branding');
+    expect(await noLogo.json()).toEqual({
+      branding: { name: 'Rindang Kopi & Dapur', logoUrl: null },
+    });
+
+    db.prepare("INSERT INTO outlets (id, name, address, phone, language) VALUES ('outlet-2', 'Cabang Dua', '', '', 'id')").run();
+    const multi = await app.request('/api/auth/branding');
+    expect(multi.status).toBe(200);
+    expect(await multi.json()).toEqual({ branding: null });
+  });
+
   it('logs in Owner, creates Cashier user, switches active session via Cashier PIN, and blocks Cashier from Owner-only user creation', async () => {
     const { app } = setupTestEnv();
 
@@ -131,7 +157,7 @@ describe('Auth, RBAC, and PIN verification', () => {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${switchBody.token}`,
       },
-      body: JSON.stringify({ name: 'Ubah' }),
+      body: JSON.stringify({ name: 'Edit' }),
     });
     expect(forbiddenPatch.status).toBe(403);
   });
@@ -534,7 +560,7 @@ describe('Auth, RBAC, and PIN verification', () => {
     };
     expect(blockedBody.valid).toBe(false);
     expect(blockedBody.error).toBe(
-      'Terlalu banyak percobaan gagal. Coba lagi beberapa menit lagi.',
+      'Too many failed attempts. Try again in a few minutes.',
     );
 
     for (let i = 0; i < 10; i += 1) {

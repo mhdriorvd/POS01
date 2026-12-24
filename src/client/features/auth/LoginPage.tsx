@@ -114,7 +114,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       <main
         id="main-content"
         tabIndex={-1}
-        className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6 md:p-8"
+        className="w-full max-w-md rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)] md:p-8"
       >
         <div className="mb-6 border-b border-[var(--color-border-divider)] pb-5">
           <div className="flex items-center gap-3">

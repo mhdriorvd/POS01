@@ -597,6 +597,12 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
     const shiftTab = screen.getByRole('tab', { name: 'Cashier shift history' });
     expect(shiftTab).toHaveFocus();
     expect(screen.getByText('Selisih uang koin')).toBeInTheDocument();
+
+    // The open-shift card is a canvas card: shadow and radius 16, no outline
+    const openShiftCard = screen.getByText('Current open shift').closest('div.p-4') as HTMLElement;
+    expect(openShiftCard.className).toContain('rounded-[var(--radius-lg)]');
+    expect(openShiftCard.className).toContain('shadow-[var(--shadow-card)]');
+    expect(openShiftCard.className).not.toMatch(/(^|\s)border(\s|$)/);
   });
 
   it('surfaces Indonesian error alert when CSV download fails instead of navigating away', async () => {

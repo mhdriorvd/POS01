@@ -130,7 +130,7 @@ function renderVarianceBadge(varianceRp: number) {
 
 function ActiveShiftCard({ shift }: { shift: ShiftSummaryDto }) {
   return (
-    <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4">
+    <div className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-4 shadow-[var(--shadow-card)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-status-online-bg)] px-3 py-1 text-[0.8125rem] font-bold text-[var(--color-status-online-text)]">
           <Clock size={16} weight="fill" aria-hidden="true" />

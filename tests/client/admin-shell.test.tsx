@@ -259,6 +259,12 @@ describe('LoginPage validation', () => {
       </MemoryRouter>,
     );
 
+    // The login card sits on the canvas: card shadow and radius 16, no outline
+    const loginCard = screen.getByRole('main');
+    expect(loginCard.className).toContain('rounded-[var(--radius-lg)]');
+    expect(loginCard.className).toContain('shadow-[var(--shadow-card)]');
+    expect(loginCard.className).not.toMatch(/(^|\s)border(\s|$)/);
+
     fireEvent.click(screen.getByRole('button', { name: /Sign in/i }));
 
     expect(screen.getByText(/Enter your email/i)).toBeInTheDocument();

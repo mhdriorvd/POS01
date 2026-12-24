@@ -42,14 +42,6 @@
   --color-warning-text: #92400E;       /* 6.37:1 di #FEF3C7, 6.31:1 di kanvas (PASS) */
   --color-warning-border: #92400E;     /* 7.09:1 di #FFF (PASS >= 3:1) */
 
-  /* Alias sementara untuk nama lama, dihapus di Task 7 setelah semua layar dimigrasi */
-  --color-border-control: var(--color-border-input);
-  --color-nav-active: var(--color-ink);
-  --color-on-nav-active: var(--color-on-ink);
-  --color-accent-pay: var(--color-accent);
-  --color-accent-pay-pressed: var(--color-accent-pressed);
-  --color-on-accent-pay: var(--color-on-accent);
-
   --space-1: 4px;
   --space-2: 8px;   /* Jarak minimum antar target sentuh */
   --space-3: 12px;  /* Gap grid kartu dan padding kartu */
@@ -137,7 +129,7 @@
   z-index: 100;
   padding: 12px 16px;
   background-color: var(--color-text-primary);
-  color: var(--color-on-nav-active);
+  color: var(--color-on-ink);
   font-weight: 700;
   border-radius: 0 0 var(--radius-sm) 0;
 }

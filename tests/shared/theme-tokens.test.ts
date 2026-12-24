@@ -110,9 +110,11 @@ describe('Terracotta & Cream tokens (spec §6.1, §6.2)', () => {
     expect(resolveToken(tokens, '--radius-lg')).toBe('16px');
   });
 
-  it('points the legacy names at the new roles until Task 7 removes them', () => {
-    expect(resolveToken(tokens, '--color-border-control')).toBe('#8C7D74');
-    expect(resolveToken(tokens, '--color-nav-active')).toBe('#2B201B');
-    expect(resolveToken(tokens, '--color-accent-pay')).toBe('#A94A28');
+  it('no longer declares any of the six legacy color names', () => {
+    const legacy = [
+      '--color-border-control', '--color-nav-active', '--color-on-nav-active',
+      '--color-accent-pay', '--color-accent-pay-pressed', '--color-on-accent-pay',
+    ];
+    expect(Object.keys(tokens).filter((name) => legacy.includes(name))).toEqual([]);
   });
 });

@@ -314,7 +314,7 @@ export function ReportsPage() {
       {/* Filter Tanggal */}
       <section
         aria-label="Report date range filter"
-        className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4"
+        className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]"
       >
         <form onSubmit={handleApplyFilter} noValidate className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
@@ -359,8 +359,8 @@ export function ReportsPage() {
                   className={[
                     'pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] px-4 py-2 text-[0.875rem] leading-tight whitespace-nowrap transition-colors',
                     pressed
-                      ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
-                      : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+                      ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                      : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
                   ].join(' ')}
                 >
                   {preset.label}
@@ -409,7 +409,7 @@ export function ReportsPage() {
             'flex items-center gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.875rem] font-medium',
             banner.kind === 'error'
               ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
-              : 'border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
+              : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
           ].join(' ')}
         >
           {banner.kind === 'error' ? (
@@ -446,8 +446,8 @@ export function ReportsPage() {
               className={[
                 'pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] px-4 text-[0.875rem] transition-colors',
                 selected
-                  ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
-                  : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+                  ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                  : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
               ].join(' ')}
             >
               {tab.label}
@@ -486,7 +486,7 @@ export function ReportsPage() {
                 {/* Laba Rugi */}
                 <section
                   aria-labelledby="heading-report-pnl"
-                  className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-5 lg:col-span-6"
+                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-5 shadow-[var(--shadow-card)] lg:col-span-6"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2
@@ -555,7 +555,7 @@ export function ReportsPage() {
                         {formatRupiah(summary.totalCogsRp)}
                       </dd>
                     </div>
-                    <div className="flex flex-wrap items-baseline justify-between gap-4 border-t border-dashed border-[var(--color-border-control)] pt-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-4 border-t border-dashed border-[var(--color-border-divider)] pt-3">
                       <dt>
                         <span className="block text-[1rem] font-extrabold text-[var(--color-text-primary)]">
                           Gross profit
@@ -585,7 +585,7 @@ export function ReportsPage() {
                 {/* Metode Pembayaran */}
                 <section
                   aria-labelledby="heading-report-payments"
-                  className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5 lg:col-span-6"
+                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)] lg:col-span-6"
                 >
                   <h2
                     id="heading-report-payments"
@@ -625,7 +625,7 @@ export function ReportsPage() {
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <section
                   aria-labelledby="heading-report-order-type"
-                  className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5"
+                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
                 >
                   <h2
                     id="heading-report-order-type"
@@ -671,7 +671,7 @@ export function ReportsPage() {
 
                 <section
                   aria-labelledby="heading-report-source"
-                  className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5"
+                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
                 >
                   <h2
                     id="heading-report-source"
@@ -731,7 +731,7 @@ export function ReportsPage() {
               description="Change the date range or ring up a sale on the cashier screen."
             />
           ) : (
-            <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
+            <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
               <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
                 Menu & combo performance
               </h2>
@@ -785,7 +785,7 @@ export function ReportsPage() {
         ) : activeTab === 'inventory' && inventory ? (
           <div className="space-y-6">
             {/* Ringkasan Nilai Stok */}
-            <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-5">
+            <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-5 shadow-[var(--shadow-card)]">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
@@ -802,7 +802,7 @@ export function ReportsPage() {
             </section>
 
             {/* Bahan Menipis */}
-            <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
+            <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
               <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
                 Low-stock ingredients
               </h2>
@@ -842,7 +842,7 @@ export function ReportsPage() {
                           <td className="px-3 py-2.5 text-right">
                             <Link
                               to={`/admin/inventory?tab=stock-in&ingredientId=${encodeURIComponent(item.id)}`}
-                              className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                              className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                             >
                               Stock in
                             </Link>
@@ -856,7 +856,7 @@ export function ReportsPage() {
             </section>
 
             {/* Valuasi Bahan */}
-            <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
+            <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
               <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
                 Ingredient & sub-recipe stock value
               </h2>
@@ -912,7 +912,7 @@ export function ReportsPage() {
             </section>
 
             {/* Produksi Batch Sub-Resep */}
-            <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
+            <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
               <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
                 Sub-recipe batch production
               </h2>
@@ -967,7 +967,7 @@ export function ReportsPage() {
             </section>
 
             {/* Catatan Waste */}
-            <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
+            <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
                   Waste log
@@ -1023,7 +1023,7 @@ export function ReportsPage() {
             </section>
 
             {/* Catatan Stok Opname */}
-            <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
+            <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
                   Stock count log
@@ -1092,7 +1092,7 @@ export function ReportsPage() {
           ) : (
             <div className="space-y-5">
               {shifts.activeShift ? <ActiveShiftCard shift={shifts.activeShift} /> : null}
-              <section className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
+              <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
                 <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
                   Cashier shift history
                 </h2>

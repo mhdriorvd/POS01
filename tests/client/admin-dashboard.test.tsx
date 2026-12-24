@@ -16,6 +16,7 @@ import type {
   ShiftReportDto,
   ShiftSummaryDto,
 } from '../../src/client/lib/api';
+import { expectNoBorderedControls } from './helpers/themeGuards';
 
 const originalFetch = globalThis.fetch;
 
@@ -313,7 +314,7 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
     const inventory = makeInventoryReport();
     const activeShift = makeShiftSummary();
 
-    const { rerender } = render(
+    const { rerender, container } = render(
       <MemoryRouter>
         <DailyDecisionDashboardView
           summary={summary}
@@ -355,7 +356,7 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
     expect(chartSvg).toHaveStyle({ maxWidth: '480px' });
     const rect = figure.querySelector('rect');
     expect(rect).not.toBeNull();
-    expect(rect?.getAttribute('fill')).toBe('#292524');
+    expect(rect?.getAttribute('class')).toContain('fill-[var(--color-ink)]');
 
     const toggleTableBtn = within(figure).getByRole('button', { name: /Show table/i });
     expect(toggleTableBtn).toHaveAttribute('aria-expanded', 'false');
@@ -384,6 +385,48 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
     expect(screen.getByText('Last closed shift')).toBeInTheDocument();
     expect(screen.getByText('Ani')).toBeInTheDocument();
     expect(screen.getByText(/Short Rp5\.000/i)).toBeInTheDocument();
+
+    const svgs = container.querySelectorAll('svg *');
+    for (const el of svgs) {
+      expect(el.getAttribute('fill') ?? '', el.tagName).not.toMatch(/^#/);
+      expect(el.getAttribute('stroke') ?? '', el.tagName).not.toMatch(/^#/);
+    }
+    expectNoBorderedControls(container);
+  });
+
+  it('colors the chart through theme classes and styles the dashboard links as ink or soft fill', () => {
+    const summary = makeSummary();
+    const { container } = render(
+      <MemoryRouter>
+        <DailyDecisionDashboardView
+          summary={summary}
+          lowStockItems={makeInventoryReport().lowStockItems}
+          latestShift={makeShiftSummary()}
+        />
+      </MemoryRouter>,
+    );
+
+    const chart = container.querySelector('svg[role="img"]')!;
+    const axisLines = Array.from(chart.querySelectorAll('line'));
+    expect(axisLines).toHaveLength(2);
+    for (const line of axisLines) {
+      expect(line.getAttribute('class')).toContain('stroke-[var(--color-border-input)]');
+    }
+    const texts = Array.from(chart.querySelectorAll('text'));
+    expect(texts.filter((t) => t.getAttribute('class')?.includes('fill-[var(--color-text-primary)]'))).not.toHaveLength(0);
+    expect(texts.filter((t) => t.getAttribute('class')?.includes('fill-[var(--color-text-secondary)]'))).not.toHaveLength(0);
+    for (const bar of chart.querySelectorAll('rect')) {
+      expect(bar.getAttribute('class')).toContain('fill-[var(--color-ink)]');
+    }
+
+    // The cashier shortcut is the one filled link; the rest are soft-fill links
+    const openCashier = screen.getByRole('link', { name: /Open cashier screen/i });
+    expect(openCashier.className).toContain('bg-[var(--color-ink)]');
+    expect(openCashier.className).toContain('hover:bg-[var(--color-ink-hover)]');
+    expect(screen.getByRole('link', { name: /See full report/i }).className).toContain(
+      'bg-[var(--color-surface-subtle)]',
+    );
+    expectNoBorderedControls(container);
   });
 
   it('loads data, handles error retry, and falls back to latest shift history when no active shift exists', async () => {

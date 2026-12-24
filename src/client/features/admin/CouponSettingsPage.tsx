@@ -127,7 +127,7 @@ const SCOPE_LABELS: Record<CouponChannelScope, string> = {
 };
 
 const SELECT_CLASS =
-  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] text-[var(--color-text-primary)]';
+  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] text-[var(--color-text-primary)]';
 
 interface CouponFormState {
   id: string | null;
@@ -710,7 +710,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
             'flex items-start gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.875rem] font-medium',
             banner.kind === 'error'
               ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
-              : 'border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
+              : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
           ].join(' ')}
         >
           {banner.kind === 'error' ? (
@@ -752,8 +752,8 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               className={[
                 'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
                 selected
-                  ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
-                  : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+                  ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                  : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
               ].join(' ')}
             >
               {tab.label}
@@ -789,7 +789,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               onAction={openCreateCoupon}
             />
           ) : (
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)]">
+            <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
               <table className="w-full min-w-[780px] border-collapse text-left text-[0.875rem]">
                 <thead>
                   <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
@@ -887,7 +887,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
             <form
               onSubmit={handleSaveOutlet}
               noValidate
-              className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
+              className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
             >
               <h2 className="text-[1.125rem] font-bold">Outlet profile & static QRIS</h2>
 
@@ -956,7 +956,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                   onChange={(event) =>
                     setOutlet({ ...outlet, demoPaymentEnabled: event.target.checked })
                   }
-                  className="h-5 w-5 accent-[var(--color-nav-active)]"
+                  className="h-5 w-5 accent-[var(--color-ink)]"
                 />
                 <span className="text-[0.875rem] font-medium">
                   Turn on payment simulation mode (demo)
@@ -994,7 +994,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
             <form
               onSubmit={handleSaveTax}
               noValidate
-              className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
+              className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
             >
               <h2 className="text-[1.125rem] font-bold">PB1 tax & service charge by order type</h2>
               <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
@@ -1059,7 +1059,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                             ),
                           )
                         }
-                        className="h-5 w-5 accent-[var(--color-nav-active)]"
+                        className="h-5 w-5 accent-[var(--color-ink)]"
                       />
                       <span className="text-[0.875rem]">
                         Calculate PB1 tax after adding the service charge
@@ -1100,7 +1100,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
             <form
               onSubmit={handleSaveChannels}
               noValidate
-              className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
+              className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
             >
               <h2 className="text-[1.125rem] font-bold">Delivery channel markup & commission</h2>
               <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
@@ -1131,7 +1131,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                               ),
                             )
                           }
-                          className="h-5 w-5 accent-[var(--color-nav-active)]"
+                          className="h-5 w-5 accent-[var(--color-ink)]"
                         />
                         <span>Active</span>
                       </label>
@@ -1226,7 +1226,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               onAction={openCreateStaff}
             />
           ) : (
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)]">
+            <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
               <table className="w-full min-w-[700px] border-collapse text-left text-[0.875rem]">
                 <thead>
                   <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
@@ -1455,7 +1455,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               onChange={(event) =>
                 setCouponForm((prev) => ({ ...prev, isActive: event.target.checked }))
               }
-              className="h-5 w-5 accent-[var(--color-nav-active)]"
+              className="h-5 w-5 accent-[var(--color-ink)]"
             />
             <span className="text-[0.875rem] font-medium">Coupon is active</span>
           </label>
@@ -1549,7 +1549,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                     pin: event.target.checked ? '' : prev.pin,
                   }))
                 }
-                className="h-5 w-5 accent-[var(--color-nav-active)]"
+                className="h-5 w-5 accent-[var(--color-ink)]"
               />
               <span className="text-[0.875rem] font-medium">Remove this staff member's PIN</span>
             </label>
@@ -1561,7 +1561,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
               onChange={(event) =>
                 setStaffForm((prev) => ({ ...prev, isActive: event.target.checked }))
               }
-              className="h-5 w-5 accent-[var(--color-nav-active)]"
+              className="h-5 w-5 accent-[var(--color-ink)]"
             />
             <span className="text-[0.875rem] font-medium">Staff account is active</span>
           </label>

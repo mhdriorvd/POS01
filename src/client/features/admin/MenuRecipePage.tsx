@@ -32,7 +32,7 @@ import type {
 type MenuTab = 'products' | 'categories';
 
 const SELECT_CLASS =
-  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
+  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
 
 const STATION_LABELS: Record<Station, string> = {
   BAR: 'Bar',
@@ -721,7 +721,7 @@ export function MenuRecipePage() {
             'flex items-start gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.875rem] font-medium',
             banner.kind === 'error'
               ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
-              : 'border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
+              : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
           ].join(' ')}
         >
           {banner.kind === 'error' ? (
@@ -760,8 +760,8 @@ export function MenuRecipePage() {
               className={[
                 'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
                 selected
-                  ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
-                  : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+                  ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                  : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
               ].join(' ')}
             >
               {tab.label}
@@ -798,7 +798,7 @@ export function MenuRecipePage() {
             />
           ) : (
             <>
-              <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4">
+              <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]">
                 <div className="min-w-[220px] flex-1">
                   <LabeledInput
                     id="menu-search"
@@ -857,7 +857,7 @@ export function MenuRecipePage() {
                   }}
                 />
               ) : (
-                <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)]">
+                <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
                   <table className="w-full min-w-[920px] border-collapse text-left text-[0.875rem]">
                     <thead>
                       <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
@@ -1018,7 +1018,7 @@ export function MenuRecipePage() {
               onAction={openCreateCategory}
             />
           ) : (
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)]">
+            <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
               <table className="w-full min-w-[540px] border-collapse text-left text-[0.875rem]">
                 <thead>
                   <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
@@ -1118,7 +1118,7 @@ export function MenuRecipePage() {
               onChange={(event) =>
                 setCatForm((prev) => ({ ...prev, isActive: event.target.checked }))
               }
-              className="h-5 w-5 accent-[var(--color-nav-active)]"
+              className="h-5 w-5 accent-[var(--color-ink)]"
             />
             <span className="text-[0.875rem] font-medium">Active in the cashier and QR catalog</span>
           </label>
@@ -1307,7 +1307,7 @@ export function MenuRecipePage() {
                 onChange={(event) =>
                   setProdForm((prev) => ({ ...prev, isActive: event.target.checked }))
                 }
-                className="h-5 w-5 accent-[var(--color-nav-active)]"
+                className="h-5 w-5 accent-[var(--color-ink)]"
               />
               <span className="text-[0.875rem] font-medium">Show as active in the cashier and QR menu</span>
             </label>
@@ -1323,7 +1323,7 @@ export function MenuRecipePage() {
                   }))
                 }
                 aria-describedby="prod-override-hint"
-                className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-nav-active)]"
+                className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-ink)]"
               />
               <span>
                 <span className="block text-[0.875rem] font-medium">Force available</span>
@@ -1338,7 +1338,7 @@ export function MenuRecipePage() {
           </div>
 
           {/* Live HPP preview strip */}
-          <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] p-4">
+          <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4">
             <div className="grid gap-3 text-[0.875rem] tabular-nums sm:grid-cols-3">
               <div>
                 <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
@@ -1561,7 +1561,7 @@ export function MenuRecipePage() {
                               ),
                             }))
                           }
-                          className="h-4 w-4 accent-[var(--color-nav-active)]"
+                          className="h-4 w-4 accent-[var(--color-ink)]"
                         />
                         <span>Required</span>
                       </label>
@@ -1579,7 +1579,7 @@ export function MenuRecipePage() {
                               ),
                             }))
                           }
-                          className="h-4 w-4 accent-[var(--color-nav-active)]"
+                          className="h-4 w-4 accent-[var(--color-ink)]"
                         />
                         <span>Multiple choice</span>
                       </label>
@@ -1675,7 +1675,7 @@ export function MenuRecipePage() {
                                     ),
                                   }))
                                 }
-                                className="h-4 w-4 accent-[var(--color-nav-active)]"
+                                className="h-4 w-4 accent-[var(--color-ink)]"
                               />
                               <span>Default</span>
                             </label>
@@ -2333,7 +2333,7 @@ export function MenuRecipePage() {
                             ),
                           }))
                         }
-                        className="h-4 w-4 accent-[var(--color-nav-active)]"
+                        className="h-4 w-4 accent-[var(--color-ink)]"
                       />
                       <span>Variants allowed</span>
                     </label>

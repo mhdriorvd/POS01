@@ -175,8 +175,8 @@ export function AdminShell({
                         'pressable flex min-h-[48px] items-center rounded-[var(--radius-md)] transition-colors',
                         isCollapsed ? 'justify-center px-2' : 'gap-3 px-3',
                         active
-                          ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
-                          : 'border border-transparent font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+                          ? 'bg-[var(--color-surface-active)] font-bold text-[var(--color-accent)]'
+                          : 'font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
                       ].join(' ')}
                     >
                       <Icon
@@ -193,7 +193,7 @@ export function AdminShell({
                               className={[
                                 'rounded-[var(--radius-xs)] px-1.5 py-0.5 text-[0.8125rem] font-semibold',
                                 active
-                                  ? 'bg-white/20 text-white'
+                                  ? 'bg-[var(--color-surface)] text-[var(--color-accent)]'
                                   : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]',
                               ].join(' ')}
                             >
@@ -243,7 +243,7 @@ export function AdminShell({
             aria-expanded={!collapsed}
             aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
             onClick={() => setCollapsed((prev) => !prev)}
-            className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+            className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
           >
             <SidebarSimple size={20} weight="regular" aria-hidden="true" />
           </button>
@@ -264,7 +264,7 @@ export function AdminShell({
             aria-label="Sign out"
             onClick={onLogout}
             className={[
-              'pressable flex min-h-[48px] w-full items-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+              'pressable flex min-h-[48px] w-full items-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
               collapsed ? 'justify-center px-2' : 'justify-center gap-2 px-3',
             ].join(' ')}
           >
@@ -278,7 +278,7 @@ export function AdminShell({
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden" role="presentation">
           <div
-            className="fixed inset-0 bg-[#1C1917]/50"
+            className="fixed inset-0 bg-[var(--color-overlay)]"
             aria-hidden="true"
             onClick={() => setMobileOpen(false)}
           />
@@ -303,7 +303,7 @@ export function AdminShell({
                 type="button"
                 aria-label="Close navigation menu"
                 onClick={() => setMobileOpen(false)}
-                className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
                 <X size={20} weight="regular" aria-hidden="true" />
               </button>
@@ -318,7 +318,7 @@ export function AdminShell({
                   setMobileOpen(false);
                   onLogout();
                 }}
-                className="pressable flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className="pressable flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <SignOut size={18} weight="regular" aria-hidden="true" />
                 <span>Sign out</span>
@@ -338,7 +338,7 @@ export function AdminShell({
               aria-label="Open navigation menu"
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen(true)}
-              className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+              className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
             >
               <List size={22} weight="regular" aria-hidden="true" />
             </button>

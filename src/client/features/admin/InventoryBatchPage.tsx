@@ -45,7 +45,7 @@ const MOVEMENT_LABELS: Record<StockMovementType, string> = {
 };
 
 const SELECT_CLASS =
-  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
+  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
 
 interface IngredientFormState {
   id: string | null;
@@ -692,7 +692,7 @@ export function InventoryBatchPage() {
             'flex items-start gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.875rem] font-medium',
             banner.kind === 'error'
               ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
-              : 'border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
+              : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
           ].join(' ')}
         >
           {banner.kind === 'error' ? (
@@ -738,8 +738,8 @@ export function InventoryBatchPage() {
               className={[
                 'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem] transition-colors',
                 selected
-                  ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
-                  : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+                  ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                  : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
               ].join(' ')}
             >
               {tab.label}
@@ -777,7 +777,7 @@ export function InventoryBatchPage() {
             />
           ) : (
             <>
-              <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4">
+              <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]">
                 <div className="min-w-[220px] flex-1">
                   <LabeledInput
                     id="ing-search"
@@ -819,7 +819,7 @@ export function InventoryBatchPage() {
                   }}
                 />
               ) : (
-                <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)]">
+                <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
                   <table className="w-full min-w-[760px] border-collapse text-left text-[0.875rem]">
                     <thead>
                       <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
@@ -930,7 +930,7 @@ export function InventoryBatchPage() {
             <form
               onSubmit={handleStockInSubmit}
               noValidate
-              className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
+              className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
             >
               <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
                 Record stock in
@@ -1010,7 +1010,7 @@ export function InventoryBatchPage() {
               />
 
               {selectedStockInIng && stockInBaseAdded > 0 ? (
-                <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] p-4 text-[0.875rem]">
+                <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4 text-[0.875rem]">
                   <p className="font-semibold text-[var(--color-text-primary)]">
                     Stock in summary
                   </p>
@@ -1083,7 +1083,7 @@ export function InventoryBatchPage() {
               <form
                 onSubmit={handleSaveFormula}
                 noValidate
-                className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
+                className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
               >
                 <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
                   Sub-recipe formula
@@ -1232,7 +1232,7 @@ export function InventoryBatchPage() {
               <form
                 onSubmit={handleProduceBatch}
                 noValidate
-                className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
+                className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
               >
                 <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
                   Batch production
@@ -1294,7 +1294,7 @@ export function InventoryBatchPage() {
                 </Button>
 
                 {lastBatch ? (
-                  <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] p-4 text-[0.875rem]">
+                  <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] p-4 text-[0.875rem]">
                     <p className="font-bold text-[var(--color-status-online-text)]">
                       Last batch result
                     </p>
@@ -1365,7 +1365,7 @@ export function InventoryBatchPage() {
           <form
             onSubmit={handleOpnameSubmit}
             noValidate
-            className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
+            className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1511,7 +1511,7 @@ export function InventoryBatchPage() {
           <form
             onSubmit={handleWasteSubmit}
             noValidate
-            className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-6"
+            className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
           >
             <div>
               <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
@@ -1593,7 +1593,7 @@ export function InventoryBatchPage() {
           tabIndex={0}
           className="space-y-4"
         >
-          <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4">
+          <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]">
             <div className="min-w-[200px] flex-1">
               <label htmlFor="ledger-ing" className="mb-1.5 block text-[0.875rem] font-semibold">
                 Ingredient filter
@@ -1654,7 +1654,7 @@ export function InventoryBatchPage() {
               description="Record stock in, batch production, stock counts, or waste to see the movement history here."
             />
           ) : (
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)]">
+            <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
               <table className="w-full min-w-[820px] border-collapse text-left text-[0.875rem]">
                 <thead>
                   <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
@@ -1851,7 +1851,7 @@ export function InventoryBatchPage() {
               onChange={(event) =>
                 setFormState((prev) => ({ ...prev, isActive: event.target.checked }))
               }
-              className="h-5 w-5 accent-[var(--color-nav-active)]"
+              className="h-5 w-5 accent-[var(--color-ink)]"
             />
             <span className="text-[0.875rem] font-medium">Active in recipes and stock</span>
           </label>

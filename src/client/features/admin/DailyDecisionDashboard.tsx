@@ -150,7 +150,7 @@ export function HourlyOrdersChart({
   );
 
   return (
-    <figure className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5">
+    <figure className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <figcaption className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
           {title}
@@ -194,7 +194,7 @@ export function HourlyOrdersChart({
                 y1={baselineY}
                 x2={chartWidth - chartPaddingRight}
                 y2={baselineY}
-                stroke="#78716C"
+                className="stroke-[var(--color-border-input)]"
                 strokeWidth="1.5"
               />
               <line
@@ -202,14 +202,14 @@ export function HourlyOrdersChart({
                 y1={chartPaddingTop}
                 x2={chartPaddingLeft}
                 y2={baselineY}
-                stroke="#78716C"
+                className="stroke-[var(--color-border-input)]"
                 strokeWidth="1.5"
               />
               <text
                 x={chartPaddingLeft - 8}
                 y={chartPaddingTop + 5}
                 textAnchor="end"
-                fill="#57534E"
+                className="fill-[var(--color-text-secondary)]"
                 fontSize="13"
               >
                 {maxCount}
@@ -218,7 +218,7 @@ export function HourlyOrdersChart({
                 x={chartPaddingLeft - 8}
                 y={baselineY + 4}
                 textAnchor="end"
-                fill="#57534E"
+                className="fill-[var(--color-text-secondary)]"
                 fontSize="13"
               >
                 0
@@ -238,13 +238,13 @@ export function HourlyOrdersChart({
                       width={barWidth}
                       height={barHeight}
                       rx={4}
-                      fill="#292524"
+                      className="fill-[var(--color-ink)]"
                     />
                     <text
                       x={centerX}
                       y={Math.max(16, y - 8)}
                       textAnchor="middle"
-                      fill="#1C1917"
+                      className="fill-[var(--color-text-primary)]"
                       fontSize="13"
                       fontWeight="700"
                     >
@@ -254,7 +254,7 @@ export function HourlyOrdersChart({
                       x={centerX}
                       y={baselineY + 24}
                       textAnchor="middle"
-                      fill="#57534E"
+                      className="fill-[var(--color-text-secondary)]"
                       fontSize="13"
                     >
                       {bucket.label}
@@ -328,14 +328,14 @@ export function DailyDecisionDashboardView({
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/admin/reports"
-            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
           >
             <span>See full report</span>
             <ArrowRight size={18} weight="regular" aria-hidden="true" />
           </Link>
           <Link
             to="/pos"
-            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-nav-active)] px-4 text-[0.875rem] font-bold text-[var(--color-on-nav-active)] hover:bg-[#44403C] active:bg-[var(--color-text-primary)]"
+            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 text-[0.875rem] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)]"
           >
             <Storefront size={18} weight="regular" aria-hidden="true" />
             <span>Open cashier screen</span>
@@ -347,7 +347,7 @@ export function DailyDecisionDashboardView({
         {/* Blok 1: Keuangan Hari Ini */}
         <section
           aria-labelledby="heading-daily-finance"
-          className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-5 lg:col-span-7"
+          className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-5 shadow-[var(--shadow-card)] lg:col-span-7"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2
@@ -382,7 +382,7 @@ export function DailyDecisionDashboardView({
               </p>
               <Link
                 to="/pos"
-                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <span>Open cashier</span>
                 <ArrowRight size={18} weight="regular" aria-hidden="true" />
@@ -446,7 +446,7 @@ export function DailyDecisionDashboardView({
                   {formatRupiah(summary.totalCogsRp)}
                 </dd>
               </div>
-              <div className="flex flex-wrap items-baseline justify-between gap-4 border-t border-dashed border-[var(--color-border-control)] pt-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-4 border-t border-dashed border-[var(--color-border-divider)] pt-3">
                 <dt>
                   <span className="block text-[1rem] font-extrabold text-[var(--color-text-primary)]">
                     Gross profit
@@ -476,7 +476,7 @@ export function DailyDecisionDashboardView({
         {/* Blok 3: Status Shift Kasir */}
         <section
           aria-labelledby="heading-daily-shift"
-          className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5 lg:col-span-5"
+          className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)] lg:col-span-5"
         >
           <h2
             id="heading-daily-shift"
@@ -492,7 +492,7 @@ export function DailyDecisionDashboardView({
               </p>
               <Link
                 to="/admin/reports"
-                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <span>Shift history</span>
               </Link>
@@ -533,7 +533,7 @@ export function DailyDecisionDashboardView({
               </dl>
               <Link
                 to="/admin/reports"
-                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <span>See shift history</span>
               </Link>
@@ -588,7 +588,7 @@ export function DailyDecisionDashboardView({
               </dl>
               <Link
                 to="/admin/reports"
-                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <span>See shift history</span>
               </Link>
@@ -600,7 +600,7 @@ export function DailyDecisionDashboardView({
       {/* Blok 2: Bahan Menipis Perlu Dibeli Hari Ini */}
       <section
         aria-labelledby="heading-low-stock"
-        className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-5"
+        className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -629,7 +629,7 @@ export function DailyDecisionDashboardView({
                 size={20}
                 weight="fill"
                 aria-hidden="true"
-                className="shrink-0 text-[var(--color-accent-pay)]"
+                className="shrink-0 text-[var(--color-status-online-dot)]"
               />
               <span>
                 Every ingredient is above its minimum stock. Nothing urgent to buy today.
@@ -637,7 +637,7 @@ export function DailyDecisionDashboardView({
             </div>
             <Link
               to="/admin/inventory"
-              className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+              className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
             >
               Manage stock
             </Link>
@@ -674,7 +674,7 @@ export function DailyDecisionDashboardView({
                     <td className="px-3 py-3 text-right">
                       <Link
                         to={`/admin/inventory?tab=stock-in&ingredientId=${encodeURIComponent(item.id)}`}
-                        className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                        className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                       >
                         Stock in
                       </Link>

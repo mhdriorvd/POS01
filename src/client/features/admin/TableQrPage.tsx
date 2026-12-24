@@ -334,7 +334,7 @@ export function TableQrPage() {
             'flex items-start gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.875rem] font-medium',
             banner.kind === 'error'
               ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
-              : 'border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
+              : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
           ].join(' ')}
         >
           {banner.kind === 'error' ? (
@@ -382,8 +382,8 @@ export function TableQrPage() {
                 className={[
                   'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
                   areaFilter === 'ALL'
-                    ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
-                    : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+                    ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                    : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
                 ].join(' ')}
               >
                 All areas
@@ -397,8 +397,8 @@ export function TableQrPage() {
                   className={[
                     'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
                     areaFilter === area
-                      ? 'bg-[var(--color-nav-active)] font-bold text-[var(--color-on-nav-active)]'
-                      : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+                      ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                      : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
                   ].join(' ')}
                 >
                   {area}
@@ -416,7 +416,7 @@ export function TableQrPage() {
               onAction={() => setAreaFilter('ALL')}
             />
           ) : (
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)]">
+            <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
               <table className="w-full min-w-[720px] border-collapse text-left text-[0.875rem]">
                 <thead>
                   <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
@@ -563,7 +563,7 @@ export function TableQrPage() {
                     status: event.target.value as TableStatus,
                   }))
                 }
-                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem]"
+                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem]"
               >
                 <option value="AVAILABLE">Free</option>
                 <option value="OCCUPIED">Occupied</option>
@@ -578,7 +578,7 @@ export function TableQrPage() {
               onChange={(event) =>
                 setFormState((prev) => ({ ...prev, isActive: event.target.checked }))
               }
-              className="h-5 w-5 accent-[var(--color-nav-active)]"
+              className="h-5 w-5 accent-[var(--color-ink)]"
             />
             <span className="text-[0.875rem] font-medium">Available for cashier and QR orders</span>
           </label>
@@ -718,7 +718,7 @@ export function TableQrPage() {
           />
         ) : qrTable && qrBlobUrl ? (
           <div className="flex flex-col items-center space-y-4 text-center">
-            <div className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-white p-4">
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-white p-4">
               <img
                 src={qrBlobUrl}
                 alt={`QR code for ${qrTable.label}`}

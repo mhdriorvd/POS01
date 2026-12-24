@@ -13,6 +13,7 @@ import {
   catalogApi,
   setUnauthorizedHandler,
 } from '../../src/client/lib/api';
+import { expectNoBorderedControls } from './helpers/themeGuards';
 
 const originalFetch = globalThis.fetch;
 
@@ -31,6 +32,14 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+/** Retired token names: no element of a restyled admin screen may still carry them. */
+function expectNoLegacyThemeClasses(root: HTMLElement): void {
+  const offenders = Array.from(root.querySelectorAll('[class]'))
+    .filter((el) => /nav-active|accent-pay|border-control|#1C1917/i.test(el.getAttribute('class') ?? ''))
+    .map((el) => `${el.tagName.toLowerCase()}: ${(el.textContent ?? '').trim().slice(0, 40)}`);
+  expect(offenders, 'elements with a retired theme token').toEqual([]);
 }
 
 describe('AdminShell navigation accessibility', () => {
@@ -73,6 +82,52 @@ describe('AdminShell navigation accessibility', () => {
     expect(screen.getByText('Owner')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Sign out/i }));
     expect(onLogout).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the active destination with the tint, a terracotta label and bold weight, and keeps the shell borderless', () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/inventory']}>
+        <AdminShell outletName="Kafe Uji" userName="Owner" onLogout={vi.fn()}>
+          <h1>Stock & ingredients</h1>
+        </AdminShell>
+      </MemoryRouter>,
+    );
+
+    const expectActiveMarker = (nav: HTMLElement) => {
+      const current = within(nav)
+        .getAllByRole('link')
+        .find((link) => link.getAttribute('aria-current') === 'page')!;
+      expect(current).toHaveAccessibleName('Stock & ingredients');
+      expect(current.className).toContain('bg-[var(--color-surface-active)]');
+      expect(current.className).toContain('text-[var(--color-accent)]');
+      expect(current.className).toContain('font-bold');
+      const others = within(nav)
+        .getAllByRole('link')
+        .filter((link) => link.getAttribute('aria-current') !== 'page');
+      expect(others.length).toBeGreaterThan(1);
+      for (const other of others) {
+        expect(other.className).not.toContain('text-[var(--color-accent)]');
+        expect(other.className).not.toContain('bg-[var(--color-surface-active)]');
+        expect(other.className).toContain('text-[var(--color-text-primary)]');
+        expect(other.className).toContain('hover:bg-[var(--color-surface-subtle)]');
+      }
+    };
+
+    const desktopNav = screen.getByRole('navigation', { name: 'Admin navigation' });
+    expectActiveMarker(desktopNav);
+    expectNoBorderedControls(document.body);
+
+    // The marker survives icon-only mode
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse menu' }));
+    expectActiveMarker(desktopNav);
+    expectNoBorderedControls(document.body);
+
+    // And the mobile drawer, whose scrim uses the overlay token
+    fireEvent.click(screen.getByRole('button', { name: /Open navigation menu/i }));
+    expectActiveMarker(screen.getByRole('navigation', { name: 'Mobile admin navigation' }));
+    const scrim = screen.getByRole('dialog', { name: /Navigation menu/i }).previousElementSibling!;
+    expect(scrim.className).toContain('bg-[var(--color-overlay)]');
+    expectNoBorderedControls(document.body);
   });
 
   it('uses the POS01 product name as fallback when outlet name is empty', () => {
@@ -335,10 +390,19 @@ describe('Fix Round 1 regression tests', () => {
     const stockInTab = screen.getByRole('tab', { name: 'Stock in' });
     expect(stockInTab).toHaveAttribute('tabindex', '-1');
 
+    // Selected tab is ink, the others a soft fill, and nothing carries an outline
+    expect(firstTab.className).toContain('bg-[var(--color-ink)]');
+    expect(stockInTab.className).toContain('bg-[var(--color-surface-subtle)]');
+    expect(stockInTab.className).not.toContain('bg-[var(--color-ink)]');
+    expectNoBorderedControls(document.body);
+    expectNoLegacyThemeClasses(document.body);
+
     firstTab.focus();
     fireEvent.keyDown(firstTab, { key: 'ArrowRight' });
     expect(stockInTab).toHaveFocus();
     expect(stockInTab).toHaveAttribute('aria-selected', 'true');
+    expect(stockInTab.className).toContain('bg-[var(--color-ink)]');
+    expect(firstTab.className).toContain('bg-[var(--color-surface-subtle)]');
     expect(stockInTab).toHaveAttribute('tabindex', '0');
     expect(screen.getByRole('tabpanel')).toHaveAttribute(
       'aria-labelledby',
@@ -538,9 +602,19 @@ describe('Fix Round 1 regression tests', () => {
     fireEvent.click(indoorBtn);
     expect(indoorBtn).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByText('Meja 02')).not.toBeInTheDocument();
+    // Pressed filter is ink, unpressed is a soft fill, and no control keeps an outline
+    expect(indoorBtn.className).toContain('bg-[var(--color-ink)]');
+    expect(screen.getByRole('button', { name: 'All areas' }).className).toContain(
+      'bg-[var(--color-surface-subtle)]',
+    );
+    expectNoBorderedControls(document.body);
+    expectNoLegacyThemeClasses(document.body);
 
     // Move sole Indoor table to Outdoor while Indoor filter stays active
     fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 01' }));
+    expect(screen.getByRole('checkbox').className).toContain('accent-[var(--color-ink)]');
+    expectNoBorderedControls(document.body);
+    expectNoLegacyThemeClasses(document.body);
     fireEvent.change(screen.getByLabelText('Area'), { target: { value: 'Outdoor' } });
     fireEvent.click(screen.getByRole('button', { name: /Save table/i }));
 
@@ -701,8 +775,13 @@ describe('Fix Round 1 regression tests', () => {
     const ojol = within(rowOf('Americano')).getByText('GoFood').closest('dl') as HTMLElement;
     expect(ojol).toHaveTextContent('Rp24.000');
 
+    expectNoBorderedControls(document.body);
+    expectNoLegacyThemeClasses(document.body);
     fireEvent.click(screen.getByRole('button', { name: 'Edit Americano' }));
     const overrideBox = screen.getByRole('checkbox', { name: /Force available/i });
+    expect(overrideBox.className).toContain('accent-[var(--color-ink)]');
+    expectNoBorderedControls(document.body);
+    expectNoLegacyThemeClasses(document.body);
     expect(overrideBox).not.toBeChecked();
     fireEvent.click(overrideBox);
     fireEvent.click(screen.getByRole('button', { name: /Save menu/i }));
@@ -1106,6 +1185,9 @@ describe('Final fix wave regression tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Edit/i }));
     const couponForm = document.getElementById('coupon-form');
     expect(couponForm).toHaveAttribute('novalidate');
+    expect(screen.getByRole('tab', { selected: true }).className).toContain('bg-[var(--color-ink)]');
+    expectNoBorderedControls(document.body);
+    expectNoLegacyThemeClasses(document.body);
     fireEvent.click(screen.getByRole('button', { name: /Save coupon/i }));
     await waitFor(() => {
       expect(couponPatchBody).not.toBeNull();
@@ -1115,6 +1197,11 @@ describe('Final fix wave regression tests', () => {
 
     // Outlet SLA clears cleanly without snapping back to 1
     fireEvent.click(screen.getByRole('tab', { name: 'Outlet profile & QRIS' }));
+    expect(screen.getByRole('checkbox', { name: /payment simulation mode/i }).className).toContain(
+      'accent-[var(--color-ink)]',
+    );
+    expectNoBorderedControls(document.body);
+    expectNoLegacyThemeClasses(document.body);
     const slaInput = screen.getByLabelText(/KDS SLA warning/i);
     fireEvent.change(slaInput, { target: { value: '' } });
     expect(slaInput).toHaveValue(null);

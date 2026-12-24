@@ -904,7 +904,7 @@ export function MenuRecipePage() {
                                     Available
                                   </span>
                                 ) : (
-                                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-white">
+                                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]">
                                     Sold out
                                   </span>
                                 )}

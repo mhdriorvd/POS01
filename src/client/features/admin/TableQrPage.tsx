@@ -718,6 +718,7 @@ export function TableQrPage() {
           />
         ) : qrTable && qrBlobUrl ? (
           <div className="flex flex-col items-center space-y-4 text-center">
+            {/* Literal white on purpose: a scannable QR needs pure white whatever the theme surface is. */}
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-white p-4">
               <img
                 src={qrBlobUrl}

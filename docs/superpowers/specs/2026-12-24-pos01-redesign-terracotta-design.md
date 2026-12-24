@@ -1,7 +1,7 @@
 # Redesign POS01: Terracotta & Cream
 
 - Tanggal: 2026-12-24
-- Status: draf, menunggu persetujuan pemilik
+- Status: disetujui pemilik; Bagian 1 selesai dan di-merge ke `main` (2026-12-24). Bagian 2 diperbarui 2026-12-25 (lihat §5.1, §6.4, §6.4b, §9 keputusan 9–15).
 - Menggantikan arah desain: "Warm Paper & Espresso Ink" di `design.md`
 - Dikerjakan dalam 3 bagian berurutan; setiap bagian harus lolos verifikasi sebelum bagian berikutnya dimulai
 
@@ -31,17 +31,16 @@ Arah baru diambil dari dua referensi Dribbble yang diaudit bersama pemilik (POS 
 - `design.md` ditulis ulang mengikuti arah baru.
 
 **Bukan sasaran**
+- Pemilih varian di dalam kartu menu.
 - Mode gelap.
 - Mengganti font (Plus Jakarta Sans dan IBM Plex Mono tetap).
 - Mengubah tata letak admin, KDS, atau menu QR tamu; layar-layar itu hanya mendapat palet dan gaya permukaan.
-- Ikon kategori.
-- Pemilih varian di dalam kartu menu.
 - Perubahan di sisi Android/Capacitor.
 - Perubahan logika bisnis, selain endpoint pesanan aktif dan aksi di laci (§6.3).
 
 **Anti-sasaran (gagal walaupun secara teknis berjalan)**
 - Kasir butuh lebih banyak ketukan dari sekarang untuk menambah item atau membayar.
-- Ada teks di bawah 4.5:1, atau penanda kontrol/status di bawah 3:1.
+- Teks utama (nama menu, harga, total, label tombol) di bawah 4.5:1, atau penanda status di bawah 3:1. Teks sekunder abu-abu pucat sudah diterima pemilik (§9 keputusan 8).
 - Terakota muncul di luar daftar peran pada §6.1, sehingga aksen jadi ada di mana-mana.
 - Alur offline (antrean outbox, metode yang diblokir saat offline) rusak.
 - Grid menu di 1280×800 menampilkan kurang dari 8 menu tanpa gulir.
@@ -50,7 +49,7 @@ Arah baru diambil dari dua referensi Dribbble yang diaudit bersama pemilik (POS 
 
 - **Perangkat utama:** tablet Android landscape 1280×800 (Capacitor, kiosk). Layar lebar 1920 juga dipakai. Menu QR tamu dibuka di ponsel 360–390px.
 - **Target sentuh:** minimal 48px di kasir, KDS, dan admin; minimal 44px di menu QR tamu.
-- **Kontras:** teks minimal 4.5:1. Penanda kontrol dan status minimal 3:1. Garis hanya wajib bila garis adalah satu-satunya penanda kontrol (WCAG 1.4.11), jadi kolom ketik tetap bergaris.
+- **Kontras:** teks utama minimal 4.5:1; teks sekunder abu-abu pucat diterima pemilik (§9 keputusan 8). Penanda kontrol dan status minimal 3:1. Garis hanya wajib bila garis adalah satu-satunya penanda kontrol (WCAG 1.4.11), jadi kolom ketik tetap bergaris.
 - **Bahasa dan data:** teks UI berbahasa Inggris; format tanggal dan angka `id-ID`; data demo tetap berbahasa Indonesia.
 - **Teknologi yang sudah ada:** React 19, Tailwind 4 dengan token CSS di `src/client/styles/tokens.css`, ikon Phosphor, hub realtime SSE (`/api/events`), dan node:sqlite.
 - **Pemeriksaan wajib di setiap bagian:**
@@ -74,14 +73,16 @@ Arah baru diambil dari dua referensi Dribbble yang diaudit bersama pemilik (POS 
 | Blok pelanggan: nama, tipe pesanan, meja | Rasa Nusa |
 | Baris item: varian, ubah, hapus | Rasa Nusa |
 | Kolom kode promo di panel dan baris Diskon | Rasa Nusa |
+| Teks sekunder abu-abu pucat (ditambahkan 2026-12-24) | Kedua referensi |
+| Label "Hot / Iced" berupa teks, tanpa emoji (ditambahkan 2026-12-24) | POS kopi |
+| Ikon kategori 3D di chip kategori (ditambahkan 2026-12-24) | POS kopi |
+
+Catatan risiko untuk Bagian 2 (dari audit awal, tetap berlaku walau sudah diterima): teks pucat terukur 1.6–3.7:1 di referensi; ikon kategori 3D butuh cara admin memilih atau mengunggah ikon per kategori.
 
 | Ditolak | Alasan |
 |---|---|
-| Pemilih varian, stepper, dan tombol tambah di setiap kartu (kedua referensi) | Kartu jadi raksasa (sekitar 3 menu per layar); varian kita berbeda per menu |
-| Tombol varian kecil | Di bawah 48px |
-| Teks abu-abu pucat (terukur 1.6–3.7:1) | Di bawah 4.5:1 |
-| Label "Mood" dengan emoji 🔥/❄️ | Ambigu; pakai teks "Hot / Iced" |
-| Ikon kategori 3D | Kategori dibuat admin sendiri; gayanya tidak cocok dengan ikon rail |
+| Pemilih varian, stepper, dan tombol tambah di setiap kartu (kedua referensi) | Kartu jadi raksasa (sekitar 3 menu per layar); varian kita berbeda per menu. Sempat ditambahkan lalu dibatalkan pemilik pada 2026-12-24 |
+| Tombol varian kecil | Di bawah 48px; hanya dipakai oleh pemilih varian di kartu, ikut dibatalkan |
 | Judul instruksi "Choose Category" dan sapaan "Welcome" | Memakan ruang tanpa informasi |
 | Sidebar lebar sekitar 180px | Katalog hanya muat 3 kolom di 1280 |
 | Tipe pesanan berupa dropdown | Butuh 2 ketukan; tombol segmen cukup 1 |
@@ -93,6 +94,12 @@ Arah baru diambil dari dua referensi Dribbble yang diaudit bersama pemilik (POS 
 1. **Bertahap dalam tiga bagian, masing-masing bisa didemokan. (Dipilih pemilik.)** Bagian 1 adalah fondasi tema di semua layar, Bagian 2 tata letak kasir, Bagian 3 pesanan aktif. Bagian 1 saja sudah menghilangkan kesan jadul di seluruh aplikasi dengan risiko terkecil. Setiap bagian bisa dicek dan dikoreksi sebelum bagian berikutnya, dan pekerjaan server (Bagian 3) dipisah dari pekerjaan tampilan.
 2. **Sekaligus dalam satu gelombang.** Satu diff yang sangat besar, sekitar 294 tes harus hijau sekaligus, dan tidak ada titik demo di tengah. Kalau arahnya kurang pas, koreksinya baru ketahuan di akhir.
 3. **Kasir dulu, layar lain menyusul.** Di antara dua tahap, aplikasi punya dua gaya sekaligus. Token warna juga harus dipisah per layar, padahal sekarang semua layar memakai satu sumber token.
+
+### 5.1 Pendekatan untuk Bagian 2 (2026-12-25)
+
+1. **Dua rencana: 2a tata letak kasir, lalu 2b ikon kategori. (Dipilih pemilik.)** 2a berisi semua perubahan layar kasir tanpa ikon dan bisa dikerjakan tanpa henti sampai di-merge. 2b berisi migrasi database, grid pilihan ikon di admin, pembuatan set ikon 3D (gayanya dipilih pemilik), dan tampilan ikon di chip. Risiko migrasi dan pembuatan gambar terpisah dari tata letak, dan masing-masing ditinjau sendiri.
+2. **Satu rencana untuk seluruh Bagian 2.** Paling sederhana dikelola, tapi pengerjaan bisa tertahan di tengah saat menunggu persetujuan gaya ikon.
+3. **Per area layar, masing-masing di-merge** (bar atas dan rail, katalog, keranjang, ikon). Empat siklus rencana, tinjauan, dan merge untuk satu layar yang saling terkait.
 
 ## 6. Desain
 
@@ -108,6 +115,7 @@ Semua nilai sudah dihitung dengan rumus kontras WCAG.
 | Tint terpilih (latar item terpilih, item nav aktif, tombol + di kartu) | `#F7E4DA` | 1.23:1 dengan putih, jadi tidak boleh jadi satu-satunya penanda |
 | Tinta (teks utama, tombol primer non-uang, ring fokus, scrim) | `#2B201B` | 14.11 di kanvas; 15.85 putih di atasnya |
 | Teks sekunder | `#6A5C54` | 6.42 putih, 5.72 kanvas, 5.15 isian lembut, 5.22 tint |
+| Teks pucat (Bagian 2a, token `--color-text-muted`, hanya teks pelengkap; lihat §6.4) | `#9A8B81` | 3.29 putih, 2.93 kanvas, 2.64 isian lembut. Sengaja di bawah 4.5:1 atas keputusan pemilik (§9 keputusan 8 dan 12) |
 | **Aksen terakota** | `#A94A28` | putih di atasnya 5.68; terakota di kanvas 5.06; di tint 4.62; vs isian lembut 4.56 |
 | Aksen ditekan | `#8C3B1F` | putih di atasnya 7.61 |
 | Garis kolom ketik (input, select, textarea) | `#8C7D74` | 3.96 putih, 3.53 kanvas, 3.18 isian lembut |
@@ -207,7 +215,9 @@ Tetap pakai unit `rem` agar lolos zoom 200%.
 
 **Tes yang terikat nama kelas.** Kalau nama token berubah, tes berikut ikut disesuaikan: `kds-and-qr-drawer.test.tsx:240-243`, `qr-menu.test.tsx:293`, `pos-screen.test.tsx:321`. Kalau nama token tetap, tes tetap lolos. Pemilihan nama token diserahkan ke builder (§8).
 
-### 6.4 Bagian 2: tata letak kasir
+### 6.4 Bagian 2a: tata letak kasir
+
+Bagian 2 dipecah jadi dua rencana (§5.1). Bagian ini (2a) mencakup semua yang di bawah, kecuali ikon kategori yang ada di §6.4b.
 
 Sketsa di 1280×800 (rail 76px | katalog ±800px | keranjang ±404px):
 
@@ -254,8 +264,31 @@ Sketsa di 1280×800 (rail 76px | katalog ±800px | keranjang ±404px):
 - Grid dengan kolom otomatis menurut lebar panel, bukan breakpoint viewport. Minimal sekitar 168px per kolom, sehingga 4 kolom di 1280 dan 5–6 kolom di 1920.
 - Kartu dengan foto penuh di atas (4:3), nama, harga, dan tombol + bulat.
   - Tombol + hanya penanda visual (`aria-hidden`) di dalam tombol kartu. Tidak boleh ada tombol bersarang.
-  - Sekali ketuk kartu langsung menambah item. Modal varian hanya muncul bila ada grup varian wajib, sama seperti sekarang.
+  - **Sekali ketuk kartu langsung menambah item ke keranjang dengan pilihan varian bawaan** (keputusan pemilik 2026-12-25, §9 keputusan 10). Modal varian tidak lagi dibuka saat kartu diketuk.
+    - Pilihan bawaan diambil dengan `pickDefaultVariants` yang sudah ada di `posCatalog.ts` (sekarang dipakai untuk menu tanpa modal). Grup opsional tanpa bawaan dibiarkan kosong.
+    - **Pengaman:** bila ada grup wajib yang tidak punya pilihan bawaan aktif, menu itu tetap membuka modal varian seperti sekarang, karena memilih opsi pertama diam-diam bisa salah. (Sekarang `pickDefaultVariants` memilih opsi pertama untuk kasus ini; perilaku itu tidak dipakai untuk ketukan kartu.)
+    - Menu `COMBO` dengan komponen yang boleh memilih varian tetap membuka modal (keputusan saya, karena pilihan komponen tidak punya bawaan per komponen di data sekarang). Combo tanpa pilihan varian komponen langsung masuk.
+    - Mengubah varian dilakukan lewat tombol ✎ di baris keranjang, yang sudah membuka `VariantComboModal` dengan `existingItem` untuk item bervarian.
+    - Mengetuk kartu yang sama lagi menambah qty pada baris yang sama. Saat ini `addProductDirect` hanya menggabung baris `REGULAR` tanpa varian, jadi aturan gabung diperluas (keputusan saya): baris digabung bila `productId` sama, himpunan `variantId` sama persis, catatan kosong, dan tanpa pilihan combo. Baris yang sudah diubah lewat ✎ ke pilihan lain tidak menyerap ketukan berikutnya; ketukan itu membuat baris baru dengan pilihan bawaan.
+    - Pemindai barcode mengikuti aturan yang sama.
+  - **Tekan lama kartu (sekitar 500 ms) membuka `VariantComboModal` untuk menambah item baru** (keputusan pemilik 2026-12-25, §9 keputusan 15). Ini jalan pintas untuk pesanan dengan varian selain bawaan, supaya tetap 3 ketukan seperti sekarang (tekan lama → pilih opsi → Add), bukan 4 lewat ✎. Aturannya (keputusan saya):
+    - Berlaku untuk menu yang punya grup varian atau berupa `COMBO`. Pada menu tanpa varian, tekan lama tidak melakukan apa-apa dan tidak menambah item.
+    - Setelah tekan lama memicu modal, lepasnya jari tidak dihitung sebagai ketukan, jadi item tidak ikut masuk.
+    - Geser lebih dari sekitar 10px sebelum 500 ms membatalkan tekan lama, supaya menggulir grid di layar sentuh tidak membuka modal.
+    - Menu konteks bawaan browser/WebView dan seleksi teks di kartu dicegah saat ditekan lama.
+    - Dibangun dengan pointer events, jadi bekerja untuk sentuh dan mouse. Kartu menu habis tidak bereaksi, sama seperti ketukan.
+    - Tidak ada animasi progres saat menahan; kartu cukup memakai keadaan tertekan yang sama dengan ketukan.
+    - Jalan keyboard dan pembaca layar tetap lewat ✎ di baris keranjang. Tekan lama hanya jalan pintas.
+    - Karena tekan lama tidak terlihat, teks keranjang kosong diganti menjadi: "The cart is empty. Tap a menu item to add it, or press and hold to choose options." (keputusan saya).
+  - **Tag suhu bawaan** (§9 keputusan 11): bila menu punya grup bernama "Suhu" atau "Temperature" (tanpa membedakan huruf besar), kartu menampilkan tag teks kecil berisi opsi bawaannya. "Dingin" atau "Iced" tampil sebagai **Iced**; "Panas" atau "Hot" tampil sebagai **Hot**; nama lain tampil apa adanya. Menu tanpa grup suhu tidak diberi tag. Tag memakai isian lembut dan teks tinta (bukan terakota, bukan teks pucat), tanpa emoji, dan tidak menambah tinggi kartu (sebaris dengan harga).
+  - Tombol "Add to cart" di `VariantComboModal` memakai tingkat primer (tinta), bukan `pay`, karena modal ini sekarang hampir hanya dipakai untuk mengubah item (§9 keputusan 13).
   - Badge "Habis" dan perilaku menu habis tidak berubah.
+
+**Teks pucat** (§9 keputusan 12)
+- Token baru `--color-text-muted` = `#9A8B81`, hanya untuk teks pelengkap: jumlah item ("4 items in cart", "Kopi · 8 menu"), baris "kasir · Shift open" di bawah nama outlet (kecuali status shift tutup yang tetap berwarna peringatan), placeholder kolom ("Search menu…", "Coupon code"), keterangan waktu dan nomor kecil.
+- **Tidak boleh** dipakai untuk nama menu, harga, total, label tombol, tag Iced/Hot, atau **ringkasan varian di baris keranjang**. Ringkasan varian adalah tempat kasir mengecek pilihan bawaan, jadi tetap memakai teks sekunder `#6A5C54`.
+- Token ini hanya dipakai di layar kasir pada Bagian 2a. Layar admin, KDS, dan menu QR tamu tidak memakainya.
+- Tes kontras di `tests/shared/theme-tokens.test.ts` mencatat token ini sebagai pengecualian yang disengaja (dengan batas bawah 2.5:1 di kanvas, supaya tidak makin pucat tanpa sengaja), dan `design.md` mendokumentasikan daftar pemakaian yang boleh.
 
 **Keranjang** (sekitar 404px)
 - **Kepala:** "New order" atau "Active draft", jumlah item, tombol "Save" (simpan draf, dipindah dari footer), dan menu ⋯. Menu ⋯ berisi catatan pesanan, Table QR (dipindah dari footer), dan kosongkan keranjang.
@@ -281,6 +314,8 @@ Sketsa di 1280×800 (rail 76px | katalog ±800px | keranjang ±404px):
   - Split payment tetap tersedia di dalam modal.
   - "Choose a table first" tetap berlaku untuk Dine in tanpa meja.
 
+**Angka yang mengikat** (keputusan saya setelah builder check): target sentuh 48px, kolom grid minimal sekitar 168px, dan anti-sasaran "minimal 8 menu terlihat tanpa gulir di 1280×800" bersifat wajib. Angka y≈136, lebar keranjang sekitar 404px, dan "5–6 kolom di 1920" adalah perkiraan. Bila baris judul bagian membuat produk mulai sekitar y≈185, itu diterima selama 8 menu tetap terlihat. Lebar keranjang boleh mengikuti aturan sekarang (`36%`, min 360px, maks 440px), jadi 1920 bisa mendapat lebih dari 6 kolom.
+
 **Anggaran tinggi di 1280×800:** produk mulai sekitar y=136 (sekarang 192), dan dua baris kartu muat tanpa gulir. Di keranjang, kepala dan blok pelanggan sekitar 170px, bagian bawah (promo, tile, rincian, Pay) sekitar 306px, jadi tersisa sekitar 4 baris item sebelum digulir.
 
 **Selesai bila**
@@ -294,9 +329,31 @@ Sketsa di 1280×800 (rail 76px | katalog ±800px | keranjang ±404px):
   - simpan dan buka draf;
   - Delivery;
   - offline.
-- Jumlah ketukan untuk "tambah 1 item lalu bayar tunai" tidak lebih banyak dari sekarang.
+- Jumlah ketukan untuk "tambah 1 item lalu bayar tunai" tidak lebih banyak dari sekarang. Untuk menu bervarian dengan pilihan bawaan, jumlahnya berkurang karena modal tidak terbuka. Untuk varian selain bawaan, jalur tekan lama tetap 3 ketukan sampai item masuk keranjang.
+- Ada tes untuk ketuk-langsung-masuk: menu bervarian masuk dengan pilihan bawaan tanpa modal; grup wajib tanpa bawaan tetap membuka modal; ketukan kedua menambah qty; ✎ membuka modal ubah varian.
+- Ada tes untuk tekan lama: menahan 500 ms membuka modal tanpa menambah item; lepas setelah modal terbuka tidak menambah item; geser sebelum 500 ms membatalkan; tekan lama pada menu tanpa varian tidak menambah item.
+- Ada tes untuk tag suhu: Dingin → Iced, Panas → Hot, tanpa grup suhu → tanpa tag.
 - Tes `pos-screen` dan `pos-modals` diperbarui, dan seluruh tes hijau.
-- Sketsa §3.1 di `design.md` diganti sketsa ini.
+- Sketsa §3.1 di `design.md` diganti sketsa ini, dan `design.md` mencatat token teks pucat, aturan ketuk-langsung-masuk, tekan lama, dan tag suhu.
+
+### 6.4b Bagian 2b: ikon kategori
+
+Dikerjakan setelah 2a di-merge, dengan rencana sendiri (§5.1, §9 keputusan 14).
+
+- **Data:** migrasi `003` menambah kolom `categories.icon_key TEXT NULL`. Nilainya salah satu kunci dari set ikon bawaan, atau `NULL` untuk kategori tanpa ikon. Server menolak kunci yang tidak dikenal (400). Endpoint katalog dan kategori ikut mengirim `iconKey`.
+- **Set ikon bawaan:** sekitar 12 ikon 3D dengan gaya seragam, misalnya kopi, teh, non-kopi (susu/cokelat), nasi, mie, ayam/lauk, camilan, pastry, dessert, jus/minuman buah, paket, dan lainnya. Daftar kunci akhirnya ditetapkan di rencana 2b.
+  - Gambar dibuat sekali dengan Figma AI (alat yang sama dengan foto menu demo, lewat konektor Figma di sesi Claude). **Pemilik memilih gayanya dulu** dari beberapa contoh sebelum set lengkap dibuat.
+  - Urutan kerja (keputusan saya): rencana 2b membangun data, server, grid admin, dan chip lebih dulu dengan aset sementara yang dipanggil lewat `iconKey`. Pembuatan contoh gaya, persetujuan pemilik, dan pembuatan set lengkap adalah tugas tersendiri yang menukar aset sementara itu. Jadi pengerjaan kode tidak tertahan bila konektor Figma sedang tidak tersambung.
+  - Disimpan di dalam aplikasi (misalnya `public/category-icons/<key>.webp`, kecil, berlatar transparan), jadi tetap tampil saat offline dan di APK.
+- **Admin:** form kategori mendapat grid pilihan ikon (semua ikon bawaan ditambah pilihan "Tanpa ikon"). Ikon terpilih ditandai dengan ring tinta dan tint terpilih seperti opsi terpilih lain di Bagian 1, bukan warna saja. Setiap pilihan punya label teks atau `aria-label`.
+- **Kasir:** chip kategori menampilkan ikon sekitar 24px di kiri label bila `iconKey` terisi. Chip tetap setinggi minimal 48px dan tetap berlabel teks. Chip aktif tetap terakota penuh; ikon 3D tidak diwarnai ulang. Kategori tanpa ikon tampil seperti sekarang. Chip "All" memakai ikon netral bawaan atau tanpa ikon (keputusan builder).
+- **Menu QR tamu tidak berubah** (§6.3: palet tidak mengubah tata letak QR).
+- **Data demo:** kategori demo (Kopi, Non-Kopi, Makanan, Camilan, Pastry, Paket Hemat) diberi ikon yang cocok lewat seed.
+
+**Selesai bila**
+- Tes server: migrasi, simpan dan baca `iconKey`, penolakan kunci tak dikenal.
+- Tes client: grid pilihan di admin, chip kasir dengan dan tanpa ikon.
+- Screenshot kasir 1280×800 dan 1920×865 dengan ikon di chip; tidak ada overflow chip.
 
 ### 6.5 Bagian 3: pesanan aktif
 
@@ -358,6 +415,8 @@ Setelah Bagian 3, item "Saved drafts" di rail dihapus.
 - **Isi tile "More"** dan urutan tile, selama isinya sama dengan metode di `CheckoutModal`.
 - **Jumlah item per kategori di chip:** tampilkan bila murah dihitung di client; boleh dihilangkan.
 - **Susunan bar atas di bawah `lg`:** bila tidak muat satu baris, pencarian boleh kembali ke baris sendiri. Rail tetap diganti ☰.
+- **Bentuk tag suhu** (pil kecil atau teks berlatar isian lembut), selama tidak menambah tinggi kartu dan tidak memakai terakota.
+- **Ikon chip "All"** di Bagian 2b.
 - **Struktur komponen:** misalnya memecah `PosPage.tsx` (2.450 baris) saat memindahkan header ke `PosTopBar` dan rail ke `PosRail`.
 
 ## 9. Keputusan pemilik (dari percakapan 2026-12-24)
@@ -369,3 +428,11 @@ Setelah Bagian 3, item "Saved drafts" di rail dihapus.
 5. **Dikerjakan bertahap dalam tiga bagian.**
 6. **Pesanan siap ditutup dengan tombol "Picked up"**, yang mengubah status `READY` menjadi `COMPLETED`.
 7. **Pekerjaan sebelumnya di-commit dulu**, lalu redesign dibangun di branch baru `pos01-redesign`.
+8. **Tiga pola referensi yang semula ditolak ditambahkan kembali** (2026-12-24, setelah Bagian 1 selesai): teks sekunder abu-abu pucat, label "Hot / Iced" tanpa emoji, dan ikon kategori 3D. Pemilih varian di kartu dan tombol varian kecil sempat ditambahkan, lalu dibatalkan pemilik di hari yang sama. Rinciannya diputuskan di keputusan 9–14.
+9. **Alasan pemilik untuk pemilih varian di kartu (yang kemudian dibatalkan): "supaya kasir tidak perlu buka modal varian".** Tujuan ini dicapai lewat keputusan 10, bukan lewat kartu yang lebih besar (2026-12-25).
+10. **Ketuk kartu langsung masuk keranjang dengan pilihan varian bawaan**; perubahan lewat ✎ di baris keranjang (2026-12-25). Pengaman untuk grup wajib tanpa bawaan dan perilaku combo adalah usulan saya di §6.4, belum dikonfirmasi khusus oleh pemilik.
+11. **Label Hot/Iced berupa tag suhu bawaan ("Iced" atau "Hot") di kartu** (2026-12-25).
+12. **Teks pucat `#9A8B81` hanya untuk teks pelengkap**; ringkasan varian keranjang, nama, harga, total, dan label tombol tetap ≥4.5:1 (2026-12-25, pemilik: "sesuai").
+13. **Tombol "Add to cart" di modal varian kasir memakai tinta, bukan terakota** (usulan saya 2026-12-25, disampaikan ke pemilik tanpa keberatan).
+14. **Ikon kategori: set ikon 3D bawaan, admin memilih dari grid**; dikerjakan sebagai rencana terpisah (2b) setelah tata letak kasir (2a) (2026-12-25).
+15. **Tekan lama kartu membuka modal varian** untuk pesanan dengan varian selain bawaan, supaya jalur itu tidak lebih lambat dari sekarang (2026-12-25). Durasi, batas geser, dan teks petunjuk di keranjang kosong adalah usulan saya di §6.4.

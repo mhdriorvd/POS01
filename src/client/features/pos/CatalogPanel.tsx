@@ -229,8 +229,9 @@ export function CatalogPanel({
         />
       </div>
 
-      {/* Product Grid or UI States */}
-      <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+      {/* Product Grid or UI States. p-1 with -m-1 gives the in-cart ring and card shadow room
+          inside the scroll container (it clips at its padding box) without moving the grid. */}
+      <div className="-m-1 min-h-0 flex-1 overflow-y-auto p-1">
         {loading ? (
           <div role="status" aria-live="polite" className="space-y-3">
             <p className="text-[0.875rem] font-medium text-[var(--color-text-secondary)]">

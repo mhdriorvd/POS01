@@ -436,6 +436,12 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(card.className).toContain('ring-[var(--color-accent)]');
     expect(within(card).getByText('1').className).toContain('bg-[var(--color-accent)]');
     expect(within(card).getByText(/Rp20\.000/).className).toContain('text-[var(--color-text-primary)]');
+    // The grid's scroll container clips at its padding box, so it keeps room for the ring and shadow
+    // (padding offset by a negative margin so the cards do not move). jsdom cannot see the clipping.
+    const scroller = card.closest('.overflow-y-auto') as HTMLElement;
+    expect(scroller.className).toContain('p-1');
+    expect(scroller.className).toContain('-m-1');
+    expect(scroller.className).not.toContain('pr-0.5');
     expect(screen.getByRole('button', { name: /Pay • Rp/ }).className).toContain('bg-[var(--color-accent)]');
     expect(screen.getByLabelText('Search menu or scan a barcode').className).toContain(
       'border-[var(--color-border-input)]',

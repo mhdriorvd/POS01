@@ -17,7 +17,7 @@
 | Dial | Nilai | Arti di `POS01` |
 |---|---|---|
 | **ENERGY** | **2 (Balanced)** | Tenang dan fokus untuk operasional kasir seharian, namun tetap hangat khas kedai kopi melalui kanvas krem (`--color-canvas`), tinta cokelat tua (`--color-ink`), dan satu aksen terakota (`--color-accent`) yang hanya muncul di momen uang dan penanda terpilih. |
-| **RHYTHM** | **2 (Varied with Purpose)** | Grid menu seragam untuk kecepatan pemindaian mata, dipatahkan secara sengaja oleh proporsi asimetris `64% / 36%`, blok ringkasan struk bergaris putus-putus, dan tombol bayar lebar penuh. |
+| **RHYTHM** | **2 (Varied with Purpose)** | Grid menu seragam untuk kecepatan pemindaian mata, dipatahkan secara sengaja oleh proporsi asimetris `64% / 36%`, ringkasan harga gaya struk (di keranjang tanpa latar terpisah, di modal bayar di atas `--color-surface-receipt` dengan garis pemisah tipis, tanpa border putus-putus; satu garis putus-putus hanya memisahkan baris sebelum `Total`), dan tombol bayar lebar penuh. |
 | **MOTION** | **1 (Tactile Feedback Only)** | Hanya respons tekan `< 100ms` dan transisi buka/tutup modal ringkas. Nol animasi berulang, nol titik berdenyut, nol animasi masuk bertumpuk. |
 
 ### Liveliness Levers (Karakter yang Membedakan `POS01`)
@@ -135,7 +135,7 @@ Kontrol dibedakan oleh isian, permukaan putih di atas kanvas, dan bayangan tipis
 - **Garis:** hanya `input`, `select`, `textarea`, dan field yang tampil sebagai kolom ketik memakai `border: 1px solid var(--color-border-input)`. Tombol, chip, kartu, tab, stepper, dan tile tidak bergaris. Pengecualian yang diizinkan terdaftar di §5.3.
 - **Kartu:** permukaan `--color-surface` di atas kanvas, radius `--radius-lg` (`16px`), `--shadow-card`, tanpa garis. Kartu menu yang ada di keranjang mendapat ring `2px` `--color-accent` ditambah badge jumlah; latar `--color-surface-active` boleh ditambahkan, tetapi ring-nya yang wajib.
 - **Chip:** pil (`--radius-pill`), isian `--color-surface-subtle`, hover `--color-surface-subtle-hover`, tanpa garis. Chip kategori menu yang aktif terisi `--color-accent` dengan teks `--color-on-accent` SemiBold; chip, filter, atau toggle aktif lainnya terisi `--color-ink` dengan teks `--color-on-ink`.
-- **Tab segmen:** track `--color-surface-subtle` dengan radius `--radius-md`; segmen aktif berlatar `--color-surface` dengan `--shadow-raised` dan teks tebal; segmen tidak aktif transparan dengan teks `--color-text-secondary`. Tanpa garis.
+- **Tab segmen:** track `--color-surface-subtle` dengan radius `--radius-md`; segmen aktif berlatar `--color-surface` dengan `--shadow-raised` dan teks tebal; segmen tidak aktif transparan dengan teks `--color-text-secondary`. Tanpa garis. Tab filter antrean hidup, yaitu filter stasiun di KDS (`KdsPage`) dan tab tampilan di laci antrean QR kasir (`QrQueueDrawer`), memakai keadaan aktif tinta (`--color-ink` dengan teks `--color-on-ink`) di atas track lembut yang sama, karena keduanya menyaring antrean yang sedang berjalan dan tidak memilih pengaturan pesanan.
 - **Stepper:** track pil `--color-surface-subtle`; tombol kurang dan tambah berbentuk bulat berlatar `--color-surface` dengan `--shadow-raised`; angka qty di tengah membuka numpad. Tanpa garis.
 - **Tombol:** tiga tingkat ditambah tombol ikon, semuanya tanpa garis, radius `--radius-md`, tinggi minimal `48px`.
 
@@ -144,7 +144,7 @@ Kontrol dibedakan oleh isian, permukaan putih di atas kanvas, dan bayangan tipis
 | Uang | `pay` | Isian `--color-accent`, teks `--color-on-accent`, ditekan `--color-accent-pressed` | Pay, Confirm paid, Add to cart di modal varian kasir, serta Add to cart, View cart, dan Checkout di menu QR tamu (peran 5 di §5.1) |
 | Primer | `primary` | Isian `--color-ink`, teks `--color-on-ink`, hover `--color-ink-hover` | Aksi utama yang bukan uang: Save di admin, Start making di KDS, Open shift |
 | Sekunder | `secondary` | Isian `--color-surface-subtle`, teks `--color-text-primary`, hover `--color-surface-subtle-hover` | Aksi pendukung: Coupon, Save draft, Table QR, Custom item |
-| Bahaya | `danger` | Isian `--color-destructive-bg`, teks `--color-destructive-text`, hover `--color-destructive-bg-hover`; wajib berlabel teks dan berikon sampah atau peringatan | Void, refund, hapus, kosongkan |
+| Bahaya | `danger` | Isian `--color-destructive-bg`, teks `--color-destructive-text`, hover `--color-destructive-bg-hover`; wajib berlabel teks dan berikon sampah atau peringatan, kecuali dua pengecualian terdaftar di §5.3 (hapus qty dan hapus-baris) | Void, refund, hapus, kosongkan |
 | Ikon (ghost) | `ghost` | Transparan, hover `--color-surface-subtle`; wajib `aria-label` | Tutup, menu, bersihkan pencarian |
 
 #### A. Header Bar Kiri (`height: 56px`)
@@ -176,17 +176,17 @@ Kontrol dibedakan oleh isian, permukaan putih di atas kanvas, dan bayangan tipis
 #### E. Panel Keranjang & Pembayaran Kanan (`width: 36%`, `min-width: 360px`, `max-width: 440px`)
 1. **Segmented Order Type (`min-height: 48px`):** `Dine in`, `Takeaway`, `Delivery` (`role="tablist"`). Mengikuti aturan tab segmen: track `--color-surface-subtle`, tab aktif `--color-surface` dengan `--shadow-raised` dan teks `--color-text-primary Bold`, tanpa garis.
 2. **Context Strip Dinamis (`min-height: 48px`):**
-   - `Dine in`: tombol `Choose table` (saat terpilih menampilkan label meja) + tombol sekunder `Customer`. Meja terpilih memakai border `2px` `--color-ink` ditambah tint `--color-surface-active`; belum dipilih tetap `border-2 border-transparent` dengan isian lembut agar tidak ada yang bergeser. Dine in tanpa meja saat keranjang terisi tampil sebagai pemberitahuan status: latar `--color-warning-bg`, border `2px` `--color-warning-border`, ikon peringatan.
+   - `Dine in`: tombol `Choose table` (saat terpilih menampilkan label meja) + tombol sekunder `Customer`. Meja terpilih memakai border `2px` `--color-ink` ditambah tint `--color-surface-active`; belum dipilih tetap `border-2 border-transparent` dengan isian lembut agar tidak ada yang bergeser. Dine in tanpa meja saat keranjang terisi: `Choose table` tetap berupa tombol, tetapi membawa latar `--color-warning-bg`, border `2px` `--color-warning-border`, dan ikon peringatan sebagai penanda langkah wajib (pengecualian garis terdaftar di §5.3).
    - `Takeaway`: tombol sekunder `Name / queue no.` (opsional, nomor antrean dibuat otomatis).
    - `Delivery`: pilih channel (`GoFood`, `GrabFood`, `ShopeeFood`, `Kurir Kafe`) lewat `select` + input nomor order eksternal, keduanya kolom ketik bergaris. Memilih channel ojol otomatis mengalihkan daftar harga ke harga channel terkait.
 3. **Sub-header Pesanan:** nomor pesanan (`16px Bold`, `New order` atau `Active draft`), jumlah item (`aria-live="polite" aria-atomic="true"` mengumumkan frasa lengkap seperti `"6 items in cart"`), dan tombol menu `Order options` (ghost, `48×48px`, `aria-label="Order options"`) berisi: `Order note`, `Saved drafts`, `Clear cart` (gaya bahaya dengan ikon sampah, dengan konfirmasi). Panel menu popover memakai garis dekoratif `--color-border-divider` dan `--shadow-modal`.
 4. **Daftar Item Keranjang (Tanpa Foto):**
    - Nama item (`14px SemiBold`, `--color-text-primary`, maksimal 2 baris) di kiri, subtotal item (`15px Bold tabular-nums`, `--color-text-primary`) di kanan. Nama dan rincian menjadi satu target ubah (`aria-label="Edit [Nama]"`, ikon pensil kecil).
    - Rincian varian, komponen paket, dan catatan (`13px`, `--color-text-secondary`, `6.42:1` di putih) beserta selisih harga (`+Rp5.000`).
-   - Kontrol qty berupa stepper pil (aturan stepper di atas): tombol kurang (`48×48px`, `aria-label="Decrease [Nama] quantity"`), angka qty (`min-height: 48px`, `aria-label="Change [Nama] quantity"` membuka numpad), dan tombol tambah (`48×48px`). Saat qty `1`, tombol kurang berubah menjadi tombol hapus (`aria-label="Remove [Nama]"`): ikon sampah crimson di atas `--color-destructive-bg`, memunculkan toast tinta `[Nama] removed from cart.` dengan tombol `Undo` selama 4 detik. Ini pengecualian dari aturan tombol bahaya berlabel teks karena stepper tidak memuat label; yang membedakannya dari tombol uang adalah rona crimson, ikon sampah, dan `aria-label`.
+   - Kontrol qty berupa stepper pil (aturan stepper di atas): tombol kurang (`48×48px`, `aria-label="Decrease [Nama] quantity"`), angka qty (`min-height: 48px`, `aria-label="Change [Nama] quantity"` membuka numpad), dan tombol tambah (`48×48px`). Saat qty `1`, tombol kurang berubah menjadi tombol hapus (`aria-label="Remove [Nama]"`): ikon sampah crimson di atas `--color-destructive-bg`, memunculkan toast tinta `[Nama] removed from cart.` dengan tombol `Undo` selama 4 detik. Ini pengecualian terdaftar (hapus qty, §5.3) dari aturan tombol bahaya berlabel teks karena stepper tidak memuat label; yang membedakannya dari tombol uang adalah rona crimson, ikon sampah, dan `aria-label`.
 5. **Ringkasan Harga Gaya Struk:** tanpa latar terpisah, dipisah dari daftar item oleh garis pemisah tipis (`--color-border-divider`); urutan `Subtotal`, `Discount` (bila aktif), `Service (%)` (tampil saat aktif pada tipe pesanan), `PB1 tax (%)`, pemisah garis putus-putus `1px dashed --color-border-divider`, lalu `Total` (`22px ExtraBold tabular-nums`, `--color-text-primary`).
 6. **Footer Aksi Terpadu (`padding-bottom: calc(20px + env(safe-area-inset-bottom))`, `box-shadow: var(--shadow-sticky)`):**
-   - Baris sekunder (3 tombol sekunder tinggi `48px`, gap `8px`, tanpa garis): `Coupon`, `Save` (*hold cart* draf lokal, tidak kirim KDS, tidak potong stok), dan `Table QR`. Kupon yang terpasang memakai border `2px` `--color-ink` ditambah tint (opsi terpilih); kupon di bawah minimal belanja memakai gaya peringatan dengan border `--color-warning-border`.
+   - Baris sekunder (3 tombol sekunder tinggi `48px`, gap `8px`, tanpa garis): `Coupon`, `Save` (*hold cart* draf lokal, tidak kirim KDS, tidak potong stok), dan `Table QR`. Kupon yang terpasang memakai border `2px` `--color-ink` ditambah tint (opsi terpilih); kupon di bawah minimal belanja memakai gaya peringatan dengan border `2px` `--color-warning-border` (pengecualian garis terdaftar di §5.3).
    - Baris primer (1 tombol uang lebar penuh, tinggi `56px`): `Pay • Rp136.290` (`Button variant="pay" size="lg"`: latar `--color-accent`, teks `--color-on-accent Bold 18px`, saat ditekan `--color-accent-pressed`). Saat keranjang kosong, tombol berstatus `disabled` (`cursor: not-allowed`) dengan label `Add a menu item first`; untuk Dine in tanpa meja, labelnya `Choose a table first` dan mengetuknya membuka pemilih meja.
 
 ### 3.3 Ketentuan Desain Shell Admin (`/admin`) dan KDS (`/kds`)
@@ -197,7 +197,7 @@ Kontrol dibedakan oleh isian, permukaan putih di atas kanvas, dan bayangan tipis
   - **Navigation Shell `/admin`:** destinasi dikelompokkan dengan label tenang (`Operasional`, `Katalog & Resep`, `Inventory`, `Laporan`, `Pengaturan`), tombol collapse sidebar memiliki `aria-expanded`, ikon saat kolaps tetap membawa `aria-label`, dan pada layar sempit berubah menjadi drawer dengan trigger jelas, tutup via `Escape`, dan fokus kembali ke tombol pemicu. Item aktif memakai peran 4 (§5.1): latar `--color-surface-active`, ikon dan label `--color-accent`, label tebal, `aria-current="page"`.
 - **Permukaan dan aksen di layar non-kasir:** `/admin`, `/kds`, `/m/:tableCode`, dan halaman login memakai aturan permukaan yang sama dengan kasir (awal §3.2): kartu putih berbayang `--shadow-card` tanpa garis, chip pil, tab segmen, dan tombol tiga tingkat. Palet tidak mengubah tata letak ketiga layar itu.
   - **Admin:** tombol simpan dan tambah memakai `variant="primary"` (tinta); filter atau tab aktif memakai tinta; hanya kolom ketik yang bergaris.
-  - **KDS:** tombol aksi tiket (`Start making`, `Ready to serve`) memakai tinta; penanda tiket siap atau selesai memakai `--color-status-online-*` (hijau status), bukan terakota.
+  - **KDS:** tombol aksi tiket (`Start making`, `Ready to serve`) dan tab filter stasiun yang aktif memakai tinta (tab mengikuti aturan tab segmen di §3.2); penanda tiket siap atau selesai memakai `--color-status-online-*` (hijau status), bukan terakota.
   - **Menu QR tamu:** chip kategori aktif terakota; kartu menu yang ada di keranjang bercincin terakota dengan badge jumlah; `Add to cart`, `View cart`, dan `Checkout` memakai `variant="pay"`; `Order again` memakai tinta; penanda lunas, siap, dan disajikan pada pelacak pesanan memakai `--color-status-online-*`.
 
 ---
@@ -225,7 +225,7 @@ Setiap tampilan data di keempat modul wajib menyediakan 3 state yang menjelaskan
 
 ## 5. Design System Tokens (Terverifikasi `theme-tokens.test.ts`)
 
-### 5.1 Color Tokens (2 Core + 1 Aksen Terarah, R-29)
+### 5.1 Color Tokens (1 Core + 1 Aksen Terarah, R-29)
 
 Sumber nilai adalah `src/client/styles/tokens.css`. Seluruh rasio di bawah dihitung dengan rumus kontras WCAG 2.2 AA (teks normal `≥ 4.5:1`, penanda kontrol dan status non-teks `≥ 3.0:1`). `tests/shared/theme-tokens.test.ts` menghitung ulang pasangan penting langsung dari `tokens.css`, sehingga nilai yang bergeser menggagalkan tes. Komponen hanya boleh memakai token ini, bukan hex mentah (§6.2).
 
@@ -247,7 +247,7 @@ Sumber nilai adalah `src/client/styles/tokens.css`. Seluruh rasio di bawah dihit
 | `--color-border-input` | `#8C7D74` | Garis khusus `input`, `select`, `textarea`, dan field yang tampil sebagai kolom ketik | `3.96:1` di `#FFFFFF`, `3.53:1` di kanvas, `3.18:1` di isian lembut, `3.74:1` di `#FBF8F4` |
 | `--color-border-divider` | `#E6DDD3` | Garis pemisah dekoratif non-interaktif antar baris dan blok | Dekoratif, tidak wajib kontras |
 
-**Core 1: Tinta (Teks, Tombol Primer non-uang, Focus Ring, Scrim)**
+**Core: Tinta Cokelat Tua (Teks, Tombol Primer non-uang, Focus Ring, Scrim)**
 
 | Token | Nilai | Peran | Kontras terukur |
 |---|---|---|---|
@@ -260,7 +260,7 @@ Sumber nilai adalah `src/client/styles/tokens.css`. Seluruh rasio di bawah dihit
 | `--color-scrim-solid` | `#2B201B` | Latar solid badge `Sold out` di atas foto | `15.85:1` dengan putih |
 | `--color-overlay` | `rgba(43, 32, 27, 0.5)` | Scrim modal dan drawer: tinta pada 50% | Dekoratif |
 
-**Core 2: Aksen Terarah (Terakota)**
+**Aksen Terarah (Terakota)**
 
 | Token | Nilai | Peran | Kontras terukur |
 |---|---|---|---|
@@ -275,7 +275,7 @@ Sumber nilai adalah `src/client/styles/tokens.css`. Seluruh rasio di bawah dihit
 | `--color-status-online-bg` | `#ECFDF5` | Latar status online, lunas, siap | Latar bagi `--color-status-online-text` |
 | `--color-status-online-text` | `#065F46` | Teks status online, lunas, siap | `7.29:1` di `#ECFDF5` |
 | `--color-status-online-dot` | `#047857` | Titik, border, dan ikon status hidup | `5.21:1` di `#ECFDF5`, `5.48:1` di `#FFFFFF` (lolos `≥ 3:1`) |
-| `--color-destructive` | `#BE123C` | Crimson: aksi berbahaya, selalu dengan label teks dan ikon sampah atau peringatan | `6.29:1` dengan putih |
+| `--color-destructive` | `#BE123C` | Crimson: aksi berbahaya, dengan label teks dan ikon sampah atau peringatan (dua pengecualian ikon-saja terdaftar di §5.3) | `6.29:1` dengan putih |
 | `--color-destructive-bg` | `#FFF1F2` | Latar tombol bahaya | Latar bagi `--color-destructive-text` |
 | `--color-destructive-bg-hover` | `#FFE4E6` | Hover tombol bahaya | Teks crimson `5.24:1` |
 | `--color-destructive-text` | `#BE123C` | Teks bahaya | `5.72:1` di `#FFF1F2` |
@@ -295,7 +295,7 @@ Tombol + di kartu (peran 3) dan rail kasir (peran 4) dibangun di Bagian 2 redesi
 
 **Tombol primer yang bukan aksi uang** (misalnya Start di KDS, Open shift, Save di admin) memakai tinta `--color-ink`.
 
-**Crimson dan terakota luminansnya hampir sama (`1.11:1`).** Pembeda keduanya adalah rona warna, ikon, dan label. Karena itu setiap aksi berbahaya wajib berlabel teks dan memakai ikon tempat sampah atau peringatan.
+**Crimson dan terakota luminansnya hampir sama (`1.11:1`).** Pembeda keduanya adalah rona warna, ikon, dan label. Karena itu setiap aksi berbahaya wajib berlabel teks dan memakai ikon tempat sampah atau peringatan. Hanya dua pengecualian terdaftar di §5.3 (hapus qty dan hapus-baris) yang boleh berupa ikon saja, dan keduanya tetap memakai ikon sampah, isian `--color-destructive-bg`, dan `aria-label`.
 
 **Aturan turunan peran warna** (berlaku untuk setiap layar):
 - Opsi terpilih selain pembayaran (varian, meja, opsi shift, opsi QR, pilihan refund, kupon terpasang) memakai border `2px` `--color-ink` ditambah tint `--color-surface-active`. Keadaan tidak terpilih memakai `border-2 border-transparent` dengan isian lembut agar tidak ada yang bergeser. Ring terakota hanya untuk kartu menu di keranjang (peran 2) dan tile metode bayar terpilih (peran 6).
@@ -357,16 +357,25 @@ Alasan: bentuk membedakan jenis elemen, sehingga tidak semuanya berupa kapsul se
 |---|---|---|---|---|
 | Kartu | `--shadow-card` | `0 1px 2px rgba(43,32,27,.06), 0 4px 14px rgba(43,32,27,.05)` | Kartu menu, kartu admin, kartu login dan buka shift | Memisahkan kartu dari kanvas tanpa garis |
 | Terangkat | `--shadow-raised` | `0 1px 3px rgba(43,32,27,.12)` | Segmen aktif, tombol stepper | Menandai elemen yang aktif atau bisa ditekan |
-| Sticky | `--shadow-sticky` | `0 -2px 8px rgba(28, 25, 23, 0.08)` | Footer sticky keranjang dan menu QR | Memisahkan footer tetap dari isi yang bergulir di bawahnya |
-| Modal | `--shadow-modal` | `0 12px 32px rgba(28, 25, 23, 0.18)` | Modal, laci, menu popover, toast | Memisahkan lapisan yang melayang di atas halaman dari isi di belakangnya |
+| Sticky | `--shadow-sticky` | `0 -2px 8px rgba(43, 32, 27, 0.08)` | Footer sticky keranjang dan menu QR | Memisahkan footer tetap dari isi yang bergulir di bawahnya |
+| Modal | `--shadow-modal` | `0 12px 32px rgba(43, 32, 27, 0.18)` | Modal, laci, menu popover, toast | Memisahkan lapisan yang melayang di atas halaman dari isi di belakangnya |
 
 **Aturan garis dan pengecualiannya**
 - Garis kontrol (`--color-border-input`) hanya untuk `input`, `select`, `textarea`, dan field yang tampil sebagai kolom ketik (termasuk titik PIN dan layar angka qty di numpad). Tombol, chip, kartu, tab, stepper, dan tile tidak bergaris.
 - Pemisah dekoratif (`--color-border-divider`) boleh dipakai antar baris dan blok, serta sebagai bingkai panel modal dan menu popover; ia bukan batas kontrol.
 - Kotak status yang bukan kontrol (pesan galat, peringatan, sukses) boleh memakai garis berwarna status (`--color-destructive`, `--color-warning-border`, `--color-status-online-dot`).
 - Tombol pill `Offline` di header kasir dan tile meja `Occupied` mempertahankan border `--color-warning-border` sebagai penanda status.
+- Tombol `Choose table` saat Dine in tanpa meja dan keranjang terisi: border `2px` `--color-warning-border` di atas `--color-warning-bg` sebagai penanda langkah wajib. Ia tetap tombol, bukan kotak status.
+- Tombol `Coupon` saat kupon terpasang tetapi di bawah minimal belanja: border `2px` `--color-warning-border` di atas `--color-warning-bg`, dengan teks `--color-warning-text`.
+- Tag dan pill non-interaktif boleh memakai border `--color-border-divider` karena bukan kontrol: tag `Available` di tabel menu `MenuRecipePage` dan kotak logo di halaman login.
 - Opsi terpilih memakai border `2px` tinta; hanya kartu menu di keranjang dan tile metode bayar terpilih yang memakai ring terakota (aturan turunan di §5.1).
-- CSS khusus cetak yang berdiri sendiri (stiker QR meja di `TableQrPage.tsx` dan struk cetak peramban di `androidBridge.ts`) boleh memakai hex netral karena bukan UI bertema.
+- CSS khusus cetak yang berdiri sendiri (stiker QR meja di `TableQrPage.tsx` dan struk cetak peramban di `androidBridge.ts`) boleh memakai hex netral karena bukan UI bertema. Pratinjau QR di dialog `Table QR` memakai `bg-white` literal karena kode yang dapat dipindai butuh putih murni apa pun permukaan temanya.
+
+**Pengecualian aturan tombol bahaya berlabel teks**
+
+Aturan umum (§3.2 dan §5.1): tombol bahaya wajib berlabel teks dan berikon sampah atau peringatan. Hanya dua kelas pengecualian terdaftar yang boleh berupa ikon saja; tombol bahaya ikon-saja lain tidak boleh ditambahkan di luar daftar ini.
+1. **Hapus qty:** tombol kurang pada stepper keranjang saat qty `1` (§3.2 E.4). Ikon sampah crimson di atas `--color-destructive-bg`, `aria-label="Remove [Nama]"`, dan toast `Undo` selama 4 detik. Stepper tidak memuat label.
+2. **Tombol hapus-baris:** ikon sampah di dalam baris yang isinya sudah menyebut apa yang dihapus. Cakupannya: baris bahan dan baris hitung stok di `InventoryBatchPage`; bahan resep, grup varian, opsi, aturan resep, dan komponen di `MenuRecipePage`; `Remove` pada baris keranjang QR (`QrCartSheet`); dan `Remove failed print job` di `PrinterModal`. Tampilan: ikon sampah, isian `--color-destructive-bg`, ikon `--color-destructive-text`, tanpa garis, dan `aria-label="Remove [item]"` wajib. Alasannya, label tambahan akan mengubah tata letak baris, dan Bagian 1 tidak boleh mengubah tata letak. Beri tombol ini label tampak di Bagian 2 atau Bagian 3 saat tata letaknya dibangun ulang.
 
 ### 5.4 Base Layer Interaksi, Aksesibilitas & Motion (R-32, R-39, R-40)
 
@@ -439,7 +448,7 @@ Ketentuan tambahan aksesibilitas dokumen penuh (R-32, R-39):
 10. Menampilkan angka statistik fiktif, aktivitas palsu, atau logo kafe karangan di antarmuka produksi (R-17, R-23, R-38).
 11. Memberi garis pada tombol, chip, kartu, tab, stepper, atau tile. Garis kontrol hanya untuk `input`, `select`, `textarea`, dan field yang tampil sebagai kolom ketik; pengecualian yang diizinkan terdaftar di §5.3.
 12. Memakai terakota di luar enam peran di §5.1, termasuk untuk harga, ikon dekoratif, link, penanda lunas atau siap, checkbox, radio, atau opsi terpilih selain kartu di keranjang dan tile metode bayar.
-13. Menulis hex mentah di komponen (kelas Tailwind `[#...]`, atribut `style`, atau konstanta warna). Semua warna lewat token `--color-*`; satu-satunya pengecualian adalah CSS khusus cetak yang berdiri sendiri (stiker QR meja dan struk cetak peramban). `tests/shared/theme-guard.test.ts` menegakkannya.
+13. Menulis warna mentah di komponen, baik hex (kelas Tailwind `[#...]`, atribut `style`, atau konstanta warna) maupun kelas warna bernama Tailwind (`bg-white`, `text-stone-500`). Semua warna lewat token `--color-*`; pengecualiannya hanya CSS khusus cetak yang berdiri sendiri (stiker QR meja dan struk cetak peramban) dan putih literal pada pratinjau QR (§5.3). `tests/shared/theme-guard.test.ts` menegakkannya.
 14. Menandai status terpilih hanya dengan tint `--color-surface-active` (`1.23:1` dengan putih). Setiap opsi terpilih wajib membawa penanda lain: ring atau border `2px`, atau perubahan warna dan bobot teks.
 
 ---
@@ -456,5 +465,5 @@ Sebelum antarmuka `POS01` dinyatakan siap dipakai di meja kasir, verifikasi selu
 - [ ] **Zoom & Mobile Keyboard (R-03, R-35):** halaman web QR menu dan admin lolos pembesaran 200% tanpa teks terpotong atau scroll horizontal, dan keyboard HP tidak menutupi input aktif.
 - [ ] **Performa Media (R-40):** seluruh `<img>` memiliki `width`/`height` + `aspect-ratio: 4 / 3`, gambar di atas lipatan memakai `fetchpriority="high"`, banner offline tidak menggeser posisi tombol kasir, dan tidak ada metrik performa yang diklaim tanpa pengukuran nyata.
 - [ ] **Bahasa & Kebersihan Copy (R-02, R-15, R-16):** 100% Bahasa Inggris konsisten pada teks UI (format tanggal/angka tetap `id-ID`), nol em dash pada teks UI, nol emoji dekoratif, dan semua CTA spesifik terhadap aksinya.
-- [ ] **Token & Guard Tema:** `tests/shared/theme-tokens.test.ts` dan `tests/shared/theme-guard.test.ts` hijau: nilai token sesuai §5.1, nol nama token lama, dan nol hex mentah di komponen selain CSS cetak.
+- [ ] **Token & Guard Tema:** `tests/shared/theme-tokens.test.ts` dan `tests/shared/theme-guard.test.ts` hijau: nilai token sesuai §5.1, nol nama token lama, dan nol hex mentah atau kelas warna bernama Tailwind di komponen selain CSS cetak dan pratinjau QR.
 - [ ] **Screenshot Palet:** screenshot palet di lima kelompok layar (kasir `/pos` di `1280×800` dan `1920×865`, admin `/admin`, KDS `/kds`, menu QR tamu `/m/:tableCode` di `360px` dan `390px`, dan login) menunjukkan palet Terracotta & Cream tanpa overflow horizontal.

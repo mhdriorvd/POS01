@@ -1256,13 +1256,13 @@ export function PosWorkspace({
               aria-label="Open navigation menu"
               aria-expanded={navOpen}
               onClick={() => setNavOpen(true)}
-              className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+              className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
             >
               <List size={22} weight="regular" aria-hidden="true" />
             </button>
 
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-[0.9375rem] font-semibold leading-tight text-[var(--color-text-primary)]">
+              <h1 className="truncate text-[1.0625rem] font-bold leading-tight text-[var(--color-text-primary)]">
                 {displayOutlet}
               </h1>
               <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[0.8125rem] leading-tight text-[var(--color-text-secondary)]">
@@ -1291,7 +1291,7 @@ export function PosWorkspace({
                   setSwitchPinOpen(true);
                 }
               }}
-              className="pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-2.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+              className="pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-2.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
             >
               <UserSwitch size={18} weight="regular" aria-hidden="true" />
               <span>Switch cashier</span>
@@ -1311,7 +1311,7 @@ export function PosWorkspace({
                 setOfflineQueueRefreshToken((prev) => prev + 1);
                 setOfflineQueueModalOpen(true);
               }}
-              className={`pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[0.875rem] font-semibold tabular-nums ${
+              className={`pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] px-3 text-[0.875rem] font-semibold tabular-nums ${
                 isOnline && displayPendingCount === 0
                   ? 'bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
                   : 'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
@@ -1347,7 +1347,7 @@ export function PosWorkspace({
               type="button"
               aria-expanded={qrDrawerOpen}
               onClick={() => setQrDrawerOpen(true)}
-              className="pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-2.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+              className="pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-2.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
             >
               <QrCode size={18} weight="regular" aria-hidden="true" />
               <span>Incoming QR{qrQueueCount > 0 ? ` (${qrQueueCount})` : ''}</span>
@@ -1502,13 +1502,13 @@ export function PosWorkspace({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 flex max-w-md items-center gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-nav-active)] px-4 py-2.5 text-[0.875rem] text-[var(--color-on-nav-active)] shadow-[var(--shadow-modal)]"
+          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 flex max-w-md items-center gap-3 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-2.5 text-[0.875rem] text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
         >
           <span>{undoToast.item.name} removed from cart.</span>
           <button
             type="button"
             onClick={handleUndoDelete}
-            className="pressable inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[#FFFFFF] px-3 font-bold text-[#FFFFFF] hover:bg-[#44403C]"
+            className="pressable inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-ink-hover)] px-3 font-bold text-[var(--color-on-ink)]"
           >
             Undo
           </button>
@@ -1517,7 +1517,7 @@ export function PosWorkspace({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 max-w-md rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-nav-active)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-on-nav-active)] shadow-[var(--shadow-modal)]"
+          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 max-w-md rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
         >
           {noticeMessage}
         </div>
@@ -1548,7 +1548,7 @@ export function PosWorkspace({
                 setNavOpen(false);
                 onLogout();
               }}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 text-[0.875rem] font-semibold text-[var(--color-destructive-text)] hover:bg-[#FEE2E2]"
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-destructive-bg)] px-4 text-[0.875rem] font-semibold text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]"
             >
               <SignOut size={18} weight="regular" aria-hidden="true" />
               <span>Sign out</span>
@@ -1563,8 +1563,9 @@ export function PosWorkspace({
             </p>
             <button
               type="button"
+              aria-current="page"
               onClick={() => setNavOpen(false)}
-              className="flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-md)] bg-[var(--color-nav-active)] px-3 text-left text-[0.875rem] font-bold text-[var(--color-on-nav-active)]"
+              className="flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-md)] bg-[var(--color-surface-active)] px-3 text-left text-[0.875rem] font-bold text-[var(--color-accent)]"
             >
               <CashRegister size={20} weight="fill" aria-hidden="true" />
               <span>Cashier</span>

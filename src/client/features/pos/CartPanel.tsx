@@ -23,6 +23,7 @@ import {
 import type { DeliveryChannelCode, OrderType, Station } from '../../../shared/types';
 import { formatPct, type TableDto } from '../../lib/api';
 import { countLabel, formatRupiah } from '../../lib/format';
+import { Button } from '../../components/ui/Button';
 
 export interface SelectedCartVariant {
   groupId: string;
@@ -119,6 +120,12 @@ export function describeCartItemDetail(item: PosCartItem): string {
   }
   return parts.join(' · ');
 }
+
+/**
+ * Footer secondary actions share one row of three at the 360px minimum cart width. The `!` beats the
+ * Button size's px-4 and gap-2, which sort after px-2 and gap-1.5 in the generated stylesheet.
+ */
+const FOOTER_ACTION_CLASS = 'gap-1.5! whitespace-nowrap px-2!';
 
 const ORDER_TYPE_TABS: { value: OrderType; label: string }[] = [
   { value: 'DINE_IN', label: 'Dine in' },
@@ -236,8 +243,8 @@ export function CartPanel({
                 onClick={() => onOrderTypeChange(tab.value)}
                 className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-[0.875rem] leading-tight ${
                   isSelected
-                    ? 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-bold text-[var(--color-text-primary)]'
-                    : 'border border-transparent bg-transparent font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                    ? 'bg-[var(--color-surface)] font-bold text-[var(--color-text-primary)] shadow-[var(--shadow-raised)]'
+                    : 'bg-transparent font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
                 {tab.label}
@@ -254,12 +261,12 @@ export function CartPanel({
                 type="button"
                 onClick={onOpenTablePicker}
                 aria-describedby={showTableWarning ? 'pos-table-required-hint' : undefined}
-                className={`pressable inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border px-3 text-[0.875rem] font-semibold ${
+                className={`pressable inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-md)] border-2 px-3 text-[0.875rem] font-semibold ${
                   selectedTable
-                    ? 'border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
+                    ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
                     : showTableWarning
-                      ? 'border-2 border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
-                      : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                      ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
+                      : 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
                 }`}
               >
                 {showTableWarning ? (
@@ -274,7 +281,7 @@ export function CartPanel({
               <button
                 type="button"
                 onClick={onOpenCustomerModal}
-                className="pressable inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className="pressable inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-[0.875rem] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <User size={18} weight="regular" aria-hidden="true" className="shrink-0" />
                 <span className="truncate">
@@ -288,7 +295,7 @@ export function CartPanel({
             <button
               type="button"
               onClick={onOpenCustomerModal}
-              className="pressable inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+              className="pressable inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
             >
               <User size={18} weight="regular" aria-hidden="true" className="shrink-0" />
               <span className="truncate">
@@ -310,7 +317,7 @@ export function CartPanel({
                   onChange={(event) =>
                     onDeliveryChannelChange(event.target.value as DeliveryChannelCode)
                   }
-                  className="min-h-[48px] w-full rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                  className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
                 >
                   {deliveryChannels.map((channel) => (
                     <option key={channel.code} value={channel.code}>
@@ -329,7 +336,7 @@ export function CartPanel({
                   value={externalOrderRef}
                   onChange={(event) => onExternalOrderRefChange(event.target.value)}
                   placeholder="Order no..."
-                  className="min-h-[48px] w-full rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
+                  className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.875rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
                 />
               </div>
             </>
@@ -340,13 +347,13 @@ export function CartPanel({
       {/* 3. Sub-header order metadata & overflow options */}
       <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border-divider)] px-4 py-2">
         <div className="flex min-w-0 items-baseline gap-2.5">
-          <h2 className="truncate text-[1rem] font-semibold text-[var(--color-text-primary)]">
+          <h2 className="truncate text-[1rem] font-bold text-[var(--color-text-primary)]">
             {orderNumberLabel}
           </h2>
           <span
             aria-live="polite"
             aria-atomic="true"
-            className="whitespace-nowrap text-[0.875rem] font-medium tabular-nums text-[var(--color-text-secondary)]"
+            className="whitespace-nowrap text-[0.8125rem] font-medium tabular-nums text-[var(--color-text-secondary)]"
           >
             {countLabel(totalQty, 'item')} in cart
           </span>
@@ -359,7 +366,7 @@ export function CartPanel({
             aria-expanded={menuOpen}
             aria-haspopup="menu"
             onClick={() => setMenuOpen((prev) => !prev)}
-            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
           >
             <DotsThree size={22} weight="bold" aria-hidden="true" />
           </button>
@@ -368,7 +375,7 @@ export function CartPanel({
             <div
               role="menu"
               aria-label="Order options"
-              className="absolute right-0 top-full z-20 mt-1.5 w-56 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-1.5 shadow-[var(--shadow-modal)]"
+              className="absolute right-0 top-full z-20 mt-1.5 w-56 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-1.5 shadow-[var(--shadow-modal)]"
             >
               <button
                 type="button"
@@ -454,7 +461,7 @@ export function CartPanel({
                       className="pressable -ml-1 flex min-h-[48px] min-w-0 flex-1 flex-col justify-center rounded-[var(--radius-sm)] px-1 text-left hover:bg-[var(--color-surface-subtle)]"
                     >
                       <span className="flex min-w-0 items-start gap-1">
-                        <span className="line-clamp-2 break-words text-[0.9375rem] font-semibold leading-snug text-[var(--color-text-primary)]">
+                        <span className="line-clamp-2 break-words text-[0.875rem] font-semibold leading-snug text-[var(--color-text-primary)]">
                           {item.name}
                         </span>
                         <PencilSimple
@@ -477,13 +484,13 @@ export function CartPanel({
                     </button>
 
                     {/* Steppers stay >= 48px (AUD-03); at qty 1 the minus becomes delete (undo toast follows). */}
-                    <div className="flex shrink-0 items-center overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-border-control)]">
+                    <div className="flex shrink-0 items-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-0.5">
                       {isLastUnit ? (
                         <button
                           type="button"
                           aria-label={`Remove ${item.name}`}
                           onClick={() => onDeleteItem(item.lineId)}
-                          className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[#FEE2E2]"
+                          className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]"
                         >
                           <Trash size={18} weight="regular" aria-hidden="true" />
                         </button>
@@ -492,7 +499,7 @@ export function CartPanel({
                           type="button"
                           aria-label={`Decrease ${item.name} quantity`}
                           onClick={() => onDecrementQty(item.lineId)}
-                          className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                          className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
                         >
                           <Minus size={18} weight="bold" aria-hidden="true" />
                         </button>
@@ -502,7 +509,7 @@ export function CartPanel({
                         type="button"
                         aria-label={`Change ${item.name} quantity`}
                         onClick={() => onOpenQtyNumpad(item)}
-                        className="pressable inline-flex min-h-[48px] min-w-[40px] items-center justify-center border-x border-[var(--color-border-control)] bg-[var(--color-surface)] px-1.5 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                        className="pressable inline-flex min-h-[48px] min-w-[40px] items-center justify-center rounded-[var(--radius-pill)] bg-transparent px-1.5 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                       >
                         {item.qty}
                       </button>
@@ -511,7 +518,7 @@ export function CartPanel({
                         type="button"
                         aria-label={`Increase ${item.name} quantity`}
                         onClick={() => onIncrementQty(item.lineId)}
-                        className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                        className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
                       >
                         <Plus size={18} weight="bold" aria-hidden="true" />
                       </button>
@@ -539,7 +546,7 @@ export function CartPanel({
       </div>
 
       {/* 5. Receipt-style Transparent Summary (AUD-12) */}
-      <div className="border-t border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-2">
+      <div className="border-t border-[var(--color-border-divider)] px-4 py-2">
         <dl className="space-y-1 text-[0.8125rem]">
           <div className="flex items-center justify-between gap-2">
             <dt className="text-[var(--color-text-secondary)]">Subtotal</dt>
@@ -596,12 +603,12 @@ export function CartPanel({
 
           <div
             aria-hidden="true"
-            className="my-1.5 border-t border-dashed border-[var(--color-border-control)]"
+            className="my-1.5 border-t border-dashed border-[var(--color-border-divider)]"
           />
 
           <div className="flex items-baseline justify-between gap-2">
             <dt className="text-[1rem] font-bold text-[var(--color-text-primary)]">Total</dt>
-            <dd className="text-[1.25rem] font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
+            <dd className="text-[1.375rem] font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(totals.totalRp)}
             </dd>
           </div>
@@ -611,39 +618,39 @@ export function CartPanel({
       {/* 6. Unified Footer with safe-area bottom >= 20px above safe-area-inset-bottom (AUD-01, AUD-02, AUD-08) */}
       <div className="space-y-2 border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 pb-[calc(20px+env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-sticky)]">
         <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             onClick={onOpenCoupon}
-            className={`pressable inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] border px-2 text-[0.875rem] font-semibold ${
+            className={`${FOOTER_ACTION_CLASS} ${
               appliedCouponCode && isCouponBelowMinimum
-                ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
+                ? 'border-2 border-[var(--color-warning-border)] bg-[var(--color-warning-bg)]! text-[var(--color-warning-text)]! hover:bg-[var(--color-warning-bg)]!'
                 : appliedCouponCode
-                  ? 'border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                  : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                  ? 'border-2 border-[var(--color-ink)] bg-[var(--color-surface-active)]! hover:bg-[var(--color-surface-active)]!'
+                  : 'border-2 border-transparent'
             }`}
           >
             <Tag size={18} weight="regular" aria-hidden="true" />
             <span>Coupon</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             disabled={items.length === 0 || savingDraft}
             onClick={onSaveDraft}
-            className="pressable inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60"
+            className={FOOTER_ACTION_CLASS}
           >
             <FloppyDisk size={18} weight="regular" aria-hidden="true" />
             <span>{savingDraft ? 'Saving...' : 'Save'}</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             onClick={onOpenQrTable}
-            className="pressable inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+            className={FOOTER_ACTION_CLASS}
           >
             <QrCode size={18} weight="regular" aria-hidden="true" />
             <span>Table QR</span>
-          </button>
+          </Button>
         </div>
 
         {showTableWarning ? (
@@ -652,12 +659,14 @@ export function CartPanel({
           </p>
         ) : null}
 
-        <button
-          type="button"
+        <Button
+          variant="pay"
+          size="lg"
+          fullWidth
           disabled={items.length === 0}
           aria-describedby={showTableWarning ? 'pos-table-required-hint' : undefined}
           onClick={showTableWarning ? onOpenTablePicker : onOpenCheckout}
-          className="pressable inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-accent-pay)] px-5 text-[1.125rem] font-bold leading-tight tabular-nums text-[var(--color-on-accent-pay)] hover:bg-[var(--color-accent-pay-pressed)] active:bg-[var(--color-accent-pay-pressed)] disabled:cursor-not-allowed disabled:opacity-60"
+          className="tabular-nums"
         >
           {items.length === 0 ? (
             'Add a menu item first'
@@ -669,7 +678,7 @@ export function CartPanel({
           ) : (
             `Pay • ${formatRupiah(totals.totalRp)}`
           )}
-        </button>
+        </Button>
       </div>
     </aside>
   );

@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PosGuard } from '../../src/client/App';
 import { PosPage, PosWorkspace } from '../../src/client/features/pos/PosPage';
+import { expectNoBorderedControls } from './helpers/themeGuards';
 import {
   ApiError,
   authApi,
@@ -413,6 +414,92 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(screen.getByRole('button', { name: 'Reset search' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Reset search' }));
     expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
+  });
+
+  it('marks the active category chip and the in-cart card in terracotta, prices in ink, and keeps controls borderless', () => {
+    render(
+      <MemoryRouter>
+        <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
+      </MemoryRouter>,
+    );
+
+    const chips = within(screen.getByRole('tablist', { name: 'Menu categories' })).getAllByRole('tab');
+    const active = chips.find((c) => c.getAttribute('aria-selected') === 'true')!;
+    const inactive = chips.find((c) => c.getAttribute('aria-selected') !== 'true')!;
+    expect(active.className).toContain('bg-[var(--color-accent)]');
+    expect(inactive.className).toContain('bg-[var(--color-surface-subtle)]');
+
+    const card = screen.getByRole('button', { name: /Es Kopi Susu/i });
+    expect(card.className).not.toContain('ring-[var(--color-accent)]');
+    fireEvent.click(card);
+    expect(card.className).toContain('ring-2');
+    expect(card.className).toContain('ring-[var(--color-accent)]');
+    expect(within(card).getByText('1').className).toContain('bg-[var(--color-accent)]');
+    expect(within(card).getByText(/Rp20\.000/).className).toContain('text-[var(--color-text-primary)]');
+    expect(screen.getByRole('button', { name: /Pay • Rp/ }).className).toContain('bg-[var(--color-accent)]');
+    expect(screen.getByLabelText('Search menu or scan a barcode').className).toContain(
+      'border-[var(--color-border-input)]',
+    );
+    expectNoBorderedControls(document.body);
+  });
+
+  it('keeps the offline pill in warning colors with its warning border', () => {
+    render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={sampleCatalog}
+          activeShift={{ id: 's1' } as any}
+          isOnlineOverride={false}
+          pendingOfflineCount={2}
+        />
+      </MemoryRouter>,
+    );
+
+    const pill = screen.getByText('Offline (2 queued)').closest('button')!;
+    expect(pill.className).toContain('border-[var(--color-warning-border)]');
+    expect(pill.className).toContain('bg-[var(--color-warning-bg)]');
+    expect(pill.className).toContain('text-[var(--color-warning-text)]');
+  });
+
+  it('shows the active order type as a raised white segment and keeps the drawer, toast and compact cards borderless', () => {
+    render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={sampleCatalog}
+          activeShift={{ id: 's1' } as any}
+          onLogout={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const dineIn = screen.getByRole('tab', { name: 'Dine in' });
+    const takeaway = screen.getByRole('tab', { name: 'Takeaway' });
+    expect(dineIn.className).toContain('shadow-[var(--shadow-raised)]');
+    expect(dineIn.className).toContain('font-bold');
+    expect(takeaway.className).toContain('bg-transparent');
+    expect(takeaway.className).not.toContain('shadow-[var(--shadow-raised)]');
+
+    // Compact grid: in-cart badge and price follow the same roles as the photo layout.
+    fireEvent.click(screen.getByRole('button', { name: /grid/i }));
+    const compactCard = screen.getByRole('button', { name: /Es Kopi Susu/i });
+    fireEvent.click(compactCard);
+    expect(compactCard.className).toContain('ring-[var(--color-accent)]');
+    expect(within(compactCard).getByText('1').className).toContain('bg-[var(--color-accent)]');
+    expect(within(compactCard).getByText(/Rp20\.000/).className).toContain('text-[var(--color-text-primary)]');
+
+    // Undo toast (ink fill, borderless button) and the navigation drawer with its active item.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Es Kopi Susu' }));
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    expect(undo.className).toContain('bg-[var(--color-ink-hover)]');
+    expect(undo.parentElement?.className).toContain('bg-[var(--color-ink)]');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    const dialog = screen.getByRole('dialog', { name: 'Cashier navigation menu' });
+    const cashierItem = within(dialog).getByRole('button', { name: 'Cashier' });
+    expect(cashierItem.className).toContain('bg-[var(--color-surface-active)]');
+    expect(cashierItem.className).toContain('text-[var(--color-accent)]');
+    expect(cashierItem).toHaveAttribute('aria-current', 'page');
+    expectNoBorderedControls(document.body);
   });
 
   it('cycles Tab and Shift+Tab inside navigation drawer and closes both drawers via Escape with focus restore', () => {

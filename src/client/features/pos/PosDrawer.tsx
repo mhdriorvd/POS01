@@ -136,7 +136,7 @@ export function PosDrawer({
     >
       <div
         aria-hidden="true"
-        className="fixed inset-0 bg-[#1C1917]/50"
+        className="fixed inset-0 bg-[var(--color-overlay)]"
         onClick={onClose}
       />
       <div
@@ -154,7 +154,7 @@ export function PosDrawer({
             type="button"
             aria-label={closeAriaLabel}
             onClick={onClose}
-            className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+            className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
           >
             <X size={20} weight="regular" aria-hidden="true" />
           </button>

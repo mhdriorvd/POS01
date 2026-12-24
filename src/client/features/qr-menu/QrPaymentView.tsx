@@ -204,7 +204,7 @@ export function QrPaymentView({
               {orderNumber}
             </span>
             {tableLabel ? (
-              <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-control)] bg-[var(--color-surface-subtle)] px-2 py-0.5 font-semibold text-[var(--color-text-primary)]">
+              <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-2 py-0.5 font-semibold text-[var(--color-text-primary)]">
                 {tableLabel}
               </span>
             ) : null}
@@ -220,7 +220,7 @@ export function QrPaymentView({
                 ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
                 : isLowTime
                   ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
-                  : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)]'
+                  : 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)]'
             }`}
           >
             <Clock size={16} weight="fill" aria-hidden="true" />
@@ -245,7 +245,7 @@ export function QrPaymentView({
           </div>
         ) : null}
 
-        <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-4 text-center">
+        <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-4 text-center shadow-[var(--shadow-card)]">
           <h2 className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
             Scan the QRIS to pay
           </h2>
@@ -262,7 +262,7 @@ export function QrPaymentView({
               <a
                 href={staticQrisUrl}
                 download={downloadFileName}
-                className="pressable inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-4 py-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className="pressable inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 py-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <DownloadSimple size={18} weight="bold" aria-hidden="true" />
                 <span>Save QR image</span>
@@ -278,7 +278,7 @@ export function QrPaymentView({
           )}
         </section>
 
-        <section className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] p-4">
+        <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-4 shadow-[var(--shadow-card)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
@@ -294,7 +294,7 @@ export function QrPaymentView({
               className="min-h-[44px]"
             >
               {copied ? (
-                <Check size={18} weight="bold" aria-hidden="true" className="text-[var(--color-accent-pay)]" />
+                <Check size={18} weight="bold" aria-hidden="true" className="text-[var(--color-status-online-dot)]" />
               ) : (
                 <Copy size={18} weight="regular" aria-hidden="true" />
               )}
@@ -317,7 +317,7 @@ export function QrPaymentView({
           ) : null}
         </section>
 
-        <section className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-4">
+        <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]">
           <div className="space-y-2">
             <label
               htmlFor={fileInputId}
@@ -337,7 +337,7 @@ export function QrPaymentView({
               onFocus={(e) => {
                 e.currentTarget.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
               }}
-              className="block min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] px-3 py-2 text-[0.875rem] text-[var(--color-text-primary)] file:mr-3 file:min-h-[32px] file:rounded-[var(--radius-sm)] file:border-0 file:bg-[var(--color-nav-active)] file:px-3 file:text-[0.8125rem] file:font-semibold file:text-[var(--color-on-nav-active)] disabled:opacity-60"
+              className="block min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface-receipt)] px-3 py-2 text-[0.875rem] text-[var(--color-text-primary)] file:mr-3 file:min-h-[32px] file:rounded-[var(--radius-sm)] file:border-0 file:bg-[var(--color-ink)] file:px-3 file:text-[0.8125rem] file:font-semibold file:text-[var(--color-on-ink)] disabled:opacity-60"
             />
             {proofError ? (
               <p

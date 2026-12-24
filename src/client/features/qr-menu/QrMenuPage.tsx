@@ -71,7 +71,7 @@ function getReceiptPaymentStatusMeta(status: OrderStatus): {
     return {
       label: 'Paid',
       className:
-        'border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
+        'border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
       kind: 'paid',
     };
   }
@@ -271,7 +271,7 @@ function VariantGroupBlock({
         <span
           className={`rounded-[var(--radius-xs)] px-2 py-0.5 text-[0.8125rem] font-semibold ${
             group.isRequired
-              ? 'bg-[var(--color-nav-active)] text-[var(--color-on-nav-active)]'
+              ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
               : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]'
           }`}
         >
@@ -293,12 +293,12 @@ function VariantGroupBlock({
               disabled={disabled}
               aria-pressed={selected}
               onClick={() => onToggle(variant.id)}
-              className={`pressable flex min-h-[48px] items-center justify-between gap-2 rounded-[var(--radius-md)] border px-3 py-2 text-left ${
+              className={`pressable flex min-h-[48px] items-center justify-between gap-2 rounded-[var(--radius-md)] border-2 px-3 py-2 text-left ${
                 disabled
-                  ? 'border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)] opacity-75'
+                  ? 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)] opacity-75'
                   : selected
-                    ? 'border-2 border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                    : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-receipt)]'
+                    ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
+                    : 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">
@@ -307,7 +307,7 @@ function VariantGroupBlock({
                     size={16}
                     weight="bold"
                     aria-hidden="true"
-                    className="shrink-0 text-[var(--color-accent-pay)]"
+                    className="shrink-0 text-[var(--color-ink)]"
                   />
                 ) : null}
                 <span className="text-[0.9375rem] font-semibold leading-snug">
@@ -321,7 +321,7 @@ function VariantGroupBlock({
                   </span>
                 ) : null}
                 {disabled ? (
-                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[#FFFFFF]">
+                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]">
                     Sold out
                   </span>
                 ) : null}
@@ -1006,7 +1006,7 @@ export function QrMenuPage() {
               </p>
             </div>
             {tracking.order.tableLabel ? (
-              <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-control)] bg-[var(--color-surface-subtle)] px-2.5 py-1 text-[0.875rem] font-bold text-[var(--color-text-primary)]">
+              <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-2.5 py-1 text-[0.875rem] font-bold text-[var(--color-text-primary)]">
                 {tracking.order.tableLabel}
               </span>
             ) : null}
@@ -1052,7 +1052,7 @@ export function QrMenuPage() {
           maxWidthClass="max-w-md"
         >
           <div className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4 text-[0.875rem]">
-            <div className="space-y-0.5 text-center border-b border-dashed border-[var(--color-border-control)] pb-3">
+            <div className="space-y-0.5 text-center border-b border-dashed border-[var(--color-border-divider)] pb-3">
               <p className="text-[1rem] font-extrabold text-[var(--color-text-primary)]">
                 {receipt.outletName}
               </p>
@@ -1117,7 +1117,7 @@ export function QrMenuPage() {
             </div>
 
             {tracking.order.items.length > 0 ? (
-              <ul className="space-y-2 border-y border-dashed border-[var(--color-border-control)] py-3">
+              <ul className="space-y-2 border-y border-dashed border-[var(--color-border-divider)] py-3">
                 {tracking.order.items.map((item) => (
                   <li key={item.id} className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
@@ -1174,7 +1174,7 @@ export function QrMenuPage() {
                   </span>
                 </div>
               ) : null}
-              <div className="flex justify-between border-t border-dashed border-[var(--color-border-control)] pt-2">
+              <div className="flex justify-between border-t border-dashed border-[var(--color-border-divider)] pt-2">
                 <span className="text-[1rem] font-bold text-[var(--color-text-primary)]">
                   Total
                 </span>
@@ -1206,7 +1206,7 @@ export function QrMenuPage() {
             ) : (
               <div
                 aria-hidden="true"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-nav-active)] text-[var(--color-on-nav-active)]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-ink)] text-[var(--color-on-ink)]"
               >
                 <Storefront size={22} weight="bold" />
               </div>
@@ -1217,7 +1217,7 @@ export function QrMenuPage() {
               </h1>
               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[0.8125rem]">
                 {menu?.table.label ? (
-                  <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-control)] bg-[var(--color-surface-subtle)] px-2 py-0.5 font-bold text-[var(--color-text-primary)]">
+                  <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-2 py-0.5 font-bold text-[var(--color-text-primary)]">
                     {menu.table.label}
                   </span>
                 ) : null}
@@ -1332,7 +1332,7 @@ export function QrMenuPage() {
                   e.currentTarget.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
                 }}
                 placeholder="Search coffee, tea, food"
-                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] pl-11 pr-12 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
+                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-11 pr-12 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
               />
               {searchQuery ? (
                 <button
@@ -1360,8 +1360,8 @@ export function QrMenuPage() {
                     onClick={() => setSelectedCategoryId('ALL')}
                     className={`pressable inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[0.875rem] ${
                       selectedCategoryId === 'ALL'
-                        ? 'bg-[var(--color-nav-active)] font-semibold text-[var(--color-on-nav-active)]'
-                        : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                        ? 'bg-[var(--color-accent)] font-semibold text-[var(--color-on-accent)]'
+                        : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
                     }`}
                   >
                     All
@@ -1377,8 +1377,8 @@ export function QrMenuPage() {
                         onClick={() => setSelectedCategoryId(cat.id)}
                         className={`pressable inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[0.875rem] ${
                           active
-                            ? 'bg-[var(--color-nav-active)] font-semibold text-[var(--color-on-nav-active)]'
-                            : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                            ? 'bg-[var(--color-accent)] font-semibold text-[var(--color-on-accent)]'
+                            : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
                         }`}
                       >
                         {cat.name}
@@ -1423,10 +1423,10 @@ export function QrMenuPage() {
                       type="button"
                       disabled={disabled}
                       onClick={() => openProductSheet(product)}
-                      className={`pressable relative flex min-h-[44px] flex-col rounded-[var(--radius-md)] p-3 text-left ${
+                      className={`pressable relative flex min-h-[44px] flex-col rounded-[var(--radius-lg)] p-3 text-left shadow-[var(--shadow-card)] ${
                         cartCount > 0
-                          ? 'border-2 border-[var(--color-accent-pay)] bg-[var(--color-surface-active)]'
-                          : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-receipt)]'
+                          ? 'bg-[var(--color-surface-active)] ring-2 ring-[var(--color-accent)]'
+                          : 'bg-[var(--color-surface)] hover:bg-[var(--color-surface-receipt)]'
                       } ${disabled ? 'cursor-not-allowed' : ''}`}
                     >
                       <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-sm)] bg-[var(--color-surface-subtle)]">
@@ -1452,14 +1452,14 @@ export function QrMenuPage() {
                         {cartCount > 0 ? (
                           <span
                             aria-label={`${cartCount} in cart`}
-                            className="absolute right-2 top-2 inline-flex h-7 min-w-[28px] items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-accent-pay)] px-1.5 text-[0.8125rem] font-bold text-[var(--color-on-accent-pay)] tabular-nums"
+                            className="absolute right-2 top-2 inline-flex h-7 min-w-[28px] items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-accent)] px-1.5 text-[0.8125rem] font-bold text-[var(--color-on-accent)] tabular-nums"
                           >
                             {cartCount}
                           </span>
                         ) : null}
 
                         {!product.isAvailable ? (
-                          <span className="absolute inset-0 flex items-center justify-center bg-[var(--color-scrim-solid)] text-[0.9375rem] font-bold text-[#FFFFFF]">
+                          <span className="absolute inset-0 flex items-center justify-center bg-[var(--color-scrim-solid)] text-[0.9375rem] font-bold text-[var(--color-on-ink)]">
                             Sold out
                           </span>
                         ) : null}
@@ -1471,7 +1471,7 @@ export function QrMenuPage() {
                             {product.name}
                           </span>
                           {product.productType === 'COMBO' ? (
-                            <span className="rounded-[var(--radius-xs)] bg-[var(--color-nav-active)] px-1.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-nav-active)]">
+                            <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
                               Combo
                             </span>
                           ) : null}
@@ -1481,7 +1481,7 @@ export function QrMenuPage() {
                             {product.description}
                           </p>
                         ) : null}
-                        <p className="mt-auto pt-1 text-[0.9375rem] font-bold tabular-nums text-[var(--color-accent-pay)]">
+                        <p className="mt-auto pt-1 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]">
                           {formatRupiah(product.priceRp)}
                         </p>
                       </div>
@@ -1563,7 +1563,7 @@ export function QrMenuPage() {
                   {selectedProduct.description}
                 </p>
               ) : null}
-              <p className="text-[1rem] font-bold tabular-nums text-[var(--color-accent-pay)]">
+              <p className="text-[1rem] font-bold tabular-nums text-[var(--color-text-primary)]">
                 Base price {formatRupiah(selectedProduct.priceRp)}
               </p>
             </div>
@@ -1631,10 +1631,10 @@ export function QrMenuPage() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setItemNotes((prev) => togglePresetNote(prev, preset))}
-                      className={`pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-pill)] border px-3.5 text-[0.875rem] font-semibold ${
+                      className={`pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-pill)] border-2 px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] ${
                         active
-                          ? 'border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-status-online-text)]'
-                          : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                          ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
+                          : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
                       }`}
                     >
                       {active ? <Check size={14} weight="bold" aria-hidden="true" /> : null}
@@ -1660,7 +1660,7 @@ export function QrMenuPage() {
                 }}
                 maxLength={300}
                 placeholder="e.g. Ice on the side"
-                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
+                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
               />
             </div>
 
@@ -1668,12 +1668,12 @@ export function QrMenuPage() {
               <span className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
                 Quantity
               </span>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-0.5">
                 <button
                   type="button"
                   aria-label="Decrease quantity"
                   onClick={() => setItemQty((q) => Math.max(1, q - 1))}
-                  className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                  className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
                 >
                   <Minus size={18} weight="bold" aria-hidden="true" />
                 </button>
@@ -1684,7 +1684,7 @@ export function QrMenuPage() {
                   type="button"
                   aria-label="Increase quantity"
                   onClick={() => setItemQty((q) => q + 1)}
-                  className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                  className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
                 >
                   <Plus size={18} weight="bold" aria-hidden="true" />
                 </button>

@@ -6,6 +6,7 @@ import { QrOrderTracker } from '../../src/client/features/qr-menu/QrOrderTracker
 import { QrPaymentView } from '../../src/client/features/qr-menu/QrPaymentView';
 import { QrMenuPage } from '../../src/client/features/qr-menu/QrMenuPage';
 import type { PublicQrMenuDto, PublicQrOrderTrackingDto } from '../../src/client/lib/api';
+import { expectNoBorderedControls } from './helpers/themeGuards';
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
@@ -216,6 +217,12 @@ function makeTrackingResult(
   };
 }
 
+/** The `min-h-[Npx]` a Tailwind class sets, so a test can pin the 44px touch-target floor. */
+function minTouchTargetPx(el: HTMLElement): number {
+  const match = /min-h-\[(\d+)px\]/.exec(el.className);
+  return match ? Number(match[1]) : 0;
+}
+
 function renderQrRoute(initialEntry = '/m/meja-04?t=tok-abc') {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
@@ -261,6 +268,36 @@ describe('QrOrderTracker multi-station display', () => {
     expect(screen.getByText(/Bar \(drinks\): Ready/i)).toBeInTheDocument();
     expect(screen.getByText(/Kitchen \(food\): Being made/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Order more/i })).toBeInTheDocument();
+  });
+
+  it('keeps ready markers green, never terracotta', () => {
+    const { container } = render(
+      <QrOrderTracker
+        order={{
+          id: 'o1',
+          orderNumber: '#QR-042',
+          tableLabel: 'Meja 04',
+          status: 'IN_PROGRESS',
+          totalRp: 46200,
+          rejectionReason: null,
+          stations: [
+            { station: 'BAR', status: 'READY' },
+            { station: 'KITCHEN', status: 'PREPARING' },
+          ],
+        }}
+        onOrderMore={vi.fn()}
+        onOpenReceipt={vi.fn()}
+      />,
+    );
+
+    const ready = screen.getByText(/Bar \(drinks\): Ready/i).closest('[class*="status-online-bg"]')!;
+    expect(ready).not.toBeNull();
+    expect(ready.className).toContain('border-[var(--color-status-online-dot)]');
+    expect(ready.className).not.toContain('var(--color-accent)');
+
+    // The paid and received steps are green too: no terracotta anywhere in the tracker.
+    expect(container.innerHTML).not.toContain('var(--color-accent');
+    expectNoBorderedControls(container);
   });
 
   it('displays rejection reason banner with Pesan ulang recovery action and E-Struk button', async () => {
@@ -392,6 +429,74 @@ describe('QrPaymentView', () => {
 });
 
 describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker persistence', () => {
+  it('themes the guest menu: accent chip and money buttons, ink selections, no bordered controls', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(makeSampleMenu()), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+
+    renderQrRoute();
+
+    const oatCard = await screen.findByRole('button', { name: /Oat Latte/i });
+
+    // The selected category chip is the terracotta pill; the others are soft fills.
+    const allChip = screen.getByRole('tab', { name: 'All' });
+    expect(allChip).toHaveAttribute('aria-selected', 'true');
+    expect(allChip.className).toContain('bg-[var(--color-accent)]');
+    expect(allChip.className).toContain('text-[var(--color-on-accent)]');
+    expect(screen.getByRole('tab', { name: 'Kopi' }).className).toContain(
+      'bg-[var(--color-surface-subtle)]',
+    );
+    expectNoBorderedControls(document.body);
+
+    await user.click(oatCard);
+    const dialog = await screen.findByRole('dialog');
+
+    // Selected option: ink border plus tint; unselected: transparent border on a soft fill.
+    const hot = within(dialog).getByRole('button', { name: /Panas/i });
+    await user.click(hot);
+    expect(hot).toHaveAttribute('aria-pressed', 'true');
+    expect(hot.className).toContain('border-[var(--color-ink)]');
+    expect(hot.className).toContain('bg-[var(--color-surface-active)]');
+    const cold = within(dialog).getByRole('button', { name: /Dingin/i });
+    expect(cold.className).toContain('border-transparent');
+    expect(cold.className).toContain('bg-[var(--color-surface-subtle)]');
+
+    const addToCart = within(dialog).getByRole('button', { name: /Add to cart/i });
+    expect(addToCart.className).toContain('bg-[var(--color-accent)]');
+    expect(minTouchTargetPx(addToCart)).toBeGreaterThanOrEqual(44);
+    expectNoBorderedControls(document.body);
+    await user.click(addToCart);
+
+    // The card that is in the cart carries the 2px terracotta ring and the qty badge.
+    const cardInCart = screen.getByRole('button', { name: /Oat Latte/i });
+    expect(cardInCart.className).toContain('ring-2');
+    expect(cardInCart.className).toContain('ring-[var(--color-accent)]');
+    expect(within(cardInCart).getByLabelText('1 in cart').className).toContain(
+      'bg-[var(--color-accent)]',
+    );
+    expectNoBorderedControls(document.body);
+
+    await user.click(screen.getByRole('button', { name: /View cart/i }));
+    const cartDialog = await screen.findByRole('dialog');
+    const checkout = within(cartDialog).getByRole('button', { name: /Checkout/i });
+    expect(checkout.className).toContain('bg-[var(--color-accent)]');
+    expect(minTouchTargetPx(checkout)).toBeGreaterThanOrEqual(44);
+
+    // Quantity controls: white raised buttons on a soft pill track.
+    const plus = within(cartDialog).getByRole('button', { name: /Increase Oat Latte quantity/i });
+    expect(plus.className).toContain('shadow-[var(--shadow-raised)]');
+    expect(minTouchTargetPx(plus)).toBeGreaterThanOrEqual(44);
+    expect(plus.parentElement?.className).toContain('bg-[var(--color-surface-subtle)]');
+    expectNoBorderedControls(document.body);
+  });
+
   it('shows read-only banner when cafe is closed and disables ordering', async () => {
     vi.stubGlobal(
       'fetch',

@@ -542,10 +542,10 @@ export function KdsPage({
                 chime.muted ? 'Turn on notification sound' : 'Mute notification sound'
               }
               onClick={chime.toggleMuted}
-              className={`pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] border ${
+              className={`pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] ${
                 chime.muted
-                  ? 'border-[var(--color-border-control)] bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]'
-                  : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                  ? 'bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle-hover)]'
+                  : 'bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
               }`}
             >
               {chime.muted ? (
@@ -576,7 +576,7 @@ export function KdsPage({
             {canOpenPos ? (
               <Link
                 to="/pos"
-                className="pressable inline-flex min-h-[48px] items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className="pressable inline-flex min-h-[48px] items-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <CashRegister size={18} weight="regular" aria-hidden="true" />
                 <span>Cashier</span>
@@ -586,7 +586,7 @@ export function KdsPage({
             {isOwner ? (
               <Link
                 to="/admin/inventory"
-                className="pressable inline-flex min-h-[48px] items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className="pressable inline-flex min-h-[48px] items-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <ShieldCheck size={18} weight="regular" aria-hidden="true" />
                 <span>Admin</span>
@@ -625,7 +625,7 @@ export function KdsPage({
                 }}
                 className={`pressable min-h-[48px] flex-1 basis-[140px] rounded-[var(--radius-sm)] px-4 text-[0.875rem] font-bold whitespace-nowrap ${
                   isActive
-                    ? 'bg-[var(--color-nav-active)] text-[var(--color-on-nav-active)]'
+                    ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
                     : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'
                 }`}
               >

@@ -100,7 +100,7 @@ function getOrderStatusBadge(status: OrderStatus): {
       return {
         label: 'Order received (queued)',
         className:
-          'border border-[var(--color-border-control)] bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)]',
+          'border border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)]',
         kind: 'active',
       };
     case 'IN_PROGRESS':
@@ -114,14 +114,14 @@ function getOrderStatusBadge(status: OrderStatus): {
       return {
         label: 'Ready to serve / done',
         className:
-          'border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
+          'border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
         kind: 'done',
       };
     case 'COMPLETED':
       return {
         label: 'Order completed',
         className:
-          'border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
+          'border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
         kind: 'done',
       };
     case 'REFUNDED':
@@ -145,12 +145,12 @@ function getOrderStatusBadge(status: OrderStatus): {
 
 function getStationBadgeClasses(status: KdsStatus): string {
   if (status === 'READY') {
-    return 'border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]';
+    return 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]';
   }
   if (status === 'PREPARING') {
     return 'border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]';
   }
-  return 'border-[var(--color-border-control)] bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)]';
+  return 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)]';
 }
 
 export function QrOrderTracker({
@@ -174,8 +174,8 @@ export function QrOrderTracker({
       aria-label="Order status tracker"
       className="mx-auto w-full max-w-xl space-y-4"
     >
-      <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-[var(--color-border-control)] pb-4">
+      <div className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-[var(--color-border-divider)] pb-4">
           <div className="space-y-1">
             <p className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
               Order number
@@ -185,7 +185,7 @@ export function QrOrderTracker({
             </p>
             <div className="flex flex-wrap items-center gap-2 text-[0.875rem] text-[var(--color-text-secondary)]">
               {order.tableLabel ? (
-                <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-control)] bg-[var(--color-surface-subtle)] px-2 py-0.5 font-semibold text-[var(--color-text-primary)]">
+                <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-2 py-0.5 font-semibold text-[var(--color-text-primary)]">
                   {order.tableLabel}
                 </span>
               ) : null}
@@ -270,9 +270,9 @@ export function QrOrderTracker({
               const isCompleted = currentStep > index;
               const isCurrent = currentStep === index;
               const stepTone = isCompleted
-                ? 'border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
+                ? 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
                 : isCurrent
-                  ? 'border-2 border-[var(--color-nav-active)] bg-[var(--color-surface-receipt)] text-[var(--color-text-primary)]'
+                  ? 'border-2 border-[var(--color-ink)] bg-[var(--color-surface-receipt)] text-[var(--color-text-primary)]'
                   : 'border-[var(--color-border-divider)] bg-[var(--color-surface)] text-[var(--color-text-secondary)]';
 
               return (
@@ -286,7 +286,7 @@ export function QrOrderTracker({
                       size={20}
                       weight="fill"
                       aria-hidden="true"
-                      className="shrink-0 text-[var(--color-accent-pay)]"
+                      className="shrink-0 text-[var(--color-status-online-dot)]"
                     />
                   ) : isCurrent ? (
                     <HourglassSimple
@@ -338,7 +338,7 @@ export function QrOrderTracker({
           </div>
         ) : null}
 
-        <div className="mt-5 flex items-center justify-between border-t border-dashed border-[var(--color-border-control)] pt-4">
+        <div className="mt-5 flex items-center justify-between border-t border-dashed border-[var(--color-border-divider)] pt-4">
           <span className="text-[0.875rem] font-semibold text-[var(--color-text-secondary)]">
             Order total
           </span>

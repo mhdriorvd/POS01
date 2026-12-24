@@ -71,7 +71,7 @@ export function KdsTicketCard({
     ? 'border-2 border-[var(--color-destructive)]'
     : isWarning
       ? 'border-2 border-[var(--color-warning-border)]'
-      : 'border border-[var(--color-border-divider)]';
+      : 'border-2 border-transparent';
 
   const headerBgClass = isCritical
     ? 'bg-[var(--color-destructive-bg)]'
@@ -86,7 +86,7 @@ export function KdsTicketCard({
 
   return (
     <article
-      className={`flex flex-col overflow-hidden rounded-[var(--radius-md)] bg-[var(--color-surface)] ${cardBorderClass}`}
+      className={`flex flex-col overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)] ${cardBorderClass}`}
     >
       <div
         className={`space-y-2 border-b border-[var(--color-border-divider)] px-4 py-3 ${headerBgClass}`}
@@ -106,7 +106,7 @@ export function KdsTicketCard({
           </p>
 
           {isReady ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-status-online-text)] tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-status-online-text)] tabular-nums">
               <CheckCircle size={14} weight="fill" aria-hidden="true" />
               <span>Done • {elapsedMinutes} min</span>
             </span>
@@ -174,7 +174,7 @@ export function KdsTicketCard({
             type="button"
             disabled={busy}
             onClick={() => onAdvance(ticket.id, 'PREPARING')}
-            className="pressable inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 border-[var(--color-nav-active)] bg-[var(--color-nav-active)] px-5 py-3 text-[1.125rem] font-bold leading-tight text-[var(--color-on-nav-active)] hover:bg-[#44403C] active:bg-[#44403C] disabled:cursor-not-allowed disabled:opacity-60"
+            className="pressable inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-5 py-3 text-[1.125rem] font-bold leading-tight text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy ? 'Updating...' : 'Start making'}
           </button>

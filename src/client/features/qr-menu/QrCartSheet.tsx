@@ -260,13 +260,13 @@ export function QrCartSheet({
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-0.5">
                       <button
                         type="button"
                         aria-label={`Decrease ${item.productName} quantity`}
                         onClick={() => onUpdateQty(item.lineId, -1)}
                         disabled={submitting}
-                        className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60"
+                        className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)] disabled:opacity-60"
                       >
                         <Minus size={18} weight="bold" aria-hidden="true" />
                       </button>
@@ -281,7 +281,7 @@ export function QrCartSheet({
                         aria-label={`Increase ${item.productName} quantity`}
                         onClick={() => onUpdateQty(item.lineId, 1)}
                         disabled={submitting}
-                        className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60"
+                        className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)] disabled:opacity-60"
                       >
                         <Plus size={18} weight="bold" aria-hidden="true" />
                       </button>
@@ -292,7 +292,7 @@ export function QrCartSheet({
                       aria-label={`Remove ${item.productName}`}
                       onClick={() => onRemoveItem(item.lineId)}
                       disabled={submitting}
-                      className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[#FEE2E2] disabled:opacity-60"
+                      className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)] disabled:opacity-60"
                     >
                       <Trash size={18} weight="regular" aria-hidden="true" />
                     </button>
@@ -320,7 +320,7 @@ export function QrCartSheet({
               placeholder="e.g. Raka"
               maxLength={120}
               disabled={submitting}
-              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
+              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
             />
           </div>
 
@@ -340,7 +340,7 @@ export function QrCartSheet({
               maxLength={500}
               placeholder="e.g. Bring the drinks first"
               disabled={submitting}
-              className="min-h-[68px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
+              className="min-h-[68px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
             />
           </div>
 
@@ -361,7 +361,7 @@ export function QrCartSheet({
                 placeholder="Coupon code"
                 maxLength={40}
                 disabled={submitting || couponLoading}
-                className="min-h-[48px] min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] font-semibold uppercase text-[var(--color-text-primary)] placeholder:font-normal placeholder:normal-case placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
+                className="min-h-[48px] min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] font-semibold uppercase text-[var(--color-text-primary)] placeholder:font-normal placeholder:normal-case placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
               />
               <Button
                 variant="secondary"
@@ -388,7 +388,7 @@ export function QrCartSheet({
               </p>
             ) : null}
             {appliedCoupon ? (
-              <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
+              <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
                 <span>
                   Coupon {appliedCoupon.coupon.code} applied ({appliedCoupon.coupon.name}): -{formatRupiah(appliedCoupon.discountRp)}
                 </span>
@@ -397,7 +397,7 @@ export function QrCartSheet({
                   aria-label="Remove coupon"
                   onClick={onRemoveCoupon}
                   disabled={submitting}
-                  className="pressable inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-status-online-text)] hover:bg-[#D1FAE5]"
+                  className="pressable inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-status-online-text)] hover:bg-[var(--color-surface)]"
                 >
                   <X size={16} weight="bold" aria-hidden="true" />
                 </button>
@@ -442,7 +442,7 @@ export function QrCartSheet({
               </span>
             </div>
           ) : null}
-          <div className="flex items-center justify-between border-t border-dashed border-[var(--color-border-control)] pt-2.5">
+          <div className="flex items-center justify-between border-t border-dashed border-[var(--color-border-divider)] pt-2.5">
             <span className="text-[1rem] font-bold text-[var(--color-text-primary)]">
               Total
             </span>

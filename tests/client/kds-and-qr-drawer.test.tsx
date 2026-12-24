@@ -206,7 +206,7 @@ describe('KdsTicketCard SLA and Combo tag', () => {
   it('renders [Paket Hemat] tag, red SLA alert past 15 minutes with text+icon, and triggers Mulai buat', () => {
     const onAdvance = vi.fn();
     const sixteenMinsAgo = new Date(Date.now() - 16 * 60 * 1000).toISOString();
-    render(
+    const { container } = render(
       <KdsTicketCard
         ticket={{
           id: 't1',
@@ -238,10 +238,11 @@ describe('KdsTicketCard SLA and Combo tag', () => {
     expect(screen.getByText('Less ice')).toBeInTheDocument();
     const startBtn = screen.getByRole('button', { name: 'Start making' });
     expect(startBtn.className).toContain('min-h-[56px]');
-    expect(startBtn.className).toContain('bg-[var(--color-nav-active)]');
-    expect(startBtn.className).toContain('text-[var(--color-on-nav-active)]');
+    expect(startBtn.className).toContain('bg-[var(--color-ink)]');
+    expect(startBtn.className).toContain('text-[var(--color-on-ink)]');
     expect(startBtn.className).not.toContain('bg-[var(--color-surface)]');
     expect(startBtn.className).not.toContain('text-[var(--color-text-primary)]');
+    expectNoBorderedControls(container);
     fireEvent.click(startBtn);
     expect(onAdvance).toHaveBeenCalledWith('t1', 'PREPARING');
   });
@@ -319,6 +320,35 @@ describe('KdsTicketCard SLA and Combo tag', () => {
     expect(undoBtn.className).toContain('min-h-[56px]');
     fireEvent.click(undoBtn);
     expect(onUndo).toHaveBeenCalledWith('t2');
+  });
+
+  it('keeps the done marker green and never terracotta', () => {
+    const nowMs = Date.parse('2026-12-23T10:30:00.000Z');
+    const fourMinsAgo = new Date(nowMs - 4 * 60 * 1000).toISOString();
+    render(
+      <KdsTicketCard
+        ticket={{
+          id: 't4',
+          orderNumber: '#057',
+          source: 'POS',
+          locationLabel: 'Meja 02',
+          station: 'KITCHEN',
+          status: 'READY',
+          createdAt: fourMinsAgo,
+          items: [{ name: 'Croissant Butter', qty: 1, comboTag: null, variantsText: '', note: '' }],
+        }}
+        slaWarnMinutes={10}
+        slaCriticalMinutes={15}
+        nowMs={nowMs}
+        onAdvance={vi.fn()}
+        onUndo={vi.fn()}
+      />,
+    );
+
+    const done = screen.getByText(/Done • 4 min/).closest('[class*="status-online-bg"]')!;
+    expect(done).not.toBeNull();
+    expect(done.className).toContain('border-[var(--color-status-online-dot)]');
+    expect(done.className).not.toContain('var(--color-accent');
   });
 
   it('keeps normal neutral SLA badge under warning threshold', () => {
@@ -740,7 +770,7 @@ describe('KdsPage station filtering, SSE reload, chime mute, and KdsGuard RBAC',
       slaCriticalMinutes: 15,
     });
 
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/kds']}>
         <KdsPage currentUser={makeUser('BARISTA', 'Bima')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
       </MemoryRouter>,
@@ -750,6 +780,16 @@ describe('KdsPage station filtering, SSE reload, chime mute, and KdsGuard RBAC',
       expect(screen.getByText('#QR-042')).toBeInTheDocument();
     });
     expect(listSpy).toHaveBeenCalledWith({ station: 'BAR', status: 'ACTIVE' });
+
+    // The active station tab is the ink fill; the inactive ones stay soft.
+    const barTab = screen.getByRole('tab', { name: 'Bar (drinks)' });
+    expect(barTab).toHaveAttribute('aria-selected', 'true');
+    expect(barTab.className).toContain('bg-[var(--color-ink)]');
+    expect(barTab.className).toContain('text-[var(--color-on-ink)]');
+    expect(screen.getByRole('tab', { name: 'Kitchen (food)' }).className).not.toContain(
+      'bg-[var(--color-ink)]',
+    );
+    expectNoBorderedControls(container);
     expect(FakeEventSource.instances).toHaveLength(1);
     expect(FakeEventSource.instances[0].url).toBe('/api/events?channel=kds');
 

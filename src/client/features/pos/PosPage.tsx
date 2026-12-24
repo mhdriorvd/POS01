@@ -1508,7 +1508,7 @@ export function PosWorkspace({
           <button
             type="button"
             onClick={handleUndoDelete}
-            className="pressable inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-ink-hover)] px-3 font-bold text-[var(--color-on-ink)]"
+            className="pressable inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-ink-hover)] px-3 font-bold text-[var(--color-on-ink)] focus-visible:outline-[var(--color-on-ink)]"
           >
             Undo
           </button>

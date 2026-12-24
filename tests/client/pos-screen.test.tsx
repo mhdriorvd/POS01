@@ -498,6 +498,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     const undo = screen.getByRole('button', { name: 'Undo' });
     expect(undo.className).toContain('bg-[var(--color-ink-hover)]');
     expect(undo.parentElement?.className).toContain('bg-[var(--color-ink)]');
+    // The base focus ring is ink, so on the ink toast the Undo ring must flip to the on-ink color.
+    expect(undo.className).toContain('focus-visible:outline-[var(--color-on-ink)]');
 
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
     const dialog = screen.getByRole('dialog', { name: 'Cashier navigation menu' });

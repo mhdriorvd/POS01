@@ -488,7 +488,7 @@ export function PrinterModal({
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <Button variant="danger" onClick={() => onRetryJob(job.jobId)}>
+                    <Button variant="primary" onClick={() => onRetryJob(job.jobId)}>
                       <ArrowsClockwise size={16} weight="bold" aria-hidden="true" />
                       <span>Retry print</span>
                     </Button>

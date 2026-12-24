@@ -13,7 +13,7 @@
   --color-border-input: #8C7D74;       /* Garis khusus input, select, textarea dan field tampilan kolom ketik: 3.96:1 di #FFF, 3.53:1 di kanvas, 3.18:1 di isian lembut, 3.74:1 di #FBF8F4 (PASS >= 3:1) */
   --color-border-divider: #E6DDD3;     /* Garis pemisah dekoratif non-interaktif antar baris, tidak wajib kontras */
 
-  /* Core 1: Espresso Ink (Teks, Tombol Primer non-uang, Focus Ring, Scrim) */
+  /* Core: Tinta Cokelat Tua (Teks, Tombol Primer non-uang, Focus Ring, Scrim) */
   --color-text-primary: #2B201B;       /* 15.85:1 di #FFF, 14.11:1 di kanvas, 12.88:1 di tint terpilih (PASS) */
   --color-text-secondary: #6A5C54;     /* 6.42:1 di #FFF, 5.72:1 di kanvas, 5.15:1 di isian lembut, 5.22:1 di tint (PASS) */
   --color-ink: #2B201B;                /* Tinta: tombol primer non-uang, filter/toggle aktif non-kategori, toast gelap. 12.88:1 di tint terpilih (PASS >= 3:1 sebagai penanda) */
@@ -56,11 +56,11 @@
   --radius-lg: 16px;  /* Kartu, modal, bottom sheet, panel drawer */
   --radius-pill: 9999px; /* Chip, stepper, badge jumlah dan pill status */
 
-  /* Elevasi 3 lapis (spec 6.2): kartu terpisah dari kanvas oleh bayangan, bukan garis */
+  /* Elevasi 4 level (spec 6.2): kartu terpisah dari kanvas oleh bayangan, bukan garis. Semua bayangan bertinta cokelat tua (43,32,27) */
   --shadow-card: 0 1px 2px rgba(43,32,27,.06), 0 4px 14px rgba(43,32,27,.05); /* Kartu menu dan kartu admin */
   --shadow-raised: 0 1px 3px rgba(43,32,27,.12); /* Segmen aktif dan tombol stepper */
-  --shadow-sticky: 0 -2px 8px rgba(28, 25, 23, 0.08);
-  --shadow-modal: 0 12px 32px rgba(28, 25, 23, 0.18);
+  --shadow-sticky: 0 -2px 8px rgba(43, 32, 27, 0.08); /* Footer sticky keranjang dan menu QR */
+  --shadow-modal: 0 12px 32px rgba(43, 32, 27, 0.18); /* Modal, laci, menu popover, toast */
 
   --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;

@@ -32,7 +32,7 @@ export function LabeledInput({
 
   const borderClass = error
     ? 'border-[var(--color-destructive)]'
-    : 'border-[var(--color-border-control)]';
+    : 'border-[var(--color-border-input)]';
 
   return (
     <div className="flex flex-col gap-1.5">

@@ -289,8 +289,8 @@ describe('QrOrderTracker multi-station display', () => {
     expect(screen.queryByRole('button', { name: /Order more/i })).not.toBeInTheDocument();
     const reorderButtons = screen.getAllByRole('button', { name: /Order again/i });
     expect(reorderButtons).toHaveLength(1);
-    // Reordering starts a new order, so it is the espresso primary; green stays for paying.
-    expect(reorderButtons[0].className).toContain('bg-[var(--color-nav-active)]');
+    // Reordering starts a new order, so it is the ink primary; terracotta stays for paying.
+    expect(reorderButtons[0].className).toContain('bg-[var(--color-ink)]');
     await user.click(reorderButtons[0]);
     expect(onReorder).toHaveBeenCalledTimes(1);
 

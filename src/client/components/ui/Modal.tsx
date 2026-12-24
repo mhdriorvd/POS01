@@ -116,7 +116,7 @@ export function Modal({
       role="presentation"
     >
       <div
-        className="fixed inset-0 bg-[#1C1917]/50"
+        className="fixed inset-0 bg-[var(--color-overlay)]"
         aria-hidden="true"
         onClick={onClose}
       />
@@ -139,7 +139,7 @@ export function Modal({
             type="button"
             aria-label="Close dialog"
             onClick={onClose}
-            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
           >
             <X size={20} weight="regular" aria-hidden="true" />
           </button>

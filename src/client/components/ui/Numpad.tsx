@@ -50,7 +50,7 @@ export function Numpad({
   };
 
   const baseCellClasses =
-    'pressable inline-flex min-h-[56px] min-w-[56px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60 disabled:cursor-not-allowed';
+    'pressable inline-flex min-h-[56px] min-w-[56px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)] disabled:opacity-60 disabled:cursor-not-allowed';
   const digitCellClasses = `${baseCellClasses} text-[1.125rem] font-bold`;
   const clearCellClasses = `${baseCellClasses} text-[0.875rem] font-semibold`;
 

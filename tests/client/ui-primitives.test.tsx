@@ -7,6 +7,7 @@ import { Modal } from '../../src/client/components/ui/Modal';
 import { StateView } from '../../src/client/components/ui/StateView';
 import { LabeledInput } from '../../src/client/components/ui/LabeledInput';
 import { Numpad } from '../../src/client/components/ui/Numpad';
+import { expectNoBorderedControls } from './helpers/themeGuards';
 
 describe('formatRupiah and formatDateTimeWib', () => {
   it('formats positive and negative integer Rupiah with dot separators', () => {
@@ -63,6 +64,38 @@ describe('Button', () => {
     fireEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
   });
+
+  it('renders the money, primary and secondary tiers without borders', () => {
+    const { container } = render(
+      <>
+        <Button variant="pay">Pay</Button>
+        <Button variant="primary">Start</Button>
+        <Button variant="secondary">Save</Button>
+        <Button variant="danger">Void</Button>
+        <Button variant="ghost" aria-label="Close">
+          x
+        </Button>
+      </>
+    );
+    const cls = (name: string) => screen.getByRole('button', { name }).className;
+    expect(cls('Pay')).toContain('bg-[var(--color-accent)]');
+    expect(cls('Pay')).toContain('text-[var(--color-on-accent)]');
+    expect(cls('Pay')).toContain('hover:bg-[var(--color-accent-pressed)]');
+    expect(cls('Start')).toContain('bg-[var(--color-ink)]');
+    expect(cls('Start')).toContain('text-[var(--color-on-ink)]');
+    expect(cls('Start')).toContain('hover:bg-[var(--color-ink-hover)]');
+    expect(cls('Save')).toContain('bg-[var(--color-surface-subtle)]');
+    expect(cls('Save')).toContain('hover:bg-[var(--color-surface-subtle-hover)]');
+    expect(cls('Void')).toContain('bg-[var(--color-destructive-bg)]');
+    expect(cls('Void')).toContain('text-[var(--color-destructive-text)]');
+    expect(cls('Void')).toContain('hover:bg-[var(--color-destructive-bg-hover)]');
+    expect(cls('Close')).toContain('bg-transparent');
+    expect(cls('Close')).toContain('hover:bg-[var(--color-surface-subtle)]');
+    for (const name of ['Pay', 'Start', 'Save', 'Void', 'Close']) {
+      expect(cls(name)).not.toMatch(/\bborder\b|border-\[/);
+    }
+    expectNoBorderedControls(container);
+  });
 });
 
 describe('Modal accessibility', () => {
@@ -118,6 +151,21 @@ describe('Modal accessibility', () => {
     expect(opener).toHaveFocus();
   });
 
+  it('dims the page with the overlay token and gives the close button no border', () => {
+    render(
+      <Modal open title="Choose table" onClose={vi.fn()}>
+        <button type="button">Meja 01</button>
+      </Modal>
+    );
+    expect(document.querySelector('[class*="bg-[var(--color-overlay)]"]')).not.toBeNull();
+    expect(document.body.innerHTML).not.toContain('#1C1917');
+    const closeBtn = screen.getByRole('button', { name: 'Close dialog' });
+    expect(closeBtn.className).toContain('min-h-[48px]');
+    expect(closeBtn.className).toContain('min-w-[48px]');
+    expect(closeBtn.className).toContain('bg-transparent');
+    expectNoBorderedControls(document.body);
+  });
+
   it('does not render dialog when closed', () => {
     render(
       <Modal open={false} title="Choose table" onClose={vi.fn()}>
@@ -158,6 +206,20 @@ describe('StateView and LabeledInput', () => {
     expect(inputError).toBeDefined();
     expect(inputError).toHaveTextContent('This coupon code has expired.');
     expect(input).toHaveAttribute('aria-describedby', 'kode-kupon-error');
+  });
+
+  it('outlines LabeledInput with the input border token', () => {
+    render(<LabeledInput id="kode-kupon" label="Coupon code" />);
+    expect(screen.getByLabelText('Coupon code').className).toContain(
+      'border-[var(--color-border-input)]'
+    );
+  });
+
+  it('keeps the destructive border on a LabeledInput that shows an error', () => {
+    render(<LabeledInput id="kode-kupon" label="Coupon code" error="Expired." />);
+    const cls = screen.getByLabelText('Coupon code').className;
+    expect(cls).toContain('border-[var(--color-destructive)]');
+    expect(cls).not.toContain('border-[var(--color-border-input)]');
   });
 
   it('renders loading and empty states cleanly', () => {
@@ -205,5 +267,17 @@ describe('Numpad', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws numpad keys as filled cells without borders', () => {
+    render(<Numpad value="12" onChange={vi.fn()} onSubmit={vi.fn()} />);
+    const pad = screen.getByRole('group', { name: 'Number pad' });
+    expectNoBorderedControls(pad);
+    for (const name of ['1', 'Clear', 'Delete one digit']) {
+      const cls = screen.getByRole('button', { name }).className;
+      expect(cls).toContain('bg-[var(--color-surface-subtle)]');
+      expect(cls).toContain('hover:bg-[var(--color-surface-subtle-hover)]');
+      expect(cls).not.toMatch(/\bborder\b|border-\[/);
+    }
   });
 });

@@ -112,10 +112,10 @@ export function CustomItemModal({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setStation(option.value)}
-                  className={`pressable inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] border px-2 text-[0.875rem] font-semibold ${
+                  className={`pressable inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] border-2 px-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)] ${
                     isSelected
-                      ? 'border-2 border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                      : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                      ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
+                      : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
                   }`}
                 >
                   {isSelected ? (
@@ -123,7 +123,7 @@ export function CustomItemModal({
                       size={16}
                       weight="bold"
                       aria-hidden="true"
-                      className="text-[var(--color-accent-pay)]"
+                      className="text-[var(--color-ink)]"
                     />
                   ) : option.value === 'BAR' ? (
                     <Coffee size={16} weight="regular" aria-hidden="true" />
@@ -162,7 +162,7 @@ export function CustomItemModal({
             />
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-2.5 text-right">
               <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">Price preview</p>
-              <p className="text-[1.125rem] font-extrabold tabular-nums text-[var(--color-accent-pay)]">
+              <p className="text-[1.125rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : 0)}
               </p>
             </div>

@@ -119,7 +119,8 @@ export function VoidRefundModal({
             disabled={submitDisabled}
             onClick={handleSubmit}
           >
-            {submitting ? 'Processing...' : 'Confirm void & refund'}
+            <Warning size={18} weight="fill" aria-hidden="true" />
+            <span>{submitting ? 'Processing...' : 'Confirm void & refund'}</span>
           </Button>
         </>
       }
@@ -183,10 +184,10 @@ export function VoidRefundModal({
           </legend>
 
           <label
-            className={`flex min-h-[56px] items-start gap-3 rounded-[var(--radius-md)] border p-3 ${
+            className={`flex min-h-[56px] items-start gap-3 rounded-[var(--radius-md)] border-2 p-3 ${
               restockDecision === 'RESTOCK'
-                ? 'border-2 border-[var(--color-accent-pay)] bg-[var(--color-surface-active)]'
-                : 'border-[var(--color-border-control)] bg-[var(--color-surface)]'
+                ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
+                : 'border-transparent bg-[var(--color-surface-subtle)]'
             }`}
           >
             <input
@@ -195,7 +196,7 @@ export function VoidRefundModal({
               value="RESTOCK"
               checked={restockDecision === 'RESTOCK'}
               onChange={() => setRestockDecision('RESTOCK')}
-              className="mt-1 h-5 w-5 accent-[var(--color-accent-pay)]"
+              className="mt-1 h-5 w-5 accent-[var(--color-ink)]"
             />
             <span className="flex flex-col">
               <span className="text-[0.9375rem] font-semibold text-[var(--color-text-primary)]">
@@ -208,10 +209,10 @@ export function VoidRefundModal({
           </label>
 
           <label
-            className={`flex min-h-[56px] items-start gap-3 rounded-[var(--radius-md)] border p-3 ${
+            className={`flex min-h-[56px] items-start gap-3 rounded-[var(--radius-md)] border-2 p-3 ${
               restockDecision === 'WASTE'
-                ? 'border-2 border-[var(--color-destructive)] bg-[var(--color-destructive-bg)]'
-                : 'border-[var(--color-border-control)] bg-[var(--color-surface)]'
+                ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
+                : 'border-transparent bg-[var(--color-surface-subtle)]'
             }`}
           >
             <input
@@ -220,7 +221,7 @@ export function VoidRefundModal({
               value="WASTE"
               checked={restockDecision === 'WASTE'}
               onChange={() => setRestockDecision('WASTE')}
-              className="mt-1 h-5 w-5 accent-[var(--color-destructive)]"
+              className="mt-1 h-5 w-5 accent-[var(--color-ink)]"
             />
             <span className="flex flex-col">
               <span className="text-[0.9375rem] font-semibold text-[var(--color-text-primary)]">
@@ -236,7 +237,7 @@ export function VoidRefundModal({
         {isZeroAmount ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] p-3 text-[0.875rem] font-medium text-[var(--color-text-secondary)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-[0.875rem] font-medium text-[var(--color-text-secondary)]"
           >
             <span>
               This order is Rp0 (100% coupon). There is no cash or non-cash refund, and no open cashier shift is needed.
@@ -255,7 +256,7 @@ export function VoidRefundModal({
               disabled={!isOnline || submitting}
               value={refundMethod}
               onChange={(event) => setRefundMethod(event.target.value as PaymentMethod)}
-              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)] disabled:opacity-60"
+              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)] disabled:opacity-60"
             >
               {REFUND_METHODS.map((method) => (
                 <option key={method} value={method}>

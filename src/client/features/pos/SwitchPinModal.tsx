@@ -98,7 +98,7 @@ export function SwitchPinModal({
         <div
           aria-label="Cashier PIN"
           aria-live="polite"
-          className="flex min-h-[56px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] px-4"
+          className="flex min-h-[56px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface-receipt)] px-4"
         >
           {pin.length > 0 ? (
             <span className="flex items-center gap-2.5" aria-label={`${countLabel(pin.length, 'digit')} entered`}>

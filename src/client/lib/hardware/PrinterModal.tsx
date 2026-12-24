@@ -228,7 +228,7 @@ export function PrinterModal({
                   [key]: { ...prev[key], enabled: event.target.checked },
                 }))
               }
-              className="h-5 w-5 accent-[var(--color-accent-pay)]"
+              className="h-5 w-5 accent-[var(--color-ink)]"
             />
             <span>Enabled</span>
           </label>
@@ -254,7 +254,7 @@ export function PrinterModal({
                   handleSelectPaired(key, event.target.value);
                 }
               }}
-              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-medium text-[var(--color-text-primary)]"
+              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-medium text-[var(--color-text-primary)]"
             >
               <option value="">Choose from the Bluetooth list</option>
               {pairedPrinters.map((p) => (
@@ -314,10 +314,10 @@ export function PrinterModal({
                         [key]: { ...prev[key], relayMode: mode },
                       }))
                     }
-                    className={`pressable min-h-[48px] flex-1 basis-[150px] rounded-[var(--radius-md)] border px-3 text-[0.875rem] font-semibold ${
+                    className={`pressable min-h-[48px] flex-1 basis-[150px] rounded-[var(--radius-md)] px-3 text-[0.875rem] font-semibold ${
                       active
-                        ? 'border-transparent bg-[var(--color-nav-active)] text-[var(--color-on-nav-active)]'
-                        : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                        ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                        : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
                     }`}
                   >
                     {label}
@@ -381,7 +381,7 @@ export function PrinterModal({
             className={`flex items-start gap-2 rounded-[var(--radius-md)] border p-3 text-[0.875rem] font-medium ${
               statusMessage.kind === 'error'
                 ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
-                : 'border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
+                : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
             }`}
           >
             {statusMessage.kind === 'error' ? (
@@ -407,10 +407,10 @@ export function PrinterModal({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setDraft((prev) => ({ ...prev, paperWidth: width }))}
-                    className={`pressable min-h-[48px] min-w-[96px] rounded-[var(--radius-md)] border px-3 text-[0.875rem] font-semibold tabular-nums ${
+                    className={`pressable min-h-[48px] min-w-[96px] rounded-[var(--radius-md)] px-3 text-[0.875rem] font-semibold tabular-nums ${
                       active
-                        ? 'border-transparent bg-[var(--color-nav-active)] text-[var(--color-on-nav-active)]'
-                        : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                        ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                        : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
                     }`}
                   >
                     {width} mm
@@ -496,7 +496,7 @@ export function PrinterModal({
                       type="button"
                       aria-label={`Remove failed print job ${job.label}`}
                       onClick={() => onDismissJob(job.jobId)}
-                      className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                      className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]"
                     >
                       <Trash size={18} weight="regular" aria-hidden="true" />
                     </button>

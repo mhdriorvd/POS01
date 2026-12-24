@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { expectNoBorderedControls } from './helpers/themeGuards';
 import { CheckoutModal } from '../../src/client/features/pos/CheckoutModal';
 import { CustomItemModal } from '../../src/client/features/pos/CustomItemModal';
 import { DraftsModal } from '../../src/client/features/pos/DraftsModal';
@@ -334,6 +335,70 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     ]);
   });
 
+  it('marks the selected payment method with a terracotta ring and keeps the modal borderless', () => {
+    render(
+      <CheckoutModal
+        open
+        totalRp={124950}
+        orderType="DINE_IN"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    const cash = screen.getByRole('button', { name: /^Cash$/i });
+    expect(cash.className).toContain('border-[var(--color-accent)]');
+    expect(cash.className).toContain('bg-[var(--color-surface-active)]');
+    const card = screen.getByRole('button', { name: /Debit\/credit card/i });
+    expect(card.className).toContain('border-transparent');
+    expect(card.className).not.toContain('border-[var(--color-accent)]');
+    expect(screen.getByRole('button', { name: /Complete payment/i }).className).toContain(
+      'bg-[var(--color-accent)]',
+    );
+    expectNoBorderedControls(screen.getByRole('dialog'));
+  });
+
+  it('shows change due and the Rp0 notice as status green, and quick amounts as soft fills', () => {
+    const { rerender } = render(
+      <CheckoutModal
+        open
+        totalRp={124950}
+        orderType="DINE_IN"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Exact/i }).className).toContain(
+      'bg-[var(--color-surface-subtle)]',
+    );
+    expect(screen.getByRole('button', { name: 'Rp130.000' }).className).toContain(
+      'bg-[var(--color-surface-subtle)]',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Rp150.000' }));
+    const change = screen.getByText('Rp25.050');
+    expect(change.className).toContain('text-[var(--color-status-online-text)]');
+    expect(change.className).not.toContain('accent');
+    fireEvent.click(screen.getByRole('button', { name: 'Rp130.000' }));
+    expect(screen.getByText('Rp5.050').className).toContain('text-[var(--color-status-online-text)]');
+
+    rerender(
+      <CheckoutModal
+        open
+        totalRp={0}
+        orderType="DINE_IN"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    const notice = screen.getByText(/The total is Rp0/i).parentElement as HTMLElement;
+    expect(notice.className).toContain('bg-[var(--color-status-online-bg)]');
+    expect(notice.className).toContain('border-[var(--color-status-online-dot)]');
+    expect(notice.className).toContain('text-[var(--color-status-online-text)]');
+    expect(notice.className).not.toContain('accent');
+  });
+
   it('supports split payment up to 2 tenders and rejects mismatched total', () => {
     const onConfirm = vi.fn();
     render(
@@ -459,6 +524,55 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ ownerPin: '1234', restockDecision: 'WASTE' }),
     );
+  });
+
+  it('keeps void and refund actions crimson with an icon and a label, without a border', () => {
+    render(
+      <VoidRefundModal
+        open
+        orderNumber="#001"
+        totalRp={46200}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+    const submit = screen.getByRole('button', { name: /Confirm void & refund/i });
+    expect(submit.className).toContain('text-[var(--color-destructive-text)]');
+    expect(submit.querySelector('svg')).not.toBeNull();
+    expect(submit.textContent?.trim().length).toBeGreaterThan(0);
+    expectNoBorderedControls(screen.getByRole('dialog'));
+  });
+
+  it('marks the chosen Restock or Waste option with an ink border and tint', () => {
+    render(
+      <VoidRefundModal
+        open
+        orderNumber="#001"
+        totalRp={46200}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+    const restock = screen.getByLabelText(/Not made yet/i);
+    const waste = screen.getByLabelText(/Already made \(record as waste\)/i);
+    const restockLabel = restock.closest('label') as HTMLElement;
+    const wasteLabel = waste.closest('label') as HTMLElement;
+    expect(restock.className).toContain('accent-[var(--color-ink)]');
+    expect(waste.className).toContain('accent-[var(--color-ink)]');
+    // Neither option is preselected: the cashier must choose explicitly.
+    expect(restockLabel.className).toContain('border-transparent');
+    expect(wasteLabel.className).toContain('border-transparent');
+
+    fireEvent.click(restock);
+    expect(restockLabel.className).toContain('border-[var(--color-ink)]');
+    expect(restockLabel.className).toContain('bg-[var(--color-surface-active)]');
+    expect(wasteLabel.className).toContain('border-transparent');
+
+    fireEvent.click(waste);
+    expect(wasteLabel.className).toContain('border-[var(--color-ink)]');
+    expect(wasteLabel.className).toContain('bg-[var(--color-surface-active)]');
+    expect(wasteLabel.className).not.toContain('destructive');
+    expect(restockLabel.className).toContain('border-transparent');
   });
 
   it('disables VoidRefundModal offline and blocks CASH refund without an active shift', () => {
@@ -625,8 +739,17 @@ describe('POS ShiftModal', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Cash in \/ out/i }));
     expect(screen.getByRole('button', { name: /Record cash/i })).toBeDisabled();
 
+    const cashIn = screen.getByRole('button', { name: /^Cash in$/ });
+    expect(cashIn.className).toContain('border-[var(--color-ink)]');
+    expect(cashIn.className).toContain('bg-[var(--color-surface-active)]');
+    expect(screen.getByRole('button', { name: /^Cash out$/ }).className).toContain(
+      'border-transparent',
+    );
+    expectNoBorderedControls(screen.getByRole('dialog'));
+
     fireEvent.click(screen.getByRole('tab', { name: /Close shift/i }));
     expect(screen.getByRole('button', { name: /Close shift and print/i })).toBeDisabled();
+    expectNoBorderedControls(screen.getByRole('dialog'));
   });
 
   it('displays cash summary, records CASH_IN, and previews live variance on close shift', async () => {
@@ -746,8 +869,18 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
     expect(oatBtn).toBeDisabled();
     expect(within(oatBtn).getByText('Sold out')).toBeInTheDocument();
 
+    expect(screen.getByRole('button', { name: /Soy Milk/i }).className).toContain(
+      'border-transparent',
+    );
     fireEvent.click(screen.getByRole('button', { name: /Soy Milk/i }));
+    const soyBtn = screen.getByRole('button', { name: /Soy Milk/i });
+    expect(soyBtn.className).toContain('border-[var(--color-ink)]');
+    expect(soyBtn.className).toContain('bg-[var(--color-surface-active)]');
     fireEvent.click(screen.getByRole('button', { name: 'Less sugar' }));
+    const lessSugar = screen.getByRole('button', { name: 'Less sugar' });
+    expect(lessSugar.className).toContain('border-[var(--color-ink)]');
+    expect(lessSugar.className).toContain('bg-[var(--color-surface-active)]');
+    expectNoBorderedControls(screen.getByRole('dialog'));
     fireEvent.click(screen.getByRole('button', { name: 'Sauce on the side' }));
     fireEvent.click(screen.getByRole('button', { name: /Add to cart/i }));
 
@@ -870,6 +1003,11 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
     expect(within(screen.getByRole('button', { name: /Meja 01/i })).getByText('Selected')).toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: /Meja 02/i })).getByText('Occupied')).toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: /Teras 01/i })).getByText('Free')).toBeInTheDocument();
+    const selectedTile = screen.getByRole('button', { name: /Meja 01/i });
+    expect(selectedTile.className).toContain('border-[var(--color-ink)]');
+    expect(selectedTile.className).toContain('bg-[var(--color-surface-active)]');
+    expect(screen.getByRole('button', { name: /Teras 01/i }).className).toContain('border-transparent');
+    expectNoBorderedControls(screen.getByRole('dialog'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Release table' }));
     expect(onSelect).toHaveBeenCalledWith(null);
@@ -886,6 +1024,10 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
       target: { value: '7000' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Kitchen' }));
+    expect(screen.getByRole('button', { name: 'Kitchen' }).className).toContain(
+      'border-[var(--color-ink)]',
+    );
+    expectNoBorderedControls(screen.getByRole('dialog'));
     fireEvent.change(screen.getByLabelText('Item note (optional)'), {
       target: { value: 'Tanpa botol' },
     });
@@ -930,6 +1072,7 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
     );
     expect(screen.getByText(/needs? an internet connection/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Switch cashier' })).toBeDisabled();
+    expectNoBorderedControls(screen.getByRole('dialog'));
 
     rerender(
       <SwitchPinModal
@@ -994,11 +1137,17 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(onResumeDraft).toHaveBeenCalledWith(sampleDraft);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete draft' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+    const deleteBtn = screen.getByRole('button', { name: 'Delete draft' });
+    expect(deleteBtn.querySelector('svg')).not.toBeNull();
+    fireEvent.click(deleteBtn);
+    const confirmDelete = screen.getByRole('button', { name: 'Yes, delete' });
+    expect(confirmDelete.querySelector('svg')).not.toBeNull();
+    expectNoBorderedControls(screen.getByRole('dialog'));
+    fireEvent.click(confirmDelete);
     await waitFor(() => {
       expect(deleteDraft).toHaveBeenCalledWith('draft-1');
     });
+    expectNoBorderedControls(screen.getByRole('dialog'));
   });
 });
 
@@ -1243,6 +1392,10 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     expect(await screen.findByText('#007')).toBeInTheDocument();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    const voidBtn = screen.getByRole('button', { name: /Void & refund/i });
+    expect(voidBtn.className).toContain('text-[var(--color-destructive-text)]');
+    expect(voidBtn.querySelector('svg')).not.toBeNull();
+    expectNoBorderedControls(screen.getByRole('dialog'));
 
     fireEvent.click(screen.getByRole('button', { name: /Void & refund/i }));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
@@ -1657,9 +1810,13 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     fireEvent.click(screen.getByRole('button', { name: /Try syncing/i }));
     expect(onSyncNow).toHaveBeenCalledTimes(1);
 
+    expect(screen.getByRole('button', { name: /Remove failed order/i }).querySelector('svg')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Remove failed order/i }));
     expect(screen.getByText(/Delete #OFF-001\?/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Yes, remove from queue/i }));
+    const confirmRemove = screen.getByRole('button', { name: /Yes, remove from queue/i });
+    expect(confirmRemove.querySelector('svg')).not.toBeNull();
+    expectNoBorderedControls(screen.getByRole('dialog'));
+    fireEvent.click(confirmRemove);
 
     await waitFor(() => {
       expect(onQueueChanged).toHaveBeenCalledTimes(1);

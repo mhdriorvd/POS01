@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Warning, WarningCircle } from '@phosphor-icons/react';
+import { Trash, Warning, WarningCircle } from '@phosphor-icons/react';
 import type { OrderType } from '../../../shared/types';
 import { ApiError, ordersApi, type OrderRecordDto } from '../../lib/api';
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
@@ -158,7 +158,7 @@ export function DraftsModal({
               return (
                 <li
                   key={draft.id}
-                  className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-4"
+                  className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-1">
@@ -211,7 +211,8 @@ export function DraftsModal({
                           disabled={isDeleting}
                           onClick={() => void handleConfirmDelete(draft.id)}
                         >
-                          {isDeleting ? 'Deleting...' : 'Yes, delete'}
+                          <Trash size={18} weight="regular" aria-hidden="true" />
+                          <span>{isDeleting ? 'Deleting...' : 'Yes, delete'}</span>
                         </Button>
                       </>
                     ) : (
@@ -221,7 +222,8 @@ export function DraftsModal({
                           disabled={!isOnline || Boolean(deletingId)}
                           onClick={() => setConfirmDeleteId(draft.id)}
                         >
-                          Delete draft
+                          <Trash size={18} weight="regular" aria-hidden="true" />
+                          <span>Delete draft</span>
                         </Button>
                         <Button
                           variant="primary"

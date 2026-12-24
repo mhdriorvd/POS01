@@ -95,10 +95,10 @@ export function TablePickerModal({
                   const isOccupied = table.status === 'OCCUPIED';
 
                   const cardClasses = isSelected
-                    ? 'border-2 border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
+                    ? 'border-2 border-[var(--color-ink)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
                     : isOccupied
-                      ? 'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] hover:brightness-95'
-                      : 'border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-receipt)]';
+                      ? 'border-2 border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] hover:brightness-95'
+                      : 'border-2 border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]';
 
                   return (
                     <button

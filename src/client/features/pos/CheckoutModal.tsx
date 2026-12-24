@@ -393,10 +393,10 @@ export function CheckoutModal({
                 setLocalError('');
                 setSplitMode((prev) => !prev);
               }}
-              className={`pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-md)] border px-4 text-[0.875rem] font-semibold ${
+              className={`pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-md)] border-2 px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] ${
                 splitMode
-                  ? 'border-2 border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                  : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                  ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
+                  : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
               }`}
             >
               Split payment
@@ -417,12 +417,12 @@ export function CheckoutModal({
         ) : null}
 
         {totalRp === 0 ? (
-          <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] p-4 text-[0.9375rem] text-[var(--color-text-primary)]">
+          <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] p-4 text-[0.9375rem] text-[var(--color-status-online-text)]">
             <CheckCircle
               size={22}
               weight="fill"
               aria-hidden="true"
-              className="mt-0.5 shrink-0 text-[var(--color-accent-pay)]"
+              className="mt-0.5 shrink-0 text-[var(--color-status-online-dot)]"
             />
             <p className="leading-relaxed">
               The total is Rp0 (fully covered by a coupon or discount). No payment needs to be collected.
@@ -456,7 +456,7 @@ export function CheckoutModal({
                           amountStr: String(Math.max(0, totalRp - otherAmount)),
                         }))
                       }
-                      className="pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.8125rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                      className="pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-[0.8125rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                     >
                       Fill remaining
                     </button>
@@ -484,7 +484,7 @@ export function CheckoutModal({
                               : '',
                           }));
                         }}
-                        className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)]"
+                        className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)]"
                       >
                         {availableMethods.map((method) => {
                           const disabledOffline =
@@ -593,12 +593,12 @@ export function CheckoutModal({
                             setReferenceNo('');
                           }
                         }}
-                        className={`pressable flex min-h-[56px] flex-col items-start justify-center gap-0.5 rounded-[var(--radius-md)] border px-3 py-2 text-left ${
+                        className={`pressable flex min-h-[56px] flex-col items-start justify-center gap-0.5 rounded-[var(--radius-md)] border-2 px-3 py-2 text-left ${
                           disabledOffline
-                            ? 'border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)] opacity-70'
+                            ? 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)] opacity-70'
                             : isSelected
-                              ? 'border-2 border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                              : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-receipt)]'
+                              ? 'border-[var(--color-accent)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
+                              : 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
                         }`}
                       >
                         <span className="inline-flex items-center gap-2 text-[0.875rem] font-bold">
@@ -625,7 +625,7 @@ export function CheckoutModal({
                     <button
                       type="button"
                       onClick={() => setCashTenderStr(String(totalRp))}
-                      className="pressable min-h-[48px] rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                      className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-[0.875rem] font-semibold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                     >
                       Exact ({formatRupiah(totalRp)})
                     </button>
@@ -634,7 +634,7 @@ export function CheckoutModal({
                         key={amount}
                         type="button"
                         onClick={() => setCashTenderStr(String(amount))}
-                        className="pressable min-h-[48px] rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                        className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                       >
                         {formatRupiah(amount)}
                       </button>
@@ -668,7 +668,7 @@ export function CheckoutModal({
 
             {isSingleCashMode ? (
               <div className="space-y-3">
-                <div className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] p-3">
+                <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-[0.875rem] font-medium text-[var(--color-text-secondary)]">
                       Cash received
@@ -677,16 +677,18 @@ export function CheckoutModal({
                       {formatRupiah(singleCashTenderRp)}
                     </span>
                   </div>
-                  <div className="my-2 border-t border-dashed border-[var(--color-border-control)]" />
+                  <div className="my-2 border-t border-dashed border-[var(--color-border-divider)]" />
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
                       {singleCashDiffRp >= 0 ? 'Change' : 'Still owed'}
                     </span>
                     <span
                       className={`text-[1.375rem] font-extrabold tabular-nums ${
-                        singleCashDiffRp >= 0
-                          ? 'text-[var(--color-accent-pay)]'
-                          : 'text-[var(--color-destructive-text)]'
+                        singleCashDiffRp > 0
+                          ? 'text-[var(--color-status-online-text)]'
+                          : singleCashDiffRp === 0
+                            ? 'text-[var(--color-text-primary)]'
+                            : 'text-[var(--color-destructive-text)]'
                       }`}
                     >
                       {formatRupiah(Math.abs(singleCashDiffRp))}

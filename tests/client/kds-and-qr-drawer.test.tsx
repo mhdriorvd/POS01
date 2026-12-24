@@ -19,6 +19,7 @@ import {
   type QrQueuePendingOrderDto,
 } from '../../src/client/lib/api';
 import { clearOfflineDb } from '../../src/client/lib/offlineDb';
+import { expectNoBorderedControls } from './helpers/themeGuards';
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
@@ -577,6 +578,68 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
     expect(apiAlert).toHaveTextContent(/The payment time for this order ran out/i);
     expect(onRejectOrder).toHaveBeenCalledWith('ord-qr-42', 'Bukti transfer buram');
     expect(screen.getByRole('dialog', { name: 'Reject QR order' })).toBeInTheDocument();
+  });
+
+  it('themes the drawer and its reject dialog: ink tab, borderless controls, ink radios, and a danger reject button with an icon', async () => {
+    render(
+      <QrQueueDrawer
+        open
+        onClose={vi.fn()}
+        pendingOrders={[makePendingOrder()]}
+        occupiedTables={[sampleOccupiedTable]}
+        isOnline
+        chimeMuted={false}
+        onToggleChime={vi.fn()}
+        onRefresh={vi.fn()}
+        onConfirmOrder={vi.fn()}
+        onRejectOrder={vi.fn()}
+        onReleaseTable={vi.fn()}
+      />,
+    );
+
+    const drawer = screen.getByRole('dialog', { name: 'Incoming QR queue' });
+    const pendingTab = within(drawer).getByRole('tab', { name: /Awaiting verification/ });
+    expect(pendingTab.className).toContain('bg-[var(--color-ink)]');
+    expect(pendingTab.className).toContain('text-[var(--color-on-ink)]');
+    expect(
+      within(drawer).getByRole('tab', { name: /Occupied tables/ }).className,
+    ).not.toContain('bg-[var(--color-ink)]');
+    expect(within(drawer).getByRole('button', { name: 'Confirm paid' }).className).toContain(
+      'bg-[var(--color-accent)]',
+    );
+    const reject = within(drawer).getByRole('button', { name: 'Reject order' });
+    expect(reject.className).toContain('text-[var(--color-destructive-text)]');
+    expect(reject.querySelector('svg')).not.toBeNull();
+    expect(reject.textContent?.trim().length).toBeGreaterThan(0);
+    expectNoBorderedControls(drawer);
+
+    fireEvent.click(reject);
+    const rejectDialog = await screen.findByRole('dialog', { name: 'Reject QR order' });
+    const radios = within(rejectDialog).getAllByRole('radio');
+    expect(radios.length).toBeGreaterThan(1);
+    for (const radio of radios) {
+      expect(radio.className).toContain('accent-[var(--color-ink)]');
+    }
+    const checkedLabel = within(rejectDialog)
+      .getByRole('radio', { checked: true })
+      .closest('label') as HTMLElement;
+    expect(checkedLabel.className).toContain('border-[var(--color-ink)]');
+    expect(checkedLabel.className).toContain('bg-[var(--color-surface-active)]');
+    const otherLabel = within(rejectDialog)
+      .getByRole('radio', { name: 'Other reason' })
+      .closest('label') as HTMLElement;
+    expect(otherLabel.className).toContain('border-transparent');
+    const confirmReject = within(rejectDialog).getByRole('button', { name: 'Confirm rejection' });
+    expect(confirmReject.querySelector('svg')).not.toBeNull();
+    expectNoBorderedControls(rejectDialog);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(within(drawer).getByRole('tab', { name: /Occupied tables/ }));
+    const readyChip = within(drawer).getByText('• Ready').parentElement as HTMLElement;
+    expect(readyChip.className).toContain('border-[var(--color-status-online-dot)]');
+    expect(readyChip.className).toContain('bg-[var(--color-status-online-bg)]');
+    expect(readyChip.className).not.toContain('accent');
+    expectNoBorderedControls(drawer);
   });
 
   it('loads proof photo on demand when hasPaymentProof is true and handles errors and unsafe URLs safely', async () => {

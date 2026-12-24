@@ -176,7 +176,7 @@ export function OfflineQueueModal({
               return (
                 <li
                   key={item.offlineClientId}
-                  className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-4"
+                  className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-1">
@@ -222,7 +222,7 @@ export function OfflineQueueModal({
 
                   {hasFailed ? (
                     isConfirming ? (
-                      <div className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3">
+                      <div className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--color-destructive)] bg-[var(--color-surface)] p-3">
                         <p className="text-[0.875rem] font-medium text-[var(--color-destructive-text)]">
                           Delete {item.localOrderNumber}? Its local transaction data will be permanently removed from this device.
                         </p>
@@ -239,7 +239,8 @@ export function OfflineQueueModal({
                             disabled={isRemoving}
                             onClick={() => void handleConfirmRemove(item.offlineClientId)}
                           >
-                            {isRemoving ? 'Deleting...' : 'Yes, remove from queue'}
+                            <Trash size={18} weight="regular" aria-hidden="true" />
+                            <span>{isRemoving ? 'Deleting...' : 'Yes, remove from queue'}</span>
                           </Button>
                         </div>
                       </div>

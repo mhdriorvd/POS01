@@ -410,10 +410,10 @@ export function QrQueueDrawer({
                   chimeMuted ? 'Turn on notification sound' : 'Mute notification sound'
                 }
                 onClick={onToggleChime}
-                className={`pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] border ${
+                className={`pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] ${
                   chimeMuted
-                    ? 'border-[var(--color-border-control)] bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]'
-                    : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                    ? 'bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]'
+                    : 'bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
                 }`}
               >
                 {chimeMuted ? (
@@ -427,7 +427,7 @@ export function QrQueueDrawer({
                 aria-label="Reload QR queue"
                 disabled={!isOnline || loading}
                 onClick={onRefresh}
-                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60"
+                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60"
               >
                 <ArrowsClockwise size={20} weight="regular" aria-hidden="true" />
               </button>
@@ -475,7 +475,7 @@ export function QrQueueDrawer({
               onClick={() => setActiveTab('pending')}
               className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-[0.8125rem] font-bold tabular-nums leading-tight ${
                 activeTab === 'pending'
-                  ? 'bg-[var(--color-nav-active)] text-[var(--color-on-nav-active)]'
+                  ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
                   : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'
               }`}
             >
@@ -488,7 +488,7 @@ export function QrQueueDrawer({
               onClick={() => setActiveTab('tables')}
               className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-[0.8125rem] font-bold tabular-nums leading-tight ${
                 activeTab === 'tables'
-                  ? 'bg-[var(--color-nav-active)] text-[var(--color-on-nav-active)]'
+                  ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
                   : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'
               }`}
             >
@@ -663,6 +663,7 @@ export function QrQueueDrawer({
                           disabled={!isOnline || isBusy}
                           onClick={() => openRejectDialog(order.id, order.orderNumber)}
                         >
+                          <Warning size={18} weight="fill" aria-hidden="true" />
                           <span>Reject order</span>
                         </Button>
                       </div>
@@ -732,7 +733,7 @@ export function QrQueueDrawer({
                                     key={st.station}
                                     className={`inline-flex items-center gap-1 rounded-[var(--radius-xs)] px-2 py-0.5 text-[0.8125rem] font-semibold ${
                                       st.status === 'READY'
-                                        ? 'border border-[var(--color-accent-pay)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
+                                        ? 'border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
                                         : st.status === 'PREPARING'
                                           ? 'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
                                           : 'border border-[var(--color-border-divider)] bg-[var(--color-surface)] text-[var(--color-text-primary)]'
@@ -830,7 +831,8 @@ export function QrQueueDrawer({
                   openRejectDialog(target.orderId, target.orderNumber, 'Ran out of stock');
                 }}
               >
-                Reject and refund manually
+                <Warning size={18} weight="fill" aria-hidden="true" />
+                <span>Reject and refund manually</span>
               </Button>
             </div>
           </div>
@@ -863,7 +865,11 @@ export function QrQueueDrawer({
               {REJECT_PRESETS.map((preset) => (
                 <label
                   key={preset}
-                  className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-control)] px-3.5 text-[0.875rem] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                  className={`flex min-h-[48px] items-center gap-3 rounded-[var(--radius-md)] border-2 px-3.5 text-[0.875rem] font-medium text-[var(--color-text-primary)] ${
+                    selectedPreset === preset
+                      ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
+                      : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
+                  }`}
                 >
                   <input
                     type="radio"
@@ -874,12 +880,18 @@ export function QrQueueDrawer({
                       setSelectedPreset(preset);
                       setRejectError('');
                     }}
-                    className="h-4 w-4 accent-[var(--color-accent-pay)]"
+                    className="h-4 w-4 accent-[var(--color-ink)]"
                   />
                   <span>{preset}</span>
                 </label>
               ))}
-              <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-control)] px-3.5 text-[0.875rem] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]">
+              <label
+                className={`flex min-h-[48px] items-center gap-3 rounded-[var(--radius-md)] border-2 px-3.5 text-[0.875rem] font-medium text-[var(--color-text-primary)] ${
+                  selectedPreset === 'OTHER'
+                    ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
+                    : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
+                }`}
+              >
                 <input
                   type="radio"
                   name="reject-reason"
@@ -889,7 +901,7 @@ export function QrQueueDrawer({
                     setSelectedPreset('OTHER');
                     setRejectError('');
                   }}
-                  className="h-4 w-4 accent-[var(--color-accent-pay)]"
+                  className="h-4 w-4 accent-[var(--color-ink)]"
                 />
                 <span>Other reason</span>
               </label>
@@ -912,7 +924,7 @@ export function QrQueueDrawer({
                   setRejectError('');
                 }}
                 placeholder="e.g. The bank hasn't confirmed the transfer."
-                className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 py-2 text-[0.875rem] text-[var(--color-text-primary)]"
+                className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 py-2 text-[0.875rem] text-[var(--color-text-primary)]"
               />
             </div>
 
@@ -948,7 +960,10 @@ export function QrQueueDrawer({
                 disabled={!isOnline || busyOrderId === rejectTarget.orderId}
                 onClick={() => void handleSubmitReject()}
               >
-                {busyOrderId === rejectTarget.orderId ? 'Rejecting...' : 'Confirm rejection'}
+                <Warning size={18} weight="fill" aria-hidden="true" />
+                <span>
+                  {busyOrderId === rejectTarget.orderId ? 'Rejecting...' : 'Confirm rejection'}
+                </span>
               </Button>
             </div>
           </div>

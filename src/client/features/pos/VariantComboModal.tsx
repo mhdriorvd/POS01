@@ -131,7 +131,7 @@ function VariantGroupSection({
         <span
           className={`rounded-[var(--radius-xs)] px-2 py-0.5 text-[0.8125rem] font-semibold ${
             group.isRequired
-              ? 'bg-[var(--color-nav-active)] text-[var(--color-on-nav-active)]'
+              ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
               : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]'
           }`}
         >
@@ -156,12 +156,12 @@ function VariantGroupSection({
               disabled={isUnavailable}
               aria-pressed={isSelected}
               onClick={() => onToggleVariant(group, variant.id)}
-              className={`pressable flex min-h-[52px] items-center justify-between gap-2 rounded-[var(--radius-md)] border px-3 py-2 text-left ${
+              className={`pressable flex min-h-[52px] items-center justify-between gap-2 rounded-[var(--radius-md)] border-2 px-3 py-2 text-left ${
                 isUnavailable
-                  ? 'border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)] opacity-75'
+                  ? 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)] opacity-75'
                   : isSelected
-                    ? 'border-2 border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                    : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-receipt)]'
+                    ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
+                    : 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">
@@ -170,7 +170,7 @@ function VariantGroupSection({
                     size={16}
                     weight="bold"
                     aria-hidden="true"
-                    className="shrink-0 text-[var(--color-accent-pay)]"
+                    className="shrink-0 text-[var(--color-ink)]"
                   />
                 ) : null}
                 <span className="truncate text-[0.9375rem] font-semibold">
@@ -185,7 +185,7 @@ function VariantGroupSection({
                   </span>
                 ) : null}
                 {isUnavailable ? (
-                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[#FFFFFF]">
+                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]">
                     Sold out
                   </span>
                 ) : null}
@@ -502,7 +502,7 @@ export function VariantComboModal({
                 aria-label="Decrease item quantity"
                 disabled={qty <= 1}
                 onClick={() => setQty((prev) => Math.max(1, prev - 1))}
-                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-50"
+                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)] disabled:opacity-50"
               >
                 <Minus size={18} weight="bold" aria-hidden="true" />
               </button>
@@ -516,7 +516,7 @@ export function VariantComboModal({
                 type="button"
                 aria-label="Increase item quantity"
                 onClick={() => setQty((prev) => Math.min(999, prev + 1))}
-                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <Plus size={18} weight="bold" aria-hidden="true" />
               </button>
@@ -607,10 +607,10 @@ export function VariantComboModal({
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setNotes((prev) => togglePresetNote(prev, preset))}
-                    className={`pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-[var(--radius-sm)] border px-3 text-[0.875rem] font-semibold ${
+                    className={`pressable inline-flex min-h-[48px] items-center gap-1.5 rounded-[var(--radius-pill)] border-2 px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] ${
                       isActive
-                        ? 'border-2 border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                        : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                        ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
+                        : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
                     }`}
                   >
                     {isActive ? (
@@ -618,7 +618,7 @@ export function VariantComboModal({
                         size={16}
                         weight="bold"
                         aria-hidden="true"
-                        className="text-[var(--color-accent-pay)]"
+                        className="text-[var(--color-ink)]"
                       />
                     ) : null}
                     <span>{preset}</span>

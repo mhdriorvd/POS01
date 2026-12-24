@@ -193,7 +193,7 @@ export function ShiftModal({
               {cashierName ? ` (${cashierName})` : ''} before you start taking payments.
             </p>
 
-            <div className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] px-4 py-3 text-center">
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-3 text-center">
               <p className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
                 Opening drawer cash
               </p>
@@ -209,7 +209,7 @@ export function ShiftModal({
                   type="button"
                   disabled={!isOnline || submitting}
                   onClick={() => setOpeningCashStr(String(amount))}
-                  className="pressable min-h-[48px] rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:opacity-60"
+                  className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-[0.875rem] font-semibold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)] disabled:opacity-60"
                 >
                   {formatRupiah(amount)}
                 </button>
@@ -251,8 +251,8 @@ export function ShiftModal({
                     }}
                     className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-[0.875rem] leading-tight ${
                       isActive
-                        ? 'border border-[var(--color-border-control)] bg-[var(--color-surface)] font-bold text-[var(--color-text-primary)]'
-                        : 'border border-transparent bg-transparent font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                        ? 'bg-[var(--color-surface)] font-bold text-[var(--color-text-primary)] shadow-[var(--shadow-raised)]'
+                        : 'bg-transparent font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                     }`}
                   >
                     {item.label}
@@ -306,7 +306,7 @@ export function ShiftModal({
 
                   <div
                     aria-hidden="true"
-                    className="my-2 border-t border-dashed border-[var(--color-border-control)]"
+                    className="my-2 border-t border-dashed border-[var(--color-border-divider)]"
                   />
 
                   <div className="flex items-baseline justify-between gap-2">
@@ -329,10 +329,10 @@ export function ShiftModal({
                     disabled={!isOnline || submitting}
                     aria-pressed={movementType === 'CASH_IN'}
                     onClick={() => setMovementType('CASH_IN')}
-                    className={`pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border px-3 text-[0.875rem] font-semibold disabled:opacity-60 ${
+                    className={`pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] disabled:opacity-60 ${
                       movementType === 'CASH_IN'
-                        ? 'border-2 border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                        : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)]'
+                        ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
+                        : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
                     }`}
                   >
                     <ArrowDownLeft size={18} weight="bold" aria-hidden="true" />
@@ -343,10 +343,10 @@ export function ShiftModal({
                     disabled={!isOnline || submitting}
                     aria-pressed={movementType === 'CASH_OUT'}
                     onClick={() => setMovementType('CASH_OUT')}
-                    className={`pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border px-3 text-[0.875rem] font-semibold disabled:opacity-60 ${
+                    className={`pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] disabled:opacity-60 ${
                       movementType === 'CASH_OUT'
-                        ? 'border-2 border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
-                        : 'border-[var(--color-border-control)] bg-[var(--color-surface)] text-[var(--color-text-primary)]'
+                        ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
+                        : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
                     }`}
                   >
                     <ArrowUpRight size={18} weight="bold" aria-hidden="true" />
@@ -474,7 +474,7 @@ export function ShiftModal({
                     role="status"
                     className={`flex items-center gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.9375rem] font-bold tabular-nums ${
                       varianceRp === 0
-                        ? 'border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-status-online-text)]'
+                        ? 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
                         : varianceRp > 0
                           ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
                           : 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
@@ -513,7 +513,7 @@ export function ShiftModal({
                     value={closeNotes}
                     onChange={(event) => setCloseNotes(event.target.value)}
                     placeholder="e.g. Difference from rounding small change"
-                    className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-3 text-[0.9375rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
+                    className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] p-3 text-[0.9375rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
                   />
                 </div>
 
@@ -534,7 +534,7 @@ export function ShiftModal({
         {successNotice ? (
           <div
             role="status"
-            className="flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] p-3 text-[0.875rem] font-semibold text-[var(--color-status-online-text)]"
+            className="flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] p-3 text-[0.875rem] font-semibold text-[var(--color-status-online-text)]"
           >
             <CheckCircle size={18} weight="fill" aria-hidden="true" className="shrink-0" />
             <span>{successNotice}</span>

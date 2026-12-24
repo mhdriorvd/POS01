@@ -3,6 +3,7 @@ import {
   CheckCircle,
   ClockCounterClockwise,
   Printer,
+  Trash,
   Warning,
   WarningCircle,
   XCircle,
@@ -351,7 +352,7 @@ export function PosInlineModals({
         maxWidthClass="max-w-sm"
       >
         <div className="space-y-4">
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface-receipt)] px-4 py-3 text-center text-[1.375rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+          <div className="rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface-receipt)] px-4 py-3 text-center text-[1.375rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
             {qtyInputValue || '0'}
           </div>
           <Numpad
@@ -418,7 +419,7 @@ export function PosInlineModals({
             value={orderNotesDraft}
             onChange={(event) => onOrderNotesDraftChange(event.target.value)}
             placeholder="e.g. Serve together, sauce on the side"
-            className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-3 text-[0.9375rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
+            className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] p-3 text-[0.9375rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
           />
         </div>
       </Modal>
@@ -459,7 +460,8 @@ export function PosInlineModals({
               Cancel
             </Button>
             <Button variant="danger" onClick={onConfirmClearCart}>
-              Clear now
+              <Trash size={18} weight="regular" aria-hidden="true" />
+              <span>Clear now</span>
             </Button>
           </>
         }
@@ -478,7 +480,8 @@ export function PosInlineModals({
           <>
             {appliedCoupon ? (
               <Button variant="danger" onClick={onRemoveCoupon}>
-                Remove coupon
+                <Trash size={18} weight="regular" aria-hidden="true" />
+                <span>Remove coupon</span>
               </Button>
             ) : null}
             <Button variant="secondary" onClick={onCloseCouponModal}>
@@ -510,7 +513,7 @@ export function PosInlineModals({
                     key={coupon.id}
                     type="button"
                     onClick={() => onApplyCoupon(coupon.code)}
-                    className="pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-sm)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                    className="pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                   >
                     {coupon.code}
                   </button>
@@ -552,7 +555,7 @@ export function PosInlineModals({
                 id="pos-qr-table-select"
                 value={qrTableId}
                 onChange={(event) => setQrTableId(event.target.value)}
-                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)]"
+                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)]"
               >
                 {activeTables.map((table) => (
                   <option key={table.id} value={table.id}>
@@ -582,7 +585,7 @@ export function PosInlineModals({
               />
             ) : activeQrTable && qrBlobUrl ? (
               <div className="flex flex-col items-center gap-3 text-center">
-                <div className="rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[#FFFFFF] p-4">
+                <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4">
                   <img
                     src={qrBlobUrl}
                     alt={`QR code for ${activeQrTable.label}`}
@@ -656,7 +659,7 @@ export function PosInlineModals({
               return (
                 <li
                   key={order.id}
-                  className="space-y-2.5 rounded-[var(--radius-md)] border border-[var(--color-border-control)] bg-[var(--color-surface)] p-4"
+                  className="space-y-2.5 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-1">
@@ -689,7 +692,8 @@ export function PosInlineModals({
                       disabled={!isOnline || !canRefund}
                       onClick={() => onRequestVoidRefund(order)}
                     >
-                      Void & refund
+                      <Warning size={18} weight="fill" aria-hidden="true" />
+                      <span>Void & refund</span>
                     </Button>
                   </div>
                 </li>
@@ -732,7 +736,7 @@ export function PosInlineModals({
               className={`flex items-center gap-3 rounded-[var(--radius-md)] border p-4 ${
                 receiptModal.mode === 'offline'
                   ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
-                  : 'border-[var(--color-accent-pay)] bg-[var(--color-surface-active)] text-[var(--color-status-online-text)]'
+                  : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
               }`}
             >
               {receiptModal.mode === 'offline' ? (
@@ -765,13 +769,13 @@ export function PosInlineModals({
                 <>
                   <div
                     aria-hidden="true"
-                    className="my-2 border-t border-dashed border-[var(--color-border-control)]"
+                    className="my-2 border-t border-dashed border-[var(--color-border-divider)]"
                   />
                   <div className="flex items-baseline justify-between gap-2">
                     <dt className="text-[1rem] font-bold text-[var(--color-text-primary)]">
                       Change
                     </dt>
-                    <dd className="text-[1.375rem] font-extrabold tabular-nums text-[var(--color-accent-pay)]">
+                    <dd className="text-[1.375rem] font-extrabold tabular-nums text-[var(--color-status-online-text)]">
                       {formatRupiah(receiptModal.changeRp)}
                     </dd>
                   </div>

@@ -1,10 +1,11 @@
 import 'fake-indexeddb/auto';
-import { StrictMode } from 'react';
+import { StrictMode, type ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PosGuard } from '../../src/client/App';
 import { PosPage, PosWorkspace } from '../../src/client/features/pos/PosPage';
+import { cashierInitials } from '../../src/client/features/pos/PosTopBar';
 import { ProductCard } from '../../src/client/features/pos/ProductCard';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 import {
@@ -717,6 +718,260 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     });
   });
 
+  describe('rail and top bar', () => {
+    const renderCashier = (props: Partial<ComponentProps<typeof PosWorkspace>> = {}) =>
+      render(
+        <MemoryRouter>
+          <PosWorkspace
+            initialCatalog={sampleCatalog}
+            activeShift={{ id: 's1' } as any}
+            currentUser={makeUser('CASHIER', 'Sari Dewi')}
+            outletName="Rindang Kopi"
+            isOnlineOverride={false}
+            onLogout={vi.fn()}
+            {...props}
+          />
+        </MemoryRouter>,
+      );
+
+    it('renders the rail with labeled items, the active Cashier marker and owner-only Admin', () => {
+      const { unmount } = renderCashier();
+
+      const rail = screen.getByRole('navigation', { name: 'Cashier rail' });
+      expect(rail).toHaveClass('hidden', 'lg:flex', 'w-[76px]');
+
+      const cashier = within(rail).getByRole('button', { name: 'Cashier' });
+      expect(cashier).toHaveAttribute('aria-current', 'page');
+      expect(cashier).toHaveClass(
+        'bg-[var(--color-surface-active)]',
+        'text-[var(--color-accent)]',
+        'font-bold',
+      );
+
+      for (const name of ['Drafts', 'History', 'Shift', 'Offline', 'Printer', 'Sign out']) {
+        const item = within(rail).getByRole('button', { name });
+        expect(item).not.toHaveAttribute('aria-current');
+        expect(item.className).not.toContain('text-[var(--color-accent)]');
+      }
+      expect(within(rail).getByRole('link', { name: 'KDS' })).toHaveAttribute('href', '/kds');
+
+      const items = [...within(rail).getAllByRole('button'), ...within(rail).getAllByRole('link')];
+      expect(items).toHaveLength(8);
+      for (const item of items) {
+        expect(item.className, item.textContent ?? '').toContain('min-h-[56px]');
+      }
+
+      expect(within(rail).queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+      expectNoBorderedControls(rail);
+      unmount();
+
+      renderCashier({ currentUser: makeUser('OWNER', 'Raka') });
+      const ownerRail = screen.getByRole('navigation', { name: 'Cashier rail' });
+      const admin = within(ownerRail).getByRole('link', { name: 'Admin' });
+      expect(admin).toHaveAttribute('href', '/admin/inventory');
+      expect(admin.className).toContain('min-h-[56px]');
+    });
+
+    it('puts Printer and a crimson Sign out at the bottom, and omits Sign out without a handler', () => {
+      const { unmount } = renderCashier();
+
+      const rail = screen.getByRole('navigation', { name: 'Cashier rail' });
+      const labels = within(rail)
+        .getAllByRole('button')
+        .map((button) => button.textContent);
+      expect(labels.slice(-2)).toEqual(['Printer', 'Sign out']);
+
+      const signOut = within(rail).getByRole('button', { name: 'Sign out' });
+      expect(signOut).toHaveClass(
+        'bg-[var(--color-destructive-bg)]',
+        'text-[var(--color-destructive-text)]',
+      );
+      expect(signOut.querySelector('svg')).not.toBeNull();
+      unmount();
+
+      renderCashier({ onLogout: undefined });
+      expect(
+        within(screen.getByRole('navigation', { name: 'Cashier rail' })).queryByRole('button', {
+          name: 'Sign out',
+        }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('signs out from the rail', () => {
+      const onLogout = vi.fn();
+      renderCashier({ onLogout });
+
+      fireEvent.click(
+        within(screen.getByRole('navigation', { name: 'Cashier rail' })).getByRole('button', {
+          name: 'Sign out',
+        }),
+      );
+      expect(onLogout).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the queued order count on the rail Offline item only when above zero', () => {
+      const { unmount } = renderCashier({ pendingOfflineCount: 3 });
+      let rail = screen.getByRole('navigation', { name: 'Cashier rail' });
+      const badged = within(rail).getByRole('button', { name: 'Offline orders (3)' });
+      expect(within(badged).getByText('3')).toBeInTheDocument();
+      expect(within(rail).queryByRole('button', { name: 'Offline' })).not.toBeInTheDocument();
+      unmount();
+
+      renderCashier({ pendingOfflineCount: 0 });
+      rail = screen.getByRole('navigation', { name: 'Cashier rail' });
+      const plain = within(rail).getByRole('button', { name: 'Offline' });
+      expect(within(plain).queryByText('0')).not.toBeInTheDocument();
+    });
+
+    it('opens History, Shift, Offline, Drafts and Printer from the rail', () => {
+      renderCashier();
+      const rail = screen.getByRole('navigation', { name: 'Cashier rail' });
+
+      const expected: Array<[label: string, dialogName: string]> = [
+        ['History', 'Transaction history'],
+        ['Shift', 'Cashier shift open'],
+        ['Offline', 'Offline queue'],
+        ['Drafts', 'Saved drafts'],
+        ['Printer', 'Bluetooth printer settings'],
+      ];
+      for (const [label, dialogName] of expected) {
+        fireEvent.click(within(rail).getByRole('button', { name: label }));
+        const dialog = screen.getByRole('dialog', { name: dialogName });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      }
+    });
+
+    it('hands the rail Drafts, History and Shift to their route overrides', () => {
+      const onOpenDrafts = vi.fn();
+      const onOpenHistory = vi.fn();
+      const onOpenShift = vi.fn();
+      renderCashier({ onOpenDrafts, onOpenHistory, onOpenShift });
+      const rail = screen.getByRole('navigation', { name: 'Cashier rail' });
+
+      fireEvent.click(within(rail).getByRole('button', { name: 'Drafts' }));
+      fireEvent.click(within(rail).getByRole('button', { name: 'History' }));
+      fireEvent.click(within(rail).getByRole('button', { name: 'Shift' }));
+
+      expect(onOpenDrafts).toHaveBeenCalledTimes(1);
+      expect(onOpenHistory).toHaveBeenCalledTimes(1);
+      expect(onOpenShift).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('moves search into the top bar and names the initials button after the cashier', () => {
+      renderCashier();
+
+      const banner = screen.getByRole('banner');
+      const search = within(banner).getByLabelText('Search menu or scan a barcode');
+      expect(search).toHaveAttribute('id', 'pos-search');
+      expect(search).toHaveAttribute('placeholder', 'Search menu…');
+      expect(search.className).toContain('placeholder:text-[var(--color-text-muted)]');
+      expect(search.className).toContain('border-[var(--color-border-input)]');
+      expect(within(screen.getByRole('main')).queryByRole('searchbox')).not.toBeInTheDocument();
+
+      fireEvent.change(search, { target: { value: 'croissant' } });
+      expect(screen.getByRole('heading', { name: 'Search results' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Es Kopi Susu/i })).not.toBeInTheDocument();
+      fireEvent.click(within(banner).getByRole('button', { name: 'Clear search' }));
+      expect(search).toHaveValue('');
+      expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
+
+      const initials = within(banner).getByRole('button', { name: 'Switch cashier (Sari Dewi)' });
+      expect(initials).toHaveTextContent('SD');
+      expect(initials).toHaveClass(
+        'min-h-[48px]',
+        'min-w-[48px]',
+        'rounded-[var(--radius-pill)]',
+        'bg-[var(--color-surface-subtle)]',
+      );
+      fireEvent.click(initials);
+      expect(screen.getByRole('dialog', { name: 'Switch cashier' })).toBeInTheDocument();
+    });
+
+    it('asks the parent to switch cashier when a route override is given', () => {
+      const onRequestSwitchPin = vi.fn();
+      renderCashier({ onRequestSwitchPin });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Switch cashier (Sari Dewi)' }));
+      expect(onRequestSwitchPin).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('shows the pale shift line under the outlet name, and Shift closed in the warning color', () => {
+      const { unmount } = renderCashier();
+      let banner = screen.getByRole('banner');
+      expect(within(banner).getByRole('heading', { level: 1, name: 'Rindang Kopi' })).toBeInTheDocument();
+      const line = within(banner).getByText('Sari Dewi · Shift open');
+      expect(line.className).toContain('text-[var(--color-text-muted)]');
+      unmount();
+
+      renderCashier({ activeShift: null });
+      banner = screen.getByRole('banner');
+      expect(within(banner).queryByText(/Shift open/)).not.toBeInTheDocument();
+      expect(within(banner).getByText('Shift closed').className).toContain(
+        'text-[var(--color-warning-text)]',
+      );
+    });
+
+    it('keeps the top bar on one row at lg in the order menu, outlet, search, QR, online pill, initials', () => {
+      renderCashier({ isOnlineOverride: true, qrQueueCount: 2 });
+
+      const banner = screen.getByRole('banner');
+      expect(banner).toHaveClass('lg:h-14', 'lg:flex-nowrap');
+
+      const sequence = [
+        within(banner).getByRole('button', { name: 'Open navigation menu' }),
+        within(banner).getByRole('heading', { level: 1 }),
+        within(banner).getByLabelText('Search menu or scan a barcode'),
+        within(banner).getByRole('button', { name: /Incoming QR \(2\)/ }),
+        within(banner).getByRole('button', { name: 'Online. View offline queue' }),
+        within(banner).getByRole('button', { name: 'Switch cashier (Sari Dewi)' }),
+      ];
+      for (let i = 1; i < sequence.length; i += 1) {
+        expect(
+          sequence[i - 1].compareDocumentPosition(sequence[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+          `item ${i} follows item ${i - 1}`,
+        ).toBeTruthy();
+      }
+      for (const control of within(banner).getAllByRole('button')) {
+        expect(control.className, control.getAttribute('aria-label') ?? '').toMatch(
+          /min-h-\[48px\]/,
+        );
+      }
+    });
+
+    it('opens the offline queue from the online pill and the QR queue from its button', () => {
+      renderCashier({ isOnlineOverride: true });
+      const banner = screen.getByRole('banner');
+
+      fireEvent.click(within(banner).getByRole('button', { name: 'Online. View offline queue' }));
+      fireEvent.click(
+        within(screen.getByRole('dialog', { name: 'Offline queue' })).getByRole('button', {
+          name: 'Close dialog',
+        }),
+      );
+
+      fireEvent.click(within(banner).getByRole('button', { name: /Incoming QR/ }));
+      expect(screen.getByRole('dialog', { name: 'Incoming QR queue' })).toBeInTheDocument();
+    });
+
+    it('hides the menu trigger from lg up, where the rail takes over', () => {
+      renderCashier();
+
+      expect(screen.getByRole('button', { name: 'Open navigation menu' })).toHaveClass('lg:hidden');
+    });
+
+    it('builds the initials from the first letters of the first two words', () => {
+      expect(cashierInitials('Sari Dewi')).toBe('SD');
+      expect(cashierInitials('budi')).toBe('B');
+      expect(cashierInitials('  ')).toBe('?');
+      expect(cashierInitials('')).toBe('?');
+      expect(cashierInitials('Ni Luh Putu')).toBe('NL');
+      expect(cashierInitials('  rio   rivalda  ')).toBe('RR');
+    });
+  });
+
   it('keeps the offline pill in warning colors with its warning border', () => {
     render(
       <MemoryRouter>
@@ -793,8 +1048,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     navTrigger.focus();
     fireEvent.click(navTrigger);
 
-    const closeBtn = screen.getByRole('button', { name: 'Close navigation menu' });
-    const logoutBtn = screen.getByRole('button', { name: 'Sign out' });
+    // The rail has its own Sign out, so look inside the drawer.
+    const drawer = screen.getByRole('dialog', { name: 'Cashier navigation menu' });
+    const closeBtn = within(drawer).getByRole('button', { name: 'Close navigation menu' });
+    const logoutBtn = within(drawer).getByRole('button', { name: 'Sign out' });
     expect(closeBtn).toHaveFocus();
 
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
@@ -1091,8 +1348,7 @@ describe('PosPage IndexedDB cache & offline fallback', () => {
       expect(screen.getByRole('button', { name: /Kopi Hitam/i })).toBeInTheDocument();
     });
     const header = screen.getByRole('banner');
-    expect(header.className).toContain('flex-nowrap');
-    expect(header.className).toContain('h-14');
+    expect(header).toHaveClass('lg:flex-nowrap', 'lg:h-14');
 
     const callsAfterMount = getCatalogSpy.mock.calls.length;
 
@@ -1175,13 +1431,13 @@ describe('PosGuard RBAC', () => {
 
     const r4 = renderGuard(makeUser('CASHIER', 'Sari'));
     await waitFor(() => {
-      expect(screen.getByText('Cashier: Sari')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Switch cashier (Sari)' })).toBeInTheDocument();
     });
     r4.unmount();
 
     renderGuard(makeUser('OWNER', 'Raka'));
     await waitFor(() => {
-      expect(screen.getByText('Cashier: Raka')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Switch cashier (Raka)' })).toBeInTheDocument();
     });
   });
 });

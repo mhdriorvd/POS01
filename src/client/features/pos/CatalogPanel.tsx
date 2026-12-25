@@ -1,4 +1,4 @@
-import { GridFour, MagnifyingGlass, Plus, SquaresFour, X } from '@phosphor-icons/react';
+import { GridFour, Plus, SquaresFour } from '@phosphor-icons/react';
 import { resolveUnitPriceRp } from '../../../shared/pricing';
 import type {
   DeliveryChannelCode,
@@ -46,8 +46,9 @@ export interface CatalogPanelProps {
   totalActiveProductCount: number;
   selectedCategoryId: string | null;
   onSelectCategory: (categoryId: string | null) => void;
+  /** The query typed in the top bar; the panel only reads it for the heading and the empty state. */
   searchQuery: string;
-  onSearchChange: (value: string) => void;
+  onClearSearch: () => void;
   compactGrid: boolean;
   onToggleCompactGrid: () => void;
   orderType: OrderType;
@@ -71,7 +72,7 @@ export function CatalogPanel({
   selectedCategoryId,
   onSelectCategory,
   searchQuery,
-  onSearchChange,
+  onClearSearch,
   compactGrid,
   onToggleCompactGrid,
   orderType,
@@ -107,40 +108,6 @@ export function CatalogPanel({
       tabIndex={-1}
       className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-5 pt-3 focus:outline-none"
     >
-      {/* Permanent search (AUD-05) */}
-      <div className="relative flex items-center">
-        <label htmlFor="pos-search" className="sr-only">
-          Search menu or scan a barcode
-        </label>
-        <MagnifyingGlass
-          size={20}
-          weight="regular"
-          aria-hidden="true"
-          className="pointer-events-none absolute left-3.5 text-[var(--color-text-secondary)]"
-        />
-        <input
-          id="pos-search"
-          type="search"
-          value={searchQuery}
-          onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search menu or scan a barcode..."
-          autoComplete="off"
-          className={`min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-11 ${
-            searchQuery.length > 0 ? 'pr-12' : 'pr-3.5'
-          } text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]`}
-        />
-        {searchQuery.length > 0 ? (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => onSearchChange('')}
-            className="pressable absolute right-0 inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
-          >
-            <X size={18} weight="bold" aria-hidden="true" />
-          </button>
-        ) : null}
-      </div>
-
       {/* Swipeable category pills with right fade, zero < > arrows (AUD-10) */}
       <div className="relative">
         <div
@@ -280,7 +247,7 @@ export function CatalogPanel({
               <Button
                 variant="secondary"
                 onClick={() => {
-                  onSearchChange('');
+                  onClearSearch();
                   onSelectCategory(null);
                 }}
               >

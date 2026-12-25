@@ -5,14 +5,10 @@ import {
   CashRegister,
   ClockCounterClockwise,
   FloppyDisk,
-  List,
   Monitor,
   Printer,
-  QrCode,
   ShieldCheck,
   SignOut,
-  UserSwitch,
-  Warning,
 } from '@phosphor-icons/react';
 import { calculateOrderTotals, resolveUnitPriceRp } from '../../../shared/pricing';
 import type { DeliveryChannelCode, OrderType, PaymentMethod } from '../../../shared/types';
@@ -89,6 +85,8 @@ import { DraftsModal } from './DraftsModal';
 import { OfflineQueueModal } from './OfflineQueueModal';
 import { PosDrawer } from './PosDrawer';
 import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
+import { PosRail } from './PosRail';
+import { PosTopBar } from './PosTopBar';
 import { QrQueueDrawer } from './QrQueueDrawer';
 import {
   createLineId,
@@ -1258,120 +1256,79 @@ export function PosWorkspace({
   const displayCashier = currentUser?.name ?? 'Cashier';
   const isOwner = currentUser?.role === 'OWNER';
 
+  // Shared by the rail (lg and up), the drawer (below lg) and the cart footer.
+  const openDrafts = () => {
+    if (onOpenDrafts) {
+      onOpenDrafts();
+    } else {
+      setDraftsModalOpen(true);
+    }
+  };
+  const openHistory = () => {
+    if (onOpenHistory) {
+      onOpenHistory();
+    } else {
+      setHistoryModalOpen(true);
+    }
+  };
+  const openShift = () => {
+    if (onOpenShift) {
+      onOpenShift();
+    } else {
+      setShiftModalOpen(true);
+    }
+  };
+  const openOfflineQueue = () => {
+    setOfflineQueueRefreshToken((prev) => prev + 1);
+    setOfflineQueueModalOpen(true);
+  };
+  const openPrinter = () => setPrinterModalOpen(true);
+
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-canvas)] lg:h-screen lg:flex-row lg:overflow-hidden">
       <a href="#main-content" className="skip-link">
         Skip to menu
       </a>
 
-      {/* Left 64% Column: Header + Catalog (AUD-01) */}
-      <div className="flex min-w-0 flex-1 flex-col lg:min-h-0 lg:w-[64%]">
-        <header className="flex h-14 min-h-[56px] shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-[var(--color-border-divider)] bg-[var(--color-surface)] px-3 py-1">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <button
-              ref={navTriggerRef}
-              type="button"
-              aria-label="Open navigation menu"
-              aria-expanded={navOpen}
-              onClick={() => setNavOpen(true)}
-              className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
-            >
-              <List size={22} weight="regular" aria-hidden="true" />
-            </button>
+      <PosRail
+        isOwner={isOwner}
+        pendingOfflineCount={displayPendingCount}
+        onOpenDrafts={openDrafts}
+        onOpenHistory={openHistory}
+        onOpenShift={openShift}
+        onOpenOffline={openOfflineQueue}
+        onOpenPrinter={openPrinter}
+        onLogout={onLogout}
+      />
 
-            <div className="min-w-0 flex-1">
-              <h1 className="truncate text-[1.0625rem] font-bold leading-tight text-[var(--color-text-primary)]">
-                {displayOutlet}
-              </h1>
-              <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[0.8125rem] leading-tight text-[var(--color-text-secondary)]">
-                <span className="min-w-0 truncate">Cashier: {displayCashier}</span>
-                {activeShift ? (
-                  <span className="shrink-0 font-medium text-[var(--color-text-primary)]">
-                    Shift open
-                  </span>
-                ) : (
-                  <span className="shrink-0 font-medium text-[var(--color-warning-text)]">
-                    Shift closed
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 flex-nowrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setNavOpen(false);
-                if (onRequestSwitchPin) {
-                  onRequestSwitchPin();
-                } else {
-                  setSwitchPinOpen(true);
-                }
-              }}
-              className="pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-2.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
-            >
-              <UserSwitch size={18} weight="regular" aria-hidden="true" />
-              <span>Switch cashier</span>
-            </button>
-
-            <button
-              type="button"
-              aria-live="polite"
-              aria-label={
-                isOnline
-                  ? displayPendingCount > 0
-                    ? `Offline queue (${displayPendingCount} waiting to sync)`
-                    : 'Online. View offline queue'
-                  : `Offline (${displayPendingCount} queued). View offline queue`
-              }
-              onClick={() => {
-                setOfflineQueueRefreshToken((prev) => prev + 1);
-                setOfflineQueueModalOpen(true);
-              }}
-              className={`pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] px-3 text-[0.875rem] font-semibold tabular-nums ${
-                isOnline && displayPendingCount === 0
-                  ? 'bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
-                  : 'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
-              }`}
-            >
-              {isOnline && displayPendingCount === 0 ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--color-status-online-dot)]"
-                  />
-                  <span>Online</span>
-                </>
-              ) : isOnline ? (
-                <>
-                  <ArrowsClockwise size={16} weight="bold" aria-hidden="true" className="shrink-0" />
-                  <span>
-                    {syncingOutbox
-                      ? 'Syncing...'
-                      : `Queue (${displayPendingCount})`}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Warning size={16} weight="fill" aria-hidden="true" className="shrink-0" />
-                  <span>Offline ({displayPendingCount} queued)</span>
-                </>
-              )}
-            </button>
-
-            <button
-              ref={qrTriggerRef}
-              type="button"
-              aria-expanded={qrDrawerOpen}
-              onClick={() => setQrDrawerOpen(true)}
-              className="pressable inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-2.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
-            >
-              <QrCode size={18} weight="regular" aria-hidden="true" />
-              <span>Incoming QR{qrQueueCount > 0 ? ` (${qrQueueCount})` : ''}</span>
-            </button>
-          </div>
-        </header>
+      {/* Middle column: top bar above the catalog; the cart is the right column. */}
+      <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
+        <PosTopBar
+          outletName={displayOutlet}
+          cashierName={displayCashier}
+          shiftOpen={Boolean(activeShift)}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          qrQueueCount={qrQueueCount}
+          qrDrawerOpen={qrDrawerOpen}
+          qrTriggerRef={qrTriggerRef}
+          onOpenQrQueue={() => setQrDrawerOpen(true)}
+          isOnline={isOnline}
+          pendingOfflineCount={displayPendingCount}
+          syncingOutbox={syncingOutbox}
+          onOpenOfflineQueue={openOfflineQueue}
+          navOpen={navOpen}
+          navTriggerRef={navTriggerRef}
+          onOpenNav={() => setNavOpen(true)}
+          onSwitchCashier={() => {
+            setNavOpen(false);
+            if (onRequestSwitchPin) {
+              onRequestSwitchPin();
+            } else {
+              setSwitchPinOpen(true);
+            }
+          }}
+        />
 
         <CatalogPanel
           categories={normalizedCatalog.categories}
@@ -1380,7 +1337,7 @@ export function PosWorkspace({
           selectedCategoryId={selectedCategoryId}
           onSelectCategory={setSelectedCategoryId}
           searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          onClearSearch={() => setSearchQuery('')}
           compactGrid={compactGrid}
           onToggleCompactGrid={() => setCompactGrid((prev) => !prev)}
           orderType={orderType}
@@ -1404,7 +1361,7 @@ export function PosWorkspace({
         />
       </div>
 
-      {/* Right 36% Column: Unified Cart & Pay (AUD-01) */}
+      {/* Right column: unified cart and pay (AUD-01) */}
       <CartPanel
         orderType={orderType}
         onOrderTypeChange={handleOrderTypeChange}
@@ -1433,13 +1390,7 @@ export function PosWorkspace({
           setOrderNotesDraft(orderNotes);
           setOrderNotesModalOpen(true);
         }}
-        onOpenDrafts={() => {
-          if (onOpenDrafts) {
-            onOpenDrafts();
-          } else {
-            setDraftsModalOpen(true);
-          }
-        }}
+        onOpenDrafts={openDrafts}
         onRequestClearCart={() => setClearConfirmOpen(true)}
         items={cartItems}
         onDecrementQty={handleDecrementQty}
@@ -1593,11 +1544,7 @@ export function PosWorkspace({
               type="button"
               onClick={() => {
                 setNavOpen(false);
-                if (onOpenDrafts) {
-                  onOpenDrafts();
-                } else {
-                  setDraftsModalOpen(true);
-                }
+                openDrafts();
               }}
               className={DRAWER_ITEM_CLASS}
             >
@@ -1608,11 +1555,7 @@ export function PosWorkspace({
               type="button"
               onClick={() => {
                 setNavOpen(false);
-                if (onOpenHistory) {
-                  onOpenHistory();
-                } else {
-                  setHistoryModalOpen(true);
-                }
+                openHistory();
               }}
               className={DRAWER_ITEM_CLASS}
             >
@@ -1623,11 +1566,7 @@ export function PosWorkspace({
               type="button"
               onClick={() => {
                 setNavOpen(false);
-                if (onOpenShift) {
-                  onOpenShift();
-                } else {
-                  setShiftModalOpen(true);
-                }
+                openShift();
               }}
               className={DRAWER_ITEM_CLASS}
             >
@@ -1638,8 +1577,7 @@ export function PosWorkspace({
               type="button"
               onClick={() => {
                 setNavOpen(false);
-                setOfflineQueueRefreshToken((prev) => prev + 1);
-                setOfflineQueueModalOpen(true);
+                openOfflineQueue();
               }}
               className={DRAWER_ITEM_CLASS}
             >
@@ -1678,7 +1616,7 @@ export function PosWorkspace({
               type="button"
               onClick={() => {
                 setNavOpen(false);
-                setPrinterModalOpen(true);
+                openPrinter();
               }}
               className={DRAWER_ITEM_CLASS}
             >

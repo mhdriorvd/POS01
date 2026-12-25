@@ -436,7 +436,7 @@ export function PosWorkspace({
   useEffect(() => {
     setPaymentMethod(resolveDefaultPaymentMethod(orderType, deliveryChannel));
   }, [orderType, deliveryChannel]);
-  // QRIS and bank transfer need a connection: while offline, a blocked choice becomes Cash.
+  // QRIS needs a connection: while offline, a blocked choice becomes Cash.
   useEffect(() => {
     if (!isOnline && OFFLINE_BLOCKED_METHODS.has(paymentMethod)) {
       setPaymentMethod('CASH');
@@ -1479,7 +1479,6 @@ export function PosWorkspace({
         onRemoveCoupon={() => setAppliedCoupon(null)}
         paymentMethods={paymentMethods}
         selectedPaymentMethod={paymentMethod}
-        defaultPaymentMethod={defaultPaymentMethod}
         isOnline={isOnline}
         onSelectPaymentMethod={setPaymentMethod}
         onSaveDraft={() => void handleSaveDraftClick()}

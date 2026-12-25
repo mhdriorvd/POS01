@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bank,
   CheckCircle,
   CreditCard,
   DeviceMobile,
@@ -55,10 +54,10 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 export const OFFLINE_BLOCKED_METHODS: ReadonlySet<PaymentMethod> = new Set<PaymentMethod>([
   'QRIS_POS',
   'QRIS_TABLE',
-  'TRANSFER',
 ]);
 
-const PRIMARY_METHODS: PaymentMethod[] = ['CASH', 'QRIS_POS', 'CARD', 'TRANSFER'];
+/** What the cashier takes at the counter, in tile order. */
+const COUNTER_METHODS: PaymentMethod[] = ['CASH', 'QRIS_POS', 'CARD'];
 const OJOL_SETTLEMENT_METHODS: PaymentMethod[] = [
   'GOFOOD_SETTLEMENT',
   'GRABFOOD_SETTLEMENT',
@@ -76,16 +75,17 @@ export function resolveDefaultSettlementMethod(
   return null;
 }
 
-/** The payment methods offered for an order: the four primary ones, plus the delivery apps' settlements on Delivery. */
+/**
+ * The payment methods offered for an order, default first: Cash, QRIS and Card, with the chosen
+ * delivery channel's settlement ahead of them. Until a channel is chosen there is no settlement to
+ * offer, so a Delivery order lists the same three.
+ */
 export function listPaymentMethods(
   orderType: OrderType,
   deliveryChannel?: DeliveryChannelCode | null,
 ): PaymentMethod[] {
-  const methods: PaymentMethod[] = [...PRIMARY_METHODS];
-  if (orderType === 'DELIVERY' || resolveDefaultSettlementMethod(orderType, deliveryChannel)) {
-    methods.push(...OJOL_SETTLEMENT_METHODS);
-  }
-  return methods;
+  const settlement = resolveDefaultSettlementMethod(orderType, deliveryChannel);
+  return settlement ? [settlement, ...COUNTER_METHODS] : [...COUNTER_METHODS];
 }
 
 /** The method preselected for an order: the channel's settlement on a delivery-app order, else Cash. */
@@ -128,7 +128,7 @@ function parseNonNegativeInt(raw: string): number {
 }
 
 function methodSupportsReference(method: PaymentMethod): boolean {
-  return method === 'CARD' || method === 'TRANSFER';
+  return method === 'CARD';
 }
 
 export function renderMethodIcon(method: PaymentMethod, size = 18) {
@@ -137,7 +137,6 @@ export function renderMethodIcon(method: PaymentMethod, size = 18) {
     return <QrCode size={size} weight="regular" aria-hidden="true" />;
   }
   if (method === 'CARD') return <CreditCard size={size} weight="regular" aria-hidden="true" />;
-  if (method === 'TRANSFER') return <Bank size={size} weight="regular" aria-hidden="true" />;
   return <DeviceMobile size={size} weight="regular" aria-hidden="true" />;
 }
 
@@ -185,7 +184,13 @@ export function CheckoutModal({
   useEffect(() => {
     if (!open) return;
     const defaultMethod = resolveDefaultPaymentMethod(orderType, deliveryChannel);
-    setSelectedMethod(initialMethodRef.current ?? defaultMethod);
+    // A method this order no longer offers (an older choice, say) opens on the default instead.
+    const requested = initialMethodRef.current;
+    setSelectedMethod(
+      requested && listPaymentMethods(orderType, deliveryChannel).includes(requested)
+        ? requested
+        : defaultMethod,
+    );
     setCashTenderStr(totalRp > 0 ? String(totalRp) : '0');
     setReferenceNo('');
     setSplitMode(false);
@@ -266,7 +271,7 @@ export function CheckoutModal({
         amount2,
         tender1,
         tender2,
-        error: "QRIS and bank transfer aren't available offline.",
+        error: "QRIS isn't available offline.",
       };
     }
     if (leg1.method === 'CASH' && tender1 < amount1) {
@@ -570,7 +575,7 @@ export function CheckoutModal({
                     </div>
                   ) : null}
 
-                  {state.method === 'CARD' || state.method === 'TRANSFER' ? (
+                  {methodSupportsReference(state.method) ? (
                     <LabeledInput
                       id={`split-ref-${idx}`}
                       label={`Method ${idx} EDC reference no.`}
@@ -669,7 +674,7 @@ export function CheckoutModal({
                 </div>
               ) : null}
 
-              {selectedMethod === 'CARD' || selectedMethod === 'TRANSFER' ? (
+              {methodSupportsReference(selectedMethod) ? (
                 <LabeledInput
                   id="checkout-reference-no"
                   label="EDC reference number (optional)"

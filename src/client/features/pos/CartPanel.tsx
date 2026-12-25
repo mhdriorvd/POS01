@@ -103,7 +103,6 @@ export interface CartPanelProps {
   /** Every method on offer for this order; the tiles show the default first. */
   paymentMethods: PaymentMethod[];
   selectedPaymentMethod: PaymentMethod;
-  defaultPaymentMethod: PaymentMethod;
   isOnline: boolean;
   onSelectPaymentMethod: (method: PaymentMethod) => void;
   onSaveDraft: () => void;
@@ -178,7 +177,6 @@ export function CartPanel({
   onRemoveCoupon,
   paymentMethods,
   selectedPaymentMethod,
-  defaultPaymentMethod,
   isOnline,
   onSelectPaymentMethod,
   onSaveDraft,
@@ -543,7 +541,6 @@ export function CartPanel({
         <PaymentMethodTiles
           methods={paymentMethods}
           selected={selectedPaymentMethod}
-          defaultMethod={defaultPaymentMethod}
           isOnline={isOnline}
           onSelect={onSelectPaymentMethod}
         />

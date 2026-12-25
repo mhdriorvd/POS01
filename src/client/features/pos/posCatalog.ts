@@ -9,6 +9,7 @@ import type {
   OrderItemInputDto,
   OrderRecordDto,
   TaxRuleDto,
+  VariantDto,
   VariantGroupDto,
 } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
@@ -261,6 +262,92 @@ export function pickDefaultVariants(product: NormalizedPosProduct): SelectedCart
     }
   }
   return selected;
+}
+
+export type CardTapAction =
+  | {
+      kind: 'add';
+      selectedVariants: SelectedCartVariant[];
+      comboSelections: SelectedComboComponent[];
+    }
+  | { kind: 'modal' };
+
+function isSelectableVariant(variant: VariantDto, unavailable: ReadonlySet<string>): boolean {
+  return variant.isActive && variant.isAvailable && !unavailable.has(variant.id);
+}
+
+export function hasVariantChoices(product: NormalizedPosProduct): boolean {
+  return product.variantGroups.length > 0 || product.productType === 'COMBO';
+}
+
+export function resolveCardTapAction(
+  product: NormalizedPosProduct,
+  productsById: ReadonlyMap<string, NormalizedPosProduct>,
+): CardTapAction {
+  const unavailable = new Set(product.unavailableVariantIds);
+  for (const group of product.variantGroups) {
+    if (!group.isRequired) continue;
+    const hasSelectableDefault = group.variants.some(
+      (variant) => variant.isDefault && isSelectableVariant(variant, unavailable),
+    );
+    if (!hasSelectableDefault) return { kind: 'modal' };
+  }
+
+  const comboSelections: SelectedComboComponent[] = [];
+  if (product.productType === 'COMBO') {
+    const sortedItems = [...product.comboItems].sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.componentName.localeCompare(b.componentName, 'id-ID'),
+    );
+    for (const item of sortedItems) {
+      if (item.allowVariantSelection) {
+        const component = productsById.get(item.productId);
+        if (component && component.variantGroups.length > 0) return { kind: 'modal' };
+      }
+      comboSelections.push({
+        componentProductId: item.productId,
+        componentName: item.componentName,
+        variantIds: [],
+        variantLabels: [],
+        priceDeltaRp: 0,
+      });
+    }
+  }
+
+  return { kind: 'add', selectedVariants: pickDefaultVariants(product), comboSelections };
+}
+
+export function findMergeableLineIndex(
+  lines: PosCartItem[],
+  productId: string,
+  selectedVariants: SelectedCartVariant[],
+): number {
+  const wanted = new Set(selectedVariants.map((variant) => variant.variantId));
+  return lines.findIndex((line) => {
+    if (line.isCustom || line.productId !== productId) return false;
+    if (line.notes.trim() !== '') return false;
+    if (line.comboSelections.some((selection) => selection.variantIds.length > 0)) return false;
+    const have = new Set(line.selectedVariants.map((variant) => variant.variantId));
+    return have.size === wanted.size && [...have].every((id) => wanted.has(id));
+  });
+}
+
+export function resolveTemperatureTag(product: NormalizedPosProduct): string | null {
+  const group = product.variantGroups.find((candidate) => {
+    const name = candidate.name.trim().toLowerCase();
+    return name === 'suhu' || name === 'temperature';
+  });
+  if (!group) return null;
+
+  const unavailable = new Set(product.unavailableVariantIds);
+  const chosen = [...group.variants]
+    .filter((variant) => variant.isDefault && isSelectableVariant(variant, unavailable))
+    .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+  if (!chosen) return null;
+
+  const label = chosen.name.trim().toLowerCase();
+  if (label === 'dingin' || label === 'iced') return 'Iced';
+  if (label === 'panas' || label === 'hot') return 'Hot';
+  return chosen.name;
 }
 
 export function parseCouponTimestamp(raw: string, isEnd: boolean): number {

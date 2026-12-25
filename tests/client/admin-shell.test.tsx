@@ -84,7 +84,7 @@ describe('AdminShell navigation accessibility', () => {
     expect(onLogout).toHaveBeenCalledTimes(1);
   });
 
-  it('marks the active destination with the tint, a terracotta label and bold weight, and keeps the shell borderless', () => {
+  it('marks the active destination with the tint, a brown accent label and bold weight, and keeps the shell borderless', () => {
     render(
       <MemoryRouter initialEntries={['/admin/inventory']}>
         <AdminShell outletName="Kafe Uji" userName="Owner" onLogout={vi.fn()}>

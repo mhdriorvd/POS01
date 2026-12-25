@@ -1,47 +1,47 @@
 @import "tailwindcss";
 
 :root {
-  /* Neutral Warm Base (tidak dihitung ke batas 2-3 warna inti per R-29) */
-  --color-canvas: #F6F1EB;             /* Latar halaman, krem hangat anti-silau: teks utama 14.11:1 di atasnya */
-  --color-surface: #FFFFFF;            /* Kartu produk, panel cart, modal: teks utama 15.85:1 */
-  --color-surface-receipt: #FBF8F4;    /* Blok ringkasan harga gaya struk: garis kolom ketik 3.74:1 di atasnya */
-  --color-surface-subtle: #EDE5DC;     /* Isian lembut: chip biasa, tombol sekunder, track segmen, latar field pembuka modal. Teks sekunder 5.15:1 */
-  --color-surface-subtle-hover: #E3D8CC; /* Hover isian lembut: teks utama 11.29:1, teks sekunder 4.57:1 (PASS) */
-  --color-surface-active: #F7E4DA;     /* Tint terpilih: item nav aktif, kartu di keranjang, tombol + di kartu. 1.23:1 dgn putih, jadi tidak pernah jadi satu-satunya penanda. Teks utama 12.88:1, teks sekunder 5.22:1 */
+  /* Neutral Base: putih bersih di atas kanvas abu muda (tidak dihitung ke batas 2-3 warna inti per R-29) */
+  --color-canvas: #F5F5F4;             /* Latar halaman, abu muda netral supaya panel putih terlihat menonjol: teks utama 15.48:1 di atasnya, teks sekunder 6.66:1 */
+  --color-surface: #FFFFFF;            /* Kartu produk, panel cart, modal: teks utama 16.89:1, teks sekunder 7.27:1 */
+  --color-surface-receipt: #FAFAF9;    /* Blok ringkasan harga gaya struk: teks utama 16.17:1, teks sekunder 6.96:1, garis kolom ketik 3.61:1 di atasnya */
+  --color-surface-subtle: #EFEDEB;     /* Isian lembut: chip biasa, tombol sekunder, track segmen, latar field pembuka modal. Teks utama 14.46:1, teks sekunder 6.23:1 */
+  --color-surface-subtle-hover: #E5E2DF; /* Hover isian lembut: teks utama 13.09:1, teks sekunder 5.64:1 (PASS) */
+  --color-surface-active: #F3ECE7;     /* Tint terpilih (tint cokelat): item nav aktif, kartu di keranjang, tombol + di kartu. 1.17:1 dgn putih, jadi tidak pernah jadi satu-satunya penanda. Teks utama 14.45:1, teks sekunder 6.22:1 */
 
   /* Borders & Dividers */
-  --color-border-input: #8C7D74;       /* Garis khusus input, select, textarea dan field tampilan kolom ketik: 3.96:1 di #FFF, 3.53:1 di kanvas, 3.18:1 di isian lembut, 3.74:1 di #FBF8F4 (PASS >= 3:1) */
-  --color-border-divider: #E6DDD3;     /* Garis pemisah dekoratif non-interaktif antar baris, tidak wajib kontras */
+  --color-border-input: #8A827D;       /* Garis khusus input, select, textarea dan field tampilan kolom ketik: 3.77:1 di #FFF, 3.46:1 di kanvas, 3.23:1 di isian lembut, 3.61:1 di #FAFAF9 (PASS >= 3:1) */
+  --color-border-divider: #E7E5E4;     /* Garis pemisah dekoratif non-interaktif antar baris, tidak wajib kontras (1.26:1 di #FFF) */
 
-  /* Core: Tinta Cokelat Tua (Teks, Tombol Primer non-uang, Focus Ring, Scrim) */
-  --color-text-primary: #2B201B;       /* 15.85:1 di #FFF, 14.11:1 di kanvas, 12.88:1 di tint terpilih (PASS) */
-  --color-text-secondary: #6A5C54;     /* 6.42:1 di #FFF, 5.72:1 di kanvas, 5.15:1 di isian lembut, 5.22:1 di tint (PASS) */
-  --color-text-muted: #9A8B81;         /* Teks pucat: 3.29:1 di #FFF, 2.93:1 di kanvas, 2.64:1 di isian lembut. Sengaja di bawah 4.5:1 (pengecualian pemilik), pelengkap saja, lihat spec §6.4: jumlah item, baris shift, placeholder, keterangan kecil. Bukan untuk nama, harga, total, label tombol, tag Iced/Hot atau ringkasan varian */
-  --color-ink: #2B201B;                /* Tinta: tombol primer non-uang, filter/toggle aktif non-kategori, toast gelap. 12.88:1 di tint terpilih (PASS >= 3:1 sebagai penanda) */
-  --color-on-ink: #FFFFFF;             /* Teks di atas tinta: 15.85:1 (PASS) */
-  --color-ink-hover: #47382F;          /* Hover tinta: 11.20:1 dgn #FFF (PASS) */
-  --color-focus-ring: #2B201B;         /* Ring fokus keyboard 3px: 15.85:1 di #FFF, 14.11:1 di kanvas (PASS) */
-  --color-scrim-solid: #2B201B;        /* Latar solid badge "Habis" di atas foto: 15.85:1 dgn #FFF (PASS) */
-  --color-overlay: rgba(43, 32, 27, 0.5); /* Scrim modal dan drawer, tinta pada 50% */
+  /* Core: Teks dan Tinta Cokelat (Teks, Tombol Primer non-uang, Focus Ring, Scrim) */
+  --color-text-primary: #241B16;       /* 16.89:1 di #FFF, 15.48:1 di kanvas, 14.46:1 di isian lembut, 14.45:1 di tint terpilih, 16.17:1 di #FAFAF9 (PASS) */
+  --color-text-secondary: #5E554F;     /* 7.27:1 di #FFF, 6.66:1 di kanvas, 6.23:1 di isian lembut, 6.22:1 di tint, 6.96:1 di #FAFAF9, 5.64:1 di hover isian lembut (PASS) */
+  --color-text-muted: #968D87;         /* Teks pucat: 3.25:1 di #FFF, 2.98:1 di kanvas, 2.79:1 di isian lembut. Sengaja di bawah 4.5:1 (pengecualian pemilik), pelengkap saja, lihat spec §6.4: jumlah item, baris shift, placeholder, keterangan kecil. Bukan untuk nama, harga, total, label tombol, tag Iced/Hot atau ringkasan varian */
+  --color-ink: #6F4A33;                /* Tinta cokelat: tombol primer non-uang, filter/toggle aktif non-kategori, toast gelap. 7.77:1 dgn #FFF, 7.12:1 di kanvas, 6.65:1 di tint terpilih (PASS >= 3:1 sebagai penanda) */
+  --color-on-ink: #FFFFFF;             /* Teks di atas tinta: 7.77:1 di tinta, 10.04:1 di hover tinta (PASS) */
+  --color-ink-hover: #5A3B28;          /* Hover tinta: 10.04:1 dgn #FFF (PASS) */
+  --color-focus-ring: #241B16;         /* Ring fokus keyboard 3px: 16.89:1 di #FFF, 15.48:1 di kanvas (PASS). Jauh lebih gelap dari tinta cokelat, jadi tetap terlihat di sekitar tombol cokelat lewat jeda outline-offset 2px */
+  --color-scrim-solid: #241B16;        /* Latar solid badge "Habis" di atas foto: 16.89:1 dgn #FFF (PASS) */
+  --color-overlay: rgba(36, 27, 22, 0.5); /* Scrim modal dan drawer, tinta gelap pada 50% */
 
-  /* 1 Deliberate Accent: Terakota (hanya 6 peran: chip kategori aktif, kartu di keranjang, + di kartu, nav aktif, tombol uang, tile bayar terpilih) */
-  --color-accent: #A94A28;             /* 5.68:1 dgn #FFF, 5.06:1 di kanvas, 4.62:1 di tint, 4.56:1 di isian lembut (PASS). Hampir sama terang dgn crimson (1.11:1): pembedanya rona, ikon dan label */
-  --color-accent-pressed: #8C3B1F;     /* Aksen ditekan: 7.61:1 dgn #FFF (PASS) */
-  --color-on-accent: #FFFFFF;          /* Teks di atas aksen: 5.68:1 (PASS) */
+  /* 1 Deliberate Accent: Cokelat (hanya 6 peran: chip kategori aktif, kartu di keranjang, + di kartu, nav aktif, tombol uang, tile bayar terpilih). Nilainya sama dengan tinta; yang membedakan adalah peran, bukan warna */
+  --color-accent: #6F4A33;             /* 7.77:1 dgn #FFF, 7.12:1 di kanvas, 6.65:1 di tint dan di isian lembut (PASS, juga >= 3:1 sebagai ring dan penanda). Hampir sama terang dgn crimson (1.24:1): pembedanya rona, ikon dan label */
+  --color-accent-pressed: #573826;     /* Aksen ditekan: 10.51:1 dgn #FFF (PASS) */
+  --color-on-accent: #FFFFFF;          /* Teks di atas aksen: 7.77:1, di aksen ditekan 10.51:1 (PASS) */
 
   /* Semantic Status (Fungsional saja, selalu berpasangan dengan ikon & teks) */
   --color-status-online-bg: #ECFDF5;
-  --color-status-online-text: #065F46; /* 7.29:1 di #ECFDF5 (PASS) */
-  --color-status-online-dot: #047857;  /* 5.21:1 di #ECFDF5, 5.48:1 di #FFF (PASS >= 3:1) */
+  --color-status-online-text: #065F46; /* 7.29:1 di #ECFDF5, 7.04:1 di kanvas baru (PASS) */
+  --color-status-online-dot: #047857;  /* 5.21:1 di #ECFDF5, 5.48:1 di #FFF, 5.03:1 di kanvas baru (PASS >= 3:1) */
 
-  --color-destructive: #BE123C;        /* Crimson: 6.29:1 dgn #FFF (PASS). Selalu dengan label teks dan ikon sampah atau peringatan */
+  --color-destructive: #BE123C;        /* Crimson: 6.29:1 dgn #FFF, 5.76:1 di kanvas baru (PASS). Selalu dengan label teks dan ikon sampah atau peringatan */
   --color-destructive-bg: #FFF1F2;
   --color-destructive-bg-hover: #FFE4E6; /* Hover tombol bahaya: teks crimson 5.24:1 (PASS) */
   --color-destructive-text: #BE123C;   /* 5.72:1 di #FFF1F2 (PASS) */
 
   --color-warning-bg: #FEF3C7;
-  --color-warning-text: #92400E;       /* 6.37:1 di #FEF3C7, 6.31:1 di kanvas (PASS) */
-  --color-warning-border: #92400E;     /* 7.09:1 di #FFF (PASS >= 3:1) */
+  --color-warning-text: #92400E;       /* 6.37:1 di #FEF3C7, 6.50:1 di kanvas baru (PASS) */
+  --color-warning-border: #92400E;     /* 7.09:1 di #FFF, 6.50:1 di kanvas baru (PASS >= 3:1) */
 
   --space-1: 4px;
   --space-2: 8px;   /* Jarak minimum antar target sentuh */
@@ -57,11 +57,11 @@
   --radius-lg: 16px;  /* Kartu, modal, bottom sheet, panel drawer */
   --radius-pill: 9999px; /* Chip, stepper, badge jumlah dan pill status */
 
-  /* Elevasi 4 level (spec 6.2): kartu terpisah dari kanvas oleh bayangan, bukan garis. Semua bayangan bertinta cokelat tua (43,32,27) */
-  --shadow-card: 0 1px 2px rgba(43,32,27,.06), 0 4px 14px rgba(43,32,27,.05); /* Kartu menu dan kartu admin */
-  --shadow-raised: 0 1px 3px rgba(43,32,27,.12); /* Segmen aktif dan tombol stepper */
-  --shadow-sticky: 0 -2px 8px rgba(43, 32, 27, 0.08); /* Footer sticky keranjang dan menu QR */
-  --shadow-modal: 0 12px 32px rgba(43, 32, 27, 0.18); /* Modal, laci, menu popover, toast */
+  /* Elevasi 4 level (spec 6.2): kartu terpisah dari kanvas oleh bayangan, bukan garis. Semua bayangan bertinta cokelat tua (36,27,22) */
+  --shadow-card: 0 1px 2px rgba(36,27,22,.06), 0 4px 14px rgba(36,27,22,.05); /* Kartu menu dan kartu admin */
+  --shadow-raised: 0 1px 3px rgba(36,27,22,.12); /* Segmen aktif dan tombol stepper */
+  --shadow-sticky: 0 -2px 8px rgba(36, 27, 22, 0.08); /* Footer sticky keranjang dan menu QR */
+  --shadow-modal: 0 12px 32px rgba(36, 27, 22, 0.18); /* Modal, laci, menu popover, toast */
 
   --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;

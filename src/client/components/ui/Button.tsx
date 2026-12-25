@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from 'react';
 
 /**
- * `pay` is the only terracotta button: reserved for the money moment (pay, confirm paid,
+ * `pay` is the only brown accent button: reserved for the money moment (pay, confirm paid,
  * add to the bill). `primary` is ink for every other main action. No variant has a border:
  * the tiers are told apart by fill alone.
  */
@@ -28,8 +28,8 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 /**
- * Disabled looks. A faded terracotta button is hard to read, so a disabled pay button ("Add a menu
- * item first") drops to the soft fill with secondary text (5.15:1) instead; the other tiers fade.
+ * Disabled looks. A faded accent button is hard to read, so a disabled pay button ("Add a menu
+ * item first") drops to the soft fill with secondary text (6.23:1) instead; the other tiers fade.
  */
 const disabledClasses: Record<ButtonVariant, string> = {
   primary: 'disabled:opacity-60',

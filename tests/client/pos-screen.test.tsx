@@ -534,14 +534,14 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
   });
 
-  it('marks the active category chip and the in-cart card in terracotta, prices in ink, and keeps controls borderless', () => {
+  it('marks the active category chip and the in-cart card in the brown accent, prices in ink, and keeps controls borderless', () => {
     render(
       <MemoryRouter>
         <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
       </MemoryRouter>,
     );
 
-    // No category is selected on load, so no chip wears the terracotta fill yet.
+    // No category is selected on load, so no chip wears the accent fill yet.
     const strip = screen.getByRole('group', { name: 'Menu categories' });
     const chips = within(strip).getAllByRole('button');
     for (const chip of chips) {
@@ -1542,14 +1542,14 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(save.className).not.toContain('text-[var(--color-text-muted)]');
     });
 
-    it('draws the disabled Pay on the soft fill in secondary text, not a faded terracotta', () => {
+    it('draws the disabled Pay on the soft fill in secondary text, not a faded accent', () => {
       renderCart();
       const pay = screen.getByRole('button', { name: 'Add a menu item first' });
       expect(pay).toBeDisabled();
       expect(pay.className).toContain('disabled:bg-[var(--color-surface-subtle)]');
       expect(pay.className).toContain('disabled:text-[var(--color-text-secondary)]');
       expect(pay.className).not.toContain('opacity');
-      // Enabled it is the terracotta money button again.
+      // Enabled it is the brown accent money button again.
       expect(pay.className).toContain('bg-[var(--color-accent)]');
     });
 

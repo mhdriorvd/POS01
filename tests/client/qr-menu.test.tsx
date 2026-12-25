@@ -270,7 +270,7 @@ describe('QrOrderTracker multi-station display', () => {
     expect(screen.getByRole('button', { name: /Order more/i })).toBeInTheDocument();
   });
 
-  it('keeps ready markers green, never terracotta', () => {
+  it('keeps ready markers green, never the brown accent', () => {
     const { container } = render(
       <QrOrderTracker
         order={{
@@ -295,7 +295,7 @@ describe('QrOrderTracker multi-station display', () => {
     expect(ready.className).toContain('border-[var(--color-status-online-dot)]');
     expect(ready.className).not.toContain('var(--color-accent)');
 
-    // The paid and received steps are green too: no terracotta anywhere in the tracker.
+    // The paid and received steps are green too: no brown accent anywhere in the tracker.
     expect(container.innerHTML).not.toContain('var(--color-accent');
     expectNoBorderedControls(container);
   });
@@ -326,7 +326,7 @@ describe('QrOrderTracker multi-station display', () => {
     expect(screen.queryByRole('button', { name: /Order more/i })).not.toBeInTheDocument();
     const reorderButtons = screen.getAllByRole('button', { name: /Order again/i });
     expect(reorderButtons).toHaveLength(1);
-    // Reordering starts a new order, so it is the ink primary; terracotta stays for paying.
+    // Reordering starts a new order, so it is the ink primary; the accent stays for paying.
     expect(reorderButtons[0].className).toContain('bg-[var(--color-ink)]');
     await user.click(reorderButtons[0]);
     expect(onReorder).toHaveBeenCalledTimes(1);
@@ -445,7 +445,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
 
     const oatCard = await screen.findByRole('button', { name: /Oat Latte/i });
 
-    // The selected category chip is the terracotta pill; the others are soft fills.
+    // The selected category chip is the accent pill; the others are soft fills.
     const allChip = screen.getByRole('tab', { name: 'All' });
     expect(allChip).toHaveAttribute('aria-selected', 'true');
     expect(allChip.className).toContain('bg-[var(--color-accent)]');
@@ -474,7 +474,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     expectNoBorderedControls(document.body);
     await user.click(addToCart);
 
-    // The card that is in the cart carries the 2px terracotta ring and the qty badge.
+    // The card that is in the cart carries the 2px accent ring and the qty badge.
     const cardInCart = screen.getByRole('button', { name: /Oat Latte/i });
     expect(cardInCart.className).toContain('ring-2');
     expect(cardInCart.className).toContain('ring-[var(--color-accent)]');

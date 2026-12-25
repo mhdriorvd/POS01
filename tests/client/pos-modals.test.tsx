@@ -346,7 +346,7 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     ]);
   });
 
-  it('marks the selected payment method with a terracotta ring and keeps the modal borderless', () => {
+  it('marks the selected payment method with a brown accent ring and keeps the modal borderless', () => {
     render(
       <CheckoutModal
         open

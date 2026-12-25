@@ -322,7 +322,7 @@ describe('KdsTicketCard SLA and Combo tag', () => {
     expect(onUndo).toHaveBeenCalledWith('t2');
   });
 
-  it('keeps the done marker green and never terracotta', () => {
+  it('keeps the done marker green and never the brown accent', () => {
     const nowMs = Date.parse('2026-12-23T10:30:00.000Z');
     const fourMinsAgo = new Date(nowMs - 4 * 60 * 1000).toISOString();
     render(

@@ -114,7 +114,7 @@ describe('Button disabled states', () => {
     expect(pay).toContain('disabled:bg-[var(--color-surface-subtle)]');
     expect(pay).toContain('disabled:text-[var(--color-text-secondary)]');
     expect(pay).not.toContain('opacity');
-    // The pressed terracotta only answers an enabled button.
+    // The pressed accent only answers an enabled button.
     expect(pay).toContain('enabled:hover:bg-[var(--color-accent-pressed)]');
     expect(pay).not.toMatch(/(^|\s)hover:bg-/);
     // Other tiers keep the existing fade.

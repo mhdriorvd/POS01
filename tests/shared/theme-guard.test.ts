@@ -103,9 +103,17 @@ describe('theme guard', () => {
     expect(users.filter((path) => !cashierOnly.includes(path))).toEqual([]);
   });
 
-  it('paints the demo logo terracotta instead of green', () => {
+  it('keeps no terracotta or cream value anywhere in src/client', () => {
+    // Part 1 palette values and the ink shadow tint; the white and brown palette replaced them all.
+    const oldPalette =
+      /#A94A28|#8C3B1F|#F6F1EB|#F7E4DA|#EDE5DC|#FBF8F4|#2B201B|#E3D8CC|#8C7D74|#E6DDD3|#6A5C54|#9A8B81|#47382F|43,\s*32,\s*27/i;
+    expect(filesMatching(oldPalette)).toEqual([]);
+  });
+
+  it('paints the demo logo in the brown accent instead of terracotta or green', () => {
     const svg = readFileSync(resolve(root, 'public/demo/logo-rindang.svg'), 'utf8');
-    expect(svg).toContain('#A94A28');
+    expect(svg).toContain('#6F4A33');
+    expect(svg).not.toContain('#A94A28');
     expect(svg).not.toContain('#065F46');
   });
 });

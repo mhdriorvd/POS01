@@ -3,6 +3,7 @@ import {
   CheckCircle,
   PencilSimple,
   Plus,
+  Star,
   Trash,
   WarningCircle,
 } from '@phosphor-icons/react';
@@ -257,6 +258,7 @@ export function MenuRecipePage() {
   const [prodError, setProdError] = useState('');
   const [savingProd, setSavingProd] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [favoritingId, setFavoritingId] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = 'Menu & recipes | POS01';
@@ -691,6 +693,33 @@ export function MenuRecipePage() {
     }
   }
 
+  async function handleToggleFavorite(product: CatalogProductDto) {
+    setFavoritingId(product.id);
+    setBanner(null);
+    try {
+      const next = !product.isFavorite;
+      const saved = await catalogApi.setFavorite(product.id, next);
+      setProducts((current) =>
+        current.map((item) =>
+          item.id === product.id ? { ...item, isFavorite: saved.isFavorite } : item,
+        ),
+      );
+      setBanner({
+        kind: 'success',
+        text: saved.isFavorite
+          ? `"${product.name}" is now in the cashier's Favorites.`
+          : `"${product.name}" is no longer in the cashier's Favorites.`,
+      });
+    } catch (err) {
+      setBanner({
+        kind: 'error',
+        text: getErrorMessage(err, "Couldn't update the cashier's Favorites."),
+      });
+    } finally {
+      setFavoritingId(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
@@ -981,6 +1010,21 @@ export function MenuRecipePage() {
                                     </span>
                                   </Button>
                                 ) : null}
+                                <Button
+                                  variant={product.isFavorite ? 'primary' : 'secondary'}
+                                  aria-label={`Favorite ${product.name}`}
+                                  aria-pressed={product.isFavorite === true}
+                                  title="Shown in the cashier's Favorites category"
+                                  disabled={favoritingId === product.id}
+                                  onClick={() => void handleToggleFavorite(product)}
+                                >
+                                  <Star
+                                    size={16}
+                                    weight={product.isFavorite ? 'fill' : 'regular'}
+                                    aria-hidden="true"
+                                  />
+                                  <span>Favorite</span>
+                                </Button>
                                 <Button
                                   variant="secondary"
                                   aria-label={`Edit ${product.name}`}

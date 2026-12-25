@@ -22,7 +22,10 @@ import {
   updateTable,
   type CatalogProductRecord,
 } from '../services/catalogService';
-import { listFavoriteProductIds } from '../services/favoritesService';
+import {
+  listFavoriteProductIds,
+  setProductFavorite,
+} from '../services/favoritesService';
 
 const FIELD_LABELS: Record<string, string> = {
   name: 'name',
@@ -384,6 +387,10 @@ const manualOverrideSchema = z.object({
   }),
 });
 
+const favoriteSchema = z.object({
+  favorite: z.boolean({ message: 'The favorite value must be true or false.' }),
+});
+
 const createTableSchema = z.object({
   area: z.string().trim().max(60, 'The table area can be at most 60 characters.').optional(),
   code: z
@@ -569,7 +576,7 @@ export function createCatalogRoutes(): Hono<AppEnv> {
     const base = getCatalogWithAvailability(db, user.outletId, {
       includeInactive: parseIncludeInactive(c),
     });
-    // Starred menus are one list per outlet (the cashier screen's Favorites category).
+    // Favorite menus are one list per outlet, set by the owner (the cashier's Favorites category).
     const favoriteIds = listFavoriteProductIds(db, user.outletId);
     const catalog = {
       ...base,
@@ -753,6 +760,34 @@ export function createCatalogRoutes(): Hono<AppEnv> {
       }
     },
   );
+
+  // The owner picks which menus the cashier's Favorites category lists.
+  router.put('/products/:id/favorite', requireAuth(['OWNER']), async (c) => {
+    const raw = await readJsonBody(c);
+    if (!raw.ok) return raw.response;
+    const parsed = favoriteSchema.safeParse(raw.data);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: formatZodErrorId(parsed.error, 'Invalid favorite data.'),
+          code: 'VALIDATION_ERROR',
+        },
+        400,
+      );
+    }
+    try {
+      const user = c.get('user');
+      const result = setProductFavorite(
+        c.get('db'),
+        user.outletId,
+        c.req.param('id').trim(),
+        parsed.data.favorite,
+      );
+      return c.json(result, 200);
+    } catch (err) {
+      return handleCatalogError(c, err);
+    }
+  });
 
   // Tables & QR
   router.get('/tables', requireAuth(['OWNER', 'CASHIER']), (c) => {

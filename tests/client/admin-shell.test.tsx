@@ -1324,3 +1324,198 @@ describe('Final fix wave regression tests', () => {
     expect(fakePopup.opener).toBeNull();
   });
 });
+
+describe('Favorite toggle in Menu & recipes', () => {
+  const baseProduct = {
+    outletId: 'out-1',
+    categoryId: null,
+    barcode: null,
+    description: '',
+    imageUrl: null,
+    productType: 'REGULAR',
+    station: 'BAR',
+    priceRp: 20000,
+    isActive: true,
+    manualAvailableOverride: false,
+    isAvailable: true,
+    sortOrder: 0,
+    unavailableVariantIds: [],
+    channelPrices: {},
+    channelPriceOverrides: [],
+    estimatedCogsRp: 8000,
+    normalMarginPct: 60,
+    ojolNetMarginPct: {},
+    baseRecipe: [],
+    variantGroups: [],
+    comboItems: [],
+    createdAt: '2026-12-23T00:00:00.000Z',
+    updatedAt: '2026-12-23T00:00:00.000Z',
+  };
+  const products = [
+    { ...baseProduct, id: 'p-latte', sku: 'MNU-1', name: 'Latte', isFavorite: false },
+    { ...baseProduct, id: 'p-kopi', sku: 'MNU-2', name: 'Kopi Hitam', isFavorite: true },
+  ];
+
+  const categories = [
+    {
+      id: 'cat-1',
+      outletId: 'out-1',
+      name: 'Hot coffee',
+      sortOrder: 0,
+      isActive: true,
+      createdAt: '2026-12-23T00:00:00.000Z',
+      updatedAt: '2026-12-23T00:00:00.000Z',
+    },
+  ];
+
+  async function renderMenuPage(favoriteStatus: number) {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/favorite') && init?.method === 'PUT') {
+        const id = url.split('/').slice(-2)[0];
+        const { favorite } = JSON.parse(String(init.body)) as { favorite: boolean };
+        return Promise.resolve(
+          favoriteStatus === 200
+            ? jsonResponse({ productId: id, isFavorite: favorite })
+            : jsonResponse({ error: 'Product not found.', code: 'PRODUCT_NOT_FOUND' }, favoriteStatus),
+        );
+      }
+      if (url.includes('/api/catalog')) {
+        return Promise.resolve(jsonResponse({ categories, products, deliveryChannels: [] }));
+      }
+      if (url.includes('/api/inventory/ingredients')) {
+        return Promise.resolve(jsonResponse({ ingredients: [] }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    render(
+      <MemoryRouter>
+        <MenuRecipePage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Latte')).toBeInTheDocument();
+    });
+    return fetchMock;
+  }
+
+  const favoriteCalls = (fetchMock: ReturnType<typeof vi.fn>) =>
+    fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith('/favorite') && init?.method === 'PUT');
+
+  it('puts a Favorite toggle left of Edit that shows each menu\'s state', async () => {
+    await renderMenuPage(200);
+    const row = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
+
+    const latte = within(row('Latte')).getByRole('button', { name: 'Favorite Latte' });
+    const edit = within(row('Latte')).getByRole('button', { name: 'Edit Latte' });
+    expect(latte).toHaveTextContent('Favorite');
+    expect(latte).toHaveAttribute('aria-pressed', 'false');
+    expect(latte).toHaveAttribute('title', "Shown in the cashier's Favorites category");
+    // The toggle comes right before Edit in the Action cell.
+    expect(latte.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(latte.nextElementSibling).toBe(edit);
+
+    expect(within(row('Kopi Hitam')).getByRole('button', { name: 'Favorite Kopi Hitam' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expectNoBorderedControls(document.body);
+  });
+
+  it('turns a menu into a favorite with PUT /favorite, flips the toggle in place and says so', async () => {
+    const fetchMock = await renderMenuPage(200);
+    const catalogLoads = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/catalog?')).length;
+    const loadsBefore = catalogLoads();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Favorite Latte' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Favorite Latte' })).toHaveAttribute('aria-pressed', 'true');
+    });
+    const calls = favoriteCalls(fetchMock);
+    expect(calls).toHaveLength(1);
+    expect(String(calls[0][0])).toBe('/api/catalog/products/p-latte/favorite');
+    expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ favorite: true });
+    expect(screen.getByRole('status')).toHaveTextContent('"Latte" is now in the cashier\'s Favorites.');
+    // The row updates from the response; the list is not reloaded.
+    expect(catalogLoads()).toBe(loadsBefore);
+    expect(screen.getByRole('button', { name: 'Favorite Kopi Hitam' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('takes a favorite back out with { favorite: false }', async () => {
+    const fetchMock = await renderMenuPage(200);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Favorite Kopi Hitam' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Favorite Kopi Hitam' })).toHaveAttribute('aria-pressed', 'false');
+    });
+    expect(JSON.parse(String(favoriteCalls(fetchMock)[0][1]?.body))).toEqual({ favorite: false });
+    expect(screen.getByRole('status')).toHaveTextContent('"Kopi Hitam" is no longer in the cashier\'s Favorites.');
+  });
+
+  it('disables the toggle while its request is in flight', async () => {
+    let finish: (res: Response) => void = () => undefined;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/favorite') && init?.method === 'PUT') return pending;
+      if (url.includes('/api/catalog')) {
+        return Promise.resolve(jsonResponse({ categories: [], products, deliveryChannels: [] }));
+      }
+      return Promise.resolve(jsonResponse({ ingredients: [] }));
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    render(
+      <MemoryRouter>
+        <MenuRecipePage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Latte')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Favorite Latte' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Favorite Latte' })).toBeDisabled();
+    });
+    finish(jsonResponse({ productId: 'p-latte', isFavorite: true }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Favorite Latte' })).not.toBeDisabled();
+    });
+  });
+
+  it('leaves the toggle unchanged and shows the server message when the request fails', async () => {
+    await renderMenuPage(404);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Favorite Latte' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Product not found.');
+    expect(screen.getByRole('button', { name: 'Favorite Latte' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Favorite Latte' })).not.toBeDisabled();
+  });
+
+  it('shows a generic failure banner for an unexpected error and keeps the state', async () => {
+    await renderMenuPage(200);
+    vi.spyOn(catalogApi, 'setFavorite').mockRejectedValueOnce(new Error('boom'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Favorite Kopi Hitam' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't update the cashier's Favorites.");
+    expect(screen.getByRole('button', { name: 'Favorite Kopi Hitam' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('does not put the toggle on the categories table', async () => {
+    await renderMenuPage(200);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Menu categories' }));
+
+    const row = (await screen.findByText('Hot coffee')).closest('tr') as HTMLElement;
+    expect(within(row).getByRole('button', { name: /Edit/ })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /Favorite/i })).not.toBeInTheDocument();
+  });
+});

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { CatalogError } from './catalogService';
 
-/** Ids of the menus the outlet has starred on the cashier screen. */
+/** Ids of the menus the owner marked as favorites for the cashier screen. */
 export function listFavoriteProductIds(
   db: DatabaseSync,
   outletId: string,
@@ -13,7 +13,7 @@ export function listFavoriteProductIds(
 }
 
 /**
- * Stars or unstars a menu for the whole outlet. Idempotent: asking for the state a menu
+ * Marks or unmarks a menu as a favorite for the whole outlet. Idempotent: asking for the state a menu
  * already has changes nothing. A menu of another outlet is reported as not found.
  */
 export function setProductFavorite(

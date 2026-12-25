@@ -456,7 +456,7 @@ interface ProductDef {
   slots?: Slot[];
 }
 
-/** Starred on the cashier screen of a fresh demo: the two best sellers of the bar and of the kitchen. */
+/** Favorites of a fresh demo (the cashier's Favorites category): the two best sellers of the bar and of the kitchen. */
 const DEMO_FAVORITE_KEYS = [
   'es-kopi-susu-gula-aren',
   'caffe-latte',

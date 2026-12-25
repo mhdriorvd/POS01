@@ -571,7 +571,7 @@ export interface CatalogProductDto {
   baseRecipe: ProductRecipeLineDto[];
   variantGroups: VariantGroupDto[];
   comboItems: ComboItemDto[];
-  /** Starred on the cashier screen for this outlet. Missing in catalogs cached before favorites existed. */
+  /** Marked by the owner as a favorite for the cashier screen. Missing in catalogs cached before favorites existed. */
   isFavorite?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -776,6 +776,19 @@ export const catalogApi = {
       {
         method: 'PATCH',
         body: { manualOverride },
+      },
+    );
+  },
+  /** Owner only: puts a menu in, or takes it out of, the cashier's Favorites category. */
+  setFavorite(
+    id: string,
+    favorite: boolean,
+  ): Promise<{ productId: string; isFavorite: boolean }> {
+    return apiRequest<{ productId: string; isFavorite: boolean }>(
+      `/api/catalog/products/${encodeURIComponent(id)}/favorite`,
+      {
+        method: 'PUT',
+        body: { favorite },
       },
     );
   },
@@ -1712,19 +1725,6 @@ export interface ReleasedTableDto {
   isActive: boolean;
   updatedAt: string;
 }
-
-export const posFavoritesApi = {
-  /** Stars or unstars a menu for the whole outlet. Needs a connection; it is never queued offline. */
-  setFavorite(
-    productId: string,
-    favorite: boolean,
-  ): Promise<{ productId: string; isFavorite: boolean }> {
-    return apiRequest<{ productId: string; isFavorite: boolean }>(
-      `/api/pos/favorites/${encodeURIComponent(productId)}`,
-      { method: 'PUT', body: { favorite } },
-    );
-  },
-};
 
 export const posQrApi = {
   getQueue(): Promise<QrVerificationQueueDto> {

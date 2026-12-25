@@ -10,7 +10,6 @@ import {
 import { createAuthRoutes } from './routes/auth';
 import { createCatalogRoutes } from './routes/catalog';
 import { createEventRoutes } from './routes/events';
-import { createPosFavoriteRoutes } from './routes/favorites';
 import { createInventoryRoutes } from './routes/inventory';
 import { createKdsRoutes } from './routes/kds';
 import { createOrderRoutes } from './routes/orders';
@@ -54,7 +53,6 @@ export function createApp(
   app.route('/api/kds', createKdsRoutes());
   app.route('/api/qr', createQrRoutes());
   app.route('/api/pos', createPosQrRoutes());
-  app.route('/api/pos', createPosFavoriteRoutes());
   app.route('/api/reports', createReportRoutes());
 
   return app;

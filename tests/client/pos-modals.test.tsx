@@ -82,12 +82,6 @@ function pickTableFromCart(label: string) {
   fireEvent.click(within(tableDialog).getByRole('button', { name: new RegExp(label, 'i') }));
 }
 
-/**
- * A menu card's accessible name. Each card's favorite star repeats the menu name ("Add X to
- * favorites"), so a bare /X/ would match both buttons.
- */
-const cardName = (menu: RegExp) => new RegExp(`^(?!(?:Add|Remove) ).*(?:${menu.source})`, menu.flags);
-
 const sampleDrinkProduct: NormalizedPosProduct = {
   id: 'p-latte',
   categoryId: 'c1',
@@ -1266,7 +1260,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     // Empty cart: no table warning yet.
     expect(screen.queryByText(/Dine-in orders need a table number/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: cardName(/Roti Bakar/i) }));
+    fireEvent.click(screen.getByRole('button', { name: /Roti Bakar/i }));
     expect(screen.getByText(/Dine-in orders need a table number/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Pay •/i })).not.toBeInTheDocument();
 
@@ -1468,7 +1462,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     renderCashier([{ ...sampleDrinkProduct, isAvailable: false }]);
 
     // The "Sold out" overlay comes first in the card's name, so menuCard() does not match it.
-    const card = screen.getByRole('button', { name: cardName(/Caffe Latte/) });
+    const card = screen.getByRole('button', { name: /Caffe Latte/ });
     expect(card).toBeDisabled();
     fireEvent.click(card);
 
@@ -1866,7 +1860,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: cardName(/Paket Pagi/i) }));
+    fireEvent.click(screen.getByRole('button', { name: /Paket Pagi/i }));
     const comboDialog = screen.getByRole('dialog');
     fireEvent.click(within(comboDialog).getByRole('button', { name: /Soy Milk/i }));
     fireEvent.click(within(comboDialog).getByRole('button', { name: /Add to cart/i }));
@@ -2131,7 +2125,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: cardName(/Paket Pagi/i) }));
+    fireEvent.click(screen.getByRole('button', { name: /Paket Pagi/i }));
     const comboDialog = screen.getByRole('dialog');
     fireEvent.click(within(comboDialog).getByRole('button', { name: /Soy Milk/i }));
     fireEvent.click(within(comboDialog).getByRole('button', { name: /Add to cart/i }));

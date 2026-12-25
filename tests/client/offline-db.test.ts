@@ -9,7 +9,6 @@ import {
   getCachedCatalogSnapshot,
   getPendingOfflineOrders,
   removeOfflineOrder,
-  setCachedProductFavorite,
   type CatalogSnapshot,
   type SyncOfflineFn,
 } from '../../src/client/lib/offlineDb';
@@ -258,35 +257,6 @@ describe('Offline IndexedDB cache & outbox', () => {
     await cacheCatalogSnapshot(snapshot);
     const loaded = await getCachedCatalogSnapshot();
     expect(loaded).toEqual(snapshot);
-  });
-
-  it('keeps the cached catalog in step with a favorite change without touching anything else', async () => {
-    const product = (id: string, isFavorite?: boolean) =>
-      ({ id, name: id, ...(isFavorite === undefined ? {} : { isFavorite }) }) as never;
-    await cacheCatalogSnapshot({
-      categories: [],
-      products: [product('p1', true), product('p2', false), product('p3')],
-      deliveryChannels: [],
-      cachedAt: '2026-12-23T01:00:00.000Z',
-    });
-
-    await setCachedProductFavorite('p1', false);
-    await setCachedProductFavorite('p3', true);
-    await setCachedProductFavorite('missing', true);
-
-    const loaded = await getCachedCatalogSnapshot();
-    expect(loaded?.products.map((p) => [p.id, p.isFavorite])).toEqual([
-      ['p1', false],
-      ['p2', false],
-      ['p3', true],
-    ]);
-    // The snapshot keeps its sync time: a star tap is not a catalog refresh.
-    expect(loaded?.cachedAt).toBe('2026-12-23T01:00:00.000Z');
-  });
-
-  it('ignores a favorite change when nothing is cached yet', async () => {
-    await expect(setCachedProductFavorite('p1', true)).resolves.toBeUndefined();
-    expect(await getCachedCatalogSnapshot()).toBeNull();
   });
 
   it('rejects QRIS_POS, QRIS_TABLE, and TRANSFER offline while allowing offline settlement methods', async () => {

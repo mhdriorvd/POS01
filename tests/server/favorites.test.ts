@@ -67,7 +67,7 @@ const asJson = (token: string) => ({
 });
 
 function put(app: App, token: string | null, productId: string, body: unknown) {
-  return app.request(`/api/pos/favorites/${encodeURIComponent(productId)}`, {
+  return app.request(`/api/catalog/products/${encodeURIComponent(productId)}/favorite`, {
     method: 'PUT',
     headers: token ? asJson(token) : { 'Content-Type': 'application/json' },
     body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -101,8 +101,8 @@ function favoriteRows(db: DatabaseSync, outletId: string): string[] {
   ).map((r) => r.product_id);
 }
 
-describe('Favorite menus per outlet', () => {
-  it('returns isFavorite on every cashier catalog product, false until someone stars it', async () => {
+describe('Owner-set favorite menus per outlet', () => {
+  it('returns isFavorite on every catalog product for the owner and the cashier, false until the owner sets it', async () => {
     const { db, outletId } = setupDb();
     newProduct(db, outletId, 'Es Kopi Susu', 'KP-1');
     newProduct(db, outletId, 'Croissant', 'PS-1');
@@ -115,38 +115,39 @@ describe('Favorite menus per outlet', () => {
     expect(await catalogFavorites(app, owner)).toEqual({ 'Es Kopi Susu': false, Croissant: false });
   });
 
-  it('stars and unstars a menu, answers 200 { productId, isFavorite } and is idempotent', async () => {
+  it('sets and unsets a menu favorite, answers 200 { productId, isFavorite } and is idempotent', async () => {
     const { db, outletId } = setupDb();
     const latte = newProduct(db, outletId, 'Latte', 'KP-2');
     newProduct(db, outletId, 'Croissant', 'PS-1');
     seedStaffUser(db, outletId, { id: 'u-cashier', name: 'Sari', role: 'CASHIER', pin: '1122' });
     const app = createApp(db);
     const cashier = await loginByPin(app, '1122');
+    const owner = await loginAsOwner(app);
 
-    const on = await put(app, cashier, latte.id, { favorite: true });
+    const on = await put(app, owner, latte.id, { favorite: true });
     expect(on.status).toBe(200);
     expect(await on.json()).toEqual({ productId: latte.id, isFavorite: true });
     expect(await catalogFavorites(app, cashier)).toEqual({ Latte: true, Croissant: false });
 
     // The same request again changes nothing and still answers 200 (no duplicate row, no 409).
-    const again = await put(app, cashier, latte.id, { favorite: true });
+    const again = await put(app, owner, latte.id, { favorite: true });
     expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ productId: latte.id, isFavorite: true });
     expect(favoriteRows(db, outletId)).toEqual([latte.id]);
 
-    const off = await put(app, cashier, latte.id, { favorite: false });
+    const off = await put(app, owner, latte.id, { favorite: false });
     expect(off.status).toBe(200);
     expect(await off.json()).toEqual({ productId: latte.id, isFavorite: false });
     expect(await catalogFavorites(app, cashier)).toEqual({ Latte: false, Croissant: false });
     expect(favoriteRows(db, outletId)).toEqual([]);
 
     // Removing a menu that is not a favorite is still a success.
-    const offAgain = await put(app, cashier, latte.id, { favorite: false });
+    const offAgain = await put(app, owner, latte.id, { favorite: false });
     expect(offAgain.status).toBe(200);
     expect(await offAgain.json()).toEqual({ productId: latte.id, isFavorite: false });
   });
 
-  it('shares one list across every account at the outlet, and the owner can star too', async () => {
+  it('shares the owner\'s list with every account at the outlet', async () => {
     const { db, outletId } = setupDb();
     const latte = newProduct(db, outletId, 'Latte', 'KP-2');
     seedStaffUser(db, outletId, { id: 'u-c1', name: 'Sari', role: 'CASHIER', pin: '1122' });
@@ -156,12 +157,25 @@ describe('Favorite menus per outlet', () => {
     const budi = await loginByPin(app, '3344');
     const owner = await loginAsOwner(app);
 
-    expect((await put(app, sari, latte.id, { favorite: true })).status).toBe(200);
+    expect((await put(app, owner, latte.id, { favorite: true })).status).toBe(200);
+    expect(await catalogFavorites(app, sari)).toEqual({ Latte: true });
     expect(await catalogFavorites(app, budi)).toEqual({ Latte: true });
     expect(await catalogFavorites(app, owner)).toEqual({ Latte: true });
 
     expect((await put(app, owner, latte.id, { favorite: false })).status).toBe(200);
     expect(await catalogFavorites(app, sari)).toEqual({ Latte: false });
+  });
+
+  it('lets the owner favorite an inactive menu', async () => {
+    const { db, outletId } = setupDb();
+    const latte = newProduct(db, outletId, 'Latte', 'KP-2');
+    db.prepare('UPDATE products SET is_active = 0 WHERE id = ?').run(latte.id);
+    const app = createApp(db);
+    const owner = await loginAsOwner(app);
+
+    const res = await put(app, owner, latte.id, { favorite: true });
+    expect(res.status).toBe(200);
+    expect(favoriteRows(db, outletId)).toEqual([latte.id]);
   });
 
   it('answers 404 for an unknown menu and for a menu of another outlet', async () => {
@@ -219,16 +233,19 @@ describe('Favorite menus per outlet', () => {
     expect(favoriteRows(db, outletId)).toEqual([]);
   });
 
-  it('answers 401 without a session and 403 for roles without cashier access', async () => {
+  it('answers 401 without a session and 403 for every role except the owner', async () => {
     const { db, outletId } = setupDb();
     const latte = newProduct(db, outletId, 'Latte', 'KP-2');
+    seedStaffUser(db, outletId, { id: 'u-cashier', name: 'Sari', role: 'CASHIER', pin: '1122' });
     seedStaffUser(db, outletId, { id: 'u-bar', name: 'Barista', role: 'BARISTA', pin: '5566' });
     seedStaffUser(db, outletId, { id: 'u-kit', name: 'Dapur', role: 'KITCHEN', pin: '7788' });
     const app = createApp(db);
 
     expect((await put(app, null, latte.id, { favorite: true })).status).toBe(401);
+    const cashier = await loginByPin(app, '1122');
     const barista = await loginByPin(app, '5566');
     const kitchen = await loginByPin(app, '7788');
+    expect((await put(app, cashier, latte.id, { favorite: true })).status).toBe(403);
     expect((await put(app, barista, latte.id, { favorite: true })).status).toBe(403);
     expect((await put(app, kitchen, latte.id, { favorite: true })).status).toBe(403);
     expect(favoriteRows(db, outletId)).toEqual([]);

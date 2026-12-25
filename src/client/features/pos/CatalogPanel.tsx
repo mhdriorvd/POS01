@@ -48,7 +48,7 @@ export interface NormalizedPosProduct {
   variantGroups: VariantGroupDto[];
   comboItems: ComboItemDto[];
   sortOrder: number;
-  /** Starred for the outlet: the menu also lists under the Favorites category. */
+  /** Marked by the owner: the menu also lists under the Favorites category. */
   isFavorite: boolean;
 }
 
@@ -61,9 +61,6 @@ export interface CatalogPanelProps {
   onSelectCategory: (categoryId: string | null) => void;
   /** The Favorites chip shows only while at least one menu of the catalog is a favorite. */
   showFavoritesChip: boolean;
-  onToggleFavorite: (product: NormalizedPosProduct) => void;
-  /** Stars cannot change while offline: the list lives on the server. */
-  favoritesDisabled: boolean;
   /** The search field sits at the right end of the category row. */
   searchQuery: string;
   onSearchChange: (value: string) => void;
@@ -90,8 +87,6 @@ export function CatalogPanel({
   selectedCategoryId,
   onSelectCategory,
   showFavoritesChip,
-  onToggleFavorite,
-  favoritesDisabled,
   searchQuery,
   onSearchChange,
   onClearSearch,
@@ -336,8 +331,6 @@ export function CatalogPanel({
                 index={index}
                 temperatureTag={resolveTemperatureTag(product)}
                 onSelect={() => onSelectProduct(product)}
-                onToggleFavorite={() => onToggleFavorite(product)}
-                favoriteDisabled={favoritesDisabled}
               />
             ))}
           </div>

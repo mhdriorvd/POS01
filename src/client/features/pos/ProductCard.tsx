@@ -3,7 +3,6 @@ import { Coffee, ForkKnife, Package, Plus, Star } from '@phosphor-icons/react';
 import type { Station } from '../../../shared/types';
 import { formatRupiah } from '../../lib/format';
 import type { NormalizedPosProduct } from './CatalogPanel';
-import { useLongPress } from './useLongPress';
 
 export interface StationPlaceholderIconProps {
   station: Station;
@@ -24,8 +23,6 @@ export function StationPlaceholderIcon({ station, isCombo = false, size = 28 }: 
   );
 }
 
-const noop = () => {};
-
 /** Why the star is locked while the tablet has no connection (the list lives on the server). */
 export const FAVORITES_OFFLINE_TITLE = 'Favorites need a connection';
 
@@ -37,8 +34,6 @@ export interface ProductCardProps {
   index: number;
   temperatureTag: string | null;
   onSelect: () => void;
-  /** Press and hold. Without it the card is a plain tap target. */
-  onLongPress?: () => void;
   /** Star toggle. Without it the card shows no star. */
   onToggleFavorite?: () => void;
   /** The star shows its state but cannot be changed (offline). */
@@ -59,7 +54,7 @@ function InCartBadge({ qty, className }: { qty: number; className: string }) {
 /**
  * The favorite toggle: a 48px tap target at the card's top-right corner holding a 32px white chip
  * with an ink star, outline when off and filled when on. It is a sibling of the card button, never
- * inside it, so tapping or holding it cannot add the menu or open its options.
+ * inside it, so tapping it cannot add the menu or open its options.
  */
 function FavoriteStar({
   name,
@@ -155,9 +150,8 @@ function PriceRow({
 
 /**
  * A menu card. The card button holds no other button: the + is a visual cue, not a control, and the
- * favorite star sits beside the card button in the same wrapper. Tapping the card adds the menu with
- * its defaults (decided by the caller); pressing and holding hands over to `onLongPress` (the
- * caller opens the options).
+ * favorite star sits beside the card button in the same wrapper. Tapping the card calls `onSelect`;
+ * the caller decides whether that adds the menu or opens its options.
  */
 export function ProductCard({
   product,
@@ -167,18 +161,12 @@ export function ProductCard({
   index,
   temperatureTag,
   onSelect,
-  onLongPress,
   onToggleFavorite,
   favoriteDisabled = false,
 }: ProductCardProps) {
   const isInCart = inCartQty > 0;
   const isCombo = product.productType === 'COMBO';
   const tag = temperatureTag?.trim() || null;
-  // Without a handler a hold would still swallow the click, so the card stays a plain tap target.
-  const longPress = useLongPress({
-    onLongPress: onLongPress ?? noop,
-    enabled: product.isAvailable && onLongPress !== undefined,
-  });
 
   return (
     <div className="relative h-full">
@@ -186,7 +174,6 @@ export function ProductCard({
         type="button"
         disabled={!product.isAvailable}
         onClick={onSelect}
-        {...longPress}
         className={`pressable relative flex h-full w-full select-none flex-col rounded-[var(--radius-lg)] p-3 text-left shadow-[var(--shadow-card)] [-webkit-touch-callout:none] ${
           isInCart
             ? 'bg-[var(--color-surface-active)] ring-2 ring-[var(--color-accent)]'

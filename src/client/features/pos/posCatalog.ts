@@ -267,56 +267,12 @@ export function pickDefaultVariants(product: NormalizedPosProduct): SelectedCart
   return selected;
 }
 
-export type CardTapAction =
-  | {
-      kind: 'add';
-      selectedVariants: SelectedCartVariant[];
-      comboSelections: SelectedComboComponent[];
-    }
-  | { kind: 'modal' };
-
 function isSelectableVariant(variant: VariantDto, unavailable: ReadonlySet<string>): boolean {
   return variant.isActive && variant.isAvailable && !unavailable.has(variant.id);
 }
 
 export function hasVariantChoices(product: NormalizedPosProduct): boolean {
   return product.variantGroups.length > 0 || product.productType === 'COMBO';
-}
-
-export function resolveCardTapAction(
-  product: NormalizedPosProduct,
-  productsById: ReadonlyMap<string, NormalizedPosProduct>,
-): CardTapAction {
-  const unavailable = new Set(product.unavailableVariantIds);
-  for (const group of product.variantGroups) {
-    if (!group.isRequired) continue;
-    const hasSelectableDefault = group.variants.some(
-      (variant) => variant.isDefault && isSelectableVariant(variant, unavailable),
-    );
-    if (!hasSelectableDefault) return { kind: 'modal' };
-  }
-
-  const comboSelections: SelectedComboComponent[] = [];
-  if (product.productType === 'COMBO') {
-    const sortedItems = [...product.comboItems].sort(
-      (a, b) => a.sortOrder - b.sortOrder || a.componentName.localeCompare(b.componentName, 'id-ID'),
-    );
-    for (const item of sortedItems) {
-      if (item.allowVariantSelection) {
-        const component = productsById.get(item.productId);
-        if (component && component.variantGroups.length > 0) return { kind: 'modal' };
-      }
-      comboSelections.push({
-        componentProductId: item.productId,
-        componentName: item.componentName,
-        variantIds: [],
-        variantLabels: [],
-        priceDeltaRp: 0,
-      });
-    }
-  }
-
-  return { kind: 'add', selectedVariants: pickDefaultVariants(product), comboSelections };
 }
 
 export function findMergeableLineIndex(

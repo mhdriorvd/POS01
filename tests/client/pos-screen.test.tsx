@@ -32,6 +32,15 @@ import {
  */
 const cardName = (menu: RegExp) => new RegExp(`^(?!(?:Add|Remove) ).*(?:${menu.source})`, menu.flags);
 
+/**
+ * Tap a menu that has options and confirm. Its modal opens with the default options picked, so
+ * the common order is the tap and Add to cart.
+ */
+const addWithDefaults = (menu: RegExp) => {
+  fireEvent.click(screen.getByRole('button', { name: cardName(menu) }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Add to cart/i }));
+};
+
 const sampleCatalog = {
   categories: [
     { id: 'c1', name: 'Kopi', sortOrder: 1 },
@@ -312,7 +321,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(screen.getByRole('button', { name: /Pay • Rp46\.200/i })).toBeInTheDocument();
   });
 
-  it('adds a scanned menu with a defaulted required group without opening a dialog', () => {
+  it('opens the options for a scanned menu with variant groups and adds nothing until Add to cart', () => {
     const variantCatalog = {
       ...sampleCatalog,
       products: [
@@ -373,8 +382,14 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     for (const ch of 'LAT-01') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // Same path as a card tap: the options open with the default picked, the cart stays empty.
+    const dialog = screen.getByRole('dialog');
     const cart = screen.getByLabelText('Order cart');
+    expect(within(cart).queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Add a menu item first' })).toBeDisabled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add to cart/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(within(cart).getByText('Fresh Milk')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Pay • Rp32\.340/i })).toBeInTheDocument();
   });
@@ -653,43 +668,35 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.getByRole('button').querySelectorAll('[class*="rounded-[var(--radius-pill)]"]')).toHaveLength(0);
     });
 
-    it('keeps the card a plain tap target when no hold handler is given', () => {
-      vi.useFakeTimers();
-      try {
-        const product = {
-          ...sampleCatalog.products[0],
-          description: '',
-          manualAvailableOverride: false,
-          unavailableVariantIds: [],
-          channelOverrides: {},
-          sortOrder: 1,
-          isFavorite: false,
-        };
-        const onSelect = vi.fn();
-        render(
-          <ProductCard
-            product={product}
-            displayPriceRp={20000}
-            inCartQty={0}
-            compact={false}
-            index={0}
-            temperatureTag={null}
-            onSelect={onSelect}
-          />,
-        );
-        const card = screen.getByRole('button');
+    it('calls onSelect once per tap and keeps text selection and the touch callout off', () => {
+      const product = {
+        ...sampleCatalog.products[0],
+        description: '',
+        manualAvailableOverride: false,
+        unavailableVariantIds: [],
+        channelOverrides: {},
+        sortOrder: 1,
+        isFavorite: false,
+      };
+      const onSelect = vi.fn();
+      render(
+        <ProductCard
+          product={product}
+          displayPriceRp={20000}
+          inCartQty={0}
+          compact={false}
+          index={0}
+          temperatureTag={null}
+          onSelect={onSelect}
+        />,
+      );
+      const card = screen.getByRole('button');
 
-        fireEvent.pointerDown(card, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
-        act(() => void vi.advanceTimersByTime(600));
-        fireEvent.pointerUp(card, { button: 0, pointerId: 1 });
-        fireEvent.click(card);
+      fireEvent.click(card);
 
-        expect(onSelect).toHaveBeenCalledTimes(1);
-        expect(card.className).toContain('select-none');
-        expect(card.className).toContain('[-webkit-touch-callout:none]');
-      } finally {
-        vi.useRealTimers();
-      }
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(card.className).toContain('select-none');
+      expect(card.className).toContain('[-webkit-touch-callout:none]');
     });
 
     it('sizes grid columns from the panel width', () => {
@@ -1383,7 +1390,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       renderCart();
 
       fireEvent.click(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) }));
-      fireEvent.click(screen.getByRole('button', { name: cardName(/Caffe Latte/i) }));
+      addWithDefaults(/Caffe Latte/i);
       fireEvent.click(screen.getByRole('button', { name: 'Custom item' }));
       fireEvent.change(screen.getByLabelText('Custom item name'), { target: { value: 'Sirup Ekstra' } });
       fireEvent.change(screen.getByLabelText('Unit price (Rp)'), { target: { value: '7000' } });
@@ -1444,7 +1451,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       };
       renderCart({ initialCatalog: { ...sampleCatalog, products: [...sampleCatalog.products, combo] } });
 
-      fireEvent.click(screen.getByRole('button', { name: cardName(/Paket Pagi/i) }));
+      addWithDefaults(/Paket Pagi/i);
       fireEvent.click(screen.getByRole('button', { name: 'Custom item' }));
       fireEvent.change(screen.getByLabelText('Custom item name'), { target: { value: 'Sirup Ekstra' } });
       fireEvent.change(screen.getByLabelText('Unit price (Rp)'), { target: { value: '7000' } });
@@ -1469,7 +1476,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     it('keeps the variant summary, Edit and the stepper on one line beside the thumbnail', () => {
       renderCart();
 
-      fireEvent.click(screen.getByRole('button', { name: cardName(/Caffe Latte/i) }));
+      addWithDefaults(/Caffe Latte/i);
       const row = within(screen.getByLabelText('Order cart')).getByRole('listitem');
       const name = within(row).getByText('Caffe Latte');
       const price = within(row).getByText('Rp28.000');
@@ -1869,15 +1876,12 @@ describe('favorite menus', () => {
     expect(JSON.parse(String(fetchSpy.mock.calls[1][1]?.body))).toEqual({ favorite: false });
   });
 
-  it('ignores a press and hold on the star, which would open the options on the card', () => {
-    vi.useFakeTimers();
+  it('never opens the options or adds a menu that has options when its star is clicked', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ productId: 'p1', isFavorite: true }));
     renderCashier(temperatureCatalog);
 
-    const star = addStar('Es Kopi Susu');
-    fireEvent.pointerDown(star, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
-    act(() => void vi.advanceTimersByTime(700));
-    fireEvent.pointerUp(star, { button: 0, pointerId: 1 });
+    // A tap on this card would open the options modal; the star beside it must not.
+    fireEvent.click(addStar('Es Kopi Susu'));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(within(screen.getByLabelText('Order cart')).queryAllByRole('listitem')).toHaveLength(0);

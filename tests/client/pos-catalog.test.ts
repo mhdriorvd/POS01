@@ -9,10 +9,9 @@ import {
   findMergeableLineIndex,
   hasVariantChoices,
   normalizeCatalog,
-  resolveCardTapAction,
   resolveTemperatureTag,
 } from '../../src/client/features/pos/posCatalog';
-import type { ComboItemDto, VariantDto, VariantGroupDto } from '../../src/client/lib/api';
+import type { VariantDto, VariantGroupDto } from '../../src/client/lib/api';
 
 function makeProduct(overrides: Partial<NormalizedPosProduct> = {}): NormalizedPosProduct {
   return {
@@ -70,22 +69,6 @@ function makeGroup(
   };
 }
 
-function makeComboItem(
-  productId: string,
-  componentName: string,
-  overrides: Partial<ComboItemDto> = {},
-): ComboItemDto {
-  return {
-    productId,
-    componentName,
-    componentStation: 'BAR',
-    qty: 1,
-    allowVariantSelection: false,
-    sortOrder: 1,
-    ...overrides,
-  };
-}
-
 function makeLine(overrides: Partial<PosCartItem> = {}): PosCartItem {
   return {
     lineId: 'l1',
@@ -108,174 +91,6 @@ function makeLine(overrides: Partial<PosCartItem> = {}): PosCartItem {
 function pick(variantId: string): SelectedCartVariant {
   return { groupId: 'g', groupName: 'G', variantId, name: variantId, priceDeltaRp: 0 };
 }
-
-function productsMap(...products: NormalizedPosProduct[]): Map<string, NormalizedPosProduct> {
-  return new Map(products.map((product) => [product.id, product]));
-}
-
-describe('resolveCardTapAction', () => {
-  it('adds a regular product without groups straight away', () => {
-    const product = makeProduct();
-    expect(resolveCardTapAction(product, productsMap(product))).toEqual({
-      kind: 'add',
-      selectedVariants: [],
-      comboSelections: [],
-    });
-  });
-
-  it('adds with only the defaults of a required group and ignores optional groups without defaults', () => {
-    const product = makeProduct({
-      variantGroups: [
-        makeGroup(
-          'g-temp',
-          'Suhu',
-          [
-            makeVariant('v-hot', 'Panas', { sortOrder: 1 }),
-            makeVariant('v-iced', 'Dingin', { isDefault: true, sortOrder: 2 }),
-          ],
-          { isRequired: true },
-        ),
-        makeGroup(
-          'g-extra',
-          'Tambahan',
-          [makeVariant('v-shot', 'Extra shot'), makeVariant('v-syrup', 'Sirup', { sortOrder: 2 })],
-          { isMultiSelect: true },
-        ),
-      ],
-    });
-
-    const action = resolveCardTapAction(product, productsMap(product));
-
-    expect(action.kind).toBe('add');
-    if (action.kind !== 'add') return;
-    expect(action.selectedVariants).toEqual([
-      { groupId: 'g-temp', groupName: 'Suhu', variantId: 'v-iced', name: 'Dingin', priceDeltaRp: 0 },
-    ]);
-    expect(action.comboSelections).toEqual([]);
-  });
-
-  it('opens the modal when a required group has no default', () => {
-    const product = makeProduct({
-      variantGroups: [
-        makeGroup('g-size', 'Ukuran', [makeVariant('v-s', 'Small'), makeVariant('v-l', 'Large')], {
-          isRequired: true,
-        }),
-      ],
-    });
-    expect(resolveCardTapAction(product, productsMap(product))).toEqual({ kind: 'modal' });
-  });
-
-  it('opens the modal when the default of a required group is in unavailableVariantIds', () => {
-    const product = makeProduct({
-      unavailableVariantIds: ['v-iced'],
-      variantGroups: [
-        makeGroup(
-          'g-temp',
-          'Suhu',
-          [
-            makeVariant('v-iced', 'Dingin', { isDefault: true }),
-            makeVariant('v-hot', 'Panas', { sortOrder: 2 }),
-          ],
-          { isRequired: true },
-        ),
-      ],
-    });
-    expect(resolveCardTapAction(product, productsMap(product))).toEqual({ kind: 'modal' });
-  });
-
-  it('opens the modal when the default of a required group has isAvailable false', () => {
-    const product = makeProduct({
-      variantGroups: [
-        makeGroup(
-          'g-temp',
-          'Suhu',
-          [
-            makeVariant('v-iced', 'Dingin', { isDefault: true, isAvailable: false }),
-            makeVariant('v-hot', 'Panas', { sortOrder: 2 }),
-          ],
-          { isRequired: true },
-        ),
-      ],
-    });
-    expect(resolveCardTapAction(product, productsMap(product))).toEqual({ kind: 'modal' });
-  });
-
-  it('opens the modal for a combo whose component allows variant selection and has a variant group', () => {
-    const latte = makeProduct({
-      id: 'p-latte',
-      name: 'Latte',
-      variantGroups: [
-        makeGroup('g-milk', 'Susu', [makeVariant('v-fresh', 'Fresh', { isDefault: true })]),
-      ],
-    });
-    const toast = makeProduct({ id: 'p-toast', name: 'Roti Bakar', station: 'KITCHEN' });
-    const combo = makeProduct({
-      id: 'p-combo',
-      productType: 'COMBO',
-      comboItems: [
-        makeComboItem('p-latte', 'Latte', { allowVariantSelection: true, sortOrder: 1 }),
-        makeComboItem('p-toast', 'Roti Bakar', { sortOrder: 2 }),
-      ],
-    });
-
-    expect(resolveCardTapAction(combo, productsMap(latte, toast, combo))).toEqual({ kind: 'modal' });
-  });
-
-  it('adds a combo whose components do not allow variant selection, one empty selection per component in sortOrder order', () => {
-    const latte = makeProduct({
-      id: 'p-latte',
-      name: 'Latte',
-      variantGroups: [
-        makeGroup('g-milk', 'Susu', [makeVariant('v-fresh', 'Fresh', { isDefault: true })]),
-      ],
-    });
-    const toast = makeProduct({ id: 'p-toast', name: 'Roti Bakar', station: 'KITCHEN' });
-    const combo = makeProduct({
-      id: 'p-combo',
-      productType: 'COMBO',
-      comboItems: [
-        makeComboItem('p-toast', 'Roti Bakar', { sortOrder: 2 }),
-        makeComboItem('p-latte', 'Latte', { sortOrder: 1 }),
-      ],
-    });
-
-    const action = resolveCardTapAction(combo, productsMap(latte, toast, combo));
-
-    expect(action).toEqual({
-      kind: 'add',
-      selectedVariants: [],
-      comboSelections: [
-        {
-          componentProductId: 'p-latte',
-          componentName: 'Latte',
-          variantIds: [],
-          variantLabels: [],
-          priceDeltaRp: 0,
-        },
-        {
-          componentProductId: 'p-toast',
-          componentName: 'Roti Bakar',
-          variantIds: [],
-          variantLabels: [],
-          priceDeltaRp: 0,
-        },
-      ],
-    });
-  });
-
-  it('adds a combo whose component allows variant selection but has no variant group', () => {
-    const toast = makeProduct({ id: 'p-toast', name: 'Roti Bakar', station: 'KITCHEN' });
-    const combo = makeProduct({
-      id: 'p-combo',
-      productType: 'COMBO',
-      comboItems: [makeComboItem('p-toast', 'Roti Bakar', { allowVariantSelection: true })],
-    });
-
-    const action = resolveCardTapAction(combo, productsMap(toast, combo));
-
-    expect(action.kind).toBe('add');
-  });
-});
 
 describe('findMergeableLineIndex', () => {
   const ice = pick('v-ice');

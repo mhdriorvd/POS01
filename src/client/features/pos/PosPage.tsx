@@ -100,7 +100,6 @@ import {
   normalizeCatalog,
   orderRecordToCartItems,
   repriceCartItems,
-  resolveCardTapAction,
   toOrderItemInputs,
   validateCouponForPos,
   type AppliedPosCoupon,
@@ -695,24 +694,14 @@ export function PosWorkspace({
   const handleSelectProduct = useCallback(
     (product: NormalizedPosProduct) => {
       if (!product.isAvailable) return;
-      const action = resolveCardTapAction(product, productsById);
-      if (action.kind === 'modal') {
+      // A menu with options opens them (Add to cart is in the modal); a plain menu goes straight in.
+      if (hasVariantChoices(product)) {
         openVariantModal(product);
         return;
       }
-      addProductDirect(product, action.selectedVariants, action.comboSelections);
+      addProductDirect(product, [], []);
     },
-    [addProductDirect, openVariantModal, productsById],
-  );
-
-  // Press and hold always offers the options, even when a plain tap would add the defaults. A menu
-  // without variants has nothing to choose, so holding it does nothing.
-  const handleLongPressProduct = useCallback(
-    (product: NormalizedPosProduct) => {
-      if (!product.isAvailable || !hasVariantChoices(product)) return;
-      openVariantModal(product);
-    },
-    [openVariantModal],
+    [addProductDirect, openVariantModal],
   );
 
   const handleSaveVariantCombo = useCallback(
@@ -743,24 +732,44 @@ export function PosWorkspace({
           ),
         );
       } else {
-        setCartItems((prev) => [
-          ...prev,
-          {
-            lineId: createLineId(),
-            productId: product.id,
-            isCustom: false,
-            name: product.name,
-            sku: product.sku,
-            station: product.station,
-            baseUnitPriceRp: product.priceRp,
-            unitPriceRp,
-            qty: result.qty,
-            selectedVariants: result.selectedVariants,
-            comboSelections: result.comboSelections,
-            variantsDeltaRp: result.variantsDeltaRp,
-            notes: result.notes,
-          },
-        ]);
+        // The same options without a note join the line already in the cart, like a second tap on a
+        // plain menu. A combo with picks in its components stays a line of its own, because
+        // findMergeableLineIndex only compares the variants chosen on the menu itself.
+        const canMerge =
+          result.notes.trim() === '' &&
+          !result.comboSelections.some((selection) => selection.variantIds.length > 0);
+        setCartItems((prev) => {
+          const existingIndex = canMerge
+            ? findMergeableLineIndex(prev, product.id, result.selectedVariants)
+            : -1;
+          if (existingIndex >= 0) {
+            const copy = [...prev];
+            copy[existingIndex] = {
+              ...copy[existingIndex],
+              unitPriceRp,
+              qty: copy[existingIndex].qty + result.qty,
+            };
+            return copy;
+          }
+          return [
+            ...prev,
+            {
+              lineId: createLineId(),
+              productId: product.id,
+              isCustom: false,
+              name: product.name,
+              sku: product.sku,
+              station: product.station,
+              baseUnitPriceRp: product.priceRp,
+              unitPriceRp,
+              qty: result.qty,
+              selectedVariants: result.selectedVariants,
+              comboSelections: result.comboSelections,
+              variantsDeltaRp: result.variantsDeltaRp,
+              notes: result.notes,
+            },
+          ];
+        });
       }
       setVariantComboState(null);
     },
@@ -1491,7 +1500,6 @@ export function PosWorkspace({
             }
           }}
           onSelectProduct={handleSelectProduct}
-          onLongPressProduct={handleLongPressProduct}
         />
       </div>
 

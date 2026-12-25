@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 import { CheckoutModal } from '../../src/client/features/pos/CheckoutModal';
@@ -1327,80 +1327,23 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     });
   const cartRows = () => within(screen.getByLabelText('Order cart')).queryAllByRole('listitem');
 
-  it('adds a variant menu with its default options on one tap, without opening the modal', () => {
+  const EMPTY_CART_COPY = 'The cart is empty. Tap a menu item to add it.';
+
+  /**
+   * Tap a menu with options and confirm. The modal opens with the default options picked, so the
+   * common order is the tap and Add to cart.
+   */
+  const addWithDefaults = (name: string) => {
+    fireEvent.click(menuCard(name));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: /Add to cart/i }),
+    );
+  };
+
+  it('opens the options on tap and adds nothing until Add to cart', () => {
     renderCashier([sampleDrinkProduct]);
 
     fireEvent.click(menuCard('Caffe Latte'));
-
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    const rows = cartRows();
-    expect(rows).toHaveLength(1);
-    expect(within(rows[0]).getByText('Fresh Milk')).toBeInTheDocument();
-    expect(
-      within(rows[0]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
-    ).toHaveTextContent('1');
-  });
-
-  it('merges a second tap into the same line and keeps an edited line separate', () => {
-    renderCashier([sampleDrinkProduct]);
-
-    fireEvent.click(menuCard('Caffe Latte'));
-    fireEvent.click(menuCard('Caffe Latte'));
-    expect(cartRows()).toHaveLength(1);
-    expect(
-      within(cartRows()[0]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
-    ).toHaveTextContent('2');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Caffe Latte' }));
-    const editDialog = screen.getByRole('dialog');
-    fireEvent.click(within(editDialog).getByRole('button', { name: /Soy Milk/i }));
-    fireEvent.click(within(editDialog).getByRole('button', { name: /Save changes/i }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(within(cartRows()[0]).getByText('Soy Milk')).toBeInTheDocument();
-
-    fireEvent.click(menuCard('Caffe Latte'));
-    const rows = cartRows();
-    expect(rows).toHaveLength(2);
-    expect(within(rows[0]).getByText('Soy Milk')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Fresh Milk')).toBeInTheDocument();
-    expect(
-      within(rows[1]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
-    ).toHaveTextContent('1');
-  });
-
-  it('opens the modal on tap when a required group has no default', () => {
-    const noDefaultLatte: NormalizedPosProduct = {
-      ...sampleDrinkProduct,
-      variantGroups: sampleDrinkProduct.variantGroups.map((group) => ({
-        ...group,
-        variants: group.variants.map((variant) => ({ ...variant, isDefault: false })),
-      })),
-    };
-    renderCashier([noDefaultLatte]);
-
-    fireEvent.click(menuCard('Caffe Latte'));
-
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(cartRows()).toHaveLength(0);
-    expect(screen.getByText(/The cart is empty/i)).toBeInTheDocument();
-  });
-
-  const EMPTY_CART_COPY =
-    'The cart is empty. Tap a menu item to add it, or press and hold to choose options.';
-
-  /** A completed 500ms hold on a card: down, wait, up, then the click the browser still sends. */
-  function longPress(el: HTMLElement) {
-    fireEvent.pointerDown(el, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
-    act(() => void vi.advanceTimersByTime(500));
-    fireEvent.pointerUp(el, { button: 0, pointerId: 1 });
-    fireEvent.click(el);
-  }
-
-  it('opens the variant modal on press and hold without adding the item', () => {
-    vi.useFakeTimers();
-    renderCashier([sampleDrinkProduct]);
-
-    longPress(menuCard('Caffe Latte'));
 
     const dialog = screen.getByRole('dialog');
     expect(cartRows()).toHaveLength(0);
@@ -1417,62 +1360,123 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(within(rows[0]).getByText('Soy Milk')).toBeInTheDocument();
   });
 
-  it('adds nothing when holding a menu without variants', () => {
-    vi.useFakeTimers();
-    renderCashier([sampleDrinkProduct, sampleSnackProduct]);
+  it('adds the default options with Add to cart and merges the same options into one line', () => {
+    renderCashier([sampleDrinkProduct]);
 
-    longPress(menuCard('Roti Bakar'));
-
+    addWithDefaults('Caffe Latte');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(cartRows()).toHaveLength(0);
-    expect(screen.getByText(EMPTY_CART_COPY)).toBeInTheDocument();
-
-    // The swallowed click does not eat the next ordinary tap.
-    fireEvent.click(menuCard('Roti Bakar'));
     expect(cartRows()).toHaveLength(1);
+    expect(within(cartRows()[0]).getByText('Fresh Milk')).toBeInTheDocument();
+
+    addWithDefaults('Caffe Latte');
+    expect(cartRows()).toHaveLength(1);
+    expect(
+      within(cartRows()[0]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
+    ).toHaveTextContent('2');
   });
 
-  it('opens the modal when a combo is held', () => {
-    vi.useFakeTimers();
+  it('merges the chosen quantity into the line, and keeps other options and notes on their own lines', () => {
+    renderCashier([sampleDrinkProduct]);
+    const qty = (row: HTMLElement) =>
+      within(row).getByRole('button', { name: 'Change Caffe Latte quantity' });
+
+    addWithDefaults('Caffe Latte');
+    fireEvent.click(menuCard('Caffe Latte'));
+    let dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Increase item quantity' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Increase item quantity' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add to cart/i }));
+    expect(cartRows()).toHaveLength(1);
+    expect(qty(cartRows()[0])).toHaveTextContent('4');
+
+    // Another milk is another line.
+    fireEvent.click(menuCard('Caffe Latte'));
+    dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Soy Milk/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add to cart/i }));
+    expect(cartRows()).toHaveLength(2);
+    expect(within(cartRows()[1]).getByText('Soy Milk')).toBeInTheDocument();
+
+    // A note makes the line its own, even with the default milk.
+    fireEvent.click(menuCard('Caffe Latte'));
+    dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Extra note (optional)'), {
+      target: { value: 'no sugar' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add to cart/i }));
+    const rows = cartRows();
+    expect(rows).toHaveLength(3);
+    expect(qty(rows[0])).toHaveTextContent('4');
+    expect(qty(rows[1])).toHaveTextContent('1');
+    expect(qty(rows[2])).toHaveTextContent('1');
+    expect(within(rows[2]).getByText('Note: no sugar')).toBeInTheDocument();
+  });
+
+  it('keeps an edited line separate from the next add', () => {
+    renderCashier([sampleDrinkProduct]);
+
+    addWithDefaults('Caffe Latte');
+    addWithDefaults('Caffe Latte');
+    expect(
+      within(cartRows()[0]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
+    ).toHaveTextContent('2');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Caffe Latte' }));
+    const editDialog = screen.getByRole('dialog');
+    fireEvent.click(within(editDialog).getByRole('button', { name: /Soy Milk/i }));
+    fireEvent.click(within(editDialog).getByRole('button', { name: /Save changes/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(cartRows()).toHaveLength(1);
+    expect(within(cartRows()[0]).getByText('Soy Milk')).toBeInTheDocument();
+
+    addWithDefaults('Caffe Latte');
+    const rows = cartRows();
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText('Soy Milk')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Fresh Milk')).toBeInTheDocument();
+    expect(
+      within(rows[1]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
+    ).toHaveTextContent('1');
+  });
+
+  it('adds a plain menu on tap without a dialog and merges the next tap into the line', () => {
+    renderCashier([sampleDrinkProduct, sampleSnackProduct]);
+
+    fireEvent.click(menuCard('Roti Bakar'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(cartRows()).toHaveLength(1);
+
+    fireEvent.click(menuCard('Roti Bakar'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(cartRows()).toHaveLength(1);
+    expect(
+      within(cartRows()[0]).getByRole('button', { name: 'Change Roti Bakar quantity' }),
+    ).toHaveTextContent('2');
+  });
+
+  it('opens the options on tap when a combo is tapped and adds nothing', () => {
     renderCashier([sampleDrinkProduct, sampleSnackProduct, sampleComboProduct]);
 
-    longPress(menuCard('Paket Pagi'));
+    fireEvent.click(menuCard('Paket Pagi'));
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(cartRows()).toHaveLength(0);
-  });
-
-  it('neither opens the modal nor adds when a touch scroll takes over the press', () => {
-    vi.useFakeTimers();
-    renderCashier([sampleDrinkProduct]);
-    const card = menuCard('Caffe Latte');
-
-    fireEvent.pointerDown(card, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
-    act(() => void vi.advanceTimersByTime(200));
-    // The browser claims the gesture for scrolling and sends pointercancel; no click follows.
-    fireEvent.pointerCancel(card, { pointerId: 1 });
-    act(() => void vi.advanceTimersByTime(1000));
-
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(cartRows()).toHaveLength(0);
-
-    // The next ordinary tap still adds.
-    fireEvent.click(card);
-    expect(cartRows()).toHaveLength(1);
+    expect(screen.getByText(EMPTY_CART_COPY)).toBeInTheDocument();
   });
 
   it('does not open the modal for a sold-out menu', () => {
-    vi.useFakeTimers();
     renderCashier([{ ...sampleDrinkProduct, isAvailable: false }]);
 
     // The "Sold out" overlay comes first in the card's name, so menuCard() does not match it.
-    longPress(screen.getByRole('button', { name: cardName(/Caffe Latte/) }));
+    const card = screen.getByRole('button', { name: cardName(/Caffe Latte/) });
+    expect(card).toBeDisabled();
+    fireEvent.click(card);
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(cartRows()).toHaveLength(0);
   });
 
-  it('adds a combo without variant-selectable components on one tap and merges the next tap', () => {
+  it('opens the modal for a combo without variant-selectable components, and merges the same combo added twice', () => {
     const plainCombo: NormalizedPosProduct = {
       ...sampleComboProduct,
       comboItems: sampleComboProduct.comboItems.map((item) => ({
@@ -1482,12 +1486,12 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     };
     renderCashier([sampleDrinkProduct, sampleSnackProduct, plainCombo]);
 
-    fireEvent.click(menuCard('Paket Pagi'));
+    addWithDefaults('Paket Pagi');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(cartRows()).toHaveLength(1);
     expect(within(cartRows()[0]).getByText('Includes: Caffe Latte, Roti Bakar')).toBeInTheDocument();
 
-    fireEvent.click(menuCard('Paket Pagi'));
+    addWithDefaults('Paket Pagi');
     expect(cartRows()).toHaveLength(1);
     expect(
       within(cartRows()[0]).getByRole('button', { name: 'Change Paket Pagi quantity' }),
@@ -1754,7 +1758,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
   it('uses the ink primary button for the confirm action in the cashier variant modal', () => {
     renderCashier([sampleDrinkProduct]);
 
-    fireEvent.click(menuCard('Caffe Latte'));
+    addWithDefaults('Caffe Latte');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Caffe Latte' }));
 
     const save = within(screen.getByRole('dialog')).getByRole('button', { name: /Save changes/i });
@@ -1787,8 +1791,9 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       </MemoryRouter>,
     );
 
-    // One tap adds Fresh Milk; the modal stays reachable through the edit button.
-    fireEvent.click(menuCard('Caffe Latte'));
+    // A tap opens the options with Fresh Milk picked; Add to cart puts it in, and the edit button
+    // reopens the modal for that line.
+    addWithDefaults('Caffe Latte');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Edit Caffe Latte' }));
     const variantDialog = screen.getByRole('dialog');
@@ -2241,9 +2246,9 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       </MemoryRouter>,
     );
 
-    // Add 2 Caffe Latte (56.000) so MIN50 applies cleanly: the second tap merges into the line.
-    fireEvent.click(menuCard('Caffe Latte'));
-    fireEvent.click(menuCard('Caffe Latte'));
+    // Add 2 Caffe Latte (56.000) so MIN50 applies cleanly: the second add merges into the line.
+    addWithDefaults('Caffe Latte');
+    addWithDefaults('Caffe Latte');
 
     fireEvent.click(screen.getByRole('button', { name: 'Coupon code' }));
     fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'MIN50' } });
@@ -2310,8 +2315,8 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(menuCard('Caffe Latte'));
-    fireEvent.click(menuCard('Caffe Latte'));
+    addWithDefaults('Caffe Latte');
+    addWithDefaults('Caffe Latte');
     fireEvent.click(screen.getByRole('button', { name: 'Coupon code' }));
     fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'MIN50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use coupon' }));

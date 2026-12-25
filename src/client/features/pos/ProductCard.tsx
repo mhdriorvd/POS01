@@ -3,6 +3,7 @@ import { Coffee, ForkKnife, Package, Plus } from '@phosphor-icons/react';
 import type { Station } from '../../../shared/types';
 import { formatRupiah } from '../../lib/format';
 import type { NormalizedPosProduct } from './CatalogPanel';
+import { useLongPress } from './useLongPress';
 
 export interface StationPlaceholderIconProps {
   station: Station;
@@ -23,6 +24,8 @@ export function StationPlaceholderIcon({ station, isCombo = false, size = 28 }: 
   );
 }
 
+const noop = () => {};
+
 export interface ProductCardProps {
   product: NormalizedPosProduct;
   displayPriceRp: number;
@@ -31,6 +34,8 @@ export interface ProductCardProps {
   index: number;
   temperatureTag: string | null;
   onSelect: () => void;
+  /** Press and hold. Without it the card is a plain tap target. */
+  onLongPress?: () => void;
 }
 
 function InCartBadge({ qty, className }: { qty: number; className: string }) {
@@ -104,7 +109,8 @@ function PriceRow({
 
 /**
  * A menu card. The card is the only button: the + is a visual cue, not a control, so a nested
- * button never appears. Tapping adds the menu with its defaults (decided by the caller).
+ * button never appears. Tapping adds the menu with its defaults (decided by the caller); pressing
+ * and holding hands over to `onLongPress` (the caller opens the options).
  */
 export function ProductCard({
   product,
@@ -114,17 +120,24 @@ export function ProductCard({
   index,
   temperatureTag,
   onSelect,
+  onLongPress,
 }: ProductCardProps) {
   const isInCart = inCartQty > 0;
   const isCombo = product.productType === 'COMBO';
   const tag = temperatureTag?.trim() || null;
+  // Without a handler a hold would still swallow the click, so the card stays a plain tap target.
+  const longPress = useLongPress({
+    onLongPress: onLongPress ?? noop,
+    enabled: product.isAvailable && onLongPress !== undefined,
+  });
 
   return (
     <button
       type="button"
       disabled={!product.isAvailable}
       onClick={onSelect}
-      className={`pressable relative flex h-full w-full flex-col rounded-[var(--radius-lg)] p-3 text-left shadow-[var(--shadow-card)] ${
+      {...longPress}
+      className={`pressable relative flex h-full w-full select-none flex-col rounded-[var(--radius-lg)] p-3 text-left shadow-[var(--shadow-card)] [-webkit-touch-callout:none] ${
         isInCart
           ? 'bg-[var(--color-surface-active)] ring-2 ring-[var(--color-accent)]'
           : 'bg-[var(--color-surface)] hover:bg-[var(--color-surface-receipt)]'

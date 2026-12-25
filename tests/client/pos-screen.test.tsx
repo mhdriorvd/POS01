@@ -632,6 +632,44 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.getByRole('button').querySelectorAll('[class*="rounded-[var(--radius-pill)]"]')).toHaveLength(0);
     });
 
+    it('keeps the card a plain tap target when no hold handler is given', () => {
+      vi.useFakeTimers();
+      try {
+        const product = {
+          ...sampleCatalog.products[0],
+          description: '',
+          manualAvailableOverride: false,
+          unavailableVariantIds: [],
+          channelOverrides: {},
+          sortOrder: 1,
+        };
+        const onSelect = vi.fn();
+        render(
+          <ProductCard
+            product={product}
+            displayPriceRp={20000}
+            inCartQty={0}
+            compact={false}
+            index={0}
+            temperatureTag={null}
+            onSelect={onSelect}
+          />,
+        );
+        const card = screen.getByRole('button');
+
+        fireEvent.pointerDown(card, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+        act(() => void vi.advanceTimersByTime(600));
+        fireEvent.pointerUp(card, { button: 0, pointerId: 1 });
+        fireEvent.click(card);
+
+        expect(onSelect).toHaveBeenCalledTimes(1);
+        expect(card.className).toContain('select-none');
+        expect(card.className).toContain('[-webkit-touch-callout:none]');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('sizes grid columns from the panel width', () => {
       renderCatalog();
 

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 import { CheckoutModal } from '../../src/client/features/pos/CheckoutModal';
@@ -1158,6 +1158,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('requires a table before dine-in payment when the outlet has active tables', () => {
@@ -1303,6 +1304,93 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(cartRows()).toHaveLength(0);
     expect(screen.getByText(/The cart is empty/i)).toBeInTheDocument();
+  });
+
+  const EMPTY_CART_COPY =
+    'The cart is empty. Tap a menu item to add it, or press and hold to choose options.';
+
+  /** A completed 500ms hold on a card: down, wait, up, then the click the browser still sends. */
+  function longPress(el: HTMLElement) {
+    fireEvent.pointerDown(el, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+    act(() => void vi.advanceTimersByTime(500));
+    fireEvent.pointerUp(el, { button: 0, pointerId: 1 });
+    fireEvent.click(el);
+  }
+
+  it('opens the variant modal on press and hold without adding the item', () => {
+    vi.useFakeTimers();
+    renderCashier([sampleDrinkProduct]);
+
+    longPress(menuCard('Caffe Latte'));
+
+    const dialog = screen.getByRole('dialog');
+    expect(cartRows()).toHaveLength(0);
+    expect(screen.getByText(EMPTY_CART_COPY)).toBeInTheDocument();
+    const add = within(dialog).getByRole('button', { name: /Add to cart/i });
+    expect(add.className).toContain('bg-[var(--color-ink)]');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Soy Milk/i }));
+    fireEvent.click(add);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const rows = cartRows();
+    expect(rows).toHaveLength(1);
+    expect(within(rows[0]).getByText('Soy Milk')).toBeInTheDocument();
+  });
+
+  it('adds nothing when holding a menu without variants', () => {
+    vi.useFakeTimers();
+    renderCashier([sampleDrinkProduct, sampleSnackProduct]);
+
+    longPress(menuCard('Roti Bakar'));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(cartRows()).toHaveLength(0);
+    expect(screen.getByText(EMPTY_CART_COPY)).toBeInTheDocument();
+
+    // The swallowed click does not eat the next ordinary tap.
+    fireEvent.click(menuCard('Roti Bakar'));
+    expect(cartRows()).toHaveLength(1);
+  });
+
+  it('opens the modal when a combo is held', () => {
+    vi.useFakeTimers();
+    renderCashier([sampleDrinkProduct, sampleSnackProduct, sampleComboProduct]);
+
+    longPress(menuCard('Paket Pagi'));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(cartRows()).toHaveLength(0);
+  });
+
+  it('neither opens the modal nor adds when a touch scroll takes over the press', () => {
+    vi.useFakeTimers();
+    renderCashier([sampleDrinkProduct]);
+    const card = menuCard('Caffe Latte');
+
+    fireEvent.pointerDown(card, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+    act(() => void vi.advanceTimersByTime(200));
+    // The browser claims the gesture for scrolling and sends pointercancel; no click follows.
+    fireEvent.pointerCancel(card, { pointerId: 1 });
+    act(() => void vi.advanceTimersByTime(1000));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(cartRows()).toHaveLength(0);
+
+    // The next ordinary tap still adds.
+    fireEvent.click(card);
+    expect(cartRows()).toHaveLength(1);
+  });
+
+  it('does not open the modal for a sold-out menu', () => {
+    vi.useFakeTimers();
+    renderCashier([{ ...sampleDrinkProduct, isAvailable: false }]);
+
+    // The "Sold out" overlay comes first in the card's name, so menuCard() does not match it.
+    longPress(screen.getByRole('button', { name: /Caffe Latte/ }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(cartRows()).toHaveLength(0);
   });
 
   it('adds a combo without variant-selectable components on one tap and merges the next tap', () => {

@@ -635,21 +635,38 @@ export function PosWorkspace({
     [activeChannelConfig?.defaultMarkupPct, deliveryChannel, orderType],
   );
 
+  const openVariantModal = useCallback(
+    (product: NormalizedPosProduct) => {
+      if (onOpenVariantCombo) {
+        onOpenVariantCombo(product);
+      } else {
+        setVariantComboState({ product });
+      }
+    },
+    [onOpenVariantCombo],
+  );
+
   const handleSelectProduct = useCallback(
     (product: NormalizedPosProduct) => {
       if (!product.isAvailable) return;
       const action = resolveCardTapAction(product, productsById);
       if (action.kind === 'modal') {
-        if (onOpenVariantCombo) {
-          onOpenVariantCombo(product);
-        } else {
-          setVariantComboState({ product });
-        }
+        openVariantModal(product);
         return;
       }
       addProductDirect(product, action.selectedVariants, action.comboSelections);
     },
-    [addProductDirect, onOpenVariantCombo, productsById],
+    [addProductDirect, openVariantModal, productsById],
+  );
+
+  // Press and hold always offers the options, even when a plain tap would add the defaults. A menu
+  // without variants has nothing to choose, so holding it does nothing.
+  const handleLongPressProduct = useCallback(
+    (product: NormalizedPosProduct) => {
+      if (!product.isAvailable || !hasVariantChoices(product)) return;
+      openVariantModal(product);
+    },
+    [openVariantModal],
   );
 
   const handleSaveVariantCombo = useCallback(
@@ -1383,6 +1400,7 @@ export function PosWorkspace({
             }
           }}
           onSelectProduct={handleSelectProduct}
+          onLongPressProduct={handleLongPressProduct}
         />
       </div>
 

@@ -61,6 +61,7 @@ export interface CatalogPanelProps {
   onOpenAdmin: () => void;
   onOpenCustomItem: () => void;
   onSelectProduct: (product: NormalizedPosProduct) => void;
+  onLongPressProduct: (product: NormalizedPosProduct) => void;
 }
 
 export function CatalogPanel({
@@ -84,6 +85,7 @@ export function CatalogPanel({
   onOpenAdmin,
   onOpenCustomItem,
   onSelectProduct,
+  onLongPressProduct,
 }: CatalogPanelProps) {
   const trimmedQuery = searchQuery.trim();
   const hasSearchOrFilter = trimmedQuery.length > 0 || selectedCategoryId !== null;
@@ -307,6 +309,7 @@ export function CatalogPanel({
                 index={index}
                 temperatureTag={resolveTemperatureTag(product)}
                 onSelect={() => onSelectProduct(product)}
+                onLongPress={() => onLongPressProduct(product)}
               />
             ))}
           </div>

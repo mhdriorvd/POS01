@@ -437,7 +437,7 @@ export function CartPanel({
             <div className="flex h-full min-h-[180px] flex-col items-center justify-center gap-2 py-8 text-center">
               <Tray size={32} weight="regular" aria-hidden="true" className="text-[var(--color-text-secondary)]" />
               <p className="max-w-[260px] text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
-                The cart is empty. Tap a menu item on the left to start an order.
+                The cart is empty. Tap a menu item to add it, or press and hold to choose options.
               </p>
             </div>
           ) : (

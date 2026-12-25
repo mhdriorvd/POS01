@@ -77,7 +77,10 @@ import {
 import { CatalogPanel, type NormalizedPosProduct } from './CatalogPanel';
 import {
   CheckoutModal,
+  OFFLINE_BLOCKED_METHODS,
   PAYMENT_METHOD_LABELS,
+  listPaymentMethods,
+  resolveDefaultPaymentMethod,
   type CheckoutPaymentSubmission,
 } from './CheckoutModal';
 import { CustomItemModal, type CustomItemSubmission } from './CustomItemModal';
@@ -244,6 +247,7 @@ export interface PosWorkspaceProps {
     customerName: string;
     orderNotes: string;
     appliedCoupon: AppliedPosCoupon | null;
+    paymentMethod: PaymentMethod;
     totals: ReturnType<typeof calculateOrderTotals>;
   }) => void;
   onOpenShift?: () => void;
@@ -425,6 +429,25 @@ export function PosWorkspace({
   const [orderType, setOrderType] = useState<OrderType>('DINE_IN');
   const [deliveryChannel, setDeliveryChannel] = useState<DeliveryChannelCode | null>(null);
   const [externalOrderRef, setExternalOrderRef] = useState('');
+
+  // The method chosen on the cart's payment tiles; the checkout modal opens on it.
+  const paymentMethods = useMemo(
+    () => listPaymentMethods(orderType, deliveryChannel),
+    [orderType, deliveryChannel],
+  );
+  const defaultPaymentMethod = resolveDefaultPaymentMethod(orderType, deliveryChannel);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(defaultPaymentMethod);
+  // A different order type or delivery channel is a different order: back to its default.
+  useEffect(() => {
+    setPaymentMethod(resolveDefaultPaymentMethod(orderType, deliveryChannel));
+  }, [orderType, deliveryChannel]);
+  // QRIS and bank transfer need a connection: while offline, a blocked choice becomes Cash.
+  useEffect(() => {
+    if (!isOnline && OFFLINE_BLOCKED_METHODS.has(paymentMethod)) {
+      setPaymentMethod('CASH');
+    }
+  }, [isOnline, paymentMethod]);
+
   const [selectedTable, setSelectedTable] = useState<TableDto | null>(null);
   const hasActiveTables = useMemo(
     () => initialTables.some((table) => table.isActive),
@@ -553,7 +576,8 @@ export function PosWorkspace({
     setSelectedTable(null);
     setCustomerName('');
     setExternalOrderRef('');
-  }, []);
+    setPaymentMethod(defaultPaymentMethod);
+  }, [defaultPaymentMethod]);
 
   const activeChannelConfig = useMemo(() => {
     if (orderType !== 'DELIVERY' || !deliveryChannel) return null;
@@ -1447,6 +1471,11 @@ export function PosWorkspace({
           setCouponModalOpen(true);
         }}
         onRemoveCoupon={() => setAppliedCoupon(null)}
+        paymentMethods={paymentMethods}
+        selectedPaymentMethod={paymentMethod}
+        defaultPaymentMethod={defaultPaymentMethod}
+        isOnline={isOnline}
+        onSelectPaymentMethod={setPaymentMethod}
         onSaveDraft={() => void handleSaveDraftClick()}
         savingDraft={savingDraft}
         onOpenQrTable={() => setQrTableModalOpen(true)}
@@ -1470,6 +1499,7 @@ export function PosWorkspace({
               customerName,
               orderNotes,
               appliedCoupon: isCouponEligible ? appliedCoupon : null,
+              paymentMethod,
               totals,
             });
             return;
@@ -1746,6 +1776,7 @@ export function PosWorkspace({
         totalRp={totals.totalRp}
         orderType={orderType}
         deliveryChannel={deliveryChannel}
+        initialMethod={paymentMethod}
         isOnline={isOnline}
         submitting={checkoutSubmitting}
         error={checkoutError}
@@ -1906,6 +1937,7 @@ export function PosWorkspace({
           setAppliedCoupon(null);
           setOrderNotes('');
           setActiveDraftId(undefined);
+          setPaymentMethod(defaultPaymentMethod);
           setClearConfirmOpen(false);
         }}
         onCloseClearConfirm={() => setClearConfirmOpen(false)}

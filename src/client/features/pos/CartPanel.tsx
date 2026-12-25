@@ -14,11 +14,17 @@ import {
   X,
 } from '@phosphor-icons/react';
 import type { OrderPricingResult, OrderTaxRuleInput } from '../../../shared/pricing';
-import type { DeliveryChannelCode, OrderType, Station } from '../../../shared/types';
+import type {
+  DeliveryChannelCode,
+  OrderType,
+  PaymentMethod,
+  Station,
+} from '../../../shared/types';
 import { formatPct, type TableDto } from '../../lib/api';
 import { countLabel, formatRupiah } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 import { CartItemRow } from './CartItemRow';
+import { PaymentMethodTiles } from './PaymentMethodTiles';
 
 export interface SelectedCartVariant {
   groupId: string;
@@ -94,6 +100,12 @@ export interface CartPanelProps {
   isCouponBelowMinimum?: boolean;
   onOpenCoupon: () => void;
   onRemoveCoupon: () => void;
+  /** Every method on offer for this order; the tiles show the default first. */
+  paymentMethods: PaymentMethod[];
+  selectedPaymentMethod: PaymentMethod;
+  defaultPaymentMethod: PaymentMethod;
+  isOnline: boolean;
+  onSelectPaymentMethod: (method: PaymentMethod) => void;
   onSaveDraft: () => void;
   savingDraft?: boolean;
   onOpenQrTable: () => void;
@@ -164,6 +176,11 @@ export function CartPanel({
   isCouponBelowMinimum = false,
   onOpenCoupon,
   onRemoveCoupon,
+  paymentMethods,
+  selectedPaymentMethod,
+  defaultPaymentMethod,
+  isOnline,
+  onSelectPaymentMethod,
   onSaveDraft,
   savingDraft = false,
   onOpenQrTable,
@@ -472,8 +489,8 @@ export function CartPanel({
         ) : null}
       </div>
 
-      {/* 5. Bottom area, never scrolls: coupon field, receipt-style summary (AUD-12) and Pay, with a
-          safe-area bottom >= 20px above safe-area-inset-bottom (AUD-01, AUD-02, AUD-08) */}
+      {/* 5. Bottom area, never scrolls: coupon field, payment method tiles, receipt-style summary
+          (AUD-12) and Pay, with a safe-area bottom >= 20px above safe-area-inset-bottom (AUD-01, AUD-02, AUD-08) */}
       <div className="space-y-2 border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 pb-[calc(20px+env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-sticky)]">
         <div className="flex items-center gap-2">
           <button
@@ -522,6 +539,14 @@ export function CartPanel({
             </span>
           </div>
         ) : null}
+
+        <PaymentMethodTiles
+          methods={paymentMethods}
+          selected={selectedPaymentMethod}
+          defaultMethod={defaultPaymentMethod}
+          isOnline={isOnline}
+          onSelect={onSelectPaymentMethod}
+        />
 
         <dl className="space-y-1 text-[0.8125rem]">
           <div className="flex items-center justify-between gap-2">

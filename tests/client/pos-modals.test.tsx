@@ -484,6 +484,76 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     ]);
   });
 
+  it('opens CheckoutModal on the initial method', () => {
+    const { unmount } = render(
+      <CheckoutModal
+        open
+        totalRp={50000}
+        orderType="TAKEAWAY"
+        initialMethod="CARD"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Debit\/credit card/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /^Cash$/i })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByLabelText(/EDC reference number/i)).toBeInTheDocument();
+
+    // The offline fallback to Cash still applies to a blocked method.
+    unmount();
+    render(
+      <CheckoutModal
+        open
+        totalRp={50000}
+        orderType="TAKEAWAY"
+        initialMethod="QRIS_POS"
+        isOnline={false}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /^Cash$/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Static QRIS/i })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('keeps what was typed when the cart tiles fall back to Cash while the modal is open', () => {
+    const { rerender } = render(
+      <CheckoutModal
+        open
+        totalRp={50000}
+        orderType="TAKEAWAY"
+        initialMethod="CARD"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/EDC reference number/i), { target: { value: 'EDC-7' } });
+    rerender(
+      <CheckoutModal
+        open
+        totalRp={50000}
+        orderType="TAKEAWAY"
+        initialMethod="CASH"
+        isOnline={false}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText(/EDC reference number/i)).toHaveValue('EDC-7');
+    expect(screen.getByRole('button', { name: /Debit\/credit card/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
   it('handles Rp0 coupon-discounted orders by submitting an empty payments array', () => {
     const onConfirm = vi.fn();
     render(
@@ -1413,6 +1483,263 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(
       within(cartRows()[0]).getByRole('button', { name: 'Change Paket Pagi quantity' }),
     ).toHaveTextContent('2');
+  });
+
+  describe('payment method tiles', () => {
+    const tilesCatalog = {
+      categories: [{ id: 'c2', name: 'Makanan', sortOrder: 1 }],
+      products: [sampleSnackProduct],
+      deliveryChannels: [
+        { code: 'GOFOOD' as const, name: 'GoFood', defaultMarkupPct: 25, commissionPct: 20 },
+      ],
+      taxRules: {
+        DINE_IN: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+        TAKEAWAY: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+        DELIVERY: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+      },
+    };
+
+    function tilesCashier(
+      isOnline: boolean,
+      onOpenCheckout?: (context: { paymentMethod: string }) => void,
+    ) {
+      return (
+        <MemoryRouter>
+          <PosWorkspace
+            initialCatalog={tilesCatalog}
+            activeShift={sampleActiveShift}
+            shiftSummary={sampleShiftSummary}
+            isOnlineOverride={isOnline}
+            onOpenCheckout={onOpenCheckout}
+            outletName="Kopi Nusantara"
+          />
+        </MemoryRouter>
+      );
+    }
+
+    /** Takeaway needs no table, so one tap on a menu card makes the cart payable. */
+    function startTakeaway(isOnline = true, onOpenCheckout?: (context: { paymentMethod: string }) => void) {
+      const view = render(tilesCashier(isOnline, onOpenCheckout));
+      fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
+      fireEvent.click(menuCard('Roti Bakar'));
+      return view;
+    }
+
+    const tileGroup = () =>
+      within(screen.getByLabelText('Order cart')).getByRole('group', { name: 'Payment method' });
+    const tiles = () => within(tileGroup()).getAllByRole('button');
+    const tileLabels = () => tiles().map((tile) => tile.textContent);
+    const tile = (name: string | RegExp) => within(tileGroup()).getByRole('button', { name });
+    const pressed = (el: HTMLElement) => el.getAttribute('aria-pressed') === 'true';
+
+    it('shows four payment tiles with Cash selected and passes the choice to Pay', () => {
+      startTakeaway();
+
+      expect(tileLabels()).toEqual(['Cash', 'QRIS', 'Card', 'Transfer']);
+      expect(tiles().map(pressed)).toEqual([true, false, false, false]);
+      expect(tile('Cash').className).toContain('border-[var(--color-accent)]');
+      expect(tile('Cash').className).toContain('bg-[var(--color-surface-active)]');
+      expect(tile('QRIS').className).toContain('border-transparent');
+      expect(tile('QRIS').className).toContain('bg-[var(--color-surface-subtle)]');
+      expectNoBorderedControls(screen.getByLabelText('Order cart'));
+
+      fireEvent.click(tile('QRIS'));
+      expect(tiles().map(pressed)).toEqual([false, true, false, false]);
+
+      fireEvent.click(screen.getByRole('button', { name: /Pay • Rp18\.000/i }));
+      const checkout = within(screen.getByRole('dialog', { name: 'Order payment' }));
+      expect(checkout.getByRole('button', { name: /Static QRIS/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(checkout.getByRole('button', { name: /^Cash$/i })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+    });
+
+    it('lists the tiles between the coupon field and the breakdown, above Pay', () => {
+      startTakeaway();
+      const cart = screen.getByLabelText('Order cart');
+      const coupon = within(cart).getByRole('button', { name: 'Coupon code' });
+      const subtotal = within(cart).getByText('Subtotal');
+      const pay = within(cart).getByRole('button', { name: /Pay •/i });
+      const follows = (a: Node, b: Node) =>
+        Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(follows(coupon, tileGroup())).toBe(true);
+      expect(follows(tileGroup(), subtotal)).toBe(true);
+      expect(follows(subtotal, pay)).toBe(true);
+    });
+
+    it('opens the checkout on the chosen method for Card, and hands it to a route override', () => {
+      const onOpenCheckout = vi.fn();
+      startTakeaway(true, onOpenCheckout);
+      fireEvent.click(tile('Card'));
+      fireEvent.click(screen.getByRole('button', { name: /Pay •/i }));
+      expect(onOpenCheckout).toHaveBeenCalledWith(
+        expect.objectContaining({ paymentMethod: 'CARD', orderType: 'TAKEAWAY' }),
+      );
+    });
+
+    it('puts the channel settlement first for GoFood and hides the rest behind More', () => {
+      render(tilesCashier(true));
+      fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
+
+      expect(tileLabels()).toEqual(['GoFood', 'Cash', 'QRIS', 'More']);
+      expect(tiles().map(pressed)).toEqual([true, false, false, false]);
+
+      const more = tile('More');
+      expect(more).toHaveAttribute('aria-haspopup', 'menu');
+      expect(more).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('menu', { name: 'More payment methods' })).not.toBeInTheDocument();
+
+      fireEvent.click(more);
+      expect(more).toHaveAttribute('aria-expanded', 'true');
+      const menu = within(screen.getByRole('menu', { name: 'More payment methods' }));
+      const items = menu.getAllByRole('menuitemradio');
+      expect(items.map((item) => item.textContent)).toEqual(['Card', 'Transfer', 'GrabFood', 'ShopeeFood']);
+      expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual([
+        'false',
+        'false',
+        'false',
+        'false',
+      ]);
+
+      fireEvent.click(menu.getByRole('menuitemradio', { name: 'Card' }));
+      expect(screen.queryByRole('menu', { name: 'More payment methods' })).not.toBeInTheDocument();
+      expect(tileLabels()).toEqual(['GoFood', 'Cash', 'QRIS', 'Card']);
+      expect(tiles().map(pressed)).toEqual([false, false, false, true]);
+      const moreAsCard = tile('Card');
+      expect(moreAsCard).toHaveAttribute('aria-haspopup', 'menu');
+      expect(moreAsCard.className).toContain('border-[var(--color-accent)]');
+      expect(moreAsCard.className).toContain('bg-[var(--color-surface-active)]');
+
+      // Reopening marks the hidden choice as checked.
+      fireEvent.click(moreAsCard);
+      expect(
+        within(screen.getByRole('menu', { name: 'More payment methods' })).getByRole(
+          'menuitemradio',
+          { name: 'Card' },
+        ),
+      ).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('opens the checkout on the settlement method for a GoFood order', () => {
+      render(tilesCashier(true));
+      fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
+      fireEvent.click(menuCard('Roti Bakar'));
+      fireEvent.click(screen.getByRole('button', { name: /Pay •/i }));
+      expect(
+        within(screen.getByRole('dialog', { name: 'Order payment' })).getByRole('button', {
+          name: /GoFood settlement/i,
+        }),
+      ).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('closes the More menu on Escape and on an outside click', () => {
+      render(tilesCashier(true));
+      fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
+
+      fireEvent.click(tile('More'));
+      expect(screen.getByRole('menu', { name: 'More payment methods' })).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('menu', { name: 'More payment methods' })).not.toBeInTheDocument();
+      expect(tile('More')).toHaveFocus();
+
+      fireEvent.click(tile('More'));
+      fireEvent.mouseDown(screen.getByRole('button', { name: 'Order options' }));
+      expect(screen.queryByRole('menu', { name: 'More payment methods' })).not.toBeInTheDocument();
+    });
+
+    it('blocks QRIS and Transfer offline and falls back to Cash', () => {
+      const { rerender } = startTakeaway(true);
+      fireEvent.click(tile('QRIS'));
+      expect(pressed(tile('QRIS'))).toBe(true);
+      expect(within(tileGroup()).queryByText('Online only')).not.toBeInTheDocument();
+
+      rerender(tilesCashier(false));
+
+      const qris = tile(/^QRIS/);
+      expect(qris).toBeDisabled();
+      expect(qris).toHaveTextContent('Online only');
+      expect(tile(/^Transfer/)).toBeDisabled();
+      expect(within(tileGroup()).getAllByText('Online only')).toHaveLength(2);
+      expect(tile('Cash')).toBeEnabled();
+      expect(tile('Card')).toBeEnabled();
+      expect(pressed(tile('Cash'))).toBe(true);
+      expect(pressed(qris)).toBe(false);
+
+      // Back online the cashier gets QRIS back, but the fallback was a real change, so Cash stays.
+      rerender(tilesCashier(true));
+      expect(tile('QRIS')).toBeEnabled();
+      expect(pressed(tile('Cash'))).toBe(true);
+    });
+
+    it('disables the offline-blocked methods inside the More menu too', () => {
+      render(tilesCashier(false));
+      fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
+      fireEvent.click(tile('More'));
+      const menu = within(screen.getByRole('menu', { name: 'More payment methods' }));
+      expect(menu.getByRole('menuitemradio', { name: /^Transfer/ })).toBeDisabled();
+      expect(menu.getByRole('menuitemradio', { name: /^Transfer/ })).toHaveTextContent('Online only');
+      expect(menu.getByRole('menuitemradio', { name: 'Card' })).toBeEnabled();
+    });
+
+    it('goes back to the default when the order type or the delivery channel changes', () => {
+      render(tilesCashier(true));
+      fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
+      fireEvent.click(tile('Card'));
+      expect(pressed(tile('Card'))).toBe(true);
+
+      // Same default (Cash), but the order type changed, so the choice is dropped.
+      fireEvent.click(screen.getByRole('tab', { name: 'Dine in' }));
+      expect(pressed(tile('Cash'))).toBe(true);
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
+      expect(tileLabels()[0]).toBe('GoFood');
+      expect(pressed(tile('GoFood'))).toBe(true);
+      fireEvent.click(tile('Cash'));
+      expect(pressed(tile('Cash'))).toBe(true);
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
+      expect(tileLabels()).toEqual(['Cash', 'QRIS', 'Card', 'Transfer']);
+      expect(pressed(tile('Cash'))).toBe(true);
+    });
+
+    it('resets the tile to the default after payment', async () => {
+      startTakeaway(false);
+      fireEvent.click(tile('Card'));
+      fireEvent.click(screen.getByRole('button', { name: /Pay • Rp18\.000/i }));
+
+      const dialog = within(screen.getByRole('dialog', { name: 'Order payment' }));
+      expect(dialog.getByRole('button', { name: /Debit\/credit card/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      fireEvent.click(dialog.getByRole('button', { name: /Complete payment/i }));
+      expect(await screen.findByText('#OFF-001')).toBeInTheDocument();
+
+      const pending = await getPendingOfflineOrders();
+      expect(pending[0].payments).toEqual([{ method: 'CARD', amountRp: 18000 }]);
+      expect(pressed(tile('Cash'))).toBe(true);
+      expect(pressed(tile('Card'))).toBe(false);
+    });
+
+    it('resets the tile to the default when the cart is cleared', () => {
+      startTakeaway();
+      fireEvent.click(tile('Transfer'));
+      expect(pressed(tile('Transfer'))).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Order options' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Clear cart' }));
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: /Clear now/ }),
+      );
+
+      expect(cartRows()).toHaveLength(0);
+      expect(pressed(tile('Cash'))).toBe(true);
+      expect(pressed(tile('Transfer'))).toBe(false);
+    });
   });
 
   it('uses the ink primary button for the confirm action in the cashier variant modal', () => {

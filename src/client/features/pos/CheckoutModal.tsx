@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bank,
   CheckCircle,
@@ -32,6 +32,8 @@ export interface CheckoutModalProps {
   totalRp: number;
   orderType: OrderType;
   deliveryChannel?: DeliveryChannelCode | null;
+  /** The method the cashier already chose on the cart's payment tiles; the modal opens on it. */
+  initialMethod?: PaymentMethod | null;
   isOnline: boolean;
   submitting?: boolean;
   error?: string;
@@ -50,7 +52,11 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   SHOPEEFOOD_SETTLEMENT: 'ShopeeFood settlement',
 };
 
-const OFFLINE_BLOCKED_METHODS = new Set<PaymentMethod>(['QRIS_POS', 'QRIS_TABLE', 'TRANSFER']);
+export const OFFLINE_BLOCKED_METHODS: ReadonlySet<PaymentMethod> = new Set<PaymentMethod>([
+  'QRIS_POS',
+  'QRIS_TABLE',
+  'TRANSFER',
+]);
 
 const PRIMARY_METHODS: PaymentMethod[] = ['CASH', 'QRIS_POS', 'CARD', 'TRANSFER'];
 const OJOL_SETTLEMENT_METHODS: PaymentMethod[] = [
@@ -68,6 +74,26 @@ export function resolveDefaultSettlementMethod(
   if (deliveryChannel === 'GRABFOOD') return 'GRABFOOD_SETTLEMENT';
   if (deliveryChannel === 'SHOPEEFOOD') return 'SHOPEEFOOD_SETTLEMENT';
   return null;
+}
+
+/** The payment methods offered for an order: the four primary ones, plus the delivery apps' settlements on Delivery. */
+export function listPaymentMethods(
+  orderType: OrderType,
+  deliveryChannel?: DeliveryChannelCode | null,
+): PaymentMethod[] {
+  const methods: PaymentMethod[] = [...PRIMARY_METHODS];
+  if (orderType === 'DELIVERY' || resolveDefaultSettlementMethod(orderType, deliveryChannel)) {
+    methods.push(...OJOL_SETTLEMENT_METHODS);
+  }
+  return methods;
+}
+
+/** The method preselected for an order: the channel's settlement on a delivery-app order, else Cash. */
+export function resolveDefaultPaymentMethod(
+  orderType: OrderType,
+  deliveryChannel?: DeliveryChannelCode | null,
+): PaymentMethod {
+  return resolveDefaultSettlementMethod(orderType, deliveryChannel) ?? 'CASH';
 }
 
 export function computeQuickCashTenders(totalRp: number): number[] {
@@ -105,14 +131,14 @@ function methodSupportsReference(method: PaymentMethod): boolean {
   return method === 'CARD' || method === 'TRANSFER';
 }
 
-function renderMethodIcon(method: PaymentMethod) {
-  if (method === 'CASH') return <Money size={18} weight="regular" aria-hidden="true" />;
+export function renderMethodIcon(method: PaymentMethod, size = 18) {
+  if (method === 'CASH') return <Money size={size} weight="regular" aria-hidden="true" />;
   if (method === 'QRIS_POS' || method === 'QRIS_TABLE') {
-    return <QrCode size={18} weight="regular" aria-hidden="true" />;
+    return <QrCode size={size} weight="regular" aria-hidden="true" />;
   }
-  if (method === 'CARD') return <CreditCard size={18} weight="regular" aria-hidden="true" />;
-  if (method === 'TRANSFER') return <Bank size={18} weight="regular" aria-hidden="true" />;
-  return <DeviceMobile size={18} weight="regular" aria-hidden="true" />;
+  if (method === 'CARD') return <CreditCard size={size} weight="regular" aria-hidden="true" />;
+  if (method === 'TRANSFER') return <Bank size={size} weight="regular" aria-hidden="true" />;
+  return <DeviceMobile size={size} weight="regular" aria-hidden="true" />;
 }
 
 interface SplitLegState {
@@ -127,12 +153,17 @@ export function CheckoutModal({
   totalRp,
   orderType,
   deliveryChannel = null,
+  initialMethod = null,
   isOnline,
   submitting = false,
   error = '',
   onClose,
   onConfirm,
 }: CheckoutModalProps) {
+  // Read when the modal opens, not tracked: a late change from the cart tiles (say the connection
+  // dropping) must not wipe what the cashier has typed since.
+  const initialMethodRef = useRef(initialMethod);
+  initialMethodRef.current = initialMethod;
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>('CASH');
   const [cashTenderStr, setCashTenderStr] = useState('');
   const [referenceNo, setReferenceNo] = useState('');
@@ -153,15 +184,14 @@ export function CheckoutModal({
 
   useEffect(() => {
     if (!open) return;
-    const defaultSettlement = resolveDefaultSettlementMethod(orderType, deliveryChannel);
-    const initialMethod: PaymentMethod = defaultSettlement ?? 'CASH';
-    setSelectedMethod(initialMethod);
+    const defaultMethod = resolveDefaultPaymentMethod(orderType, deliveryChannel);
+    setSelectedMethod(initialMethodRef.current ?? defaultMethod);
     setCashTenderStr(totalRp > 0 ? String(totalRp) : '0');
     setReferenceNo('');
     setSplitMode(false);
     const half = Math.floor(totalRp / 2);
     setLeg1({
-      method: initialMethod,
+      method: defaultMethod,
       amountStr: String(half),
       tenderStr: '',
       referenceNo: '',
@@ -183,14 +213,10 @@ export function CheckoutModal({
   }, [open, isOnline, selectedMethod]);
 
   const quickCashTenders = useMemo(() => computeQuickCashTenders(totalRp), [totalRp]);
-  const availableMethods = useMemo(() => {
-    const methods: PaymentMethod[] = [...PRIMARY_METHODS];
-    const defaultSettlement = resolveDefaultSettlementMethod(orderType, deliveryChannel);
-    if (orderType === 'DELIVERY' || defaultSettlement) {
-      methods.push(...OJOL_SETTLEMENT_METHODS);
-    }
-    return methods;
-  }, [orderType, deliveryChannel]);
+  const availableMethods = useMemo(
+    () => listPaymentMethods(orderType, deliveryChannel),
+    [orderType, deliveryChannel],
+  );
 
   const singleCashTenderRp = parseNonNegativeInt(cashTenderStr);
   const singleCashDiffRp = singleCashTenderRp - totalRp;

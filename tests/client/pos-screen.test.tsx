@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PosGuard } from '../../src/client/App';
 import { PosPage, PosWorkspace } from '../../src/client/features/pos/PosPage';
+import { ProductCard } from '../../src/client/features/pos/ProductCard';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 import {
   ApiError,
@@ -605,6 +606,25 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(compact.querySelectorAll('button')).toHaveLength(0);
       expect(plusOf(compact)).toBeDefined();
       expect(within(compact).getByText('Iced')).toBeInTheDocument();
+    });
+
+    it('renders a raw temperature name trimmed and ignores a blank tag', () => {
+      const product = {
+        ...sampleCatalog.products[0],
+        description: '',
+        manualAvailableOverride: false,
+        unavailableVariantIds: [],
+        channelOverrides: {},
+        sortOrder: 1,
+      };
+      const props = { product, displayPriceRp: 20000, inCartQty: 0, compact: false, index: 0, onSelect: vi.fn() };
+
+      const { rerender } = render(<ProductCard {...props} temperatureTag="  Hangat " />);
+      expect(screen.getByText('Hangat').textContent).toBe('Hangat');
+
+      rerender(<ProductCard {...props} temperatureTag="   " />);
+      expect(screen.queryByText('Hangat')).not.toBeInTheDocument();
+      expect(screen.getByRole('button').querySelectorAll('[class*="rounded-[var(--radius-pill)]"]')).toHaveLength(0);
     });
 
     it('sizes grid columns from the panel width', () => {

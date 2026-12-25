@@ -85,46 +85,44 @@ Seluruh 12 temuan audit dari referensi kompetitor berikut menjadi syarat wajib a
 
 ## 3. Arsitektur Layar Utama Kasir (`/pos`)
 
-### 3.1 Sketsa Tata Letak Tablet Landscape (`64%` Katalog | `36%` Pesanan & Bayar)
+### 3.1 Sketsa Tata Letak Rail (Rail `76px` | Katalog | Keranjang dan Bayar)
 
-> Catatan (R-23, R-38): Nama outlet, kasir, menu, dan angka di bawah adalah **`[CONTOH WIREFRAME / DATA PLACEHOLDER]`** untuk menunjukkan proporsi layar, bukan data produksi. Logo kafe menggunakan teks nama outlet atau penanda `[LOGO KAFE]` hingga pemilik menyediakan berkas logo resmi.
-> Sketsa ini digambar ulang di akhir Bagian 2 redesign (rail ikon, bar atas berisi pencarian, tile metode bayar); proporsi `64% / 36%` dan aturan di §3.2 tetap berlaku.
+> Catatan (R-23, R-38): Nama outlet, kasir, menu, dan angka di bawah adalah **`[CONTOH WIREFRAME / DATA PLACEHOLDER]`** untuk menunjukkan proporsi layar, bukan data produksi. Bar atas memakai teks nama outlet sampai pemilik menyediakan berkas logo resmi.
+> Sketsa ini menggantikan sketsa `64% / 36%` yang lama (Bagian 2a redesign). Lebar di `1280×800`: rail `76px`, katalog sekitar `801px`, keranjang sekitar `403px`.
 
 ```text
-+----------------------------------------------------------------+------------------------------------+
-| [Menu] [LOGO KAFE]  Kasir: [Nama]  [o Online]  [QR Masuk (2)]  | [Makan di Tempat] [Bungkus][Antar] |
-+----------------------------------------------------------------+------------------------------------+
-| [Cari menu / scan barcode...        ] [+ Item custom] [Grid]   | [Pilih meja: 04] [Pelanggan (ops.)]|
-+----------------------------------------------------------------+------------------------------------+
-| [Semua] [Paket Hemat] [Kopi] [Non-Kopi] [Makanan] [Cemilan...  | Pesanan #001         6 item   [...] |
-+----------------------------------------------------------------+------------------------------------+
-| +------------+ +------------+ +------------+ +------------+    | [Nama Menu 1]             Rp15.000 |
-| | [Foto 4:3] | | [Foto 4:3] | | [Foto] (1) | | [Foto 4:3] |    | Varian: Reguler, Less Ice          |
-| |            | |            | |            | |            |    | [ - ]  1  [ + ]  [Ubah]    [Hapus] |
-| | [Menu A]   | | [Menu B]   | | [Menu C]   | | [Menu D]   |    +------------------------------------+
-| | Rp25.000   | | Rp32.000   | | Rp20.000   | | Rp28.000   |    | [Nama Menu 2]             Rp33.000 |
-| +------------+ +------------+ +------------+ +------------+    | Varian: Oat Milk (+Rp5.000)        |
-| +------------+ +------------+ +------------+ +------------+    | [ - ]  1  [ + ]  [Ubah]    [Hapus] |
-| | [Foto 4:3] | | [Foto 4:3] | | [Foto 4:3] | | [Foto] (1) |    +------------------------------------+
-| | [HABIS]    | |            | |            | |            |    | [Nama Menu 3]             Rp23.000 |
-| | [Menu E]   | | [Menu F]   | | [Menu G]   | | [Menu H]   |    | Catatan: Pisah saus                |
-| | Rp23.000   | | Rp30.000   | | Rp18.000   | | Rp33.000   |    | [ - ]  1  [ + ]  [Ubah]    [Hapus] |
-| +------------+ +------------+ +------------+ +------------+    +------------------------------------+
-|                                                                | v 3 item lainnya (scroll cue)      |
-|                                                                +------------------------------------+
-|                                                                | Subtotal                 Rp118.000 |
-|                                                                | Layanan (5%)               Rp5.900 |
-|                                                                | Pajak PB1 (10%)           Rp12.390 |
-|                                                                | - - - - - - - - - - - - - - - - -  |
-|                                                                | Total                    Rp136.290 |
-|                                                                +------------------------------------+
-|                                                                | [Kupon]    [Simpan]    [QR Meja]   |
-|                                                                | +--------------------------------+ |
-|                                                                | |      Bayar  •  Rp136.290       | |
-|                                                                | +--------------------------------+ |
-+----------------------------------------------------------------+------------------------------------+
++---------+-----------------------------------------------------------------------------+---------------------------------+
+|[Cashier]| Rindang Kopi  [Search menu...    ] [Incoming QR (2)] [o Online] (SA)        | New order  4 items  [Save][...] |
+| Drafts  | Sari · Shift open                                                           | [Dine in][Takeaway][Delivery]   |
+| History |                                                                             | [Name / queue no.] [Table 04]   |
+| Shift   | (All) (Kopi) (Non-Kopi) (Makanan) (Camilan) ...                             |---------------------------------|
+| Offline | Kopi · 8 items                              [+ Custom item] [grid]          | [img] Es Kopi Susu     Rp50.000 |
+| KDS     | +----------------+ +----------------+ +----------------+ +----------------+ |       Less ice       [/][- 2 +] |
+| Admin   | |  [foto 4:3]    | |  [foto 4:3]    | |  [foto]  (1)   | |  [foto 4:3]    | | [img] Nasi Goreng      Rp35.000 |
+|         | | Menu A         | | Menu B         | | Menu C         | | Menu D         | |       Pedas          [/][x 1 +] |
+|         | | Rp25.000 Iced +| | Rp32.000 Hot + | | Rp20.000 Iced +| | Rp28.000 +     | | [img] Americano        Rp18.000 |
+|         | +----------------+ +----------------+ +----------------+ +----------------+ |       Hot            [/][x 1 +] |
+|         | +----------------+ +----------------+ +----------------+ +----------------+ |---------------------------------|
+|         | |  [HABIS]       | |  [foto 4:3]    | |  [foto 4:3]    | |  [foto 4:3]    | | [Coupon code]                   |
+|         | | Menu E         | | Menu F         | | Menu G         | | Menu H         | | [Cash][QRIS][Card][More]        |
+|         | | Rp23.000       | | Rp30.000 Hot + | | Rp18.000 +     | | Rp33.000 Iced +| | Subtotal              Rp103.000 |
+|         | +----------------+ +----------------+ +----------------+ +----------------+ | PB1 tax (10%)          Rp10.300 |
+|         |                                                                             | - - - - - - - - - - - - - - - - |
+| Printer |                                                                             | Total                 Rp113.300 |
+| Sign out|                                                                             | [       Pay • Rp113.300       ] |
++---------+-----------------------------------------------------------------------------+---------------------------------+
   Safe-area bottom >= 20px + Android Lock Task Kiosk Mode (bilah navigasi sistem disembunyikan)
 ```
+
+Keterangan sketsa: `(SA)` adalah tombol inisial kasir yang membuka `Switch cashier`; `+` di kartu hanya penanda visual, bukan tombol; `(1)` adalah badge jumlah di keranjang; `[/]` adalah tombol ubah (ikon pensil); `[x 1 +]` adalah stepper, dan pada qty `1` tombol kurang berubah menjadi tombol hapus. Nilai `Iced` dan `Hot` di kartu adalah tag suhu bawaan.
+
+**Angka tata letak** (hanya butir `Mengikat` yang wajib; sisanya hasil ukur di `1280×800`):
+- **Lebar keranjang `31.5%` dari lebar layar, minimal `360px`, maksimal `440px`** (sekitar `403px` di `1280`). Angka `36%` yang lama tidak dipakai lagi karena rail `76px` mengambil lebar yang sama: dengan `36%` (tertahan `440px`) katalog hanya muat tiga kolom dan enam kartu di `1280×800`.
+- **Grid foto memakai kolom otomatis `minmax(176px, 1fr)` dengan gap `12px`; grid ringkas `minmax(136px, 1fr)`.** Hasilnya empat kolom di `1280` dan sekitar tujuh kolom di `1920` (keranjang `440px`). Spesifikasi membolehkan minimal `160px` sampai `180px`; `176px` dipilih karena tetap empat kolom di `1280` dan menampilkan tag `Iced` / `Hot` secara penuh di `1920`.
+- **Mengikat:** di `1280×800` minimal 8 kartu menu terlihat penuh tanpa gulir (dua baris empat kolom), dan semua target sentuh `≥ 48px`.
+- **Tinggi katalog:** bar atas `56px`, padding atas `12px`, deret chip kategori `52px`, jarak `12px`, baris judul bagian `48px`, jarak `12px`, sehingga kartu pertama mulai di sekitar `y=192`. Itu sedikit di bawah batas yang diterima (`y≈185`); yang mengikat adalah delapan kartu terlihat, dan itu terpenuhi.
+- **Tinggi keranjang:** kepala dan blok pelanggan di atas; kupon, tile metode bayar, rincian, dan Pay di bawah tidak ikut menggulir. Sisanya muat sekitar tiga baris item penuh (sekitar `82px` per baris) sebelum daftar menggulir.
+- **Breakpoint `lg` mulai `1024px`:** dari lebar itu rail tampil. Di `1023px` ke bawah rail disembunyikan dan tombol ☰ membuka drawer.
 
 ### 3.2 Spesifikasi Komponen Utama
 
@@ -141,53 +139,81 @@ Kontrol dibedakan oleh isian, permukaan putih di atas kanvas, dan bayangan tipis
 
 | Tingkat | `Button variant` | Tampilan | Dipakai untuk |
 |---|---|---|---|
-| Uang | `pay` | Isian `--color-accent`, teks `--color-on-accent`, ditekan `--color-accent-pressed` | Pay, Confirm paid, Add to cart di modal varian kasir, serta Add to cart, View cart, dan Checkout di menu QR tamu (peran 5 di §5.1) |
-| Primer | `primary` | Isian `--color-ink`, teks `--color-on-ink`, hover `--color-ink-hover` | Aksi utama yang bukan uang: Save di admin, Start making di KDS, Open shift |
-| Sekunder | `secondary` | Isian `--color-surface-subtle`, teks `--color-text-primary`, hover `--color-surface-subtle-hover` | Aksi pendukung: Coupon, Save draft, Table QR, Custom item |
+| Uang | `pay` | Isian `--color-accent`, teks `--color-on-accent`, ditekan `--color-accent-pressed` | Pay, Confirm paid, serta Add to cart, View cart, dan Checkout di menu QR tamu (peran 5 di §5.1) |
+| Primer | `primary` | Isian `--color-ink`, teks `--color-on-ink`, hover `--color-ink-hover` | Aksi utama yang bukan uang: Save di admin, Start making di KDS, Open shift, serta Add to cart dan Save changes di modal varian kasir |
+| Sekunder | `secondary` | Isian `--color-surface-subtle`, teks `--color-text-primary`, hover `--color-surface-subtle-hover` | Aksi pendukung: Save (draf), Custom item, Incoming QR |
 | Bahaya | `danger` | Isian `--color-destructive-bg`, teks `--color-destructive-text`, hover `--color-destructive-bg-hover`; wajib berlabel teks dan berikon sampah atau peringatan, kecuali dua pengecualian terdaftar di §5.3 (hapus qty dan hapus-baris) | Void, refund, hapus, kosongkan |
 | Ikon (ghost) | `ghost` | Transparan, hover `--color-surface-subtle`; wajib `aria-label` | Tutup, menu, bersihkan pencarian |
 
-#### A. Header Bar Kiri (`height: 56px`)
-- Tombol menu drawer (ghost, `48×48px`, `aria-label="Open navigation menu"`): membuka navigasi terkelompok (`Operations`: Cashier, Saved drafts, Transaction history, Cashier shift; `Other screens`: KDS bar/kitchen, Admin back office; `Device`: Bluetooth printer). Tujuan yang aktif ditandai dengan latar `--color-surface-active`, ikon dan label `--color-accent`, serta label tebal (`aria-current="page"`), bukan warna saja (R-24, R-25).
-- Identitas outlet (`17px Bold`, atau `[LOGO KAFE]` jika belum ada aset) + nama kasir aktif (`13px`, `--color-text-secondary`) + tombol sekunder `Switch cashier` (PIN).
+#### A. Bar Atas (`height: 56px` dari `lg`)
+- Satu baris di atas kolom katalog, berlatar kanvas tanpa garis. Keranjang berdiri setinggi layar di sebelah kanannya, jadi bar atas tidak melintasinya. Di bawah `lg` bar membungkus dan kolom pencarian turun ke baris sendiri selebar penuh.
+- Tombol menu ☰ (ghost, `48×48px`, `aria-label="Open navigation menu"`, `aria-expanded`): hanya tampil di bawah `lg`. Dari `lg` ke atas fungsinya diambil rail (bagian B).
+- Identitas outlet: nama outlet (`17px Bold`, satu baris, terpotong dengan elipsis) dan di bawahnya `[kasir] · Shift open` (`13px`, `--color-text-muted`). Shift tutup tampil sebagai `[kasir] · Shift closed` dengan `Shift closed` tetap `--color-warning-text`, tidak pernah pucat.
+- Kolom pencarian (`flex: 1`, `min-height: 48px`, dipindah dari panel katalog) adalah kolom ketik: `<label for="pos-search" class="sr-only">Search menu or scan a barcode</label>`, ikon kaca pembesar, latar putih, border `1px` `--color-border-input` (`3.96:1` di atas putih), radius `--radius-md`, placeholder `Search menu…` berwarna `--color-text-muted`, dan tombol bersihkan (ghost, `48×48px`, `aria-label="Clear search"`) saat terisi. Pemindai barcode bekerja seperti sebelumnya dan mengikuti aturan ketuk kartu (bagian D).
+- Tombol sekunder `Incoming QR` (`min-height: 48px`): menampilkan angka `(n)` bila ada pesanan menunggu verifikasi dan membuka laci antrean QR tanpa menghapus keranjang kasir. Di Bagian 3 slot ini diganti penghitung pesanan aktif.
 - Pill status koneksi (tombol `aria-live="polite"` yang membuka antrean offline):
   - Online: latar `#ECFDF5`, teks `#065F46`, titik solid `#047857` (tanpa glow dan tanpa animasi berdenyut, R-19) bertuliskan `Online`. Tanpa garis.
-  - Offline: latar `--color-warning-bg`, teks `--color-warning-text`, ikon peringatan, bertuliskan `Offline (3 queued)`, dan **tetap memakai border `1px` `--color-warning-border`**. Ini satu-satunya tombol header yang bergaris: karena semua tombol lain tanpa garis, border inilah yang menjaga status offline tetap menonjol. Online dengan antrean tertunda (`Queue (n)`) memakai gaya peringatan yang sama.
-- Tombol sekunder `Incoming QR` (`min-height: 48px`): tampil dengan angka jumlah pesanan menunggu verifikasi saat `> 0`, membuka *slide-over panel* tanpa menghapus keranjang kasir.
+  - Offline: latar `--color-warning-bg`, teks `--color-warning-text`, ikon peringatan, bertuliskan `Offline (3 queued)`, dan **tetap memakai border `1px` `--color-warning-border`**. Ini satu-satunya tombol bar atas yang bergaris: karena semua tombol lain tanpa garis, border inilah yang menjaga status offline tetap menonjol. Online dengan antrean tertunda (`Queue (n)` atau `Syncing...`) memakai gaya peringatan yang sama.
+- Tombol inisial kasir (`48×48px`, pil, isian `--color-surface-subtle`, hover `--color-surface-subtle-hover`): berisi huruf pertama dari dua kata pertama nama kasir (`SA`; `?` bila nama tanpa huruf) dan membuka `Switch cashier` (PIN). `aria-label="Switch cashier (Nama kasir)"` wajib karena inisial saja tidak menyebut tujuan atau orangnya.
 
-#### B. Bar Pencarian, Item Custom, dan Kepadatan Grid
-- Input pencarian (`flex: 1`, `min-height: 48px`) adalah kolom ketik: `<label for="pos-search" class="sr-only">Search menu or scan a barcode</label>`, latar putih, border `1px` `--color-border-input` (`3.96:1` di atas putih), radius `--radius-md`, placeholder `Search menu or scan a barcode...`, dan tombol bersihkan (ghost, `48×48px`, `aria-label="Clear search"`) saat terisi.
-- Tombol `Custom item` (sekunder, `min-height: 48px`): membuka modal input item manual (nama, harga via numpad, stasiun, catatan).
-- Tombol ganti tampilan (`48×48px`, `aria-pressed` dan `aria-label`): berpindah antara **Grid Foto (4 kolom)** dan **Grid Ringkas (5 kolom tanpa foto)** untuk jam puncak. Aktif berisi tinta (`--color-ink`), tidak aktif berisi isian lembut.
+#### B. Rail Navigasi (`width: 76px`, dari `lg`)
+- Elemen `<nav aria-label="Cashier rail">` berlatar `--color-surface`, tanpa garis, tersembunyi di bawah `lg`. Isinya membuka modal dan halaman yang sama dengan drawer ☰.
+- Tiap item: ikon `22px` di atas satu kata label `12px`, `min-height: 56px`, selebar rail, radius `--radius-md`. Dari atas ke bawah: `Cashier` (aktif), `Drafts` (modal draf tersimpan), `History` (riwayat transaksi), `Shift` (modal shift kasir), `Offline` (antrean offline; badge jumlah gaya peringatan bila `> 0`, dengan `aria-label="Offline orders (n)"`), `KDS` (`/kds`), dan `Admin` (`/admin/inventory`, hanya OWNER). Di dasar rail: `Printer` (modal printer) dan `Sign out` (gaya bahaya: isian `--color-destructive-bg`, ikon dan label `--color-destructive-text`, bukan ikon saja).
+- Item aktif (peran 4 di §5.1): latar `--color-surface-active`, ikon `fill` dan label `--color-accent`, label tebal, `aria-current="page"`. Penandanya bukan warna saja karena ikon berganti ke `fill` dan labelnya tebal (R-24, R-25). Item `Cashier` hanya menandai halaman yang sedang dibuka dan tidak melakukan apa pun saat ditekan. Item lain: ikon `regular`, teks `--color-text-secondary` `Medium`, hover `--color-surface-subtle`.
+- Draf tersimpan tinggal di rail (`Drafts`) dan di drawer (`Saved drafts`); keduanya tidak lagi ada di menu keranjang. Di Bagian 3 daftarnya pindah ke laci pesanan aktif.
+- Di bawah `lg` (`1023px` ke bawah) rail tidak ada dan tombol ☰ di bar atas membuka `PosDrawer`: navigasi terkelompok (`Operations`: Cashier, Saved drafts, Transaction history, Cashier shift, Offline queue; `Other screens`: KDS bar/kitchen, Admin back office; `Device`: Bluetooth printer) dengan nama outlet dan kasir di kepalanya dan `Sign out` di dasarnya. Tujuan aktif memakai penanda yang sama dengan rail, `Escape` menutup drawer, dan fokus kembali ke tombol ☰ (R-24, R-25).
 
-#### C. Bar Kategori (*Swipeable Pills*)
-- Menggunakan `role="tablist"` dengan tombol `role="tab"`, chip pil dengan `min-height: 48px`, `white-space: nowrap`, jarak `8px`.
+#### C. Bar Kategori (*Swipeable Pills*) dan Judul Bagian
+- Menggunakan `role="tablist"` dengan tombol `role="tab"`, chip pil dengan `min-height: 48px`, `white-space: nowrap`, jarak `8px`. `All` selalu chip pertama.
 - Aktif: latar `--color-accent`, teks `--color-on-accent SemiBold` (peran 1 di §5.1).
 - Non-aktif: latar `--color-surface-subtle`, teks `--color-text-primary Medium`, hover `--color-surface-subtle-hover`, tanpa garis.
-- Tepi kanan menampilkan gradasi pudar `24px` dari warna kanvas sebagai penanda geser bila jumlah kategori melebihi lebar layar.
+- Tepi kanan menampilkan gradasi pudar `24px` dari warna kanvas sebagai penanda geser bila jumlah kategori melebihi lebar layar. Tidak ada tombol panah `< >` (`AUD-10`).
+- Baris judul bagian di bawah chip: judul (`h2`, `16px Bold`) berisi nama kategori terpilih, `All menus`, atau `Search results` saat ada kata kunci, disusul `· 8 items` (`13px`, `--color-text-muted`, format `countLabel`; disembunyikan saat memuat atau galat). Di kanan baris: tombol `Custom item` (sekunder, ikon plus, `min-height: 48px`, membuka modal item manual: nama, harga via numpad, stasiun, catatan) dan tombol ganti tampilan (`48×48px`, `aria-pressed` dan `aria-label`).
+- Tombol ganti tampilan berpindah antara **Grid Foto** (kolom `minmax(176px, 1fr)`) dan **Grid Ringkas** tanpa foto (kolom `minmax(136px, 1fr)`) untuk jam puncak. Aktif berisi tinta (`--color-ink`), tidak aktif berisi isian lembut. Jumlah kolom mengikuti lebar panel katalog, bukan lebar layar.
 
 #### D. Kartu Produk (*Product Card*)
-- Elemen semantik `<button type="button">` (bukan `<div onClick>`, R-39), mengikuti aturan kartu di atas: latar `--color-surface` di atas kanvas, radius `16px`, padding `12px`, `--shadow-card`, tanpa garis. Hover memakai `--color-surface-receipt`.
-- State aktif (ada di keranjang): ring `2px` `--color-accent` (wajib), latar `--color-surface-active` (penguat, tidak pernah satu-satunya penanda karena hanya `1.23:1` dengan putih), dan badge lingkaran `28×28px` (`--color-accent` dengan angka `--color-on-accent Bold`) di pojok kanan atas foto.
-- Foto: elemen `<img>` eksplisit dengan `width`, `height`, dan `aspect-ratio: 4 / 3`, `object-fit: cover`, `border-radius: 8px` (`--radius-sm`), `alt="[Nama menu]"`. Baris pertama (above-the-fold) memuat eager (`fetchpriority="high"` untuk gambar utama), baris di bawah lipatan memakai `loading="lazy"` (R-40).
-- Teks kartu: nama menu `14px SemiBold` maksimal 2 baris; harga `15px Bold tabular-nums` berwarna tinta (`--color-text-primary`), bukan terakota.
-- Overlay status `Sold out` di atas foto: **wajib memakai latar scrim solid gelap** (`--color-scrim-solid` dengan teks `--color-on-ink Bold`, rasio `15.85:1` terjamin walau foto di belakangnya putih terang, R-25), disertai `disabled` atau `aria-disabled="true"` (dengan opsi tombol `Force available` terpisah di admin menu).
+- Elemen semantik `<button type="button">` dan satu-satunya kontrol di kartu (bukan `<div onClick>`, R-39), mengikuti aturan kartu di atas: latar `--color-surface` di atas kanvas, radius `16px`, padding `12px`, `--shadow-card`, tanpa garis. Hover memakai `--color-surface-receipt`. Teks dan menu konteks dicegah (`select-none`, `onContextMenu`) supaya tekan lama tidak memilih teks atau membuka menu bawaan WebView.
+- State aktif (ada di keranjang): ring `2px` `--color-accent` (wajib), latar `--color-surface-active` (penguat, tidak pernah satu-satunya penanda karena hanya `1.23:1` dengan putih), dan badge lingkaran `28×28px` (`--color-accent` dengan angka `--color-on-accent Bold`, `aria-label="N in cart"`) di pojok kanan atas foto (di kartu ringkas: di samping nama).
+- Foto: elemen `<img>` eksplisit dengan `width`, `height`, dan `aspect-ratio: 4 / 3`, `object-fit: cover`, `border-radius: 8px` (`--radius-sm`), `alt="[Nama menu]"`. Empat kartu pertama memuat eager (`fetchpriority="high"` hanya untuk kartu pertama), kartu berikutnya `loading="lazy"` (R-40). Menu tanpa foto menampilkan ikon stasiun (cangkir untuk bar, garpu dan pisau untuk dapur, paket untuk `COMBO`) berwarna `--color-text-secondary` di atas `--color-surface-subtle`, tidak pernah gambar rusak.
+- Teks kartu: nama menu `14px SemiBold` maksimal 2 baris; badge `Combo` untuk `COMBO` (`--radius-xs`, isian lembut). Di bawahnya satu baris harga: harga `15px Bold tabular-nums` berwarna tinta (`--color-text-primary`), bukan terakota; tag suhu; dan di tepi kanan penanda `+` (lingkaran `32×32px`, latar `--color-surface-active`, ikon `--color-accent`, peran 3 di §5.1). Penanda `+` hanya hiasan (`aria-hidden`), tidak boleh menjadi tombol bersarang, dan tidak tampil pada menu habis.
+  - Pada kartu foto baris harga satu baris (`flex-nowrap`) sehingga tag tidak menambah tinggi kartu. Harga dan `+` tidak pernah menyusut; tag yang menyusut (`min-w-0 truncate`, teks lengkap di `title`) bila ruang sempit. Kartu ringkas (kolom minimal `136px`) boleh membungkus baris harga ke baris kedua.
+- **Tag suhu bawaan:** bila menu punya grup varian bernama `Suhu` atau `Temperature` (huruf besar-kecil diabaikan), kartu menampilkan opsi bawaan yang masih tersedia. `Dingin` atau `Iced` tampil sebagai **Iced**; `Panas` atau `Hot` tampil sebagai **Hot**; nama lain tampil apa adanya. Menu tanpa grup suhu tidak diberi tag. Tag berupa pil kecil (`12px SemiBold`) berisi isian `--color-surface-subtle` dengan teks `--color-text-primary`: bukan terakota, bukan teks pucat, tanpa emoji.
+- **Ketuk langsung masuk:** satu ketukan pada kartu menambahkan menu dengan pilihan varian bawaan (`pickDefaultVariants`) tanpa membuka modal. Pemindai barcode mengikuti aturan yang sama.
+  - Pengaman: bila ada grup wajib yang tidak punya pilihan bawaan aktif (tidak ada bawaan, atau bawaannya nonaktif atau habis lewat `unavailableVariantIds` / `isAvailable: false`), ketukan membuka `VariantComboModal`, tidak menambah opsi pertama secara diam-diam. Menu `COMBO` yang punya komponen dengan pilihan varian juga membuka modal; combo tanpa pilihan varian komponen langsung masuk.
+  - Ketukan kedua pada kartu yang sama menambah qty pada baris yang sama bila `productId` sama, himpunan `variantId` sama persis, catatan kosong, dan tanpa pilihan varian pada komponen combo. Baris yang diubah lewat ✎ ke pilihan lain tidak menyerap ketukan berikutnya: ketukan itu membuat baris baru dengan pilihan bawaan.
+  - Mengubah varian dilakukan lewat tombol ✎ di baris keranjang (E.4). Di modal kasir, `Add to cart` dan `Save changes` memakai tingkat primer (tinta), bukan `pay`.
+- **Tekan lama (`500 ms`) membuka `VariantComboModal` untuk menambah item baru**, sehingga pilihan selain bawaan tetap tiga ketukan (tahan, pilih opsi, `Add to cart`):
+  - Berlaku untuk menu yang punya grup varian atau berupa `COMBO`. Pada menu tanpa varian, tahan tidak melakukan apa-apa dan tidak menambah item.
+  - Setelah tahan memicu modal, lepasnya jari tidak dihitung sebagai ketukan, jadi item tidak ikut masuk. Ketukan biasa berikutnya pada kartu mana pun menambah seperti biasa.
+  - Geser lebih dari `10px` sebelum `500 ms` membatalkan tahan, begitu juga `pointerup`, `pointercancel` (peramban mengambil alih untuk menggulir), dan `pointerleave`. Menggulir grid di layar sentuh tidak membuka modal dan tidak menambah item.
+  - Dibangun dengan pointer events, jadi bekerja untuk sentuh dan mouse (tombol utama saja). Kartu menu habis tidak bereaksi.
+  - Tanpa animasi progres (`MOTION 1`): kartu hanya memakai keadaan tertekan yang sama dengan ketukan.
+  - Keyboard dan pembaca layar tidak bergantung pada tekan lama: jalurnya tombol ✎ di baris keranjang. Tekan lama hanya jalan pintas.
+- Overlay status `Sold out` di atas foto: **wajib memakai latar scrim solid gelap** (`--color-scrim-solid` dengan teks `--color-on-ink Bold`, rasio `15.85:1` terjamin walau foto di belakangnya putih terang, R-25), disertai `disabled` (dengan opsi tombol `Force available` terpisah di admin menu). Pada kartu ringkas, `Sold out` tampil sebagai badge scrim di baris harga.
 
-#### E. Panel Keranjang & Pembayaran Kanan (`width: 36%`, `min-width: 360px`, `max-width: 440px`)
-1. **Segmented Order Type (`min-height: 48px`):** `Dine in`, `Takeaway`, `Delivery` (`role="tablist"`). Mengikuti aturan tab segmen: track `--color-surface-subtle`, tab aktif `--color-surface` dengan `--shadow-raised` dan teks `--color-text-primary Bold`, tanpa garis.
-2. **Context Strip Dinamis (`min-height: 48px`):**
-   - `Dine in`: tombol `Choose table` (saat terpilih menampilkan label meja) + tombol sekunder `Customer`. Meja terpilih memakai border `2px` `--color-ink` ditambah tint `--color-surface-active`; belum dipilih tetap `border-2 border-transparent` dengan isian lembut agar tidak ada yang bergeser. Dine in tanpa meja saat keranjang terisi: `Choose table` tetap berupa tombol, tetapi membawa latar `--color-warning-bg`, border `2px` `--color-warning-border`, dan ikon peringatan sebagai penanda langkah wajib (pengecualian garis terdaftar di §5.3).
-   - `Takeaway`: tombol sekunder `Name / queue no.` (opsional, nomor antrean dibuat otomatis).
-   - `Delivery`: pilih channel (`GoFood`, `GrabFood`, `ShopeeFood`, `Kurir Kafe`) lewat `select` + input nomor order eksternal, keduanya kolom ketik bergaris. Memilih channel ojol otomatis mengalihkan daftar harga ke harga channel terkait.
-3. **Sub-header Pesanan:** nomor pesanan (`16px Bold`, `New order` atau `Active draft`), jumlah item (`aria-live="polite" aria-atomic="true"` mengumumkan frasa lengkap seperti `"6 items in cart"`), dan tombol menu `Order options` (ghost, `48×48px`, `aria-label="Order options"`) berisi: `Order note`, `Saved drafts`, `Clear cart` (gaya bahaya dengan ikon sampah, dengan konfirmasi). Panel menu popover memakai garis dekoratif `--color-border-divider` dan `--shadow-modal`.
-4. **Daftar Item Keranjang (Tanpa Foto):**
-   - Nama item (`14px SemiBold`, `--color-text-primary`, maksimal 2 baris) di kiri, subtotal item (`15px Bold tabular-nums`, `--color-text-primary`) di kanan. Nama dan rincian menjadi satu target ubah (`aria-label="Edit [Nama]"`, ikon pensil kecil).
-   - Rincian varian, komponen paket, dan catatan (`13px`, `--color-text-secondary`, `6.42:1` di putih) beserta selisih harga (`+Rp5.000`).
+#### E. Panel Keranjang & Pembayaran Kanan (`width: 31.5%`, `min-width: 360px`, `max-width: 440px`)
+Elemen `<aside aria-label="Order cart">` berlatar `--color-surface`, setinggi layar, dipisah dari katalog oleh garis pemisah dekoratif `--color-border-divider`.
+1. **Kepala:** nomor pesanan (`16px Bold`, `New order` atau `Active draft`), jumlah item di sebelahnya (`13px`, `--color-text-muted`, `aria-live="polite" aria-atomic="true"`, contoh `4 items`), tombol sekunder `Save` (ikon disket, `min-height: 48px`; nonaktif saat keranjang kosong, `Saving...` saat menyimpan; *hold cart* draf lokal, tidak kirim KDS, tidak potong stok), dan tombol menu `Order options` (ghost, `48×48px`, `aria-label="Order options"`) berisi `Order note`, `Table QR`, dan `Clear cart` (gaya bahaya dengan ikon sampah, nonaktif saat kosong, dengan konfirmasi). Panel menu popover memakai garis dekoratif `--color-border-divider` dan `--shadow-modal`. `Saved drafts` tidak ada di menu ini: ia pindah ke rail dan drawer (bagian B).
+2. **Segmented Order Type (`min-height: 48px`):** `Dine in`, `Takeaway`, `Delivery` (`role="tablist"`). Mengikuti aturan tab segmen: track `--color-surface-subtle`, tab aktif `--color-surface` dengan `--shadow-raised` dan teks `--color-text-primary Bold`, tanpa garis.
+3. **Blok Pelanggan (`min-height: 48px`):** tombol yang digambar seperti kolom ketik. Ketukannya membuka modal, tetapi tampilannya sama dengan kolom ketik di sekitarnya: border `1px` `--color-border-input`, latar `--color-surface`, radius `--radius-md`, ikon di kiri, teks terpotong dengan elipsis. Teks terisi memakai `--color-text-primary Medium`; teks kosong (placeholder) memakai `--color-text-muted`. Setiap tombol seperti ini diberi atribut `data-input-field`; `tests/shared/theme-guard.test.ts` hanya membebaskan field bertanda itu, dan hanya untuk border input (border kontrol lama, border bahaya, dan hex mentah tetap gagal).
+   - `Dine in`: field `Name / queue no.` (membuka modal nama, opsional) dan field meja (membuka `TablePickerModal`) bertuliskan `Choose table` atau label meja terpilih. Dine in tanpa meja saat keranjang terisi: field meja tampil dalam gaya peringatan (latar `--color-warning-bg`, border `--color-warning-border`, teks `--color-warning-text`, ikon peringatan) sebagai penanda langkah wajib, dan tombol `Pay` berubah menjadi `Choose a table first` (pengecualian garis terdaftar di §5.3).
+   - `Takeaway`: hanya field `Name / queue no.` (opsional, nomor antrean dibuat otomatis).
+   - `Delivery`: pilih channel (`GoFood`, `GrabFood`, `ShopeeFood`, `Kurir Kafe`) lewat `select` + input nomor order eksternal `Order no...`, keduanya kolom ketik asli. Memilih channel ojol otomatis mengalihkan daftar harga ke harga channel terkait dan menjadikan settlement channel itu metode bayar bawaan.
+   - Catatan pesanan yang terisi tampil sebagai strip `Order note: ...` (`13px`, `--color-surface-receipt`) di bawah blok ini.
+4. **Daftar Item Keranjang (dengan thumbnail kecil):** daftar menggulir sendiri; bila meluap, strip penanda `Scroll to see more items` muncul di bawahnya. Kosong: ikon baki dan teks `The cart is empty. Tap a menu item to add it, or press and hold to choose options.`
+   - Tiap baris (`CartItemRow`, sekitar `82px`): thumbnail `48×48px` di kiri (`--radius-thumb`, `alt=""`). Foto menu bila ada; bila tidak (item custom, menu tanpa foto, atau menu yang sudah keluar dari katalog) ikon stasiun di atas `--color-surface-subtle`, dan produk `COMBO` memakai ikon paket. Thumbnail tidak pernah gambar rusak.
+   - Baris 1: nama item (`14px SemiBold`, `--color-text-primary`, maksimal 2 baris) di kiri dan harga baris (`15px Bold tabular-nums`, `--color-text-primary`) di kanan.
+   - Baris 2: di kiri ringkasan varian atau isi paket (`13px`, `--color-text-secondary`, `6.42:1` di putih, beserta selisih harga seperti `+Rp5.000`; tidak pernah teks pucat) dan chip catatan `Note: ...` (`12px`, pil isian lembut). Keduanya terpotong dengan elipsis bila sempit, teks lengkapnya ada di `title`. Di kanan: tombol ubah ✎ (ghost, `48×48px`, `aria-label="Edit [Nama]"`, membuka modal ubah yang sesuai: `VariantComboModal` untuk menu bervarian atau combo, modal item custom, atau modal catatan untuk menu lain) lalu stepper.
    - Kontrol qty berupa stepper pil (aturan stepper di atas): tombol kurang (`48×48px`, `aria-label="Decrease [Nama] quantity"`), angka qty (`min-height: 48px`, `aria-label="Change [Nama] quantity"` membuka numpad), dan tombol tambah (`48×48px`). Saat qty `1`, tombol kurang berubah menjadi tombol hapus (`aria-label="Remove [Nama]"`): ikon sampah crimson di atas `--color-destructive-bg`, memunculkan toast tinta `[Nama] removed from cart.` dengan tombol `Undo` selama 4 detik. Ini pengecualian terdaftar (hapus qty, §5.3) dari aturan tombol bahaya berlabel teks karena stepper tidak memuat label; yang membedakannya dari tombol uang adalah rona crimson, ikon sampah, dan `aria-label`.
-5. **Ringkasan Harga Gaya Struk:** tanpa latar terpisah, dipisah dari daftar item oleh garis pemisah tipis (`--color-border-divider`); urutan `Subtotal`, `Discount` (bila aktif), `Service (%)` (tampil saat aktif pada tipe pesanan), `PB1 tax (%)`, pemisah garis putus-putus `1px dashed --color-border-divider`, lalu `Total` (`22px ExtraBold tabular-nums`, `--color-text-primary`).
-6. **Footer Aksi Terpadu (`padding-bottom: calc(20px + env(safe-area-inset-bottom))`, `box-shadow: var(--shadow-sticky)`):**
-   - Baris sekunder (3 tombol sekunder tinggi `48px`, gap `8px`, tanpa garis): `Coupon`, `Save` (*hold cart* draf lokal, tidak kirim KDS, tidak potong stok), dan `Table QR`. Kupon yang terpasang memakai border `2px` `--color-ink` ditambah tint (opsi terpilih); kupon di bawah minimal belanja memakai gaya peringatan dengan border `2px` `--color-warning-border` (pengecualian garis terdaftar di §5.3).
-   - Baris primer (1 tombol uang lebar penuh, tinggi `56px`): `Pay • Rp136.290` (`Button variant="pay" size="lg"`: latar `--color-accent`, teks `--color-on-accent Bold 18px`, saat ditekan `--color-accent-pressed`). Saat keranjang kosong, tombol berstatus `disabled` (`cursor: not-allowed`) dengan label `Add a menu item first`; untuk Dine in tanpa meja, labelnya `Choose a table first` dan mengetuknya membuka pemilih meja.
+5. **Kolom Kupon:** field bergaya kolom ketik (`data-input-field`, ikon tag), bagian pertama dari area bawah yang tidak ikut menggulir. Kosong: placeholder `Coupon code` (`--color-text-muted`). Terpasang: chip kode (pil isian lembut, teks tinta) di dalam field, dan di sebelahnya tombol ghost `48×48px` berikon X (`aria-label="Remove coupon [KODE]"`) yang melepas kupon. Tombol ini bukan tombol bahaya: melepas kupon tidak menghapus data, jadi tanpa gaya crimson atau ikon sampah. Kupon di bawah minimal belanja: field berganti ke gaya peringatan (ikon peringatan, border `--color-warning-border`) dan strip `role="status"` di bawahnya menulis `Coupon [KODE] isn't active yet (min. spend Rp...)`.
+6. **Tile Metode Bayar** (`role="group"`, `aria-label="Payment method"`): satu baris empat kolom dengan gap `8px`, tiap tile `min-height: 56px`, berisi ikon `18px` dan label pendek `12px SemiBold` (`Cash`, `QRIS`, `Card`, `Transfer`, `GoFood`, `GrabFood`, `ShopeeFood`).
+   - Metode bawaan tampil pertama: `Cash`, atau settlement channel pada Delivery ojol. Paling banyak 4 tile terlihat. Bila metode lebih dari 4, tampil 3 tile ditambah tile `More` yang membuka menu ke atas (`role="menu"`, item `menuitemradio` dengan `aria-checked`, tinggi item `48px`, `Escape` menutup dan fokus kembali ke tile `More`). Metode terpilih dari menu itu menggantikan ikon dan label tile `More`.
+   - Terpilih (peran 6 di §5.1): ring `2px` `--color-accent` dengan latar `--color-surface-active`, `aria-pressed="true"`. Tidak terpilih: isian `--color-surface-subtle` dengan `border-2 border-transparent` agar tidak ada yang bergeser, tanpa garis.
+   - Offline: `QRIS` dan `Transfer` nonaktif (`disabled`) dengan teks `Online only` (`--color-warning-text`) di dalam tile. Bila pilihan yang sedang aktif ikut terblokir karena koneksi putus, pilihan kembali ke `Cash`.
+   - Pilihan tile menjadi metode awal `CheckoutModal`: modal terbuka langsung di metode itu (Cash ke numpad, QRIS ke konfirmasi, Card dan Transfer ke nomor referensi). Split payment tetap tersedia di dalam modal.
+   - Pilihan kembali ke metode bawaan saat tipe pesanan atau channel berubah, setelah pembayaran selesai, dan saat `Clear cart`.
+7. **Ringkasan Harga Gaya Struk:** tanpa latar terpisah, dipisah dari daftar item oleh garis pemisah tipis (`--color-border-divider`); urutan `Subtotal`, `Discount` (bila aktif), `Service (%)` (tampil saat aktif pada tipe pesanan), `PB1 tax (%)`, pemisah garis putus-putus `1px dashed --color-border-divider`, lalu `Total` (`22px ExtraBold tabular-nums`, `--color-text-primary`).
+8. **Tombol Pay:** area bawah (dari kolom kupon sampai Pay) memakai `padding-bottom: calc(20px + env(safe-area-inset-bottom))` dan `box-shadow: var(--shadow-sticky)`, dan tidak ikut menggulir. Satu tombol uang lebar penuh, tinggi `56px`: `Pay • Rp136.290` (`Button variant="pay" size="lg"`: latar `--color-accent`, teks `--color-on-accent Bold 18px`, saat ditekan `--color-accent-pressed`). Saat keranjang kosong, tombol berstatus `disabled` (`cursor: not-allowed`) dengan label `Add a menu item first`; untuk Dine in tanpa meja, labelnya `Choose a table first` dan mengetuknya membuka pemilih meja.
 
 ### 3.3 Ketentuan Desain Shell Admin (`/admin`) dan KDS (`/kds`)
 - **Anti-Template Dasbor (`antislop-ui`):** Halaman `/admin` tidak boleh dibangun dengan pola bawaan "4 kartu statistik sama besar + grafik acak + tabel generik". Setiap layar admin disusun berdasarkan keputusan yang diambil pemilik:
@@ -210,7 +236,7 @@ Setiap tampilan data di keempat modul wajib menyediakan 3 state yang menjelaskan
 |---|---|---|---|
 | **Katalog `/pos` (awal)** | `No active menus yet. Add menus in Admin to start selling.` + tombol `Open Admin` (khusus Owner). | Skeleton grid 4 kolom dengan tinggi kartu terkunci + teks `Loading menu...`. | `Couldn't load the menu from the server.` + tombol `Try again` (atau tampilkan cache lokal bila tersedia). |
 | **Hasil pencarian kosong** | `No menu matches "[keyword]".` + tombol `Reset search` dan `+ Custom item`. | Indikator teks ringkas `Searching menu...` tanpa menggeser daftar. | `Search isn't working right now.` + tombol `Reload catalog`. |
-| **Keranjang `/pos` kosong** | `The cart is empty. Tap a menu item on the left to start an order.` | Tidak berlaku (state lokal). | Validasi inline di bawah kolom terkait (misal `This coupon code has expired.`). |
+| **Keranjang `/pos` kosong** | `The cart is empty. Tap a menu item to add it, or press and hold to choose options.` | Tidak berlaku (state lokal). | Validasi inline di bawah kolom terkait (misal `This coupon code has expired.`). |
 | **Antrean QR Masuk** | `No QR orders waiting for verification.` | `Checking incoming QR orders...` | `Lost the QR queue connection. Manual cashier sales still work.` + tombol `Reconnect`. |
 | **KDS (`/kds`)** | `Every order at the [Bar/Kitchen] station is done.` | `Syncing the kitchen queue...` | `Lost the real-time connection. Check the cafe Wi-Fi or use the backup printer tickets.` + tombol `Reload`. |
 | **QR Menu (`/m/:tableCode`)** | Kafe tutup: `The cafe isn't open yet. You can still browse the menu below.` | Skeleton kartu menu rasio `4:3` + teks `Loading the menu for Meja 04...`. | Stok berubah saat checkout: `Only 1 serving of Susu Oat left. Change the order or variant to continue to payment.` |
@@ -227,7 +253,7 @@ Setiap tampilan data di keempat modul wajib menyediakan 3 state yang menjelaskan
 
 ### 5.1 Color Tokens (1 Core + 1 Aksen Terarah, R-29)
 
-Sumber nilai adalah `src/client/styles/tokens.css`. Seluruh rasio di bawah dihitung dengan rumus kontras WCAG 2.2 AA (teks normal `≥ 4.5:1`, penanda kontrol dan status non-teks `≥ 3.0:1`). `tests/shared/theme-tokens.test.ts` menghitung ulang pasangan penting langsung dari `tokens.css`, sehingga nilai yang bergeser menggagalkan tes. Komponen hanya boleh memakai token ini, bukan hex mentah (§6.2).
+Sumber nilai adalah `src/client/styles/tokens.css`. Seluruh rasio di bawah dihitung dengan rumus kontras WCAG 2.2 AA (teks normal `≥ 4.5:1`, penanda kontrol dan status non-teks `≥ 3.0:1`), kecuali teks pucat `--color-text-muted` yang sengaja lebih rendah (lihat di bawah daftar peran warna). `tests/shared/theme-tokens.test.ts` menghitung ulang pasangan penting langsung dari `tokens.css`, sehingga nilai yang bergeser menggagalkan tes. Komponen hanya boleh memakai token ini, bukan hex mentah (§6.2).
 
 **Neutral Warm Base** (tidak dihitung ke batas 2-3 warna inti per R-29)
 
@@ -253,6 +279,7 @@ Sumber nilai adalah `src/client/styles/tokens.css`. Seluruh rasio di bawah dihit
 |---|---|---|---|
 | `--color-text-primary` | `#2B201B` | Teks utama | `15.85:1` di putih, `14.11:1` di kanvas, `12.88:1` di tint terpilih |
 | `--color-text-secondary` | `#6A5C54` | Teks sekunder dan metadata | `6.42:1` di putih, `5.72:1` di kanvas, `5.15:1` di isian lembut, `5.22:1` di tint terpilih |
+| `--color-text-muted` | `#9A8B81` | Teks pucat, hanya untuk teks pelengkap di layar kasir (daftar pemakaian di bawah daftar peran warna) | `3.29:1` di putih, `2.93:1` di kanvas, `2.64:1` di isian lembut. Sengaja di bawah `4.5:1` |
 | `--color-ink` | `#2B201B` | Tombol primer non-uang, filter atau toggle aktif non-kategori, toast gelap, border opsi terpilih | `12.88:1` di tint terpilih (lolos `≥ 3:1` sebagai penanda) |
 | `--color-on-ink` | `#FFFFFF` | Teks di atas tinta | `15.85:1` |
 | `--color-ink-hover` | `#47382F` | Hover tinta | `11.20:1` dengan putih |
@@ -291,7 +318,7 @@ Sumber nilai adalah `src/client/styles/tokens.css`. Seluruh rasio di bawah dihit
 5. Tombol "momen uang" (varian `pay` sekarang): Pay, konfirmasi lunas, Add to cart/Checkout di menu QR tamu.
 6. Tile metode bayar yang terpilih: ring 2px terakota dan latar tint.
 
-Tombol + di kartu (peran 3) dan rail kasir (peran 4) dibangun di Bagian 2 redesign; sampai saat itu peran 4 berlaku di `PosDrawer` kasir dan sidebar admin.
+Peran 3 berlaku di penanda + pada kartu menu kasir, peran 4 di rail kasir (dan `PosDrawer` di bawah `lg`) serta sidebar admin, dan peran 6 di tile metode bayar di keranjang. Ketiganya dibangun di Bagian 2a redesign.
 
 **Tombol primer yang bukan aksi uang** (misalnya Start di KDS, Open shift, Save di admin) memakai tinta `--color-ink`.
 
@@ -304,6 +331,15 @@ Tombol + di kartu (peran 3) dan rail kasir (peran 4) dibangun di Bagian 2 redesi
 - Penanda lunas, siap, disajikan, dan online memakai `--color-status-online-*` (hijau status), tidak pernah terakota.
 - Harga dan nominal memakai tinta tebal, bukan terakota.
 - Status terpilih tidak pernah ditandai hanya dengan tint (`1.23:1` dengan putih); selalu ada ring, border, atau perubahan warna dan bobot teks.
+
+**Teks pucat `--color-text-muted` (pengecualian kontras yang disengaja):** nilainya `#9A8B81`, dengan rasio `3.29:1` di putih, `2.93:1` di kanvas, dan `2.64:1` di isian lembut, jadi sengaja di bawah `4.5:1` atas keputusan pemilik (spesifikasi redesign §9 keputusan 8 dan 12). `tests/shared/theme-tokens.test.ts` mencatatnya sebagai pengecualian dan menjaga rasionya di kanvas tetap antara `2.5:1` dan `4.5:1`: batas bawah mencegahnya memucat tanpa sengaja, batas atas mencegahnya "diperbaiki" menjadi teks isi.
+- **Boleh** dipakai hanya untuk teks pelengkap:
+  - jumlah item (`4 items` di kepala keranjang, `· 8 items` di judul bagian katalog);
+  - baris `[kasir] · Shift open` di bawah nama outlet (status `Shift closed` tetap `--color-warning-text`);
+  - placeholder: `Search menu…`, `Coupon code`, serta kolom pelanggan dan meja yang masih kosong (`Name / queue no.`, `Choose table`);
+  - keterangan kecil berupa waktu dan nomor.
+- **Dilarang** untuk nama menu, harga, total, label tombol, tag `Iced` / `Hot`, dan ringkasan varian di baris keranjang. Ringkasan varian adalah tempat kasir memeriksa pilihan bawaan, jadi tetap `--color-text-secondary` (`#6A5C54`).
+- **Hanya di file layar kasir** (`src/client/features/pos/`). Admin, KDS, dan menu QR tamu tidak memakainya; `tests/shared/theme-guard.test.ts` menggagalkan pemakaian di file lain.
 
 ### 5.2 Tipografi (`rem` Fluid untuk 200% Zoom Reflow)
 
@@ -437,19 +473,20 @@ Ketentuan tambahan aksesibilitas dokumen penuh (R-32, R-39):
 
 ### 6.2 Daftar Larangan di `POS01`
 1. Memisahkan posisi `Total` dan tombol `Bayar` di sisi layar yang berbeda (`AUD-01`).
-2. Menampilkan foto thumbnail produk di dalam daftar item keranjang (`AUD-06`).
+2. Menampilkan foto di baris keranjang yang lebih besar dari thumbnail `48×48px`, atau membiarkan slot thumbnail kosong atau berisi gambar rusak saat foto tidak ada (wajib ikon stasiun). Foto besar membuat hanya sedikit item yang terlihat (`AUD-06`).
 3. Memakai tombol panah `< >` untuk menggeser tab kategori di layar sentuh (`AUD-10`).
 4. Membiarkan slot teks tanpa wadah seperti `Open Item` melayang di grid produk (`AUD-05`).
 5. Membedakan status Online/Offline, status meja, atau error hanya dengan warna tanpa ikon dan label teks (C-4).
 6. Menggunakan emoji di heading, label tombol, badge, atau ikon navigasi produksi (R-04).
 7. Menggunakan target sentuh `< 48dp` di tablet kasir atau ukuran teks `< 13px` untuk teks operasional (R-03).
-8. Menggunakan teks abu-abu tipis atau border kontrol di bawah rasio kontras WCAG AA (`4.5:1` teks, `3.0:1` non-teks) tanpa pasangan terdaftar di `tests/shared/theme-tokens.test.ts` (R-25).
+8. Menggunakan teks abu-abu tipis atau border kontrol di bawah rasio kontras WCAG AA (`4.5:1` teks, `3.0:1` non-teks) tanpa pasangan terdaftar di `tests/shared/theme-tokens.test.ts` (R-25). Satu-satunya pengecualian adalah `--color-text-muted`, dengan daftar pemakaian dan larangan di §5.1.
 9. Memasang `outline: none` tanpa `:focus-visible`, atau memakai `<div onClick>` sebagai tombol (R-32, R-39).
 10. Menampilkan angka statistik fiktif, aktivitas palsu, atau logo kafe karangan di antarmuka produksi (R-17, R-23, R-38).
 11. Memberi garis pada tombol, chip, kartu, tab, stepper, atau tile. Garis kontrol hanya untuk `input`, `select`, `textarea`, dan field yang tampil sebagai kolom ketik; pengecualian yang diizinkan terdaftar di §5.3.
 12. Memakai terakota di luar enam peran di §5.1, termasuk untuk harga, ikon dekoratif, link, penanda lunas atau siap, checkbox, radio, atau opsi terpilih selain kartu di keranjang dan tile metode bayar.
 13. Menulis warna mentah di komponen, baik hex (kelas Tailwind `[#...]`, atribut `style`, atau konstanta warna) maupun kelas warna bernama Tailwind (`bg-white`, `text-stone-500`). Semua warna lewat token `--color-*`; pengecualiannya hanya CSS khusus cetak yang berdiri sendiri (stiker QR meja dan struk cetak peramban) dan putih literal pada pratinjau QR (§5.3). `tests/shared/theme-guard.test.ts` menegakkannya.
 14. Menandai status terpilih hanya dengan tint `--color-surface-active` (`1.23:1` dengan putih). Setiap opsi terpilih wajib membawa penanda lain: ring atau border `2px`, atau perubahan warna dan bobot teks.
+15. Memakai teks pucat `--color-text-muted` untuk nama menu, harga, total, label tombol, tag `Iced` / `Hot`, atau ringkasan varian di baris keranjang, atau memakainya di luar layar kasir (admin, KDS, menu QR tamu). Ringkasan varian tetap `--color-text-secondary`.
 
 ---
 
@@ -467,3 +504,7 @@ Sebelum antarmuka `POS01` dinyatakan siap dipakai di meja kasir, verifikasi selu
 - [ ] **Bahasa & Kebersihan Copy (R-02, R-15, R-16):** 100% Bahasa Inggris konsisten pada teks UI (format tanggal/angka tetap `id-ID`), nol em dash pada teks UI, nol emoji dekoratif, dan semua CTA spesifik terhadap aksinya.
 - [ ] **Token & Guard Tema:** `tests/shared/theme-tokens.test.ts` dan `tests/shared/theme-guard.test.ts` hijau: nilai token sesuai §5.1, nol nama token lama, dan nol hex mentah atau kelas warna bernama Tailwind di komponen selain CSS cetak dan pratinjau QR.
 - [ ] **Screenshot Palet:** screenshot palet di lima kelompok layar (kasir `/pos` di `1280×800` dan `1920×865`, admin `/admin`, KDS `/kds`, menu QR tamu `/m/:tableCode` di `360px` dan `390px`, dan login) menunjukkan palet Terracotta & Cream tanpa overflow horizontal.
+- [ ] **Kartu Terlihat di Kasir (`1280×800`):** minimal 8 kartu menu terlihat penuh tanpa gulir (dua baris empat kolom, kartu pertama sekitar `y=192`) dengan kolom grid foto minimal `176px`, dan tag `Iced` / `Hot` terbaca penuh di `1920×865` (sekitar tujuh kolom).
+- [ ] **Target Sentuh `48px` di Kasir:** item rail (`56px`), tombol bar atas, chip kategori, kartu menu, field pelanggan dan kupon, tombol ✎, stepper keranjang, tile metode bayar (`56px`), dan item menu popover diukur `≥ 48px`.
+- [ ] **Tag Suhu di Kartu Menu:** `Dingin` atau `Iced` tampil `Iced`, `Panas` atau `Hot` tampil `Hot`, opsi bawaan lain tampil apa adanya, dan menu tanpa grup `Suhu` / `Temperature` tanpa tag. Tag sebaris dengan harga (tidak menambah tinggi kartu) dan berteks tinta, bukan teks pucat.
+- [ ] **Teks Petunjuk Keranjang Kosong:** keranjang kosong menampilkan persis `The cart is empty. Tap a menu item to add it, or press and hold to choose options.`, karena tekan lama tidak terlihat dan hanya teks ini yang memberitahunya.

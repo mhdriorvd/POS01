@@ -239,6 +239,31 @@ export async function cacheCatalogSnapshot(
   await db.put('catalog', record);
 }
 
+/**
+ * Records a favorite change in the cached catalog, so an offline start shows the stars the server
+ * holds. The snapshot keeps its `cachedAt`: a star tap is not a refresh of the catalog.
+ */
+export async function setCachedProductFavorite(
+  productId: string,
+  isFavorite: boolean,
+): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction('catalog', 'readwrite');
+  const record = await tx.store.get(CATALOG_SNAPSHOT_KEY);
+  if (record) {
+    await tx.store.put({
+      ...record,
+      snapshot: {
+        ...record.snapshot,
+        products: record.snapshot.products.map((product) =>
+          product.id === productId ? { ...product, isFavorite } : product,
+        ),
+      },
+    });
+  }
+  await tx.done;
+}
+
 /** Retrieves the cached POS catalog snapshot, or null if not yet cached. */
 export async function getCachedCatalogSnapshot(): Promise<CatalogSnapshot | null> {
   const db = await getDb();

@@ -1017,7 +1017,7 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^(?!(?:Add|Remove) ).*Es Kopi Susu/i }));
     fireEvent.click(screen.getByRole('button', { name: /Pay • Rp20\.000/i }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: /Complete payment/i }));
@@ -1147,7 +1147,7 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^(?!(?:Add|Remove) ).*Es Kopi Susu/i }));
     fireEvent.click(screen.getByRole('button', { name: /Pay • Rp20\.000/i }));
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', {

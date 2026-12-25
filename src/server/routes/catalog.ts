@@ -22,6 +22,7 @@ import {
   updateTable,
   type CatalogProductRecord,
 } from '../services/catalogService';
+import { listFavoriteProductIds } from '../services/favoritesService';
 
 const FIELD_LABELS: Record<string, string> = {
   name: 'name',
@@ -564,9 +565,19 @@ export function createCatalogRoutes(): Hono<AppEnv> {
 
   router.get('/', requireAuth(['OWNER', 'CASHIER']), (c) => {
     const user = c.get('user');
-    const catalog = getCatalogWithAvailability(c.get('db'), user.outletId, {
+    const db = c.get('db');
+    const base = getCatalogWithAvailability(db, user.outletId, {
       includeInactive: parseIncludeInactive(c),
     });
+    // Starred menus are one list per outlet (the cashier screen's Favorites category).
+    const favoriteIds = listFavoriteProductIds(db, user.outletId);
+    const catalog = {
+      ...base,
+      products: base.products.map((product) => ({
+        ...product,
+        isFavorite: favoriteIds.has(product.id),
+      })),
+    };
     if (user.role !== 'OWNER') {
       return c.json(
         {

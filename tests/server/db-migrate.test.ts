@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { openDb, withTransaction } from '../../src/server/db/client';
 import { runMigrations } from '../../src/server/db/migrate';
 import { seedDefaultOutlet } from '../../src/server/db/seed';
@@ -39,6 +40,7 @@ const REQUIRED_TABLES = [
   'refunds',
   'kds_tickets',
   'print_jobs',
+  'product_favorites',
 ] as const;
 
 describe('Database migrations and seed', () => {
@@ -100,7 +102,49 @@ describe('Database migrations and seed', () => {
     const migrationCount = (
       db.prepare('SELECT COUNT(*) as c FROM _migrations').get() as { c: number }
     ).c;
-    expect(migrationCount).toBe(2);
+    expect(migrationCount).toBe(3);
+
+    db.close();
+  });
+
+  it('adds product_favorites to a database that stopped at 002 without touching its data', () => {
+    const migrationsDir = fileURLToPath(new URL('../../src/server/db/migrations', import.meta.url));
+    const db = openDb(':memory:');
+    db.exec(`CREATE TABLE _migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')));`);
+    for (const filename of ['001_initial.sql', '002_qr_tracking_token.sql']) {
+      db.exec(readFileSync(join(migrationsDir, filename), 'utf8'));
+      db.prepare('INSERT INTO _migrations (filename) VALUES (?)').run(filename);
+    }
+    db.prepare("INSERT INTO outlets (id, name) VALUES ('o1', 'Azhariv Cafe')").run();
+    db.prepare(
+      "INSERT INTO products (id, outlet_id, sku, name, base_price) VALUES ('p1', 'o1', 'SKU-1', 'Latte', 30000)",
+    ).run();
+    const before = db.prepare("SELECT name FROM sqlite_master WHERE name = 'product_favorites'").get();
+    expect(before).toBeUndefined();
+
+    runMigrations(db);
+
+    const cols = (
+      db.prepare('PRAGMA table_info(product_favorites)').all() as Array<{ name: string; pk: number; notnull: number }>
+    ).map((c) => `${c.name}:${c.pk}:${c.notnull}`);
+    expect(cols).toEqual(['outlet_id:1:1', 'product_id:2:1', 'created_at:0:1']);
+    expect((db.prepare('SELECT name FROM products WHERE id = ?').get('p1') as { name: string }).name).toBe('Latte');
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(3);
+
+    // A menu is a favorite at most once per outlet, and only for a real menu of a real outlet.
+    db.prepare("INSERT INTO product_favorites (outlet_id, product_id) VALUES ('o1', 'p1')").run();
+    expect(() =>
+      db.prepare("INSERT INTO product_favorites (outlet_id, product_id) VALUES ('o1', 'p1')").run(),
+    ).toThrow();
+    expect(() =>
+      db.prepare("INSERT INTO product_favorites (outlet_id, product_id) VALUES ('o1', 'ghost')").run(),
+    ).toThrow();
+    expect(() =>
+      db.prepare("INSERT INTO product_favorites (outlet_id, product_id) VALUES ('ghost', 'p1')").run(),
+    ).toThrow();
+
+    runMigrations(db); // a second start changes nothing
+    expect((db.prepare('SELECT COUNT(*) AS c FROM product_favorites').get() as { c: number }).c).toBe(1);
 
     db.close();
   });

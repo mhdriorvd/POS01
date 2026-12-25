@@ -16,6 +16,7 @@ import {
   ApiError,
   catalogApi,
   ordersApi,
+  posFavoritesApi,
   posQrApi,
   settingsApi,
   shiftsApi,
@@ -65,6 +66,7 @@ import {
   flushOfflineOutbox,
   getCachedCatalogSnapshot,
   getPendingOfflineOrders,
+  setCachedProductFavorite,
   type FlushOfflineOutboxResult,
   type SyncAck,
 } from '../../lib/offlineDb';
@@ -74,7 +76,7 @@ import {
   type SelectedCartVariant,
   type SelectedComboComponent,
 } from './CartPanel';
-import { CatalogPanel, type NormalizedPosProduct } from './CatalogPanel';
+import { CatalogPanel, FAVORITES_CATEGORY_ID, type NormalizedPosProduct } from './CatalogPanel';
 import {
   CheckoutModal,
   OFFLINE_BLOCKED_METHODS,
@@ -424,6 +426,12 @@ export function PosWorkspace({
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  // Stars the cashier changed on this tablet, laid over the catalog's flags until it is refreshed.
+  const [favoriteOverrides, setFavoriteOverrides] = useState<Record<string, boolean>>({});
+  // Per menu: the last state the server confirmed, the state wanted now, and whether a save runs.
+  const favoriteSyncRef = useRef(
+    new Map<string, { confirmed: boolean; wanted: boolean; sending: boolean }>(),
+  );
   const [compactGrid, setCompactGrid] = useState(false);
 
   const [orderType, setOrderType] = useState<OrderType>('DINE_IN');
@@ -898,17 +906,101 @@ export function PosWorkspace({
     );
   }, [handleDeleteItem, qtyEditItem, qtyInputValue]);
 
+  // A catalog from the server carries the outlet's favorites again: stars changed on this tablet
+  // give way to it, except for menus whose save is still running (that tap is newer).
+  useEffect(() => {
+    setFavoriteOverrides((prev) => {
+      const kept: Record<string, boolean> = {};
+      for (const [id, value] of Object.entries(prev)) {
+        if (favoriteSyncRef.current.has(id)) kept[id] = value;
+      }
+      return Object.keys(kept).length === Object.keys(prev).length ? prev : kept;
+    });
+  }, [initialCatalog]);
+
+  const catalogProducts = useMemo(
+    () =>
+      normalizedCatalog.products.map((product) => {
+        const override = favoriteOverrides[product.id];
+        return override === undefined || override === product.isFavorite
+          ? product
+          : { ...product, isFavorite: override };
+      }),
+    [normalizedCatalog.products, favoriteOverrides],
+  );
+  const hasFavorites = useMemo(
+    () => catalogProducts.some((product) => product.isFavorite),
+    [catalogProducts],
+  );
+  // Favorites cannot stay selected once nothing is a favorite: the grid goes back to every menu.
+  const activeCategoryId =
+    selectedCategoryId === FAVORITES_CATEGORY_ID && !hasFavorites ? null : selectedCategoryId;
+  useEffect(() => {
+    if (activeCategoryId !== selectedCategoryId) {
+      setSelectedCategoryId(activeCategoryId);
+    }
+  }, [activeCategoryId, selectedCategoryId]);
+
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return normalizedCatalog.products.filter((product) => {
-      if (selectedCategoryId !== null && product.categoryId !== selectedCategoryId) return false;
+    return catalogProducts.filter((product) => {
+      if (activeCategoryId === FAVORITES_CATEGORY_ID) {
+        if (!product.isFavorite) return false;
+      } else if (activeCategoryId !== null && product.categoryId !== activeCategoryId) {
+        return false;
+      }
       if (query.length === 0) return true;
       const matchName = product.name.toLowerCase().includes(query);
       const matchSku = product.sku.toLowerCase().includes(query);
       const matchBarcode = product.barcode ? product.barcode.toLowerCase().includes(query) : false;
       return matchName || matchSku || matchBarcode;
     });
-  }, [normalizedCatalog.products, searchQuery, selectedCategoryId]);
+  }, [catalogProducts, searchQuery, activeCategoryId]);
+
+  /**
+   * Saves the stars of one menu in order: a quick second tap waits for the first save, and a failed
+   * save puts the star back to what the server last confirmed. Taps made meanwhile go with it.
+   */
+  const saveFavorite = useCallback(
+    async (productId: string) => {
+      const entry = favoriteSyncRef.current.get(productId);
+      if (!entry || entry.sending) return;
+      entry.sending = true;
+      while (entry.wanted !== entry.confirmed) {
+        const target = entry.wanted;
+        try {
+          await posFavoritesApi.setFavorite(productId, target);
+          entry.confirmed = target;
+          void setCachedProductFavorite(productId, target).catch(() => undefined);
+        } catch {
+          entry.wanted = entry.confirmed;
+          const confirmed = entry.confirmed;
+          setFavoriteOverrides((prev) => ({ ...prev, [productId]: confirmed }));
+          showNotice('Could not update favorites. Try again.');
+        }
+      }
+      favoriteSyncRef.current.delete(productId);
+    },
+    [showNotice],
+  );
+
+  const handleToggleFavorite = useCallback(
+    (product: NormalizedPosProduct) => {
+      // The list lives on the server and is never queued: no connection, no change.
+      if (!isOnline) return;
+      const next = !product.isFavorite;
+      setFavoriteOverrides((prev) => ({ ...prev, [product.id]: next }));
+      const sync = favoriteSyncRef.current;
+      const entry = sync.get(product.id);
+      if (entry) {
+        entry.wanted = next;
+      } else {
+        sync.set(product.id, { confirmed: product.isFavorite, wanted: next, sending: false });
+      }
+      void saveFavorite(product.id);
+    },
+    [isOnline, saveFavorite],
+  );
 
   const qtyByProductId = useMemo(() => {
     const map = new Map<string, number>();
@@ -1372,8 +1464,11 @@ export function PosWorkspace({
           categories={normalizedCatalog.categories}
           products={filteredProducts}
           totalActiveProductCount={normalizedCatalog.products.length}
-          selectedCategoryId={selectedCategoryId}
+          selectedCategoryId={activeCategoryId}
           onSelectCategory={setSelectedCategoryId}
+          showFavoritesChip={hasFavorites}
+          onToggleFavorite={handleToggleFavorite}
+          favoritesDisabled={!isOnline}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onClearSearch={() => setSearchQuery('')}

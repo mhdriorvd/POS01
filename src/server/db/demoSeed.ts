@@ -21,6 +21,7 @@ import {
   type VariantGroupInput,
   type VariantRecipeRuleInput,
 } from '../services/catalogService';
+import { setProductFavorite } from '../services/favoritesService';
 import {
   createIngredient,
   produceBatch,
@@ -455,6 +456,14 @@ interface ProductDef {
   slots?: Slot[];
 }
 
+/** Starred on the cashier screen of a fresh demo: the two best sellers of the bar and of the kitchen. */
+const DEMO_FAVORITE_KEYS = [
+  'es-kopi-susu-gula-aren',
+  'caffe-latte',
+  'nasi-goreng-kampung',
+  'ayam-geprek',
+] as const;
+
 const PRODUCTS: ProductDef[] = [
   // Kopi
   { key: 'es-kopi-susu-gula-aren', sku: 'KP-001', name: 'Es Kopi Susu Gula Aren', category: 'kopi', station: 'BAR', priceRp: 25_000, popularity: 16, description: 'Signature Rindang: espresso robusta, susu segar, sirup gula aren buatan sendiri.', recipe: [['robusta', 18, 'coffee'], ['susu', 150, 'milk'], ['sirupAren', 30, 'sweet'], ['es', 150, 'ice']], groups: [ukuran(['milk', 'sweet']), gulaLevel, pilihanSusu, extraShot('robusta')] },
@@ -720,6 +729,11 @@ class DemoSeeder {
       });
       this.products.set(def.key, { def, record });
     });
+
+    // The cashier's Favorites category is not empty on a fresh demo.
+    for (const key of DEMO_FAVORITE_KEYS) {
+      setProductFavorite(db, outletId, this.mustProduct(key).record.id, true);
+    }
   }
 
   private mustProduct(key: string): SeededProduct {

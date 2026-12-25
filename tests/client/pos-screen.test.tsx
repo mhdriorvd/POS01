@@ -26,6 +26,12 @@ import {
   getCachedCatalogSnapshot,
 } from '../../src/client/lib/offlineDb';
 
+/**
+ * A menu card's accessible name. Each card's favorite star repeats the menu name ("Add X to
+ * favorites"), so a bare /X/i would match both buttons.
+ */
+const cardName = (menu: RegExp) => new RegExp(`^(?!(?:Add|Remove) ).*(?:${menu.source})`, menu.flags);
+
 const sampleCatalog = {
   categories: [
     { id: 'c1', name: 'Kopi', sortOrder: 1 },
@@ -266,7 +272,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </MemoryRouter>,
     );
 
-    const productBtn = screen.getByRole('button', { name: /Es Kopi Susu/i });
+    const productBtn = screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) });
     fireEvent.click(productBtn);
 
     const cart = screen.getByLabelText('Order cart');
@@ -429,7 +435,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </MemoryRouter>,
     );
 
-    const habisBtn = screen.getByRole('button', { name: /Croissant Butter/i });
+    const habisBtn = screen.getByRole('button', { name: cardName(/Croissant Butter/i) });
     expect(habisBtn).toBeDisabled();
     const habisBadge = within(habisBtn).getByText('Sold out');
     expect(habisBadge.parentElement?.className).toContain('bg-[var(--color-scrim-solid)]');
@@ -447,7 +453,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </StrictMode>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+    fireEvent.click(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) }));
     expect(screen.getByRole('button', { name: /Pay • Rp23\.100/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Es Kopi Susu' }));
@@ -531,7 +537,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(screen.getByText('No menu matches "Matcha Unicorn".')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reset search' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Reset search' }));
-    expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) })).toBeInTheDocument();
   });
 
   it('marks the active category chip and the in-cart card in terracotta, prices in ink, and keeps controls borderless', () => {
@@ -554,7 +560,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(active.className).toContain('bg-[var(--color-accent)]');
     expect(inactive.className).toContain('bg-[var(--color-surface-subtle)]');
 
-    const card = screen.getByRole('button', { name: /Es Kopi Susu/i });
+    const card = screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) });
     expect(card.className).not.toContain('ring-[var(--color-accent)]');
     fireEvent.click(card);
     expect(card.className).toContain('ring-2');
@@ -591,7 +597,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     it('shows the default temperature tag on the card in ink on soft fill', () => {
       renderCatalog();
 
-      const tag = within(screen.getByRole('button', { name: /Es Kopi Susu/i })).getByText('Iced');
+      const tag = within(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) })).getByText('Iced');
       expect(tag.className).toContain('bg-[var(--color-surface-subtle)]');
       expect(tag.className).toContain('text-[var(--color-text-primary)]');
       expect(tag.className).not.toContain('accent');
@@ -602,14 +608,14 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(tag.className).not.toContain('shrink-0');
       expect(tag).toHaveAttribute('title', 'Iced');
 
-      const plain = screen.getByRole('button', { name: /Croissant Butter/i });
+      const plain = screen.getByRole('button', { name: cardName(/Croissant Butter/i) });
       expect(within(plain).queryByText(/^(Iced|Hot)$/)).not.toBeInTheDocument();
     });
 
     it('keeps the + affordance decorative inside a single card button', () => {
       renderCatalog();
 
-      const card = screen.getByRole('button', { name: /Es Kopi Susu/i });
+      const card = screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) });
       expect(card.querySelectorAll('button')).toHaveLength(0);
       const plus = plusOf(card)!;
       expect(plus).toHaveAttribute('aria-hidden', 'true');
@@ -617,11 +623,11 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(plus.getAttribute('class')).toContain('text-[var(--color-accent)]');
 
       // A sold-out menu cannot be added, so it does not offer the + at all.
-      expect(plusOf(screen.getByRole('button', { name: /Croissant Butter/i }))).toBeUndefined();
+      expect(plusOf(screen.getByRole('button', { name: cardName(/Croissant Butter/i) }))).toBeUndefined();
 
       // The compact layout keeps the same decorative +.
       fireEvent.click(screen.getByRole('button', { name: /grid/i }));
-      const compact = screen.getByRole('button', { name: /Es Kopi Susu/i });
+      const compact = screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) });
       expect(compact.querySelectorAll('button')).toHaveLength(0);
       expect(plusOf(compact)).toBeDefined();
       expect(within(compact).getByText('Iced')).toBeInTheDocument();
@@ -635,6 +641,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         unavailableVariantIds: [],
         channelOverrides: {},
         sortOrder: 1,
+        isFavorite: false,
       };
       const props = { product, displayPriceRp: 20000, inCartQty: 0, compact: false, index: 0, onSelect: vi.fn() };
 
@@ -656,6 +663,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
           unavailableVariantIds: [],
           channelOverrides: {},
           sortOrder: 1,
+          isFavorite: false,
         };
         const onSelect = vi.fn();
         render(
@@ -689,13 +697,14 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
       const toggle = screen.getByRole('button', { name: 'Switch to the compact grid' });
       expect(toggle).toHaveAttribute('title', 'Compact grid');
-      const grid = screen.getByRole('button', { name: /Es Kopi Susu/i }).parentElement!;
+      // The card sits in a wrapper beside its star; the wrapper is the grid item.
+      const grid = screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) }).parentElement!.parentElement!;
       expect(grid.className).toContain('grid-cols-[repeat(auto-fill,minmax(176px,1fr))]');
 
       fireEvent.click(toggle);
       const switched = screen.getByRole('button', { name: 'Switch to the photo grid' });
       expect(switched).toHaveAttribute('title', 'Photo grid');
-      const compactGrid = screen.getByRole('button', { name: /Es Kopi Susu/i }).parentElement!;
+      const compactGrid = screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) }).parentElement!.parentElement!;
       expect(compactGrid.className).toContain('grid-cols-[repeat(auto-fill,minmax(136px,1fr))]');
       expect(compactGrid.className).not.toContain('minmax(176px,1fr)');
     });
@@ -757,12 +766,12 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         'false',
       );
       expect(screen.getByRole('heading', { level: 2, name: 'Kopi' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Croissant Butter/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: cardName(/Croissant Butter/i) })).not.toBeInTheDocument();
 
       fireEvent.click(kopi);
       expect(kopi).toHaveAttribute('aria-pressed', 'false');
       expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Croissant Butter/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: cardName(/Croissant Butter/i) })).toBeInTheDocument();
 
       // Tapping another chip while one is active switches to it instead of clearing.
       fireEvent.click(kopi);
@@ -829,7 +838,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         'aria-pressed',
         'true',
       );
-      expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) })).toBeInTheDocument();
     });
   });
 
@@ -1283,7 +1292,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(save).toBeDisabled();
       expect(save.querySelector('svg')).not.toBeNull();
 
-      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      fireEvent.click(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) }));
       expect(within(header).getByText('1 item')).toBe(count);
       expect(save).toBeEnabled();
 
@@ -1331,7 +1340,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expectNoBorderedControls(document.body);
 
       // With an item and no table the field turns to the warning state, still a text field.
-      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      fireEvent.click(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) }));
       const warned = screen.getByRole('button', { name: 'Choose table' });
       expect(warned).toHaveAttribute('data-input-field');
       expect(warned.className).toContain('bg-[var(--color-warning-bg)]');
@@ -1373,8 +1382,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     it('shows a 48px thumbnail, keeps the variant summary in secondary text, and falls back to the station icon', () => {
       renderCart();
 
-      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
-      fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
+      fireEvent.click(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) }));
+      fireEvent.click(screen.getByRole('button', { name: cardName(/Caffe Latte/i) }));
       fireEvent.click(screen.getByRole('button', { name: 'Custom item' }));
       fireEvent.change(screen.getByLabelText('Custom item name'), { target: { value: 'Sirup Ekstra' } });
       fireEvent.change(screen.getByLabelText('Unit price (Rp)'), { target: { value: '7000' } });
@@ -1435,7 +1444,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       };
       renderCart({ initialCatalog: { ...sampleCatalog, products: [...sampleCatalog.products, combo] } });
 
-      fireEvent.click(screen.getByRole('button', { name: /Paket Pagi/i }));
+      fireEvent.click(screen.getByRole('button', { name: cardName(/Paket Pagi/i) }));
       fireEvent.click(screen.getByRole('button', { name: 'Custom item' }));
       fireEvent.change(screen.getByLabelText('Custom item name'), { target: { value: 'Sirup Ekstra' } });
       fireEvent.change(screen.getByLabelText('Unit price (Rp)'), { target: { value: '7000' } });
@@ -1460,7 +1469,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     it('keeps the variant summary, Edit and the stepper on one line beside the thumbnail', () => {
       renderCart();
 
-      fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
+      fireEvent.click(screen.getByRole('button', { name: cardName(/Caffe Latte/i) }));
       const row = within(screen.getByLabelText('Order cart')).getByRole('listitem');
       const name = within(row).getByText('Caffe Latte');
       const price = within(row).getByText('Rp28.000');
@@ -1487,7 +1496,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     it('sets the item note as a chip and keeps Edit and the stepper at 48px', () => {
       renderCart();
 
-      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      fireEvent.click(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) }));
       const row = () => within(screen.getByLabelText('Order cart')).getByRole('listitem');
       expect(within(row()).queryByText(/^Note:/)).not.toBeInTheDocument();
 
@@ -1513,7 +1522,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
     it('applies and removes a coupon from the coupon field', () => {
       renderCart({ initialCoupons: [makeCoupon({ id: 'cp-ok', code: 'HEMAT' })] });
-      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      fireEvent.click(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) }));
 
       const empty = screen.getByRole('button', { name: 'Coupon code' });
       expect(empty).toHaveAttribute('data-input-field');
@@ -1586,7 +1595,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
     // Compact grid: in-cart badge and price follow the same roles as the photo layout.
     fireEvent.click(screen.getByRole('button', { name: /grid/i }));
-    const compactCard = screen.getByRole('button', { name: /Es Kopi Susu/i });
+    const compactCard = screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) });
     fireEvent.click(compactCard);
     expect(compactCard.className).toContain('ring-[var(--color-accent)]');
     expect(within(compactCard).getByText('1').className).toContain('bg-[var(--color-accent)]');
@@ -1661,7 +1670,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+    fireEvent.click(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) }));
     fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
     fireEvent.change(screen.getByLabelText('Delivery channel'), { target: { value: 'GOFOOD' } });
     fireEvent.change(screen.getByLabelText('External order number'), {
@@ -1705,7 +1714,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+    fireEvent.click(screen.getByRole('button', { name: cardName(/Es Kopi Susu/i) }));
     fireEvent.click(screen.getByRole('button', { name: 'Coupon code' }));
 
     fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'LAMA' } });
@@ -1724,12 +1733,365 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Kopi Hitam/i }));
+    fireEvent.click(screen.getByRole('button', { name: cardName(/Kopi Hitam/i) }));
     expect(screen.getByRole('button', { name: /Pay • Rp23\.100/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
     fireEvent.change(screen.getByLabelText('Delivery channel'), { target: { value: 'GOFOOD' } });
     expect(screen.getByRole('button', { name: /Pay • Rp26\.000/i })).toBeInTheDocument();
+  });
+});
+
+describe('favorite menus', () => {
+  const FAVORITES_CHIP = { name: 'Favorites' };
+  const esTeh = {
+    ...sampleCatalog.products[0],
+    id: 'p3',
+    name: 'Es Teh Manis',
+    sku: 'TEH-001',
+    barcode: null,
+    imageUrl: '/teh.webp',
+  };
+  /** Es Kopi Susu and Es Teh Manis are available, Croissant Butter is sold out; none is starred. */
+  const threeMenus = { ...sampleCatalog, products: [...sampleCatalog.products, esTeh] };
+  const withFavorites = (...ids: string[]) => ({
+    ...threeMenus,
+    products: threeMenus.products.map((product) => ({ ...product, isFavorite: ids.includes(product.id) })),
+  });
+
+  const jsonResponse = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+  const renderCashier = (catalog: object, props: Record<string, unknown> = {}) =>
+    render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={catalog as never}
+          activeShift={{ id: 's1' } as never}
+          isOnlineOverride={true}
+          {...props}
+        />
+      </MemoryRouter>,
+    );
+
+  /** The menu card button: its name is its photo alt, an optional "N in cart" badge, the name and the price. */
+  const cardOf = (name: string) =>
+    screen.getByRole('button', { name: new RegExp(`^(\\d+ in cart )?${name}.*Rp\\d`) });
+  const addStar = (name: string) =>
+    screen.getByRole('button', { name: `Add ${name} to favorites` });
+  const removeStar = (name: string) =>
+    screen.getByRole('button', { name: `Remove ${name} from favorites` });
+  const strip = () => screen.getByRole('group', { name: 'Menu categories' });
+  const chips = () => within(strip()).getAllByRole('button').map((chip) => chip.textContent);
+
+  it('puts a star on every card as its own 48px button next to the card button, in ink on a white chip', () => {
+    renderCashier(threeMenus);
+
+    for (const name of ['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']) {
+      const card = cardOf(name);
+      const star = addStar(name);
+      // Never nested: the card keeps no button inside, the star is its sibling in the same wrapper.
+      expect(card.querySelectorAll('button')).toHaveLength(0);
+      expect(card).not.toContainElement(star);
+      expect(star.parentElement).toBe(card.parentElement);
+      expect(star).toHaveAttribute('type', 'button');
+      expect(star).toHaveAttribute('aria-pressed', 'false');
+      expect(star).toHaveAttribute('title', `Add ${name} to favorites`);
+      expect(star.className).toContain('min-h-[48px]');
+      expect(star.className).toContain('min-w-[48px]');
+      expect(star.className).toContain('absolute');
+      expect(star.className).toContain('top-');
+      expect(star.className).toContain('right-');
+
+      const chip = star.querySelector('span')!;
+      expect(chip.className).toContain('h-8');
+      expect(chip.className).toContain('w-8');
+      expect(chip.className).toContain('rounded-full');
+      expect(chip.className).toContain('bg-[var(--color-surface)]');
+      expect(chip.className).toContain('text-[var(--color-text-primary)]');
+      expect(star.outerHTML).not.toContain('accent');
+      expect(star.outerHTML).not.toContain('border');
+      const icon = star.querySelector('svg')!;
+      expect(icon).toHaveAttribute('width', '18');
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+    }
+    // The sold-out card is disabled, its star still works.
+    expect(cardOf('Croissant Butter')).toBeDisabled();
+    expect(addStar('Croissant Butter')).toBeEnabled();
+  });
+
+  it('keeps the star on the compact card too, clear of the name', () => {
+    renderCashier(threeMenus);
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to the compact grid' }));
+
+    const card = cardOf('Es Kopi Susu');
+    const star = addStar('Es Kopi Susu');
+    expect(card.querySelectorAll('button')).toHaveLength(0);
+    expect(star.parentElement).toBe(card.parentElement);
+    expect(star.className).toContain('min-h-[48px]');
+    expect(star.className).toContain('min-w-[48px]');
+    expect(star.className).toContain('top-0');
+    expect(star.className).toContain('right-0');
+    // The name leaves room for the 32px chip.
+    expect(within(card).getByText('Es Kopi Susu').className).toContain('pr-8');
+  });
+
+  it('flips the star at once, saves it for the outlet and neither adds the menu nor opens a dialog', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse({ productId: 'p1', isFavorite: true }));
+    renderCashier(threeMenus);
+
+    const outlineIcon = addStar('Es Kopi Susu').querySelector('svg')!.innerHTML;
+    fireEvent.click(addStar('Es Kopi Susu'));
+
+    const star = removeStar('Es Kopi Susu');
+    expect(star).toHaveAttribute('aria-pressed', 'true');
+    expect(star).toHaveAttribute('title', 'Remove Es Kopi Susu from favorites');
+    // The outline star turns into the filled one.
+    expect(star.querySelector('svg')!.innerHTML).not.toBe(outlineIcon);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe('/api/pos/favorites/p1');
+    expect(init?.method).toBe('PUT');
+    expect(JSON.parse(String(init?.body))).toEqual({ favorite: true });
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText('Order cart')).queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.queryByLabelText(/in cart/)).not.toBeInTheDocument();
+    expect(cardOf('Es Kopi Susu')).toHaveAttribute('class', expect.not.stringContaining('ring-2'));
+
+    // Starring again from the new state removes it, with the matching body.
+    fetchSpy.mockResolvedValue(jsonResponse({ productId: 'p1', isFavorite: false }));
+    fireEvent.click(star);
+    expect(addStar('Es Kopi Susu')).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetchSpy.mock.calls[1][1]?.body))).toEqual({ favorite: false });
+  });
+
+  it('ignores a press and hold on the star, which would open the options on the card', () => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ productId: 'p1', isFavorite: true }));
+    renderCashier(temperatureCatalog);
+
+    const star = addStar('Es Kopi Susu');
+    fireEvent.pointerDown(star, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+    act(() => void vi.advanceTimersByTime(700));
+    fireEvent.pointerUp(star, { button: 0, pointerId: 1 });
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText('Order cart')).queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('rolls the star back and shows the notice when saving fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ error: 'The server ran into a problem.', code: 'SERVER_ERROR' }, 500),
+    );
+    renderCashier(threeMenus);
+
+    fireEvent.click(addStar('Es Kopi Susu'));
+    expect(removeStar('Es Kopi Susu')).toHaveAttribute('aria-pressed', 'true');
+
+    expect(await screen.findByText('Could not update favorites. Try again.')).toBeInTheDocument();
+    expect(addStar('Es Kopi Susu')).toHaveAttribute('aria-pressed', 'false');
+    expect(within(strip()).queryByRole('button', FAVORITES_CHIP)).not.toBeInTheDocument();
+  });
+
+  it('rolls a failed unstar back to starred, not to the stale catalog value', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ productId: 'p1', isFavorite: true }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    renderCashier(threeMenus);
+
+    fireEvent.click(addStar('Es Kopi Susu'));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    fireEvent.click(removeStar('Es Kopi Susu'));
+
+    expect(await screen.findByText('Could not update favorites. Try again.')).toBeInTheDocument();
+    expect(removeStar('Es Kopi Susu')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('disables the star while offline and never sends a request', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    renderCashier(withFavorites('p3'), { isOnlineOverride: false });
+
+    for (const star of [addStar('Es Kopi Susu'), removeStar('Es Teh Manis'), addStar('Croissant Butter')]) {
+      expect(star).toBeDisabled();
+      expect(star).toHaveAttribute('title', 'Favorites need a connection');
+      fireEvent.click(star);
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(removeStar('Es Teh Manis')).toHaveAttribute('aria-pressed', 'true');
+    // Browsing the favorites offline still works: the chip and the stars come from the cached catalog.
+    expect(chips()[0]).toBe('Favorites');
+  });
+
+  it('shows the Favorites chip first, only while some menu is a favorite', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ productId: 'p1', isFavorite: true }));
+    renderCashier(threeMenus);
+    expect(chips()).toEqual(['Kopi', 'Makanan']);
+
+    fireEvent.click(addStar('Es Kopi Susu'));
+
+    expect(chips()).toEqual(['Favorites', 'Kopi', 'Makanan']);
+    const chip = within(strip()).getByRole('button', FAVORITES_CHIP);
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    expect(chip.className).toContain('min-h-[48px]');
+    expect(chip.className).toContain('bg-[var(--color-surface-subtle)]');
+    const icon = chip.querySelector('svg')!;
+    expect(icon).toHaveAttribute('width', '16');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+  });
+
+  it('filters the grid to the favorites under a "Favorites" heading, and a second tap clears it', () => {
+    renderCashier(withFavorites('p1', 'p3'));
+
+    expect(screen.getByText('· 3 items')).toBeInTheDocument();
+    const chip = within(strip()).getByRole('button', FAVORITES_CHIP);
+    fireEvent.click(chip);
+
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    expect(chip.className).toContain('bg-[var(--color-accent)]');
+    expect(chip.className).toContain('text-[var(--color-on-accent)]');
+    expect(screen.getByRole('heading', { level: 2, name: 'Favorites' })).toBeInTheDocument();
+    expect(screen.getByText('· 2 items')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Es Kopi Susu.*Rp\d/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Es Teh Manis.*Rp\d/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Croissant Butter.*Rp\d/ })).not.toBeInTheDocument();
+    expect(within(strip()).getByRole('button', { name: 'Kopi' })).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Croissant Butter.*Rp\d/ })).toBeInTheDocument();
+  });
+
+  it('switches between Favorites and a category in one tap', () => {
+    renderCashier(withFavorites('p1'));
+    const chip = within(strip()).getByRole('button', FAVORITES_CHIP);
+    const makanan = within(strip()).getByRole('button', { name: 'Makanan' });
+
+    fireEvent.click(chip);
+    fireEvent.click(makanan);
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    expect(makanan).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { level: 2, name: 'Makanan' })).toBeInTheDocument();
+
+    fireEvent.click(chip);
+    expect(makanan).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('heading', { level: 2, name: 'Favorites' })).toBeInTheDocument();
+  });
+
+  it('searches inside the favorites only', () => {
+    renderCashier(withFavorites('p1', 'p3'));
+    fireEvent.click(within(strip()).getByRole('button', FAVORITES_CHIP));
+    const search = screen.getByLabelText('Search menu or scan a barcode');
+
+    fireEvent.change(search, { target: { value: 'teh' } });
+    expect(screen.getByRole('heading', { level: 2, name: 'Search results' })).toBeInTheDocument();
+    expect(screen.getByText('· 1 item')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Es Teh Manis.*Rp\d/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Es Kopi Susu.*Rp\d/ })).not.toBeInTheDocument();
+
+    // A menu outside the favorites is not found while Favorites is selected.
+    fireEvent.change(search, { target: { value: 'croissant' } });
+    expect(screen.getByText('No menu matches "croissant".')).toBeInTheDocument();
+    expect(within(strip()).getByRole('button', FAVORITES_CHIP)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('falls back to All menus when the last favorite is removed while Favorites is selected', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ productId: 'p1', isFavorite: false }));
+    renderCashier(withFavorites('p1'));
+    fireEvent.click(within(strip()).getByRole('button', FAVORITES_CHIP));
+    expect(screen.getByRole('heading', { level: 2, name: 'Favorites' })).toBeInTheDocument();
+    expect(screen.getByText('· 1 item')).toBeInTheDocument();
+
+    fireEvent.click(removeStar('Es Kopi Susu'));
+
+    expect(within(strip()).queryByRole('button', FAVORITES_CHIP)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
+    expect(screen.getByText('· 3 items')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Croissant Butter.*Rp\d/ })).toBeInTheDocument();
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+
+    // Starring again later does not bring the old selection back.
+    fireEvent.click(addStar('Es Kopi Susu'));
+    expect(within(strip()).getByRole('button', FAVORITES_CHIP)).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
+  });
+
+  it('falls back to All menus when a failed save puts the last favorite back off', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    renderCashier(withFavorites('p1'));
+    fireEvent.click(within(strip()).getByRole('button', FAVORITES_CHIP));
+
+    fireEvent.click(removeStar('Es Kopi Susu'));
+    expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
+
+    // The save fails, the star returns, the chip returns unselected.
+    expect(await screen.findByText('Could not update favorites. Try again.')).toBeInTheDocument();
+    expect(removeStar('Es Kopi Susu')).toBeInTheDocument();
+    expect(within(strip()).getByRole('button', FAVORITES_CHIP)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('takes the server list again whenever the catalog is refreshed', () => {
+    const { rerender } = renderCashier(withFavorites('p1'));
+    expect(removeStar('Es Kopi Susu')).toBeInTheDocument();
+
+    // Another tablet starred Es Teh Manis and un-starred Es Kopi Susu.
+    rerender(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={withFavorites('p3') as never}
+          activeShift={{ id: 's1' } as never}
+          isOnlineOverride={true}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(addStar('Es Kopi Susu')).toBeInTheDocument();
+    expect(removeStar('Es Teh Manis')).toBeInTheDocument();
+  });
+
+  it('keeps the catalog free of bordered controls with stars and the chip on screen', () => {
+    renderCashier(withFavorites('p1'));
+    expectNoBorderedControls(screen.getByRole('main'));
+  });
+
+  it('shows the favorites a PosPage load serves, caches them as served and keeps the cache in step with a tap', async () => {
+    const served: CatalogResponseDto = {
+      ...liveShapeCatalog,
+      products: liveShapeCatalog.products.map((product) => ({ ...product, isFavorite: true })),
+    };
+    vi.spyOn(catalogApi, 'getCatalog').mockResolvedValueOnce(served);
+    vi.spyOn(shiftsApi, 'getActive').mockResolvedValueOnce({ shift: null, summary: null, cashMovements: [] });
+    vi.spyOn(catalogApi, 'listTables').mockResolvedValueOnce({ tables: [] });
+    vi.spyOn(catalogApi, 'listCoupons').mockResolvedValueOnce({ coupons: [] });
+    // Only the star's PUT is answered; every other request (queue, settings) is unreachable here.
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.method === 'PUT') return jsonResponse({ productId: 'p1', isFavorite: false });
+      throw new TypeError('Failed to fetch');
+    });
+
+    render(
+      <MemoryRouter>
+        <PosPage currentUser={makeUser('CASHIER')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Remove Kopi Hitam from favorites' })).toBeInTheDocument();
+    expect(chips()).toEqual(['Favorites', 'Kopi']);
+    expect((await getCachedCatalogSnapshot())?.products[0].isFavorite).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Kopi Hitam from favorites' }));
+    expect(screen.getByRole('button', { name: 'Add Kopi Hitam to favorites' })).toBeInTheDocument();
+    await waitFor(async () =>
+      expect((await getCachedCatalogSnapshot())?.products[0].isFavorite).toBe(false),
+    );
+    const putCalls = fetchSpy.mock.calls.filter(([, init]) => init?.method === 'PUT');
+    expect(putCalls).toHaveLength(1);
   });
 });
 
@@ -1766,7 +2128,7 @@ describe('PosPage IndexedDB cache & offline fallback', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Kopi Hitam/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: cardName(/Kopi Hitam/i) })).toBeInTheDocument();
     });
 
     const afterPartial = await getCachedCatalogSnapshot();
@@ -1799,7 +2161,7 @@ describe('PosPage IndexedDB cache & offline fallback', () => {
         screen.getByRole('button', { name: 'Offline (1 queued). View offline queue' }),
       ).toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: /Kopi Hitam/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: cardName(/Kopi Hitam/i) })).toBeInTheDocument();
   });
 
   it('keeps header single-row flex-nowrap, refreshes silently on online event even when syncedCount === 0, and refreshes catalog after RESTOCK void', async () => {
@@ -1923,7 +2285,7 @@ describe('PosPage IndexedDB cache & offline fallback', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Kopi Hitam/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: cardName(/Kopi Hitam/i) })).toBeInTheDocument();
     });
     const header = screen.getByRole('banner');
     expect(header).toHaveClass('lg:flex-nowrap', 'lg:h-14');
@@ -1937,7 +2299,7 @@ describe('PosPage IndexedDB cache & offline fallback', () => {
     await waitFor(() => {
       expect(getCatalogSpy.mock.calls.length).toBeGreaterThan(callsAfterMount);
     });
-    expect(screen.getByRole('button', { name: /Kopi Hitam/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: cardName(/Kopi Hitam/i) })).toBeInTheDocument();
 
     const callsBeforeVoid = getCatalogSpy.mock.calls.length;
 

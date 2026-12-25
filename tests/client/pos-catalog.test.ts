@@ -8,6 +8,7 @@ import type {
 import {
   findMergeableLineIndex,
   hasVariantChoices,
+  normalizeCatalog,
   resolveCardTapAction,
   resolveTemperatureTag,
 } from '../../src/client/features/pos/posCatalog';
@@ -33,6 +34,7 @@ function makeProduct(overrides: Partial<NormalizedPosProduct> = {}): NormalizedP
     variantGroups: [],
     comboItems: [],
     sortOrder: 1,
+    isFavorite: false,
     ...overrides,
   };
 }
@@ -437,5 +439,37 @@ describe('hasVariantChoices', () => {
 
   it('is false for a plain product', () => {
     expect(hasVariantChoices(makeProduct())).toBe(false);
+  });
+});
+
+describe('normalizeCatalog favorites', () => {
+  const fixtureProduct = (id: string, extra: { isFavorite?: boolean } = {}) => ({
+    id,
+    categoryId: null,
+    sku: id,
+    name: id,
+    productType: 'REGULAR' as const,
+    station: 'BAR' as const,
+    priceRp: 20000,
+    isAvailable: true,
+    ...extra,
+  });
+
+  it('keeps the flag the server sent and reads a missing flag (an older cached catalog) as false', () => {
+    const { products } = normalizeCatalog({
+      categories: [],
+      deliveryChannels: [],
+      products: [
+        fixtureProduct('starred', { isFavorite: true }),
+        fixtureProduct('plain', { isFavorite: false }),
+        fixtureProduct('legacy'),
+      ],
+    });
+
+    expect(Object.fromEntries(products.map((p) => [p.id, p.isFavorite]))).toEqual({
+      starred: true,
+      plain: false,
+      legacy: false,
+    });
   });
 });

@@ -571,6 +571,8 @@ export interface CatalogProductDto {
   baseRecipe: ProductRecipeLineDto[];
   variantGroups: VariantGroupDto[];
   comboItems: ComboItemDto[];
+  /** Starred on the cashier screen for this outlet. Missing in catalogs cached before favorites existed. */
+  isFavorite?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -1710,6 +1712,19 @@ export interface ReleasedTableDto {
   isActive: boolean;
   updatedAt: string;
 }
+
+export const posFavoritesApi = {
+  /** Stars or unstars a menu for the whole outlet. Needs a connection; it is never queued offline. */
+  setFavorite(
+    productId: string,
+    favorite: boolean,
+  ): Promise<{ productId: string; isFavorite: boolean }> {
+    return apiRequest<{ productId: string; isFavorite: boolean }>(
+      `/api/pos/favorites/${encodeURIComponent(productId)}`,
+      { method: 'PUT', body: { favorite } },
+    );
+  },
+};
 
 export const posQrApi = {
   getQueue(): Promise<QrVerificationQueueDto> {

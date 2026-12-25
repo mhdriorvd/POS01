@@ -49,6 +49,7 @@ export interface PosFixtureProduct {
   channelPriceOverrides?: { channelCode: DeliveryChannelCode; overridePriceRp: number }[];
   variantGroups?: VariantGroupDto[];
   comboItems?: ComboItemDto[];
+  isFavorite?: boolean;
 }
 
 export interface PosFixtureCategory {
@@ -146,6 +147,8 @@ export function normalizeCatalog(input: PosCatalogInput | null | undefined): Nor
         variantGroups: product.variantGroups ?? [],
         comboItems: product.comboItems ?? [],
         sortOrder: product.sortOrder ?? 0,
+        // A catalog cached before favorites existed has no flag.
+        isFavorite: product.isFavorite === true,
       };
     })
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'id'));

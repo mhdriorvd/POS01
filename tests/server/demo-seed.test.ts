@@ -62,6 +62,23 @@ describe('seedDemoData', () => {
     expect(existsSync(join('public', outlet.logo_url))).toBe(true);
   });
 
+  it('marks four popular menus as favorites so the Favorites chip shows on a fresh demo', () => {
+    const favorites = all<{ name: string; category: string }>(
+      `SELECT p.name AS name, c.name AS category FROM product_favorites f
+       JOIN products p ON p.id = f.product_id
+       JOIN categories c ON c.id = p.category_id
+       WHERE f.outlet_id = ? ORDER BY p.sort_order`,
+      outletId,
+    );
+    expect(favorites.map((f) => f.name)).toEqual([
+      'Es Kopi Susu Gula Aren',
+      'Caffe Latte',
+      'Nasi Goreng Kampung',
+      'Ayam Geprek',
+    ]);
+    expect(all('SELECT 1 FROM product_favorites WHERE outlet_id <> ?', outletId)).toHaveLength(0);
+  });
+
   it('records trading history every day, including today up to now', () => {
     const days = all<{ day: string; n: number }>(
       `SELECT date(paid_at, '+7 hours') AS day, COUNT(*) AS n FROM orders

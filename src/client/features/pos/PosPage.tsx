@@ -1520,7 +1520,7 @@ export function PosWorkspace({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 flex max-w-md items-center gap-3 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-2.5 text-[0.875rem] text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
+          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 lg:left-[calc(76px+1rem)] flex max-w-md items-center gap-3 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-2.5 text-[0.875rem] text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
         >
           <span>{undoToast.item.name} removed from cart.</span>
           <button
@@ -1535,7 +1535,7 @@ export function PosWorkspace({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 max-w-md rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
+          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 lg:left-[calc(76px+1rem)] max-w-md rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
         >
           {noticeMessage}
         </div>

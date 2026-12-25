@@ -15,10 +15,24 @@ const SHORT_LABELS: Partial<Record<PaymentMethod, string>> = {
   CASH: 'Cash',
   QRIS_POS: 'QRIS',
   CARD: 'Card',
+};
+
+/**
+ * The delivery app whose settlement a method is. Its tile reads `In app` (the order was already paid
+ * in that app), named in full as `Paid in GoFood app`, so it does not repeat the channel picked above.
+ */
+const SETTLEMENT_APPS: Partial<Record<PaymentMethod, string>> = {
   GOFOOD_SETTLEMENT: 'GoFood',
   GRABFOOD_SETTLEMENT: 'GrabFood',
   SHOPEEFOOD_SETTLEMENT: 'ShopeeFood',
 };
+
+function tileLabels(method: PaymentMethod): { label: string; fullLabel: string } {
+  const app = SETTLEMENT_APPS[method];
+  if (app) return { label: 'In app', fullLabel: `Paid in ${app} app` };
+  const label = SHORT_LABELS[method] ?? PAYMENT_METHOD_LABELS[method];
+  return { label, fullLabel: label };
+}
 
 // Icon (18) + label (14) + hint (14) + two gaps + the 2px borders = 54px, so a blocked tile fits the
 // 56px row without growing it. The 2px side padding leaves "ShopeeFood" room in a four-tile row.
@@ -38,17 +52,19 @@ function tileTone(selected: boolean, disabled: boolean): string {
 function TileFace({
   icon,
   label,
+  fullLabel,
   hint,
 }: {
   icon: ReactNode;
   label: string;
+  fullLabel: string;
   hint?: string;
 }) {
   return (
     <>
       {icon}
       <span
-        title={label}
+        title={fullLabel}
         className="max-w-full truncate text-[0.75rem] font-semibold leading-[0.875rem]"
       >
         {label}
@@ -81,10 +97,14 @@ export function PaymentMethodTiles({
     >
       {methods.map((method) => {
         const blocked = !isOnline && OFFLINE_BLOCKED_METHODS.has(method);
+        const { label, fullLabel } = tileLabels(method);
+        const renamed = label !== fullLabel;
         return (
           <button
             key={method}
             type="button"
+            aria-label={renamed ? fullLabel : undefined}
+            title={renamed ? fullLabel : undefined}
             disabled={blocked}
             aria-pressed={selected === method}
             onClick={() => onSelect(method)}
@@ -92,7 +112,8 @@ export function PaymentMethodTiles({
           >
             <TileFace
               icon={renderMethodIcon(method)}
-              label={SHORT_LABELS[method] ?? PAYMENT_METHOD_LABELS[method]}
+              label={label}
+              fullLabel={fullLabel}
               hint={blocked ? 'Online only' : undefined}
             />
           </button>

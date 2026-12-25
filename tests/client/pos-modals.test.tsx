@@ -1765,7 +1765,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       render(tilesCashier(true));
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
 
-      expect(tileLabels()).toEqual(['GoFood', 'Cash', 'QRIS', 'Card']);
+      expect(tileLabels()).toEqual(['In app', 'Cash', 'QRIS', 'Card']);
       expect(tiles().map(pressed)).toEqual([true, false, false, false]);
       expect(
         within(tileGroup()).queryByRole('button', { name: /GrabFood|ShopeeFood|Transfer|More/ }),
@@ -1824,8 +1824,8 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       expect(pressed(tile('Cash'))).toBe(true);
 
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
-      expect(tileLabels()[0]).toBe('GoFood');
-      expect(pressed(tile('GoFood'))).toBe(true);
+      expect(tileLabels()[0]).toBe('In app');
+      expect(pressed(tile('Paid in GoFood app'))).toBe(true);
 
       // Leaving Delivery while the GoFood settlement is still selected: the tile goes to Cash.
       fireEvent.click(screen.getByRole('tab', { name: 'Dine in' }));
@@ -1838,20 +1838,35 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       render(tilesCashier(true));
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
 
-      for (const name of ['GoFood', 'Cash', 'QRIS', 'Card']) {
+      for (const name of ['Cash', 'QRIS', 'Card']) {
         const label = within(tile(name)).getByText(name);
         expect(label.className, name).toContain('truncate');
         expect(label, name).toHaveAttribute('title', name);
       }
+      const inApp = within(tile('Paid in GoFood app')).getByText('In app');
+      expect(inApp.className).toContain('truncate');
+      expect(inApp).toHaveAttribute('title', 'Paid in GoFood app');
+    });
+
+    it('labels the delivery settlement tile In app, named Paid in GoFood app, with the phone icon', () => {
+      render(tilesCashier(true));
+      fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
+
+      const settlement = tiles()[0];
+      expect(settlement).toHaveTextContent(/^In app$/);
+      expect(settlement).toHaveAccessibleName('Paid in GoFood app');
+      expect(settlement).toHaveAttribute('title', 'Paid in GoFood app');
+      expect(settlement.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+      expect(within(tileGroup()).queryByText('GoFood')).not.toBeInTheDocument();
     });
 
     it('keeps the delivery settlement enabled offline while QRIS is blocked', () => {
       render(tilesCashier(false));
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
 
-      expect(tileLabels()).toEqual(['GoFood', 'Cash', 'QRISOnline only', 'Card']);
-      expect(tile('GoFood')).toBeEnabled();
-      expect(pressed(tile('GoFood'))).toBe(true);
+      expect(tileLabels()).toEqual(['In app', 'Cash', 'QRISOnline only', 'Card']);
+      expect(tile('Paid in GoFood app')).toBeEnabled();
+      expect(pressed(tile('Paid in GoFood app'))).toBe(true);
       expect(tile(/^QRIS/)).toBeDisabled();
     });
 

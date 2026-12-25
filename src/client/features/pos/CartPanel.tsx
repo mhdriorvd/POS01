@@ -3,6 +3,8 @@ import {
   CaretDown,
   DotsThree,
   FloppyDisk,
+  Hash,
+  Moped,
   NotePencil,
   QrCode,
   Table,
@@ -119,6 +121,10 @@ export interface CartPanelProps {
 const FIELD_BASE =
   'pressable inline-flex min-h-[48px] min-w-0 items-center gap-1.5 rounded-[var(--radius-md)] border px-2.5 text-left text-[0.875rem]';
 
+/** The icon inside a real select or input: where the field buttons draw theirs (1px border + 10px). */
+const INPUT_ICON_CLASS =
+  'pointer-events-none absolute left-[11px] top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)]';
+
 function fieldClass(warning: boolean): string {
   return `${FIELD_BASE} ${
     warning
@@ -191,6 +197,7 @@ export function CartPanel({
 
   const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
   const showTableWarning = tableRequired && items.length > 0;
+  const saveDisabled = items.length === 0 || savingDraft;
 
   const updateScrollCue = useCallback(() => {
     const el = listRef.current;
@@ -260,11 +267,17 @@ export function CartPanel({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            {/* Disabled, Save drops its fill and goes pale so the header's one live action is clear;
+                the 48px target stays. */}
             <Button
-              variant="secondary"
-              disabled={items.length === 0 || savingDraft}
+              variant={saveDisabled ? 'ghost' : 'secondary'}
+              disabled={saveDisabled}
               onClick={onSaveDraft}
-              className="gap-1.5! whitespace-nowrap px-3!"
+              className={`gap-1.5! whitespace-nowrap px-3! ${
+                saveDisabled
+                  ? 'text-[var(--color-text-muted)]! opacity-100! hover:bg-transparent!'
+                  : ''
+              }`}
             >
               <FloppyDisk size={18} weight="regular" aria-hidden="true" />
               <span>{savingDraft ? 'Saving...' : 'Save'}</span>
@@ -395,10 +408,11 @@ export function CartPanel({
 
           {orderType === 'DELIVERY' ? (
             <>
-              <div className="min-w-0 flex-1">
+              <div className="relative min-w-0 flex-1">
                 <label htmlFor="pos-delivery-channel" className="sr-only">
                   Delivery channel
                 </label>
+                <Moped size={18} weight="regular" aria-hidden="true" className={INPUT_ICON_CLASS} />
                 <select
                   id="pos-delivery-channel"
                   aria-label="Delivery channel"
@@ -406,7 +420,7 @@ export function CartPanel({
                   onChange={(event) =>
                     onDeliveryChannelChange(event.target.value as DeliveryChannelCode)
                   }
-                  className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                  className="min-h-[48px] w-full appearance-none truncate rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-[34px] pr-8 text-[0.875rem] font-medium text-[var(--color-text-primary)]"
                 >
                   {deliveryChannels.map((channel) => (
                     <option key={channel.code} value={channel.code}>
@@ -414,18 +428,25 @@ export function CartPanel({
                     </option>
                   ))}
                 </select>
+                <CaretDown
+                  size={16}
+                  weight="bold"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-[11px] top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)]"
+                />
               </div>
-              <div className="min-w-0 flex-1">
+              <div className="relative min-w-0 flex-1">
                 <label htmlFor="pos-external-ref" className="sr-only">
                   External order number
                 </label>
+                <Hash size={18} weight="regular" aria-hidden="true" className={INPUT_ICON_CLASS} />
                 <input
                   id="pos-external-ref"
                   type="text"
                   value={externalOrderRef}
                   onChange={(event) => onExternalOrderRefChange(event.target.value)}
-                  placeholder="Order no..."
-                  className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.875rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
+                  placeholder="Order no…"
+                  className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-[34px] pr-2.5 text-[0.875rem] font-medium text-[var(--color-text-primary)] placeholder:font-normal placeholder:text-[var(--color-text-muted)]"
                 />
               </div>
             </>
@@ -538,12 +559,16 @@ export function CartPanel({
           </div>
         ) : null}
 
-        <PaymentMethodTiles
-          methods={paymentMethods}
-          selected={selectedPaymentMethod}
-          isOnline={isOnline}
-          onSelect={onSelectPaymentMethod}
-        />
+        {/* The footer stacks 8px apart; 4px more above and below makes the tiles sit 12px from the
+            coupon field and from Subtotal alike. */}
+        <div className="py-1">
+          <PaymentMethodTiles
+            methods={paymentMethods}
+            selected={selectedPaymentMethod}
+            isOnline={isOnline}
+            onSelect={onSelectPaymentMethod}
+          />
+        </div>
 
         <dl className="space-y-1 text-[0.8125rem]">
           <div className="flex items-center justify-between gap-2">

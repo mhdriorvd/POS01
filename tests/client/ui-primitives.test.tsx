@@ -98,6 +98,30 @@ describe('Button', () => {
   });
 });
 
+describe('Button disabled states', () => {
+  it('keeps a disabled pay button readable: soft fill and secondary text, no fade, no hover', () => {
+    render(
+      <>
+        <Button variant="pay" disabled>
+          Add a menu item first
+        </Button>
+        <Button variant="primary" disabled>
+          Start
+        </Button>
+      </>
+    );
+    const pay = screen.getByRole('button', { name: 'Add a menu item first' }).className;
+    expect(pay).toContain('disabled:bg-[var(--color-surface-subtle)]');
+    expect(pay).toContain('disabled:text-[var(--color-text-secondary)]');
+    expect(pay).not.toContain('opacity');
+    // The pressed terracotta only answers an enabled button.
+    expect(pay).toContain('enabled:hover:bg-[var(--color-accent-pressed)]');
+    expect(pay).not.toMatch(/(^|\s)hover:bg-/);
+    // Other tiers keep the existing fade.
+    expect(screen.getByRole('button', { name: 'Start' }).className).toContain('disabled:opacity-60');
+  });
+});
+
 describe('Modal accessibility', () => {
   it('closes on Escape and renders dialog role with aria-modal', () => {
     const onClose = vi.fn();

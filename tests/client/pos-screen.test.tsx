@@ -1476,6 +1476,94 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(save).toBeEnabled();
     });
 
+    it('draws the delivery channel and order number like the other fields: leading icon, caret, muted placeholder', () => {
+      renderCart();
+      fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
+
+      const select = screen.getByLabelText('Delivery channel');
+      expect(select.className).toContain('appearance-none');
+      const selectIcons = Array.from(select.parentElement!.querySelectorAll('svg'));
+      expect(selectIcons).toHaveLength(2);
+      const [channelIcon, caret] = selectIcons;
+      // The channel icon leads the field at the name and coupon icons' offset (1px border + 10px padding).
+      expect(channelIcon.compareDocumentPosition(select) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(channelIcon.getAttribute('class')).toContain('left-[11px]');
+      expect(channelIcon.getAttribute('class')).toContain('text-[var(--color-text-secondary)]');
+      expect(caret.getAttribute('class')).toContain('right-[11px]');
+      expect(caret.getAttribute('class')).toContain('pointer-events-none');
+      // Room on both sides so the channel name never runs under an icon.
+      expect(select.className).toContain('pl-[34px]');
+      expect(select.className).toContain('pr-8');
+
+      const orderNo = screen.getByLabelText('External order number');
+      expect(orderNo).toHaveAttribute('placeholder', 'Order no…');
+      expect(orderNo.className).toContain('placeholder:text-[var(--color-text-muted)]');
+      expect(orderNo.className).toContain('pl-[34px]');
+      const hash = orderNo.parentElement!.querySelector('svg')!;
+      expect(hash.getAttribute('class')).toContain('left-[11px]');
+      expect(hash.getAttribute('class')).toContain('text-[var(--color-text-secondary)]');
+
+      for (const icon of [channelIcon, caret, hash]) {
+        expect(icon).toHaveAttribute('aria-hidden', 'true');
+      }
+      expectNoBorderedControls(screen.getByLabelText('Order cart'));
+    });
+
+    it('uses one text size and the 48px height in every cart field', () => {
+      renderCart();
+      const textSize = (el: HTMLElement) => el.className.match(/(?:^|\s)text-\[[\d.]+rem\]/)?.[0].trim();
+      const fields = [
+        screen.getByRole('button', { name: 'Name / queue no.' }),
+        screen.getByRole('button', { name: 'Choose table' }),
+        screen.getByRole('button', { name: 'Coupon code' }),
+      ];
+      fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
+      fields.push(screen.getByLabelText('Delivery channel'), screen.getByLabelText('External order number'));
+
+      const sizes = fields.map(textSize);
+      expect(sizes).toEqual(Array(5).fill('text-[0.875rem]'));
+      for (const field of fields) {
+        expect(field.className).toContain('min-h-[48px]');
+      }
+    });
+
+    it('draws a disabled Save without a fill, in the muted token, still 48px tall', () => {
+      renderCart();
+      const save = screen.getByRole('button', { name: 'Save' });
+      expect(save).toBeDisabled();
+      const fills = save.className.split(/\s+/).filter((cls) => /^bg-/.test(cls) && !/^bg-transparent/.test(cls));
+      expect(fills).toEqual([]);
+      expect(save.className).toContain('text-[var(--color-text-muted)]');
+      expect(save.className).toContain('min-h-[48px]');
+
+      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      expect(save).toBeEnabled();
+      expect(save.className).toContain('bg-[var(--color-surface-subtle)]');
+      expect(save.className).not.toContain('text-[var(--color-text-muted)]');
+    });
+
+    it('draws the disabled Pay on the soft fill in secondary text, not a faded terracotta', () => {
+      renderCart();
+      const pay = screen.getByRole('button', { name: 'Add a menu item first' });
+      expect(pay).toBeDisabled();
+      expect(pay.className).toContain('disabled:bg-[var(--color-surface-subtle)]');
+      expect(pay.className).toContain('disabled:text-[var(--color-text-secondary)]');
+      expect(pay.className).not.toContain('opacity');
+      // Enabled it is the terracotta money button again.
+      expect(pay.className).toContain('bg-[var(--color-accent)]');
+    });
+
+    it('spaces the payment tiles 12px from the coupon field and from Subtotal', () => {
+      renderCart();
+      const cart = screen.getByLabelText('Order cart');
+      const tiles = within(cart).getByRole('group', { name: 'Payment method' });
+      const footer = within(cart).getByRole('button', { name: 'Coupon code' }).parentElement!.parentElement!;
+      // The footer stacks its parts 8px apart; the tiles' wrapper adds 4px above and below them.
+      expect(footer.className).toContain('space-y-2');
+      expect(tiles.parentElement!.parentElement).toBe(footer);
+      expect(tiles.parentElement!.className).toContain('py-1');
+    });
+
     it('draws the name and table as input-style fields with a warning when a table is needed', () => {
       renderCart({ initialTables: [sampleTable] });
 

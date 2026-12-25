@@ -18,13 +18,25 @@ const variantClasses: Record<ButtonVariant, string> = {
   primary:
     'bg-[var(--color-ink)] text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)]',
   pay:
-    'bg-[var(--color-accent)] text-[var(--color-on-accent)] hover:bg-[var(--color-accent-pressed)] active:bg-[var(--color-accent-pressed)]',
+    'bg-[var(--color-accent)] text-[var(--color-on-accent)] enabled:hover:bg-[var(--color-accent-pressed)] enabled:active:bg-[var(--color-accent-pressed)]',
   secondary:
     'bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
   danger:
     'bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]',
   ghost:
     'bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+};
+
+/**
+ * Disabled looks. A faded terracotta button is hard to read, so a disabled pay button ("Add a menu
+ * item first") drops to the soft fill with secondary text (5.15:1) instead; the other tiers fade.
+ */
+const disabledClasses: Record<ButtonVariant, string> = {
+  primary: 'disabled:opacity-60',
+  pay: 'disabled:bg-[var(--color-surface-subtle)] disabled:text-[var(--color-text-secondary)]',
+  secondary: 'disabled:opacity-60',
+  danger: 'disabled:opacity-60',
+  ghost: 'disabled:opacity-60',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -43,9 +55,10 @@ export function Button({
   const widthClass = fullWidth ? 'w-full' : '';
   const merged = [
     'pressable inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] leading-tight',
-    'disabled:opacity-60 disabled:cursor-not-allowed',
+    'disabled:cursor-not-allowed',
     sizeClasses[size],
     variantClasses[variant],
+    disabledClasses[variant],
     widthClass,
     className,
   ]

@@ -1,7 +1,7 @@
 /**
  * npm run seed:demo -- --reset [--days=14]
  *
- * Builds a demo database ("Rindang Kopi & Dapur") at DB_PATH (default ./data/pos01.db).
+ * Builds a demo database ("Azhariv Cafe") at DB_PATH (default ./data/pos01.db).
  * --reset deletes the existing database first; stop `npm run dev:server` before that,
  * because the API server keeps the file open.
  */

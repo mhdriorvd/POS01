@@ -1,4 +1,4 @@
-import { GridFour, Plus, SquaresFour } from '@phosphor-icons/react';
+import { GridFour, MagnifyingGlass, Plus, SquaresFour, X } from '@phosphor-icons/react';
 import { resolveUnitPriceRp } from '../../../shared/pricing';
 import type {
   DeliveryChannelCode,
@@ -46,8 +46,9 @@ export interface CatalogPanelProps {
   totalActiveProductCount: number;
   selectedCategoryId: string | null;
   onSelectCategory: (categoryId: string | null) => void;
-  /** The query typed in the top bar; the panel only reads it for the heading and the empty state. */
+  /** The search field sits at the right end of the category row. */
   searchQuery: string;
+  onSearchChange: (value: string) => void;
   onClearSearch: () => void;
   compactGrid: boolean;
   onToggleCompactGrid: () => void;
@@ -72,6 +73,7 @@ export function CatalogPanel({
   selectedCategoryId,
   onSelectCategory,
   searchQuery,
+  onSearchChange,
   onClearSearch,
   compactGrid,
   onToggleCompactGrid,
@@ -108,50 +110,77 @@ export function CatalogPanel({
       tabIndex={-1}
       className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-5 pt-3 focus:outline-none"
     >
-      {/* Swipeable category pills with right fade, zero < > arrows (AUD-10) */}
-      <div className="relative">
-        <div
-          role="tablist"
-          aria-label="Menu categories"
-          className="flex items-center gap-2 overflow-x-auto pb-1 pr-6"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={selectedCategoryId === null}
-            onClick={() => onSelectCategory(null)}
-            className={`pressable min-h-[48px] shrink-0 whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[0.875rem] ${
-              selectedCategoryId === null
-                ? 'bg-[var(--color-accent)] font-semibold text-[var(--color-on-accent)]'
-                : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
-            }`}
+      {/* Category row: swipeable pills on the left at their natural width (right fade, zero < > arrows,
+          AUD-10), the search field filling all the width that is left, never under 200px. Below md the
+          search drops to its own full-width row. With nothing selected every menu shows; tapping the
+          active chip again clears the selection. */}
+      <div
+        data-category-row
+        className="flex flex-col gap-2 md:flex-row md:items-start md:gap-3"
+      >
+        <div className="relative min-w-0">
+          <div
+            role="group"
+            aria-label="Menu categories"
+            className="flex items-center gap-2 overflow-x-auto pb-1 pr-6"
           >
-            All
-          </button>
-          {categories.map((category) => {
-            const isSelected = selectedCategoryId === category.id;
-            return (
-              <button
-                key={category.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => onSelectCategory(category.id)}
-                className={`pressable min-h-[48px] shrink-0 whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[0.875rem] ${
-                  isSelected
-                    ? 'bg-[var(--color-accent)] font-semibold text-[var(--color-on-accent)]'
-                    : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
-                }`}
-              >
-                {category.name}
-              </button>
-            );
-          })}
+            {categories.map((category) => {
+              const isSelected = selectedCategoryId === category.id;
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => onSelectCategory(isSelected ? null : category.id)}
+                  className={`pressable min-h-[48px] shrink-0 whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[0.875rem] ${
+                    isSelected
+                      ? 'bg-[var(--color-accent)] font-semibold text-[var(--color-on-accent)]'
+                      : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
+                  }`}
+                >
+                  {category.name}
+                </button>
+              );
+            })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[var(--color-canvas)] to-transparent"
+          />
         </div>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[var(--color-canvas)] to-transparent"
-        />
+
+        <div className="relative flex w-full items-center md:w-auto md:min-w-[200px] md:flex-1">
+          <label htmlFor="pos-search" className="sr-only">
+            Search menu or scan a barcode
+          </label>
+          <MagnifyingGlass
+            size={20}
+            weight="regular"
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3.5 text-[var(--color-text-secondary)]"
+          />
+          <input
+            id="pos-search"
+            type="search"
+            value={searchQuery}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Search menu…"
+            autoComplete="off"
+            className={`min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-11 ${
+              searchQuery.length > 0 ? 'pr-12' : 'pr-3.5'
+            } text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]`}
+          />
+          {searchQuery.length > 0 ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => onSearchChange('')}
+              className="pressable absolute right-0 inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+            >
+              <X size={18} weight="bold" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {/* Section title with the item count, Custom item and the grid density toggle (AUD-10) */}

@@ -1347,8 +1347,6 @@ export function PosWorkspace({
           outletName={displayOutlet}
           cashierName={displayCashier}
           shiftOpen={Boolean(activeShift)}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
           qrQueueCount={qrQueueCount}
           qrDrawerOpen={qrDrawerOpen}
           qrTriggerRef={qrTriggerRef}
@@ -1377,6 +1375,7 @@ export function PosWorkspace({
           selectedCategoryId={selectedCategoryId}
           onSelectCategory={setSelectedCategoryId}
           searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
           onClearSearch={() => setSearchQuery('')}
           compactGrid={compactGrid}
           onToggleCompactGrid={() => setCompactGrid((prev) => !prev)}

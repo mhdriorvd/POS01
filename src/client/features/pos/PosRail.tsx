@@ -94,7 +94,7 @@ export function PosRail({
               {pendingOfflineCount > 0 ? (
                 <span
                   aria-hidden="true"
-                  className="absolute -right-2.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-warning-bg)] px-1 text-[0.6875rem] font-bold leading-[18px] tabular-nums text-[var(--color-warning-text)]"
+                  className="absolute -right-2.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-warning-bg)] px-1 text-[0.75rem] font-bold leading-[18px] tabular-nums text-[var(--color-warning-text)]"
                 >
                   {pendingOfflineCount}
                 </span>

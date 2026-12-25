@@ -1052,7 +1052,7 @@ describe('PosPage SSE wiring for QR queue badge, notice, and catalog refresh', (
     });
     const es = FakeEventSource.instances[0];
     expect(es.url).toBe('/api/events?channels=pos,catalog');
-    expect(screen.getByRole('button', { name: 'Incoming QR' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Incoming QR orders' })).toBeInTheDocument();
 
     const queueCallsBefore = getQueueSpy.mock.calls.length;
     act(() => {
@@ -1061,7 +1061,7 @@ describe('PosPage SSE wiring for QR queue badge, notice, and catalog refresh', (
 
     await waitFor(() => {
       expect(getQueueSpy.mock.calls.length).toBeGreaterThan(queueCallsBefore);
-      expect(screen.getByRole('button', { name: 'Incoming QR (1)' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Incoming QR orders (1)' })).toBeInTheDocument();
     });
     expect(screen.getByText('New QR order from Meja 04')).toBeInTheDocument();
 

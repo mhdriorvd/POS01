@@ -1,5 +1,5 @@
 /**
- * Demo data for POS01: a fictional cafe ("Rindang Kopi & Dapur") with a full menu,
+ * Demo data for POS01: a fictional cafe ("Azhariv Cafe") with a full menu,
  * recipes, staff, tables, coupons and about two weeks of trading history.
  *
  * Everything goes through the real services (stock-in, batch production, checkout,
@@ -210,7 +210,7 @@ function pickWeighted<T>(rng: Rng, entries: ReadonlyArray<readonly [T, number]>)
 // ---------------------------------------------------------------------------
 
 export const DEMO_OUTLET_PROFILE = {
-  name: 'Rindang Kopi & Dapur',
+  name: 'Azhariv Cafe',
   address: 'Jl. Teras Rindang No. 12, Coblong, Bandung 40132',
   phone: '022-2000-1212',
   logoUrl: '/demo/logo-rindang.svg',

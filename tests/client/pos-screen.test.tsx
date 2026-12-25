@@ -5,7 +5,6 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PosGuard } from '../../src/client/App';
 import { PosPage, PosWorkspace } from '../../src/client/features/pos/PosPage';
-import { cashierInitials } from '../../src/client/features/pos/PosTopBar';
 import { ProductCard, StationPlaceholderIcon } from '../../src/client/features/pos/ProductCard';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 import {
@@ -482,7 +481,9 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('Offline (2 queued)')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Offline (2 queued). View offline queue' }),
+    ).toBeInTheDocument();
 
     // AUD-03 gap-2 on order type tablist & AUD-04 dynamic context strip
     const orderTypeTablist = screen.getByRole('tablist', { name: 'Order type' });
@@ -502,9 +503,9 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(payCta.parentElement?.className).toContain('pb-[calc(20px+env(safe-area-inset-bottom))]');
     expect(payCta).toBeDisabled();
 
-    // AUD-10 zero < or > arrows in category tablist
-    const categoryTablist = screen.getByRole('tablist', { name: 'Menu categories' });
-    expect(within(categoryTablist).queryByRole('button', { name: /^[<>]$/ })).not.toBeInTheDocument();
+    // AUD-10 zero < or > arrows in the category strip
+    const categoryStrip = screen.getByRole('group', { name: 'Menu categories' });
+    expect(within(categoryStrip).queryByRole('button', { name: /^[<>]$/ })).not.toBeInTheDocument();
 
     // AUD-08 secondary actions: the coupon field above the totals, Save in the header, Table QR in the menu
     expect(screen.getByRole('button', { name: 'Coupon code' })).toBeInTheDocument();
@@ -540,9 +541,16 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </MemoryRouter>,
     );
 
-    const chips = within(screen.getByRole('tablist', { name: 'Menu categories' })).getAllByRole('tab');
-    const active = chips.find((c) => c.getAttribute('aria-selected') === 'true')!;
-    const inactive = chips.find((c) => c.getAttribute('aria-selected') !== 'true')!;
+    // No category is selected on load, so no chip wears the terracotta fill yet.
+    const strip = screen.getByRole('group', { name: 'Menu categories' });
+    const chips = within(strip).getAllByRole('button');
+    for (const chip of chips) {
+      expect(chip.className).toContain('bg-[var(--color-surface-subtle)]');
+      expect(chip.className).not.toContain('bg-[var(--color-accent)]');
+    }
+    fireEvent.click(within(strip).getByRole('button', { name: 'Kopi' }));
+    const active = within(strip).getByRole('button', { name: 'Kopi' });
+    const inactive = within(strip).getByRole('button', { name: 'Makanan' });
     expect(active.className).toContain('bg-[var(--color-accent)]');
     expect(inactive.className).toContain('bg-[var(--color-surface-subtle)]');
 
@@ -700,13 +708,13 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(count.className).toContain('text-[var(--color-text-muted)]');
       expect(screen.getByRole('heading', { name: 'All menus' }).className).not.toContain('text-muted');
 
-      const tabs = screen.getByRole('tablist', { name: 'Menu categories' });
-      fireEvent.click(within(tabs).getByRole('tab', { name: 'Kopi' }));
+      const strip = screen.getByRole('group', { name: 'Menu categories' });
+      fireEvent.click(within(strip).getByRole('button', { name: 'Kopi' }));
       expect(screen.getByRole('heading', { name: 'Kopi' })).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: 'All menus' })).not.toBeInTheDocument();
       expect(screen.getByText('· 1 item')).toBeInTheDocument();
 
-      fireEvent.click(within(tabs).getByRole('tab', { name: 'All' }));
+      fireEvent.click(within(strip).getByRole('button', { name: 'Kopi' }));
       fireEvent.change(screen.getByLabelText('Search menu or scan a barcode'), {
         target: { value: 'croissant' },
       });
@@ -720,6 +728,108 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const row = screen.getByRole('heading', { name: 'All menus' }).parentElement!;
       expect(within(row).getByRole('button', { name: 'Custom item' })).toBeInTheDocument();
       expect(within(row).getByRole('button', { name: /grid/i })).toBeInTheDocument();
+    });
+
+    it('has no All chip: with nothing selected every menu shows under All menus', () => {
+      renderCatalog();
+
+      const strip = screen.getByRole('group', { name: 'Menu categories' });
+      const chips = within(strip).getAllByRole('button');
+      expect(chips.map((chip) => chip.textContent)).toEqual(['Kopi', 'Makanan']);
+      expect(within(strip).queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
+      for (const chip of chips) {
+        expect(chip).toHaveAttribute('aria-pressed', 'false');
+        expect(chip.className).toContain('min-h-[48px]');
+      }
+      expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
+      expect(screen.getByText('· 2 items')).toBeInTheDocument();
+    });
+
+    it('selects a category on tap and clears it when the active chip is tapped again', () => {
+      renderCatalog();
+
+      const strip = screen.getByRole('group', { name: 'Menu categories' });
+      const kopi = within(strip).getByRole('button', { name: 'Kopi' });
+      fireEvent.click(kopi);
+      expect(kopi).toHaveAttribute('aria-pressed', 'true');
+      expect(within(strip).getByRole('button', { name: 'Makanan' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      expect(screen.getByRole('heading', { level: 2, name: 'Kopi' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Croissant Butter/i })).not.toBeInTheDocument();
+
+      fireEvent.click(kopi);
+      expect(kopi).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Croissant Butter/i })).toBeInTheDocument();
+
+      // Tapping another chip while one is active switches to it instead of clearing.
+      fireEvent.click(kopi);
+      fireEvent.click(within(strip).getByRole('button', { name: 'Makanan' }));
+      expect(within(strip).getByRole('button', { name: 'Makanan' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(kopi).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('heading', { level: 2, name: 'Makanan' })).toBeInTheDocument();
+    });
+
+    it('puts the search field at the right end of the category row, inside the catalog', () => {
+      renderCatalog();
+
+      const main = screen.getByRole('main');
+      const search = within(main).getByLabelText('Search menu or scan a barcode');
+      expect(search).toHaveAttribute('id', 'pos-search');
+      expect(search).toHaveAttribute('placeholder', 'Search menu…');
+      expect(search.className).toContain('placeholder:text-[var(--color-text-muted)]');
+      expect(search.className).toContain('border-[var(--color-border-input)]');
+      expect(search.className).toContain('min-h-[48px]');
+      expect(
+        within(screen.getByRole('banner')).queryByLabelText('Search menu or scan a barcode'),
+      ).not.toBeInTheDocument();
+
+      // One row container holds the chip strip first and the search second.
+      const strip = screen.getByRole('group', { name: 'Menu categories' });
+      const row = strip.closest('[data-category-row]') as HTMLElement;
+      expect(row).not.toBeNull();
+      expect(row).toContainElement(search);
+      expect(strip.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // The strip scrolls sideways without wrapping and takes only its natural width; the search
+      // fills the rest of the row (never under 200px) and takes a full row of its own below md.
+      expect(strip.className).toContain('overflow-x-auto');
+      expect(strip.className).not.toContain('flex-wrap');
+      const stripBox = strip.parentElement as HTMLElement;
+      expect(stripBox.className).not.toContain('flex-1');
+      const searchBox = search.parentElement as HTMLElement;
+      expect(searchBox.className).toContain('md:flex-1');
+      expect(searchBox.className).toContain('md:min-w-[200px]');
+      expect(searchBox.className).toContain('w-full');
+      expect(searchBox.className).not.toContain('w-[240px]');
+    });
+
+    it('filters by search from the catalog row, clears it and keeps the category chip pressed', () => {
+      renderCatalog();
+
+      const strip = screen.getByRole('group', { name: 'Menu categories' });
+      fireEvent.click(within(strip).getByRole('button', { name: 'Kopi' }));
+      const search = screen.getByLabelText('Search menu or scan a barcode');
+      expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument();
+
+      fireEvent.change(search, { target: { value: 'croissant' } });
+      expect(screen.getByRole('heading', { name: 'Search results' })).toBeInTheDocument();
+      expect(screen.getByText('No menu matches "croissant".')).toBeInTheDocument();
+      const clear = screen.getByRole('button', { name: 'Clear search' });
+      expect(clear.className).toContain('min-h-[48px]');
+      expect(clear.className).toContain('min-w-[48px]');
+
+      fireEvent.click(clear);
+      expect(search).toHaveValue('');
+      expect(within(strip).getByRole('button', { name: 'Kopi' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
     });
   });
 
@@ -819,6 +929,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       let rail = screen.getByRole('navigation', { name: 'Cashier rail' });
       const badged = within(rail).getByRole('button', { name: 'Offline orders (3)' });
       expect(within(badged).getByText('3')).toBeInTheDocument();
+      // The same 12px badge as the top bar icons.
+      expect(within(badged).getByText('3').className).toContain('text-[0.75rem]');
       expect(within(rail).queryByRole('button', { name: 'Offline' })).not.toBeInTheDocument();
       unmount();
 
@@ -864,34 +976,39 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('moves search into the top bar and names the initials button after the cashier', () => {
+    it('shows the logged-in name on the switch button with a title and the full accessible name', () => {
       renderCashier();
 
       const banner = screen.getByRole('banner');
-      const search = within(banner).getByLabelText('Search menu or scan a barcode');
-      expect(search).toHaveAttribute('id', 'pos-search');
-      expect(search).toHaveAttribute('placeholder', 'Search menu…');
-      expect(search.className).toContain('placeholder:text-[var(--color-text-muted)]');
-      expect(search.className).toContain('border-[var(--color-border-input)]');
-      expect(within(screen.getByRole('main')).queryByRole('searchbox')).not.toBeInTheDocument();
-
-      fireEvent.change(search, { target: { value: 'croissant' } });
-      expect(screen.getByRole('heading', { name: 'Search results' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Es Kopi Susu/i })).not.toBeInTheDocument();
-      fireEvent.click(within(banner).getByRole('button', { name: 'Clear search' }));
-      expect(search).toHaveValue('');
-      expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
-
-      const initials = within(banner).getByRole('button', { name: 'Switch cashier (Sari Dewi)' });
-      expect(initials).toHaveTextContent('SD');
-      expect(initials).toHaveClass(
+      const nameButton = within(banner).getByRole('button', { name: 'Switch cashier (Sari Dewi)' });
+      expect(nameButton).toHaveTextContent('Sari Dewi');
+      expect(nameButton).not.toHaveTextContent('SD');
+      expect(nameButton).toHaveAttribute('title', 'Sari Dewi');
+      expect(nameButton).toHaveClass(
         'min-h-[48px]',
-        'min-w-[48px]',
         'rounded-[var(--radius-pill)]',
         'bg-[var(--color-surface-subtle)]',
+        'text-[0.875rem]',
+        'font-semibold',
+        'text-[var(--color-text-primary)]',
       );
-      fireEvent.click(initials);
+      expect(nameButton.className).toContain('max-w-');
+      // The name truncates inside the pill instead of widening the top bar.
+      expect(within(nameButton).getByText('Sari Dewi').className).toContain('truncate');
+      expectNoBorderedControls(nameButton);
+
+      fireEvent.click(nameButton);
       expect(screen.getByRole('dialog', { name: 'Switch cashier' })).toBeInTheDocument();
+    });
+
+    it('shows the owner name the same way', () => {
+      renderCashier({ currentUser: makeUser('OWNER', 'Pemilik Kafe') });
+
+      const nameButton = within(screen.getByRole('banner')).getByRole('button', {
+        name: 'Switch cashier (Pemilik Kafe)',
+      });
+      expect(nameButton).toHaveTextContent('Pemilik Kafe');
+      expect(nameButton).toHaveAttribute('title', 'Pemilik Kafe');
     });
 
     it('asks the parent to switch cashier when a route override is given', () => {
@@ -903,23 +1020,26 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('shows the pale shift line under the outlet name, and Shift closed in the warning color', () => {
-      const { unmount } = renderCashier();
+    it('shows the pale shift line under the outlet name without the cashier name, and Shift closed in the warning color', () => {
+      const { unmount } = renderCashier({ outletName: 'Azhariv Cafe' });
       let banner = screen.getByRole('banner');
-      expect(within(banner).getByRole('heading', { level: 1, name: 'Rindang Kopi' })).toBeInTheDocument();
-      const line = within(banner).getByText('Sari Dewi · Shift open');
+      expect(within(banner).getByRole('heading', { level: 1, name: 'Azhariv Cafe' })).toBeInTheDocument();
+      const line = within(banner).getByText('Shift open');
+      expect(line.textContent).toBe('Shift open');
       expect(line.className).toContain('text-[var(--color-text-muted)]');
+      expect(within(banner).queryByText(/Sari Dewi · /)).not.toBeInTheDocument();
       unmount();
 
       renderCashier({ activeShift: null });
       banner = screen.getByRole('banner');
       expect(within(banner).queryByText(/Shift open/)).not.toBeInTheDocument();
-      expect(within(banner).getByText('Shift closed').className).toContain(
-        'text-[var(--color-warning-text)]',
-      );
+      const closed = within(banner).getByText('Shift closed');
+      expect(closed.textContent).toBe('Shift closed');
+      expect(closed.className).toContain('text-[var(--color-warning-text)]');
+      expect(closed.className).not.toContain('text-muted');
     });
 
-    it('keeps the top bar on one row at lg in the order menu, outlet, search, QR, online pill, initials', () => {
+    it('keeps the top bar on one row at lg in the order menu, outlet, QR icon, connection icon, user name', () => {
       renderCashier({ isOnlineOverride: true, qrQueueCount: 2 });
 
       const banner = screen.getByRole('banner');
@@ -928,8 +1048,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const sequence = [
         within(banner).getByRole('button', { name: 'Open navigation menu' }),
         within(banner).getByRole('heading', { level: 1 }),
-        within(banner).getByLabelText('Search menu or scan a barcode'),
-        within(banner).getByRole('button', { name: /Incoming QR \(2\)/ }),
+        within(banner).getByRole('button', { name: 'Incoming QR orders (2)' }),
         within(banner).getByRole('button', { name: 'Online. View offline queue' }),
         within(banner).getByRole('button', { name: 'Switch cashier (Sari Dewi)' }),
       ];
@@ -944,21 +1063,123 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
           /min-h-\[48px\]/,
         );
       }
+      // Search moved into the catalog row, so the banner no longer holds a search field.
+      expect(within(banner).queryByRole('searchbox')).not.toBeInTheDocument();
     });
 
-    it('opens the offline queue from the online pill and the QR queue from its button', () => {
-      renderCashier({ isOnlineOverride: true });
-      const banner = screen.getByRole('banner');
+    describe('connection icon', () => {
+      const connectionButton = (name: string) =>
+        within(screen.getByRole('banner')).getByRole('button', { name });
 
-      fireEvent.click(within(banner).getByRole('button', { name: 'Online. View offline queue' }));
-      fireEvent.click(
-        within(screen.getByRole('dialog', { name: 'Offline queue' })).getByRole('button', {
-          name: 'Close dialog',
-        }),
-      );
+      it('shows only a wifi icon when online, in the status green on its soft fill, with no badge', () => {
+        renderCashier({ isOnlineOverride: true, pendingOfflineCount: 0 });
 
-      fireEvent.click(within(banner).getByRole('button', { name: /Incoming QR/ }));
-      expect(screen.getByRole('dialog', { name: 'Incoming QR queue' })).toBeInTheDocument();
+        const button = connectionButton('Online. View offline queue');
+        expect(button).toHaveTextContent('');
+        expect(button.querySelector('svg')).not.toBeNull();
+        expect(button).toHaveClass(
+          'min-h-[48px]',
+          'min-w-[48px]',
+          'rounded-[var(--radius-pill)]',
+          'bg-[var(--color-status-online-bg)]',
+        );
+        expect(button.className).not.toContain('border');
+        expect(button.className).not.toContain('accent');
+        expect(button).toHaveAttribute('aria-live', 'polite');
+        expect(within(button).queryByText(/\d/)).not.toBeInTheDocument();
+      });
+
+      it('shows a slashed wifi icon and the queue count when offline, in warning colors with the warning border', () => {
+        renderCashier({ isOnlineOverride: false, pendingOfflineCount: 12 });
+
+        const button = connectionButton('Offline (12 queued). View offline queue');
+        expect(button.textContent).toBe('12');
+        expect(button.className).toContain('border-[var(--color-warning-border)]');
+        expect(button.className).toContain('bg-[var(--color-warning-bg)]');
+        expect(button.className).toContain('text-[var(--color-warning-text)]');
+        expect(button).toHaveClass('min-h-[48px]', 'min-w-[48px]');
+        const badge = within(button).getByText('12');
+        expect(badge).toHaveAttribute('aria-hidden', 'true');
+        expect(badge.className).toContain('text-[0.75rem]');
+        expect(badge.className).toContain('bg-[var(--color-warning-bg)]');
+        expect(badge.className).toContain('text-[var(--color-warning-text)]');
+      });
+
+      it('shows no badge when offline with an empty queue', () => {
+        renderCashier({ isOnlineOverride: false, pendingOfflineCount: 0 });
+
+        const button = connectionButton('Offline (0 queued). View offline queue');
+        expect(button).toHaveTextContent('');
+        expect(button.className).toContain('bg-[var(--color-warning-bg)]');
+      });
+
+      it('keeps a refresh icon in warning colors when online with orders waiting, and spins it while syncing', () => {
+        const { unmount } = renderCashier({ isOnlineOverride: true, pendingOfflineCount: 3 });
+
+        const waiting = connectionButton('Offline queue (3 waiting to sync)');
+        expect(waiting.textContent).toBe('3');
+        expect(waiting.className).toContain('bg-[var(--color-warning-bg)]');
+        expect(waiting.querySelector('svg')).not.toBeNull();
+        expect(waiting.querySelector('svg')?.getAttribute('class') ?? '').not.toContain('animate-spin');
+        unmount();
+
+        renderCashier({ isOnlineOverride: true, pendingOfflineCount: 3, syncingOutbox: true });
+        const syncing = connectionButton('Offline queue (3 waiting to sync). Syncing now');
+        expect(syncing.textContent).toBe('3');
+        expect(syncing.querySelector('svg')?.getAttribute('class') ?? '').toContain('animate-spin');
+      });
+
+      it('opens the offline queue when tapped', () => {
+        renderCashier({ isOnlineOverride: true });
+
+        fireEvent.click(connectionButton('Online. View offline queue'));
+        expect(screen.getByRole('dialog', { name: 'Offline queue' })).toBeInTheDocument();
+      });
+    });
+
+    describe('QR icon', () => {
+      it('shows only a QR icon with the count in its name and a badge when orders are waiting', () => {
+        renderCashier({ qrQueueCount: 2 });
+
+        const button = within(screen.getByRole('banner')).getByRole('button', {
+          name: 'Incoming QR orders (2)',
+        });
+        expect(button.textContent).toBe('2');
+        expect(button.querySelector('svg')).not.toBeNull();
+        expect(button).toHaveClass('min-h-[48px]', 'min-w-[48px]', 'bg-[var(--color-surface-subtle)]');
+        expect(button.className).not.toContain('accent');
+        const badge = within(button).getByText('2');
+        expect(badge).toHaveAttribute('aria-hidden', 'true');
+        expect(badge.className).toContain('text-[0.75rem]');
+        expect(badge.className).toContain('bg-[var(--color-warning-bg)]');
+        expect(badge.className).toContain('text-[var(--color-warning-text)]');
+        expect(badge.className).not.toContain('accent');
+      });
+
+      it('shows no badge and no count when nothing is waiting', () => {
+        renderCashier({ qrQueueCount: 0 });
+
+        const button = within(screen.getByRole('banner')).getByRole('button', {
+          name: 'Incoming QR orders',
+        });
+        expect(button).toHaveTextContent('');
+        expect(button).toHaveAttribute('aria-expanded', 'false');
+      });
+
+      it('opens the QR queue drawer and returns focus to the icon when it closes', () => {
+        renderCashier({ qrQueueCount: 1 });
+
+        const button = within(screen.getByRole('banner')).getByRole('button', {
+          name: 'Incoming QR orders (1)',
+        });
+        button.focus();
+        fireEvent.click(button);
+        expect(screen.getByRole('dialog', { name: 'Incoming QR queue' })).toBeInTheDocument();
+        expect(button).toHaveAttribute('aria-expanded', 'true');
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('dialog', { name: 'Incoming QR queue' })).not.toBeInTheDocument();
+        expect(button).toHaveFocus();
+      });
     });
 
     it('keeps the cart near 404px at 1280 so four grid columns still fit beside the rail', () => {
@@ -978,15 +1199,6 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       renderCashier();
 
       expect(screen.getByRole('button', { name: 'Open navigation menu' })).toHaveClass('lg:hidden');
-    });
-
-    it('builds the initials from the first letters of the first two words', () => {
-      expect(cashierInitials('Sari Dewi')).toBe('SD');
-      expect(cashierInitials('budi')).toBe('B');
-      expect(cashierInitials('  ')).toBe('?');
-      expect(cashierInitials('')).toBe('?');
-      expect(cashierInitials('Ni Luh Putu')).toBe('NL');
-      expect(cashierInitials('  rio   rivalda  ')).toBe('RR');
     });
   });
 
@@ -1336,7 +1548,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     });
   });
 
-  it('keeps the offline pill in warning colors with its warning border', () => {
+  it('keeps the offline icon button in warning colors with its warning border', () => {
     render(
       <MemoryRouter>
         <PosWorkspace
@@ -1348,7 +1560,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </MemoryRouter>,
     );
 
-    const pill = screen.getByText('Offline (2 queued)').closest('button')!;
+    const pill = screen.getByRole('button', { name: 'Offline (2 queued). View offline queue' });
     expect(pill.className).toContain('border-[var(--color-warning-border)]');
     expect(pill.className).toContain('bg-[var(--color-warning-bg)]');
     expect(pill.className).toContain('text-[var(--color-warning-text)]');
@@ -1583,7 +1795,9 @@ describe('PosPage IndexedDB cache & offline fallback', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Offline (1 queued)')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Offline (1 queued). View offline queue' }),
+      ).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /Kopi Hitam/i })).toBeInTheDocument();
   });

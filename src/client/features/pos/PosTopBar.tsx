@@ -102,7 +102,6 @@ export function PosTopBar({
 
       <button
         type="button"
-        aria-live="polite"
         aria-label={connectionName}
         title={connectionName}
         onClick={onOpenOfflineQueue}
@@ -115,12 +114,7 @@ export function PosTopBar({
         {allSynced ? (
           <WifiHigh size={24} weight="bold" aria-hidden="true" />
         ) : isOnline ? (
-          <ArrowsClockwise
-            size={22}
-            weight="bold"
-            aria-hidden="true"
-            className={syncingOutbox ? 'motion-safe:animate-spin' : undefined}
-          />
+          <ArrowsClockwise size={22} weight="bold" aria-hidden="true" />
         ) : (
           <WifiSlash size={24} weight="bold" aria-hidden="true" />
         )}
@@ -130,6 +124,11 @@ export function PosTopBar({
           </span>
         ) : null}
       </button>
+      {/* The button's name is an aria-label, which a live region does not read out, so the same
+          words sit in a hidden status: going offline, queueing or syncing is announced. */}
+      <span role="status" className="sr-only">
+        {connectionName}
+      </span>
 
       <button
         type="button"

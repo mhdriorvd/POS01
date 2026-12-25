@@ -51,9 +51,15 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   SHOPEEFOOD_SETTLEMENT: 'ShopeeFood settlement',
 };
 
+/**
+ * Methods that need a connection: the complement of `OFFLINE_ALLOWED_PAYMENT_METHODS` in
+ * offlineDb.ts. Transfer is on no cashier list, but stays here so an older choice can never be
+ * queued offline.
+ */
 export const OFFLINE_BLOCKED_METHODS: ReadonlySet<PaymentMethod> = new Set<PaymentMethod>([
   'QRIS_POS',
   'QRIS_TABLE',
+  'TRANSFER',
 ]);
 
 /** What the cashier takes at the counter, in tile order. */

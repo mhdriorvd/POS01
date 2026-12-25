@@ -17,8 +17,9 @@ export interface CustomItemSubmission {
 export interface CustomItemModalProps {
   open: boolean;
   onClose: () => void;
-  onAdd: (item: CustomItemSubmission) => void;
-  initialItem?: CustomItemSubmission | null;
+  onSave: (item: CustomItemSubmission) => void;
+  /** The custom line being edited; null only while the modal is closed. */
+  initialItem: CustomItemSubmission | null;
 }
 
 const STATION_OPTIONS: { value: Station; label: string }[] = [
@@ -27,12 +28,11 @@ const STATION_OPTIONS: { value: Station; label: string }[] = [
   { value: 'NONE', label: 'No station' },
 ];
 
-export function CustomItemModal({
-  open,
-  onClose,
-  onAdd,
-  initialItem = null,
-}: CustomItemModalProps) {
+/**
+ * Edits a custom line already in the cart (from a draft or a resumed order). The catalog no longer
+ * creates custom items, so there is no add mode.
+ */
+export function CustomItemModal({ open, onClose, onSave, initialItem }: CustomItemModalProps) {
   const [name, setName] = useState('');
   const [priceStr, setPriceStr] = useState('');
   const [station, setStation] = useState<Station>('BAR');
@@ -40,18 +40,11 @@ export function CustomItemModal({
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!open) return;
-    if (initialItem) {
-      setName(initialItem.name);
-      setPriceStr(String(initialItem.unitPriceRp));
-      setStation(initialItem.station);
-      setNotes(initialItem.notes);
-    } else {
-      setName('');
-      setPriceStr('');
-      setStation('BAR');
-      setNotes('');
-    }
+    if (!open || !initialItem) return;
+    setName(initialItem.name);
+    setPriceStr(String(initialItem.unitPriceRp));
+    setStation(initialItem.station);
+    setNotes(initialItem.notes);
     setError('');
   }, [open, initialItem]);
 
@@ -68,7 +61,7 @@ export function CustomItemModal({
       setError('Enter a valid unit price in Rupiah (Rp0 or more).');
       return;
     }
-    onAdd({
+    onSave({
       name: cleanName,
       unitPriceRp: parsedPrice,
       station,
@@ -80,7 +73,7 @@ export function CustomItemModal({
   return (
     <Modal
       open={open}
-      title={initialItem ? 'Edit custom item' : 'Add custom item'}
+      title="Edit custom item"
       onClose={onClose}
       maxWidthClass="max-w-xl"
       footer={
@@ -172,7 +165,7 @@ export function CustomItemModal({
             value={priceStr}
             onChange={setPriceStr}
             onSubmit={handleSubmit}
-            submitLabel={initialItem ? 'Save custom item' : 'Add to cart'}
+            submitLabel="Save custom item"
             maxLength={9}
           />
         </div>

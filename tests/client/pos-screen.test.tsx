@@ -684,6 +684,9 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(onSelect).toHaveBeenCalledTimes(1);
       expect(card.className).toContain('select-none');
       expect(card.className).toContain('[-webkit-touch-callout:none]');
+      // A long touch on the photo must not open Android's image menu either: the event is cancelled.
+      expect(fireEvent.contextMenu(card)).toBe(false);
+      expect(onSelect).toHaveBeenCalledTimes(1);
     });
 
     it('sizes the photo grid columns from the panel width, with no other grid', () => {
@@ -1054,8 +1057,34 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         );
         expect(button.className).not.toContain('border');
         expect(button.className).not.toContain('accent');
-        expect(button).toHaveAttribute('aria-live', 'polite');
         expect(within(button).queryByText(/\d/)).not.toBeInTheDocument();
+      });
+
+      it('announces the connection through a polite sr-only status that changes when the tablet goes offline', () => {
+        const cashier = (isOnline: boolean) => (
+          <MemoryRouter>
+            <PosWorkspace
+              initialCatalog={sampleCatalog}
+              activeShift={{ id: 's1' } as any}
+              currentUser={makeUser('CASHIER', 'Sari Dewi')}
+              outletName="Rindang Kopi"
+              isOnlineOverride={isOnline}
+              pendingOfflineCount={2}
+              onLogout={vi.fn()}
+            />
+          </MemoryRouter>
+        );
+        const { rerender } = render(cashier(true));
+        const banner = screen.getByRole('banner');
+        const status = within(banner).getByRole('status');
+        expect(status).toHaveClass('sr-only');
+        expect(status).toHaveTextContent('Offline queue (2 waiting to sync)');
+        // The button keeps its accessible name and shows only the badge.
+        expect(connectionButton('Offline queue (2 waiting to sync)').textContent).toBe('2');
+
+        rerender(cashier(false));
+        expect(within(banner).getByRole('status')).toHaveTextContent('Offline (2 queued). View offline queue');
+        expect(connectionButton('Offline (2 queued). View offline queue').textContent).toBe('2');
       });
 
       it('shows a slashed wifi icon and the queue count when offline, in warning colors with the warning border', () => {
@@ -1082,7 +1111,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         expect(button.className).toContain('bg-[var(--color-warning-bg)]');
       });
 
-      it('keeps a refresh icon in warning colors when online with orders waiting, and spins it while syncing', () => {
+      it('keeps a still refresh icon in warning colors when online with orders waiting, also while syncing', () => {
         const { unmount } = renderCashier({ isOnlineOverride: true, pendingOfflineCount: 3 });
 
         const waiting = connectionButton('Offline queue (3 waiting to sync)');
@@ -1095,7 +1124,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         renderCashier({ isOnlineOverride: true, pendingOfflineCount: 3, syncingOutbox: true });
         const syncing = connectionButton('Offline queue (3 waiting to sync). Syncing now');
         expect(syncing.textContent).toBe('3');
-        expect(syncing.querySelector('svg')?.getAttribute('class') ?? '').toContain('animate-spin');
+        // MOTION dial 1: no repeating animation; the name already says "Syncing now".
+        expect(syncing.querySelector('svg')?.getAttribute('class') ?? '').not.toContain('animate');
       });
 
       it('opens the offline queue when tapped', () => {
@@ -1457,6 +1487,29 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
       const dialog = screen.getByRole('dialog', { name: 'Edit custom item' });
       expect(within(dialog).getByLabelText('Custom item name')).toHaveValue('Sirup Ekstra');
+      fireEvent.change(within(dialog).getByLabelText('Custom item name'), {
+        target: { value: 'Sirup Karamel' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: /Save custom item/i }));
+
+      // The same line changes in place; nothing is added.
+      const rows = within(screen.getByLabelText('Order cart')).getAllByRole('listitem');
+      expect(rows).toHaveLength(1);
+      expect(within(rows[0]).getByText('Sirup Karamel')).toBeInTheDocument();
+    });
+
+    it('puts the payment tile back on the default when a draft of the same order type is resumed', async () => {
+      renderCart();
+      const tiles = () =>
+        within(screen.getByLabelText('Order cart')).getByRole('group', { name: 'Payment method' });
+      fireEvent.click(within(tiles()).getByRole('button', { name: 'Card' }));
+      expect(within(tiles()).getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'true');
+
+      // The draft is a Dine in order too, so the order type does not change; the tile still resets.
+      await resumeDraftWithCustomLine();
+
+      expect(within(tiles()).getByRole('button', { name: 'Cash' })).toHaveAttribute('aria-pressed', 'true');
+      expect(within(tiles()).getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'false');
     });
 
     it('shows the package icon for a combo without a photo, even before it has component selections', async () => {
@@ -1546,6 +1599,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
       for (const name of ['Remove Es Kopi Susu', 'Change Es Kopi Susu quantity', 'Increase Es Kopi Susu quantity']) {
         expect(within(row()).getByRole('button', { name }).className, name).toContain('min-h-[48px]');
+        expect(within(row()).getByRole('button', { name }).className, name).toContain('min-w-[48px]');
       }
       expectNoBorderedControls(document.body);
     });
@@ -1912,6 +1966,23 @@ describe('menu labels Best Seller and New Menu', () => {
     // The owner labels a menu again later: the old selection does not come back.
     rerender(workspace(withLabels({ p1: label })));
     expect(within(strip()).getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false');
+    expect(shownMenus()).toEqual(['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']);
+  });
+
+  it('falls back to every menu when a refresh removes the selected category', () => {
+    const { rerender } = renderCashier(threeMenus);
+    fireEvent.click(within(strip()).getByRole('button', { name: 'Makanan' }));
+    expect(shownMenus()).toEqual(['Croissant Butter']);
+
+    rerender(workspace({ ...threeMenus, categories: [threeMenus.categories[0]] }));
+
+    expect(chips()).toEqual(['Kopi']);
+    expect(shownMenus()).toEqual(['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']);
+    expect(within(strip()).getByRole('button', { name: 'Kopi' })).toHaveAttribute('aria-pressed', 'false');
+
+    // The category comes back later: the old selection does not.
+    rerender(workspace(threeMenus));
+    expect(within(strip()).getByRole('button', { name: 'Makanan' })).toHaveAttribute('aria-pressed', 'false');
     expect(shownMenus()).toEqual(['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']);
   });
 

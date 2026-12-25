@@ -68,13 +68,8 @@ import {
   type FlushOfflineOutboxResult,
   type SyncAck,
 } from '../../lib/offlineDb';
-import {
-  CartPanel,
-  type PosCartItem,
-  type SelectedCartVariant,
-  type SelectedComboComponent,
-} from './CartPanel';
-import { CatalogPanel, HIGHLIGHT_CHIPS, type NormalizedPosProduct } from './CatalogPanel';
+import { CartPanel, type PosCartItem } from './CartPanel';
+import { CatalogPanel, type NormalizedPosProduct } from './CatalogPanel';
 import {
   CheckoutModal,
   OFFLINE_BLOCKED_METHODS,
@@ -95,6 +90,7 @@ import {
   createLineId,
   findMergeableLineIndex,
   hasVariantChoices,
+  HIGHLIGHT_CHIPS,
   normalizeCatalog,
   orderRecordToCartItems,
   repriceCartItems,
@@ -489,7 +485,7 @@ export function PosWorkspace({
     existingItem?: PosCartItem;
   } | null>(null);
   const [customItemModalState, setCustomItemModalState] = useState<{
-    existingItem?: PosCartItem;
+    existingItem: PosCartItem;
   } | null>(null);
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
@@ -620,22 +616,18 @@ export function PosWorkspace({
     [normalizedCatalog.deliveryChannels, productsById],
   );
 
+  /** A menu without options: one tap adds one, and the next tap joins the same line. */
   const addProductDirect = useCallback(
-    (
-      product: NormalizedPosProduct,
-      selectedVariants: SelectedCartVariant[],
-      comboSelections: SelectedComboComponent[] = [],
-    ) => {
+    (product: NormalizedPosProduct) => {
       const unitPriceRp = resolveUnitPriceRp(
         product,
         orderType,
         deliveryChannel ?? undefined,
         activeChannelConfig?.defaultMarkupPct,
       );
-      const variantsDeltaRp = selectedVariants.reduce((sum, v) => sum + v.priceDeltaRp, 0);
 
       setCartItems((prev) => {
-        const existingIndex = findMergeableLineIndex(prev, product.id, selectedVariants);
+        const existingIndex = findMergeableLineIndex(prev, product.id, []);
         if (existingIndex >= 0) {
           const copy = [...prev];
           copy[existingIndex] = {
@@ -657,9 +649,9 @@ export function PosWorkspace({
             baseUnitPriceRp: product.priceRp,
             unitPriceRp,
             qty: 1,
-            selectedVariants,
-            comboSelections,
-            variantsDeltaRp,
+            selectedVariants: [],
+            comboSelections: [],
+            variantsDeltaRp: 0,
             notes: '',
           },
         ];
@@ -687,7 +679,7 @@ export function PosWorkspace({
         openVariantModal(product);
         return;
       }
-      addProductDirect(product, [], []);
+      addProductDirect(product);
     },
     [addProductDirect, openVariantModal],
   );
@@ -764,47 +756,40 @@ export function PosWorkspace({
     [activeChannelConfig?.defaultMarkupPct, deliveryChannel, orderType, variantComboState],
   );
 
+  // Custom lines only reach the cart from drafts and resumed orders; the modal edits one in place.
   const handleSaveCustomItem = useCallback(
     (submission: CustomItemSubmission) => {
       const existing = customItemModalState?.existingItem;
-      if (existing) {
-        setCartItems((prev) =>
-          prev.map((item) =>
-            item.lineId === existing.lineId
-              ? {
-                  ...item,
-                  name: submission.name,
-                  baseUnitPriceRp: submission.unitPriceRp,
-                  unitPriceRp: submission.unitPriceRp,
-                  station: submission.station,
-                  notes: submission.notes,
-                }
-              : item,
-          ),
-        );
-        return;
-      }
-      setCartItems((prev) => [
-        ...prev,
-        {
-          lineId: createLineId(),
-          productId: null,
-          isCustom: true,
-          name: submission.name,
-          sku: null,
-          station: submission.station,
-          baseUnitPriceRp: submission.unitPriceRp,
-          unitPriceRp: submission.unitPriceRp,
-          qty: 1,
-          selectedVariants: [],
-          comboSelections: [],
-          variantsDeltaRp: 0,
-          notes: submission.notes,
-        },
-      ]);
+      if (!existing) return;
+      setCartItems((prev) =>
+        prev.map((item) =>
+          item.lineId === existing.lineId
+            ? {
+                ...item,
+                name: submission.name,
+                baseUnitPriceRp: submission.unitPriceRp,
+                unitPriceRp: submission.unitPriceRp,
+                station: submission.station,
+                notes: submission.notes,
+              }
+            : item,
+        ),
+      );
     },
     [customItemModalState],
   );
+  // One object per opening, so a re-render of the page does not reset what the cashier typed.
+  const customItemInitial = useMemo<CustomItemSubmission | null>(() => {
+    const existing = customItemModalState?.existingItem;
+    return existing
+      ? {
+          name: existing.name,
+          unitPriceRp: existing.unitPriceRp,
+          station: existing.station,
+          notes: existing.notes,
+        }
+      : null;
+  }, [customItemModalState]);
 
   useBarcodeScanner({
     onScan: (rawCode) => {
@@ -909,10 +894,12 @@ export function PosWorkspace({
     const used = new Set(normalizedCatalog.products.map((product) => product.highlight));
     return HIGHLIGHT_CHIPS.filter((chip) => used.has(chip.highlight));
   }, [normalizedCatalog.products]);
-  // A label chip cannot stay selected once no menu has that label: the grid goes back to every menu.
+  // After a catalog refresh the selection must still be on screen: a label chip no menu carries any
+  // more, or a category that left the catalog, sends the grid back to every menu.
   const activeCategoryId =
-    HIGHLIGHT_CHIPS.some((chip) => chip.id === selectedCategoryId) &&
-    !highlightChips.some((chip) => chip.id === selectedCategoryId)
+    selectedCategoryId !== null &&
+    !highlightChips.some((chip) => chip.id === selectedCategoryId) &&
+    !normalizedCatalog.categories.some((category) => category.id === selectedCategoryId)
       ? null
       : selectedCategoryId;
   useEffect(() => {
@@ -1032,9 +1019,12 @@ export function PosWorkspace({
 
   const handleResumeDraft = useCallback(
     (draft: OrderRecordDto) => {
+      const draftChannel = draft.orderType === 'DELIVERY' ? draft.deliveryChannel : null;
       setActiveDraftId(draft.id);
       setOrderType(draft.orderType);
-      setDeliveryChannel(draft.orderType === 'DELIVERY' ? draft.deliveryChannel : null);
+      setDeliveryChannel(draftChannel);
+      // A resumed draft is a new payment: its default tile, even when the order type is unchanged.
+      setPaymentMethod(resolveDefaultPaymentMethod(draft.orderType, draftChannel));
       setExternalOrderRef(draft.externalOrderRef ?? '');
       setCustomerName(draft.customerName ?? '');
       setOrderNotes(draft.notes ?? '');
@@ -1751,18 +1741,9 @@ export function PosWorkspace({
 
       <CustomItemModal
         open={customItemModalState !== null}
-        initialItem={
-          customItemModalState?.existingItem
-            ? {
-                name: customItemModalState.existingItem.name,
-                unitPriceRp: customItemModalState.existingItem.unitPriceRp,
-                station: customItemModalState.existingItem.station,
-                notes: customItemModalState.existingItem.notes,
-              }
-            : null
-        }
+        initialItem={customItemInitial}
         onClose={() => setCustomItemModalState(null)}
-        onAdd={handleSaveCustomItem}
+        onSave={handleSaveCustomItem}
       />
 
       <TablePickerModal

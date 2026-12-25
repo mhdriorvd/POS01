@@ -9,23 +9,7 @@ import type {
 import type { ComboItemDto, VariantGroupDto } from '../../lib/api';
 import { StateView } from '../../components/ui/StateView';
 import { ProductCard } from './ProductCard';
-import { resolveTemperatureTag } from './posCatalog';
-
-/** Selection values of the menu-label chips. They sit beside the category ids, which are never these. */
-const BEST_SELLER_CATEGORY_ID = 'best-seller';
-const NEW_MENU_CATEGORY_ID = 'new-menu';
-
-export interface HighlightChip {
-  id: string;
-  highlight: ProductHighlight;
-  label: string;
-}
-
-/** The menu-label chips in the order they lead the chip row: Best Seller first, New Menu second. */
-export const HIGHLIGHT_CHIPS: readonly HighlightChip[] = [
-  { id: BEST_SELLER_CATEGORY_ID, highlight: 'BEST_SELLER', label: 'Best Seller' },
-  { id: NEW_MENU_CATEGORY_ID, highlight: 'NEW_MENU', label: 'New Menu' },
-];
+import { resolveTemperatureTag, type HighlightChip } from './posCatalog';
 
 // Columns follow the panel width (auto-fill), not the viewport. The photo minimum is 176px
 // (spec allows 160-180): wide enough for price + Iced tag + the + on one line, and still 4

@@ -106,6 +106,9 @@ export function ProductCard({
       type="button"
       disabled={!product.isAvailable}
       onClick={onSelect}
+      // -webkit-touch-callout only reaches iOS; on Android a long touch on the photo opens the
+      // image menu unless the contextmenu event is cancelled.
+      onContextMenu={(event) => event.preventDefault()}
       className={`pressable relative flex h-full w-full select-none flex-col rounded-[var(--radius-lg)] p-3 text-left shadow-[var(--shadow-card)] [-webkit-touch-callout:none] ${
         isInCart
           ? 'bg-[var(--color-surface-active)] ring-2 ring-[var(--color-accent)]'

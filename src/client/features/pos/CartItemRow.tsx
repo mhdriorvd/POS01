@@ -136,7 +136,7 @@ export function CartItemRow({
                 type="button"
                 aria-label={`Change ${item.name} quantity`}
                 onClick={() => onOpenQtyNumpad(item)}
-                className="pressable inline-flex min-h-[48px] min-w-[40px] items-center justify-center rounded-[var(--radius-pill)] bg-transparent px-1.5 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-pill)] bg-transparent px-1.5 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 {item.qty}
               </button>

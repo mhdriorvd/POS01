@@ -27,6 +27,22 @@ import type {
 } from './CartPanel';
 import type { NormalizedPosCategory, NormalizedPosProduct } from './CatalogPanel';
 
+/** Selection values of the menu-label chips. They sit beside the category ids, which are never these. */
+const BEST_SELLER_CATEGORY_ID = 'best-seller';
+const NEW_MENU_CATEGORY_ID = 'new-menu';
+
+export interface HighlightChip {
+  id: string;
+  highlight: ProductHighlight;
+  label: string;
+}
+
+/** The menu-label chips in the order they lead the chip row: Best Seller first, New Menu second. */
+export const HIGHLIGHT_CHIPS: readonly HighlightChip[] = [
+  { id: BEST_SELLER_CATEGORY_ID, highlight: 'BEST_SELLER', label: 'Best Seller' },
+  { id: NEW_MENU_CATEGORY_ID, highlight: 'NEW_MENU', label: 'New Menu' },
+];
+
 export interface PosFixtureDeliveryChannel {
   code: DeliveryChannelCode;
   name: string;
@@ -241,40 +257,6 @@ export function repriceCartItems(
     );
     return { ...item, unitPriceRp: nextUnitPrice };
   });
-}
-
-export function pickDefaultVariants(product: NormalizedPosProduct): SelectedCartVariant[] {
-  const unavailable = new Set(product.unavailableVariantIds);
-  const selected: SelectedCartVariant[] = [];
-  for (const group of product.variantGroups) {
-    const activeVariants = group.variants.filter(
-      (variant) => variant.isActive && variant.isAvailable && !unavailable.has(variant.id),
-    );
-    if (activeVariants.length === 0) continue;
-    const defaults = activeVariants.filter((variant) => variant.isDefault);
-    if (defaults.length > 0) {
-      const chosen = group.isMultiSelect ? defaults : [defaults[0]];
-      for (const v of chosen) {
-        selected.push({
-          groupId: group.id,
-          groupName: group.name,
-          variantId: v.id,
-          name: v.name,
-          priceDeltaRp: v.priceDeltaRp,
-        });
-      }
-    } else if (group.isRequired) {
-      const first = activeVariants[0];
-      selected.push({
-        groupId: group.id,
-        groupName: group.name,
-        variantId: first.id,
-        name: first.name,
-        priceDeltaRp: first.priceDeltaRp,
-      });
-    }
-  }
-  return selected;
 }
 
 function isSelectableVariant(variant: VariantDto, unavailable: ReadonlySet<string>): boolean {

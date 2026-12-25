@@ -6,8 +6,11 @@ import { expectNoBorderedControls } from './helpers/themeGuards';
 import {
   CheckoutModal,
   listPaymentMethods,
+  OFFLINE_BLOCKED_METHODS,
+  PAYMENT_METHOD_LABELS,
   resolveDefaultPaymentMethod,
 } from '../../src/client/features/pos/CheckoutModal';
+import type { PaymentMethod } from '../../src/shared/types';
 import { CustomItemModal } from '../../src/client/features/pos/CustomItemModal';
 import { DraftsModal } from '../../src/client/features/pos/DraftsModal';
 import { OfflineQueueModal } from '../../src/client/features/pos/OfflineQueueModal';
@@ -35,6 +38,7 @@ import {
   clearOfflineDb,
   enqueueOfflineOrder,
   getPendingOfflineOrders,
+  OFFLINE_ALLOWED_PAYMENT_METHODS,
 } from '../../src/client/lib/offlineDb';
 
 const sampleTables: TableDto[] = [
@@ -534,6 +538,24 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     expect(screen.queryByRole('button', { name: /GrabFood/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /ShopeeFood/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Bank transfer/i })).not.toBeInTheDocument();
+  });
+
+  it('blocks offline exactly the methods the offline queue refuses, Transfer included', () => {
+    for (const method of Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]) {
+      expect(OFFLINE_BLOCKED_METHODS.has(method), method).toBe(
+        !OFFLINE_ALLOWED_PAYMENT_METHODS.has(method),
+      );
+    }
+    expect(OFFLINE_BLOCKED_METHODS.has('TRANSFER')).toBe(true);
+    // Transfer stays out of every cashier list all the same.
+    for (const [orderType, channel] of [
+      ['DINE_IN', null],
+      ['TAKEAWAY', null],
+      ['DELIVERY', 'GOFOOD'],
+      ['DELIVERY', 'CAFE_COURIER'],
+    ] as const) {
+      expect(listPaymentMethods(orderType, channel)).not.toContain('TRANSFER');
+    }
   });
 
   it('opens on the order default when the initial method is no longer offered', () => {
@@ -1176,10 +1198,21 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
     expect(onSelect).toHaveBeenCalledWith(null);
   });
 
-  it('adds custom items with station and price from CustomItemModal', () => {
-    const onAdd = vi.fn();
-    render(<CustomItemModal open onClose={vi.fn()} onAdd={onAdd} />);
+  it('edits a custom line in CustomItemModal: name, station, note and price', () => {
+    const onSave = vi.fn();
+    render(
+      <CustomItemModal
+        open
+        initialItem={{ name: 'Sirup', unitPriceRp: 5000, station: 'BAR', notes: '' }}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
 
+    // Edit only: the catalog no longer creates custom items, so there is no add mode.
+    expect(screen.getByRole('dialog', { name: 'Edit custom item' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add to cart/i })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Custom item name')).toHaveValue('Sirup');
     fireEvent.change(screen.getByLabelText('Custom item name'), {
       target: { value: 'Sirup Ekstra' },
     });
@@ -1194,9 +1227,9 @@ describe('VariantComboModal, TablePickerModal, CustomItemModal, SwitchPinModal, 
     fireEvent.change(screen.getByLabelText('Item note (optional)'), {
       target: { value: 'Tanpa botol' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Add to cart/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save custom item/i }));
 
-    expect(onAdd).toHaveBeenCalledWith({
+    expect(onSave).toHaveBeenCalledWith({
       name: 'Sirup Ekstra',
       unitPriceRp: 7000,
       station: 'KITCHEN',
@@ -1560,6 +1593,53 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(cartRows()).toHaveLength(0);
   });
 
+  describe('a combo whose component takes options', () => {
+    /** Caffe Latte with only its optional Topping group, so the combo's default add picks nothing. */
+    const toppingOnlyLatte: NormalizedPosProduct = {
+      ...sampleDrinkProduct,
+      variantGroups: sampleDrinkProduct.variantGroups.filter((group) => group.id === 'vg-top'),
+    };
+    const addComboWithShot = () => {
+      fireEvent.click(menuCard('Paket Pagi'));
+      const dialog = screen.getByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: /Extra Shot/i }));
+      fireEvent.click(within(dialog).getByRole('button', { name: /Add to cart/i }));
+    };
+    const qtyOf = (row: HTMLElement) =>
+      within(row).getByRole('button', { name: 'Change Paket Pagi quantity' });
+
+    it('keeps a pick in a component on its own line after a no-picks line of the same combo', () => {
+      renderCashier([toppingOnlyLatte, sampleSnackProduct, sampleComboProduct]);
+
+      addWithDefaults('Paket Pagi');
+      expect(cartRows()).toHaveLength(1);
+      expect(within(cartRows()[0]).getByText('Includes: Caffe Latte, Roti Bakar')).toBeInTheDocument();
+
+      addComboWithShot();
+      const rows = cartRows();
+      expect(rows).toHaveLength(2);
+      expect(qtyOf(rows[0])).toHaveTextContent('1');
+      expect(within(rows[0]).getByText('Includes: Caffe Latte, Roti Bakar')).toBeInTheDocument();
+      expect(qtyOf(rows[1])).toHaveTextContent('1');
+      expect(
+        within(rows[1]).getByText('Includes: Caffe Latte (Extra Shot), Roti Bakar'),
+      ).toBeInTheDocument();
+    });
+
+    it('does not merge the same pick added twice either: a combo with component picks is always a new line', () => {
+      renderCashier([toppingOnlyLatte, sampleSnackProduct, sampleComboProduct]);
+
+      addComboWithShot();
+      addComboWithShot();
+      const rows = cartRows();
+      expect(rows).toHaveLength(2);
+      for (const row of rows) {
+        expect(qtyOf(row)).toHaveTextContent('1');
+        expect(within(row).getByText('Includes: Caffe Latte (Extra Shot), Roti Bakar')).toBeInTheDocument();
+      }
+    });
+  });
+
   it('opens the modal for a combo without variant-selectable components, and merges the same combo added twice', () => {
     const plainCombo: NormalizedPosProduct = {
       ...sampleComboProduct,
@@ -1746,12 +1826,23 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
       expect(tileLabels()[0]).toBe('GoFood');
       expect(pressed(tile('GoFood'))).toBe(true);
-      fireEvent.click(tile('Cash'));
-      expect(pressed(tile('Cash'))).toBe(true);
 
+      // Leaving Delivery while the GoFood settlement is still selected: the tile goes to Cash.
       fireEvent.click(screen.getByRole('tab', { name: 'Dine in' }));
       expect(tileLabels()).toEqual(['Cash', 'QRIS', 'Card']);
       expect(tiles().map(pressed)).toEqual([true, false, false]);
+      expect(pressed(tile('Cash'))).toBe(true);
+    });
+
+    it('truncates a tile label inside the ring and keeps the full label in its title', () => {
+      render(tilesCashier(true));
+      fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
+
+      for (const name of ['GoFood', 'Cash', 'QRIS', 'Card']) {
+        const label = within(tile(name)).getByText(name);
+        expect(label.className, name).toContain('truncate');
+        expect(label, name).toHaveAttribute('title', name);
+      }
     });
 
     it('keeps the delivery settlement enabled offline while QRIS is blocked', () => {

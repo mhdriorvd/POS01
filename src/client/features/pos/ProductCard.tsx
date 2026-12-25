@@ -56,9 +56,10 @@ function ComboBadge({ className }: { className: string }) {
 
 /**
  * Price, the default temperature tag, then the decorative + at the right edge. The photo card
- * keeps this on one line so the tag never makes the card taller. The compact card is only 136px
- * wide at its minimum, where price, tag and + cannot share a line, so it may wrap instead of
- * pushing the + out of the card.
+ * keeps this on one line so the tag never makes the card taller. The price and the + never
+ * shrink; the tag does (it truncates, the full text is in its title), so a long tag or a long
+ * price cannot push the row out of a 168px card. The compact card is only 136px wide at its
+ * minimum, where price, tag and + cannot share a line, so it may wrap instead.
  */
 function PriceRow({
   priceRp,
@@ -77,11 +78,14 @@ function PriceRow({
     <div
       className={`flex items-center gap-x-1 ${wrap ? 'flex-wrap gap-y-1.5' : 'flex-nowrap'}`}
     >
-      <span className="whitespace-nowrap text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]">
+      <span className="shrink-0 whitespace-nowrap text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]">
         {formatRupiah(priceRp)}
       </span>
       {tag ? (
-        <span className="shrink-0 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.75rem] font-semibold text-[var(--color-text-primary)]">
+        <span
+          title={tag}
+          className="min-w-0 truncate rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.75rem] font-semibold text-[var(--color-text-primary)]"
+        >
           {tag}
         </span>
       ) : null}

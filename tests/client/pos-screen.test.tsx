@@ -582,6 +582,11 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(tag.className).toContain('text-[var(--color-text-primary)]');
       expect(tag.className).not.toContain('accent');
       expect(tag.className).not.toContain('text-muted');
+      // Shrinkable, so a long tag gives way before the price or the + leaves a 168px card.
+      expect(tag.className).toContain('min-w-0');
+      expect(tag.className).toContain('truncate');
+      expect(tag.className).not.toContain('shrink-0');
+      expect(tag).toHaveAttribute('title', 'Iced');
 
       const plain = screen.getByRole('button', { name: /Croissant Butter/i });
       expect(within(plain).queryByText(/^(Iced|Hot)$/)).not.toBeInTheDocument();

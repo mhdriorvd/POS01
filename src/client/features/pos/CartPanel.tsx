@@ -3,10 +3,7 @@ import {
   CaretDown,
   DotsThree,
   FloppyDisk,
-  Minus,
   NotePencil,
-  PencilSimple,
-  Plus,
   QrCode,
   Table,
   Tag,
@@ -16,16 +13,12 @@ import {
   Warning,
   X,
 } from '@phosphor-icons/react';
-import {
-  calculateLineTotalRp,
-  type OrderPricingResult,
-  type OrderTaxRuleInput,
-} from '../../../shared/pricing';
+import type { OrderPricingResult, OrderTaxRuleInput } from '../../../shared/pricing';
 import type { DeliveryChannelCode, OrderType, Station } from '../../../shared/types';
 import { formatPct, type TableDto } from '../../lib/api';
 import { countLabel, formatRupiah } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
-import { StationPlaceholderIcon } from './ProductCard';
+import { CartItemRow } from './CartItemRow';
 
 export interface SelectedCartVariant {
   groupId: string;
@@ -87,6 +80,8 @@ export interface CartPanelProps {
   items: PosCartItem[];
   /** Menu photo by product id; a custom item, a menu without a photo or one that left the catalog shows the station icon. */
   imageUrlByProductId: ReadonlyMap<string, string | null>;
+  /** Products that are combos, so a missing photo shows the package icon even before a line has component selections. */
+  comboProductIds: ReadonlySet<string>;
   onDecrementQty: (lineId: string) => void;
   onIncrementQty: (lineId: string) => void;
   onOpenQtyNumpad: (item: PosCartItem) => void;
@@ -103,26 +98,6 @@ export interface CartPanelProps {
   savingDraft?: boolean;
   onOpenQrTable: () => void;
   onOpenCheckout: () => void;
-}
-
-/** One compact line of options for a cart row: variants, then combo contents. */
-export function describeCartItemDetail(item: PosCartItem): string {
-  const parts: string[] = [];
-  if (item.selectedVariants.length > 0) {
-    parts.push(item.selectedVariants.map((variant) => variant.name).join(', '));
-  }
-  if (item.comboSelections.length > 0) {
-    parts.push(
-      `Includes: ${item.comboSelections
-        .map((comp) =>
-          comp.variantLabels.length > 0
-            ? `${comp.componentName} (${comp.variantLabels.join(', ')})`
-            : comp.componentName,
-        )
-        .join(', ')}`,
-    );
-  }
-  return parts.join(' · ');
 }
 
 /**
@@ -176,6 +151,7 @@ export function CartPanel({
   onRequestClearCart,
   items,
   imageUrlByProductId,
+  comboProductIds,
   onDecrementQty,
   onIncrementQty,
   onOpenQtyNumpad,
@@ -465,114 +441,22 @@ export function CartPanel({
             </div>
           ) : (
             <ul className="divide-y divide-[var(--color-border-divider)]">
-              {items.map((item) => {
-                const lineTotalRp = calculateLineTotalRp(
-                  item.unitPriceRp,
-                  item.variantsDeltaRp,
-                  item.qty,
-                );
-                const detailText = describeCartItemDetail(item);
-                const noteText = item.notes.trim();
-                const isLastUnit = item.qty <= 1;
-                const imageUrl = item.productId ? (imageUrlByProductId.get(item.productId) ?? null) : null;
-                return (
-                  <li key={item.lineId} className="py-2">
-                    <div className="flex items-start gap-3">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-thumb)] bg-[var(--color-surface-subtle)]">
-                        {imageUrl ? (
-                          <img
-                            src={imageUrl}
-                            alt=""
-                            width={48}
-                            height={48}
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <StationPlaceholderIcon
-                            station={item.station}
-                            isCombo={item.comboSelections.length > 0}
-                            size={24}
-                          />
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 break-words text-[0.875rem] font-semibold leading-snug text-[var(--color-text-primary)]">
-                          {item.name}
-                        </p>
-                        {detailText ? (
-                          <p className="line-clamp-2 break-words text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]">
-                            {detailText}
-                          </p>
-                        ) : null}
-                        {noteText.length > 0 ? (
-                          <div className="mt-1 flex">
-                            <span className="min-w-0 truncate rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.75rem] font-medium leading-snug text-[var(--color-text-secondary)]">
-                              Note: {noteText}
-                            </span>
-                          </div>
-                        ) : null}
-                      </div>
-
-                      <span className="shrink-0 text-right text-[0.9375rem] font-bold leading-snug tabular-nums text-[var(--color-text-primary)]">
-                        {formatRupiah(lineTotalRp)}
-                      </span>
-                    </div>
-
-                    {/* Edit and the stepper stay >= 48px (AUD-03); at qty 1 the minus becomes delete (undo toast follows). */}
-                    <div className="mt-1 flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        aria-label={`Edit ${item.name}`}
-                        onClick={() => onEditItem(item)}
-                        className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
-                      >
-                        <PencilSimple size={20} weight="regular" aria-hidden="true" />
-                      </button>
-
-                      <div className="flex shrink-0 items-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-0.5">
-                        {isLastUnit ? (
-                          <button
-                            type="button"
-                            aria-label={`Remove ${item.name}`}
-                            onClick={() => onDeleteItem(item.lineId)}
-                            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]"
-                          >
-                            <Trash size={18} weight="regular" aria-hidden="true" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            aria-label={`Decrease ${item.name} quantity`}
-                            onClick={() => onDecrementQty(item.lineId)}
-                            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
-                          >
-                            <Minus size={18} weight="bold" aria-hidden="true" />
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          aria-label={`Change ${item.name} quantity`}
-                          onClick={() => onOpenQtyNumpad(item)}
-                          className="pressable inline-flex min-h-[48px] min-w-[40px] items-center justify-center rounded-[var(--radius-pill)] bg-transparent px-1.5 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
-                        >
-                          {item.qty}
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label={`Increase ${item.name} quantity`}
-                          onClick={() => onIncrementQty(item.lineId)}
-                          className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
-                        >
-                          <Plus size={18} weight="bold" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
+              {items.map((item) => (
+                <CartItemRow
+                  key={item.lineId}
+                  item={item}
+                  imageUrl={item.productId ? (imageUrlByProductId.get(item.productId) ?? null) : null}
+                  isCombo={
+                    item.comboSelections.length > 0 ||
+                    (item.productId !== null && comboProductIds.has(item.productId))
+                  }
+                  onDecrementQty={onDecrementQty}
+                  onIncrementQty={onIncrementQty}
+                  onOpenQtyNumpad={onOpenQtyNumpad}
+                  onEditItem={onEditItem}
+                  onDeleteItem={onDeleteItem}
+                />
+              ))}
             </ul>
           )}
         </div>

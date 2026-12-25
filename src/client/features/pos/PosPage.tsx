@@ -410,6 +410,14 @@ export function PosWorkspace({
     return map;
   }, [productsById]);
 
+  const comboProductIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const [id, product] of productsById) {
+      if (product.productType === 'COMBO') ids.add(id);
+    }
+    return ids;
+  }, [productsById]);
+
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [compactGrid, setCompactGrid] = useState(false);
@@ -1401,6 +1409,7 @@ export function PosWorkspace({
         onRequestClearCart={() => setClearConfirmOpen(true)}
         items={cartItems}
         imageUrlByProductId={imageUrlByProductId}
+        comboProductIds={comboProductIds}
         onDecrementQty={handleDecrementQty}
         onIncrementQty={handleIncrementQty}
         onOpenQtyNumpad={(item) => {

@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PosGuard } from '../../src/client/App';
 import { PosPage, PosWorkspace } from '../../src/client/features/pos/PosPage';
 import { cashierInitials } from '../../src/client/features/pos/PosTopBar';
-import { ProductCard } from '../../src/client/features/pos/ProductCard';
+import { ProductCard, StationPlaceholderIcon } from '../../src/client/features/pos/ProductCard';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 import {
   ApiError,
@@ -1203,6 +1203,73 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(within(variantRow).getByText('Rp28.000').className).toContain(
         'text-[var(--color-text-primary)]',
       );
+    });
+
+    it('shows the package icon for a combo without a photo, even before it has component selections', () => {
+      const combo = {
+        id: 'p-combo',
+        categoryId: 'c1',
+        name: 'Paket Pagi',
+        sku: 'CMB-01',
+        barcode: null,
+        productType: 'COMBO' as const,
+        station: 'NONE' as const,
+        priceRp: 60000,
+        channelPrices: {},
+        isAvailable: true,
+        imageUrl: null,
+        variantGroups: [],
+        comboItems: [],
+      };
+      renderCart({ initialCatalog: { ...sampleCatalog, products: [...sampleCatalog.products, combo] } });
+
+      fireEvent.click(screen.getByRole('button', { name: /Paket Pagi/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Custom item' }));
+      fireEvent.change(screen.getByLabelText('Custom item name'), { target: { value: 'Sirup Ekstra' } });
+      fireEvent.change(screen.getByLabelText('Unit price (Rp)'), { target: { value: '7000' } });
+      fireEvent.click(screen.getByRole('button', { name: /Add to cart/i }));
+
+      const [comboRow, customRow] = within(screen.getByLabelText('Order cart')).getAllByRole('listitem');
+      const iconOf = (row: HTMLElement) =>
+        row.querySelector<HTMLElement>('[class*="rounded-[var(--radius-thumb)]"] svg')!.innerHTML;
+      const markup = (props: ComponentProps<typeof StationPlaceholderIcon>) => {
+        const { container, unmount } = render(<StationPlaceholderIcon {...props} />);
+        const html = container.querySelector('svg')!.innerHTML;
+        unmount();
+        return html;
+      };
+
+      expect(within(comboRow).getByText('Paket Pagi')).toBeInTheDocument();
+      expect(iconOf(comboRow)).toBe(markup({ station: 'NONE', isCombo: true }));
+      // A custom item with the same station keeps the cup, so the combo icon is not a default.
+      expect(iconOf(customRow)).not.toBe(iconOf(comboRow));
+    });
+
+    it('keeps the variant summary, Edit and the stepper on one line beside the thumbnail', () => {
+      renderCart();
+
+      fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
+      const row = within(screen.getByLabelText('Order cart')).getByRole('listitem');
+      const name = within(row).getByText('Caffe Latte');
+      const price = within(row).getByText('Rp28.000');
+      const summary = within(row).getByText('Fresh Milk');
+      const edit = within(row).getByRole('button', { name: 'Edit Caffe Latte' });
+      const stepper = within(row).getByRole('button', { name: 'Change Caffe Latte quantity' });
+
+      // Line 1 pairs the name with the price; line 2 pairs the summary with Edit and the stepper.
+      const line1 = commonAncestor(name, price);
+      const line2 = commonAncestor(summary, edit);
+      expect(line2).toContainElement(stepper);
+      expect(line2).not.toContainElement(name);
+      expect(line2).not.toContainElement(price);
+      expect(line1).not.toContainElement(summary);
+      // Both lines sit to the right of the 48px thumbnail, so the row is one thumbnail tall plus a line.
+      const thumb = row.querySelector<HTMLElement>('[class*="rounded-[var(--radius-thumb)]"]')!;
+      const beside = commonAncestor(thumb, summary);
+      expect(beside).toContainElement(line1);
+      expect(beside).toContainElement(line2);
+      expect(beside).toContainElement(thumb);
+      expect(beside.className).toContain('flex');
     });
 
     it('sets the item note as a chip and keeps Edit and the stepper at 48px', () => {

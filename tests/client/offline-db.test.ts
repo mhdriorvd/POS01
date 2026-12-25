@@ -172,6 +172,7 @@ describe('Offline IndexedDB cache & outbox', () => {
           name: 'Kopi Susu Gula Aren',
           description: '',
           imageUrl: null,
+          highlight: null,
           productType: 'REGULAR',
           station: 'BAR',
           priceRp: 24000,

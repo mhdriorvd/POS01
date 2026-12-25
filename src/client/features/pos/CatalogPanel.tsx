@@ -1,8 +1,9 @@
-import { GridFour, MagnifyingGlass, Plus, SquaresFour, Star, X } from '@phosphor-icons/react';
+import { GridFour, MagnifyingGlass, Plus, SquaresFour, X } from '@phosphor-icons/react';
 import { resolveUnitPriceRp } from '../../../shared/pricing';
 import type {
   DeliveryChannelCode,
   OrderType,
+  ProductHighlight,
   ProductType,
   Station,
 } from '../../../shared/types';
@@ -13,8 +14,21 @@ import { StateView } from '../../components/ui/StateView';
 import { ProductCard } from './ProductCard';
 import { resolveTemperatureTag } from './posCatalog';
 
-/** Selection value of the Favorites chip. It sits beside the category ids, which are never this. */
-export const FAVORITES_CATEGORY_ID = 'favorites';
+/** Selection values of the menu-label chips. They sit beside the category ids, which are never these. */
+const BEST_SELLER_CATEGORY_ID = 'best-seller';
+const NEW_MENU_CATEGORY_ID = 'new-menu';
+
+export interface HighlightChip {
+  id: string;
+  highlight: ProductHighlight;
+  label: string;
+}
+
+/** The menu-label chips in the order they lead the chip row: Best Seller first, New Menu second. */
+export const HIGHLIGHT_CHIPS: readonly HighlightChip[] = [
+  { id: BEST_SELLER_CATEGORY_ID, highlight: 'BEST_SELLER', label: 'Best Seller' },
+  { id: NEW_MENU_CATEGORY_ID, highlight: 'NEW_MENU', label: 'New Menu' },
+];
 
 const CHIP_CLASS =
   'pressable min-h-[48px] shrink-0 whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[0.875rem]';
@@ -48,19 +62,19 @@ export interface NormalizedPosProduct {
   variantGroups: VariantGroupDto[];
   comboItems: ComboItemDto[];
   sortOrder: number;
-  /** Marked by the owner: the menu also lists under the Favorites category. */
-  isFavorite: boolean;
+  /** The owner's menu label: the menu also lists under that label's chip. */
+  highlight: ProductHighlight | null;
 }
 
 export interface CatalogPanelProps {
   categories: NormalizedPosCategory[];
   products: NormalizedPosProduct[];
   totalActiveProductCount: number;
-  /** A category id, `FAVORITES_CATEGORY_ID`, or null for every menu. */
+  /** A category id, a label chip id (`HIGHLIGHT_CHIPS`), or null for every menu. */
   selectedCategoryId: string | null;
   onSelectCategory: (categoryId: string | null) => void;
-  /** The Favorites chip shows only while at least one menu of the catalog is a favorite. */
-  showFavoritesChip: boolean;
+  /** The label chips to show before the categories: only those with at least one menu. */
+  highlightChips: readonly HighlightChip[];
   /** The search field sits at the right end of the category row. */
   searchQuery: string;
   onSearchChange: (value: string) => void;
@@ -86,7 +100,7 @@ export function CatalogPanel({
   totalActiveProductCount,
   selectedCategoryId,
   onSelectCategory,
-  showFavoritesChip,
+  highlightChips,
   searchQuery,
   onSearchChange,
   onClearSearch,
@@ -114,14 +128,12 @@ export function CatalogPanel({
     ? 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(136px,1fr))]'
     : 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(176px,1fr))]';
 
-  const favoritesSelected = selectedCategoryId === FAVORITES_CATEGORY_ID;
+  const selectedChip = highlightChips.find((chip) => chip.id === selectedCategoryId);
   const selectedCategory = categories.find((category) => category.id === selectedCategoryId);
   const sectionTitle =
     trimmedQuery.length > 0
       ? 'Search results'
-      : favoritesSelected
-        ? 'Favorites'
-        : (selectedCategory?.name ?? 'All menus');
+      : (selectedChip?.label ?? selectedCategory?.name ?? 'All menus');
 
   return (
     <main
@@ -143,18 +155,10 @@ export function CatalogPanel({
             aria-label="Menu categories"
             className="flex items-center gap-2 overflow-x-auto pb-1 pr-6"
           >
-            {showFavoritesChip ? (
-              <button
-                type="button"
-                aria-pressed={favoritesSelected}
-                onClick={() => onSelectCategory(favoritesSelected ? null : FAVORITES_CATEGORY_ID)}
-                className={`${CHIP_CLASS} inline-flex items-center gap-1.5 ${chipTone(favoritesSelected)}`}
-              >
-                <Star size={16} weight="fill" aria-hidden="true" />
-                <span>Favorites</span>
-              </button>
-            ) : null}
-            {categories.map((category) => {
+            {[
+              ...highlightChips.map((chip) => ({ id: chip.id, name: chip.label })),
+              ...categories,
+            ].map((category) => {
               const isSelected = selectedCategoryId === category.id;
               return (
                 <button

@@ -10,6 +10,7 @@ import {
   hasVariantChoices,
   normalizeCatalog,
   resolveTemperatureTag,
+  type PosFixtureProduct,
 } from '../../src/client/features/pos/posCatalog';
 import type { VariantDto, VariantGroupDto } from '../../src/client/lib/api';
 
@@ -33,7 +34,7 @@ function makeProduct(overrides: Partial<NormalizedPosProduct> = {}): NormalizedP
     variantGroups: [],
     comboItems: [],
     sortOrder: 1,
-    isFavorite: false,
+    highlight: null,
     ...overrides,
   };
 }
@@ -257,8 +258,8 @@ describe('hasVariantChoices', () => {
   });
 });
 
-describe('normalizeCatalog favorites', () => {
-  const fixtureProduct = (id: string, extra: { isFavorite?: boolean } = {}) => ({
+describe('normalizeCatalog menu labels', () => {
+  const fixtureProduct = (id: string, extra: { highlight?: unknown } = {}) => ({
     id,
     categoryId: null,
     sku: id,
@@ -270,21 +271,27 @@ describe('normalizeCatalog favorites', () => {
     ...extra,
   });
 
-  it('keeps the flag the server sent and reads a missing flag (an older cached catalog) as false', () => {
+  it('keeps the label the server sent and reads a missing or unknown one (an older cached catalog) as null', () => {
     const { products } = normalizeCatalog({
       categories: [],
       deliveryChannels: [],
       products: [
-        fixtureProduct('starred', { isFavorite: true }),
-        fixtureProduct('plain', { isFavorite: false }),
+        fixtureProduct('best', { highlight: 'BEST_SELLER' }),
+        fixtureProduct('new', { highlight: 'NEW_MENU' }),
+        fixtureProduct('plain', { highlight: null }),
         fixtureProduct('legacy'),
-      ],
+        fixtureProduct('legacy-favorite', { isFavorite: true } as { highlight?: unknown }),
+        fixtureProduct('odd', { highlight: 'FAVORITE' }),
+      ] as PosFixtureProduct[],
     });
 
-    expect(Object.fromEntries(products.map((p) => [p.id, p.isFavorite]))).toEqual({
-      starred: true,
-      plain: false,
-      legacy: false,
+    expect(Object.fromEntries(products.map((p) => [p.id, p.highlight]))).toEqual({
+      best: 'BEST_SELLER',
+      new: 'NEW_MENU',
+      plain: null,
+      legacy: null,
+      'legacy-favorite': null,
+      odd: null,
     });
   });
 });

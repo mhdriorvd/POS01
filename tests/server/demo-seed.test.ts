@@ -62,21 +62,23 @@ describe('seedDemoData', () => {
     expect(existsSync(join('public', outlet.logo_url))).toBe(true);
   });
 
-  it('marks four popular menus as favorites so the Favorites chip shows on a fresh demo', () => {
-    const favorites = all<{ name: string; category: string }>(
-      `SELECT p.name AS name, c.name AS category FROM product_favorites f
-       JOIN products p ON p.id = f.product_id
-       JOIN categories c ON c.id = p.category_id
-       WHERE f.outlet_id = ? ORDER BY p.sort_order`,
-      outletId,
-    );
-    expect(favorites.map((f) => f.name)).toEqual([
+  it('labels four popular menus Best Seller and two menus New Menu so both cashier chips show on a fresh demo', () => {
+    const labelled = (highlight: string) =>
+      all<{ name: string }>(
+        'SELECT name FROM products WHERE outlet_id = ? AND highlight = ? ORDER BY sort_order',
+        outletId,
+        highlight,
+      ).map((p) => p.name);
+    expect(labelled('BEST_SELLER')).toEqual([
       'Es Kopi Susu Gula Aren',
       'Caffe Latte',
       'Nasi Goreng Kampung',
       'Ayam Geprek',
     ]);
-    expect(all('SELECT 1 FROM product_favorites WHERE outlet_id <> ?', outletId)).toHaveLength(0);
+    expect(labelled('NEW_MENU')).toEqual(['Red Velvet Latte', 'Nasi Ayam Sambal Matah']);
+    expect(
+      one<{ n: number }>('SELECT COUNT(*) AS n FROM products WHERE outlet_id = ? AND highlight IS NOT NULL', outletId).n,
+    ).toBe(6);
   });
 
   it('records trading history every day, including today up to now', () => {

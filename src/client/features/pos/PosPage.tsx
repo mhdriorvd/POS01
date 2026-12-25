@@ -74,7 +74,7 @@ import {
   type SelectedCartVariant,
   type SelectedComboComponent,
 } from './CartPanel';
-import { CatalogPanel, FAVORITES_CATEGORY_ID, type NormalizedPosProduct } from './CatalogPanel';
+import { CatalogPanel, HIGHLIGHT_CHIPS, type NormalizedPosProduct } from './CatalogPanel';
 import {
   CheckoutModal,
   OFFLINE_BLOCKED_METHODS,
@@ -907,14 +907,18 @@ export function PosWorkspace({
     );
   }, [handleDeleteItem, qtyEditItem, qtyInputValue]);
 
-  // The owner sets the favorites in Admin; the cashier sees them with each catalog refresh.
-  const hasFavorites = useMemo(
-    () => normalizedCatalog.products.some((product) => product.isFavorite),
-    [normalizedCatalog.products],
-  );
-  // Favorites cannot stay selected once nothing is a favorite: the grid goes back to every menu.
+  // The owner sets the menu labels in Admin; the cashier sees them with each catalog refresh.
+  // A label chip shows only while at least one menu carries that label.
+  const highlightChips = useMemo(() => {
+    const used = new Set(normalizedCatalog.products.map((product) => product.highlight));
+    return HIGHLIGHT_CHIPS.filter((chip) => used.has(chip.highlight));
+  }, [normalizedCatalog.products]);
+  // A label chip cannot stay selected once no menu has that label: the grid goes back to every menu.
   const activeCategoryId =
-    selectedCategoryId === FAVORITES_CATEGORY_ID && !hasFavorites ? null : selectedCategoryId;
+    HIGHLIGHT_CHIPS.some((chip) => chip.id === selectedCategoryId) &&
+    !highlightChips.some((chip) => chip.id === selectedCategoryId)
+      ? null
+      : selectedCategoryId;
   useEffect(() => {
     if (activeCategoryId !== selectedCategoryId) {
       setSelectedCategoryId(activeCategoryId);
@@ -923,9 +927,10 @@ export function PosWorkspace({
 
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    const activeChip = HIGHLIGHT_CHIPS.find((chip) => chip.id === activeCategoryId);
     return normalizedCatalog.products.filter((product) => {
-      if (activeCategoryId === FAVORITES_CATEGORY_ID) {
-        if (!product.isFavorite) return false;
+      if (activeChip) {
+        if (product.highlight !== activeChip.highlight) return false;
       } else if (activeCategoryId !== null && product.categoryId !== activeCategoryId) {
         return false;
       }
@@ -1401,7 +1406,7 @@ export function PosWorkspace({
           totalActiveProductCount={normalizedCatalog.products.length}
           selectedCategoryId={activeCategoryId}
           onSelectCategory={setSelectedCategoryId}
-          showFavoritesChip={hasFavorites}
+          highlightChips={highlightChips}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onClearSearch={() => setSearchQuery('')}

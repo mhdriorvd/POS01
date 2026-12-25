@@ -1325,7 +1325,7 @@ describe('Final fix wave regression tests', () => {
   });
 });
 
-describe('Favorite toggle in Menu & recipes', () => {
+describe('Menu label in the menu form', () => {
   const baseProduct = {
     outletId: 'out-1',
     categoryId: null,
@@ -1352,8 +1352,8 @@ describe('Favorite toggle in Menu & recipes', () => {
     updatedAt: '2026-12-23T00:00:00.000Z',
   };
   const products = [
-    { ...baseProduct, id: 'p-latte', sku: 'MNU-1', name: 'Latte', isFavorite: false },
-    { ...baseProduct, id: 'p-kopi', sku: 'MNU-2', name: 'Kopi Hitam', isFavorite: true },
+    { ...baseProduct, id: 'p-latte', sku: 'MNU-1', name: 'Latte', highlight: null },
+    { ...baseProduct, id: 'p-kopi', sku: 'MNU-2', name: 'Kopi Hitam', highlight: 'BEST_SELLER' },
   ];
 
   const categories = [
@@ -1368,17 +1368,11 @@ describe('Favorite toggle in Menu & recipes', () => {
     },
   ];
 
-  async function renderMenuPage(favoriteStatus: number) {
+  async function renderMenuPage() {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.endsWith('/favorite') && init?.method === 'PUT') {
-        const id = url.split('/').slice(-2)[0];
-        const { favorite } = JSON.parse(String(init.body)) as { favorite: boolean };
-        return Promise.resolve(
-          favoriteStatus === 200
-            ? jsonResponse({ productId: id, isFavorite: favorite })
-            : jsonResponse({ error: 'Product not found.', code: 'PRODUCT_NOT_FOUND' }, favoriteStatus),
-        );
+      if (url.startsWith('/api/catalog/products') && (init?.method === 'PATCH' || init?.method === 'POST')) {
+        return Promise.resolve(jsonResponse({ product: products[0] }, init.method === 'POST' ? 201 : 200));
       }
       if (url.includes('/api/catalog')) {
         return Promise.resolve(jsonResponse({ categories, products, deliveryChannels: [] }));
@@ -1400,122 +1394,91 @@ describe('Favorite toggle in Menu & recipes', () => {
     return fetchMock;
   }
 
-  const favoriteCalls = (fetchMock: ReturnType<typeof vi.fn>) =>
-    fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith('/favorite') && init?.method === 'PUT');
-
-  it('puts a Favorite toggle left of Edit that shows each menu\'s state', async () => {
-    await renderMenuPage(200);
-    const row = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
-
-    const latte = within(row('Latte')).getByRole('button', { name: 'Favorite Latte' });
-    const edit = within(row('Latte')).getByRole('button', { name: 'Edit Latte' });
-    expect(latte).toHaveTextContent('Favorite');
-    expect(latte).toHaveAttribute('aria-pressed', 'false');
-    expect(latte).toHaveAttribute('title', "Shown in the cashier's Favorites category");
-    // The toggle comes right before Edit in the Action cell.
-    expect(latte.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(latte.nextElementSibling).toBe(edit);
-
-    expect(within(row('Kopi Hitam')).getByRole('button', { name: 'Favorite Kopi Hitam' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
+  const savedBody = (fetchMock: ReturnType<typeof vi.fn>, method: 'PATCH' | 'POST') => {
+    const call = fetchMock.mock.calls.find(
+      ([url, init]) => String(url).startsWith('/api/catalog/products') && init?.method === method,
     );
-    expectNoBorderedControls(document.body);
-  });
+    expect(call).toBeDefined();
+    return JSON.parse(String(call?.[1]?.body)) as Record<string, unknown>;
+  };
 
-  it('turns a menu into a favorite with PUT /favorite, flips the toggle in place and says so', async () => {
-    const fetchMock = await renderMenuPage(200);
-    const catalogLoads = () =>
-      fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/catalog?')).length;
-    const loadsBefore = catalogLoads();
+  it('leaves only Edit in the menu row: the Favorite button is gone', async () => {
+    await renderMenuPage();
+    const row = screen.getByText('Kopi Hitam').closest('tr') as HTMLElement;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Favorite Latte' }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Favorite Latte' })).toHaveAttribute('aria-pressed', 'true');
-    });
-    const calls = favoriteCalls(fetchMock);
-    expect(calls).toHaveLength(1);
-    expect(String(calls[0][0])).toBe('/api/catalog/products/p-latte/favorite');
-    expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ favorite: true });
-    expect(screen.getByRole('status')).toHaveTextContent('"Latte" is now in the cashier\'s Favorites.');
-    // The row updates from the response; the list is not reloaded.
-    expect(catalogLoads()).toBe(loadsBefore);
-    expect(screen.getByRole('button', { name: 'Favorite Kopi Hitam' })).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('takes a favorite back out with { favorite: false }', async () => {
-    const fetchMock = await renderMenuPage(200);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Favorite Kopi Hitam' }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Favorite Kopi Hitam' })).toHaveAttribute('aria-pressed', 'false');
-    });
-    expect(JSON.parse(String(favoriteCalls(fetchMock)[0][1]?.body))).toEqual({ favorite: false });
-    expect(screen.getByRole('status')).toHaveTextContent('"Kopi Hitam" is no longer in the cashier\'s Favorites.');
-  });
-
-  it('disables the toggle while its request is in flight', async () => {
-    let finish: (res: Response) => void = () => undefined;
-    const pending = new Promise<Response>((resolve) => {
-      finish = resolve;
-    });
-    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith('/favorite') && init?.method === 'PUT') return pending;
-      if (url.includes('/api/catalog')) {
-        return Promise.resolve(jsonResponse({ categories: [], products, deliveryChannels: [] }));
-      }
-      return Promise.resolve(jsonResponse({ ingredients: [] }));
-    });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-    render(
-      <MemoryRouter>
-        <MenuRecipePage />
-      </MemoryRouter>,
-    );
-    await waitFor(() => {
-      expect(screen.getByText('Latte')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Favorite Latte' }));
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Favorite Latte' })).toBeDisabled();
-    });
-    finish(jsonResponse({ productId: 'p-latte', isFavorite: true }));
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Favorite Latte' })).not.toBeDisabled();
-    });
-  });
-
-  it('leaves the toggle unchanged and shows the server message when the request fails', async () => {
-    await renderMenuPage(404);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Favorite Latte' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Product not found.');
-    expect(screen.getByRole('button', { name: 'Favorite Latte' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('button', { name: 'Favorite Latte' })).not.toBeDisabled();
-  });
-
-  it('shows a generic failure banner for an unexpected error and keeps the state', async () => {
-    await renderMenuPage(200);
-    vi.spyOn(catalogApi, 'setFavorite').mockRejectedValueOnce(new Error('boom'));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Favorite Kopi Hitam' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't update the cashier's Favorites.");
-    expect(screen.getByRole('button', { name: 'Favorite Kopi Hitam' })).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('does not put the toggle on the categories table', async () => {
-    await renderMenuPage(200);
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Menu categories' }));
-
-    const row = (await screen.findByText('Hot coffee')).closest('tr') as HTMLElement;
-    expect(within(row).getByRole('button', { name: /Edit/ })).toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: /Favorite/i })).not.toBeInTheDocument();
+    expect(within(row).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Edit Kopi Hitam',
+    ]);
+  });
+
+  it('shows Menu label right after Category with None, Best Seller and New Menu, and pre-selects the saved label', async () => {
+    await renderMenuPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Kopi Hitam' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit menu & recipe' });
+    const select = within(dialog).getByRole('combobox', { name: 'Menu label' }) as HTMLSelectElement;
+    expect(select.value).toBe('BEST_SELLER');
+    expect(Array.from(select.options).map((o) => [o.value, o.textContent])).toEqual([
+      ['', 'None'],
+      ['BEST_SELLER', 'Best Seller'],
+      ['NEW_MENU', 'New Menu'],
+    ]);
+    expect(select.className).toContain('border-[var(--color-border-input)]');
+    const hintId = select.getAttribute('aria-describedby');
+    expect(hintId).toBeTruthy();
+    expect(document.getElementById(hintId as string)).toHaveTextContent('Shown as a category on the cashier screen.');
+
+    const selects = within(dialog).getAllByRole('combobox');
+    const categoryIndex = selects.indexOf(within(dialog).getByRole('combobox', { name: 'Category' }));
+    expect(selects[categoryIndex + 1]).toBe(select);
+  });
+
+  it('saves New Menu as highlight "NEW_MENU" when editing a menu without a label', async () => {
+    const fetchMock = await renderMenuPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Latte' }));
+    const select = screen.getByRole('combobox', { name: 'Menu label' }) as HTMLSelectElement;
+    expect(select.value).toBe('');
+    fireEvent.change(select, { target: { value: 'NEW_MENU' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save menu/i }));
+
+    await waitFor(() => {
+      expect(savedBody(fetchMock, 'PATCH').highlight).toBe('NEW_MENU');
+    });
+    expect(String(fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')?.[0])).toBe(
+      '/api/catalog/products/p-latte',
+    );
+  });
+
+  it('sends highlight null when the owner picks None', async () => {
+    const fetchMock = await renderMenuPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Kopi Hitam' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Menu label' }), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save menu/i }));
+
+    await waitFor(() => {
+      const body = savedBody(fetchMock, 'PATCH');
+      expect(body).toHaveProperty('highlight', null);
+    });
+  });
+
+  it('starts a new menu at None and sends the chosen label on create', async () => {
+    const fetchMock = await renderMenuPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /Add menu/i }));
+    const dialog = screen.getByRole('dialog', { name: 'New menu' });
+    const select = within(dialog).getByRole('combobox', { name: 'Menu label' }) as HTMLSelectElement;
+    expect(select.value).toBe('');
+    fireEvent.change(within(dialog).getByLabelText('Menu name'), { target: { value: 'Es Kopi Pandan' } });
+    fireEvent.change(within(dialog).getByLabelText('Base price (Rp)'), { target: { value: '24000' } });
+    fireEvent.change(select, { target: { value: 'BEST_SELLER' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save menu/i }));
+
+    await waitFor(() => {
+      expect(savedBody(fetchMock, 'POST').highlight).toBe('BEST_SELLER');
+    });
   });
 });

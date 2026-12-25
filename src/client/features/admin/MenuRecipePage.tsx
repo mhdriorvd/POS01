@@ -3,7 +3,6 @@ import {
   CheckCircle,
   PencilSimple,
   Plus,
-  Star,
   Trash,
   WarningCircle,
 } from '@phosphor-icons/react';
@@ -25,6 +24,7 @@ import {
 import { formatRupiah } from '../../lib/format';
 import type {
   DeliveryChannelCode,
+  ProductHighlight,
   ProductType,
   RecipeRuleType,
   Station,
@@ -106,6 +106,8 @@ interface ProductFormState {
   sku: string;
   barcode: string;
   categoryId: string;
+  /** '' is None. */
+  highlight: ProductHighlight | '';
   description: string;
   imageUrl: string;
   productType: ProductType;
@@ -126,6 +128,7 @@ function emptyProductForm(): ProductFormState {
     sku: '',
     barcode: '',
     categoryId: '',
+    highlight: '',
     description: '',
     imageUrl: '',
     productType: 'REGULAR',
@@ -151,6 +154,7 @@ function productToForm(product: CatalogProductDto): ProductFormState {
     sku: product.sku,
     barcode: product.barcode ?? '',
     categoryId: product.categoryId ?? '',
+    highlight: product.highlight ?? '',
     description: product.description,
     imageUrl: product.imageUrl ?? '',
     productType: product.productType,
@@ -258,7 +262,6 @@ export function MenuRecipePage() {
   const [prodError, setProdError] = useState('');
   const [savingProd, setSavingProd] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [favoritingId, setFavoritingId] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = 'Menu & recipes | POS01';
@@ -628,6 +631,7 @@ export function MenuRecipePage() {
 
     const payload: SaveProductPayload = {
       categoryId: prodForm.categoryId || null,
+      highlight: prodForm.highlight || null,
       sku: prodForm.sku.trim() || undefined,
       barcode: prodForm.barcode.trim() || null,
       name,
@@ -690,33 +694,6 @@ export function MenuRecipePage() {
       });
     } finally {
       setTogglingId(null);
-    }
-  }
-
-  async function handleToggleFavorite(product: CatalogProductDto) {
-    setFavoritingId(product.id);
-    setBanner(null);
-    try {
-      const next = !product.isFavorite;
-      const saved = await catalogApi.setFavorite(product.id, next);
-      setProducts((current) =>
-        current.map((item) =>
-          item.id === product.id ? { ...item, isFavorite: saved.isFavorite } : item,
-        ),
-      );
-      setBanner({
-        kind: 'success',
-        text: saved.isFavorite
-          ? `"${product.name}" is now in the cashier's Favorites.`
-          : `"${product.name}" is no longer in the cashier's Favorites.`,
-      });
-    } catch (err) {
-      setBanner({
-        kind: 'error',
-        text: getErrorMessage(err, "Couldn't update the cashier's Favorites."),
-      });
-    } finally {
-      setFavoritingId(null);
     }
   }
 
@@ -1011,21 +988,6 @@ export function MenuRecipePage() {
                                   </Button>
                                 ) : null}
                                 <Button
-                                  variant={product.isFavorite ? 'primary' : 'secondary'}
-                                  aria-label={`Favorite ${product.name}`}
-                                  aria-pressed={product.isFavorite === true}
-                                  title="Shown in the cashier's Favorites category"
-                                  disabled={favoritingId === product.id}
-                                  onClick={() => void handleToggleFavorite(product)}
-                                >
-                                  <Star
-                                    size={16}
-                                    weight={product.isFavorite ? 'fill' : 'regular'}
-                                    aria-hidden="true"
-                                  />
-                                  <span>Favorite</span>
-                                </Button>
-                                <Button
                                   variant="secondary"
                                   aria-label={`Edit ${product.name}`}
                                   onClick={() => openEditProduct(product)}
@@ -1247,7 +1209,7 @@ export function MenuRecipePage() {
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="prod-cat" className="text-[0.875rem] font-semibold">
                   Category
@@ -1267,6 +1229,30 @@ export function MenuRecipePage() {
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="prod-highlight" className="text-[0.875rem] font-semibold">
+                  Menu label
+                </label>
+                <select
+                  id="prod-highlight"
+                  value={prodForm.highlight}
+                  aria-describedby="prod-highlight-hint"
+                  onChange={(event) =>
+                    setProdForm((prev) => ({
+                      ...prev,
+                      highlight: event.target.value as ProductHighlight | '',
+                    }))
+                  }
+                  className={SELECT_CLASS}
+                >
+                  <option value="">None</option>
+                  <option value="BEST_SELLER">Best Seller</option>
+                  <option value="NEW_MENU">New Menu</option>
+                </select>
+                <p id="prod-highlight-hint" className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                  Shown as a category on the cashier screen.
+                </p>
               </div>
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="prod-type" className="text-[0.875rem] font-semibold">

@@ -8,7 +8,7 @@
  * created to the simulated time, so the history spreads over past days.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { DeliveryChannelCode, OrderType, PaymentMethod } from '../../shared/types';
+import type { DeliveryChannelCode, OrderType, PaymentMethod, ProductHighlight } from '../../shared/types';
 import { createStaffUser } from '../services/authService';
 import {
   createCategory,
@@ -21,7 +21,6 @@ import {
   type VariantGroupInput,
   type VariantRecipeRuleInput,
 } from '../services/catalogService';
-import { setProductFavorite } from '../services/favoritesService';
 import {
   createIngredient,
   produceBatch,
@@ -456,13 +455,18 @@ interface ProductDef {
   slots?: Slot[];
 }
 
-/** Favorites of a fresh demo (the cashier's Favorites category): the two best sellers of the bar and of the kitchen. */
-const DEMO_FAVORITE_KEYS = [
-  'es-kopi-susu-gula-aren',
-  'caffe-latte',
-  'nasi-goreng-kampung',
-  'ayam-geprek',
-] as const;
+/**
+ * Menu labels of a fresh demo, so both label chips show on the cashier screen: the two best
+ * sellers of the bar and of the kitchen, and one new menu from each.
+ */
+const DEMO_HIGHLIGHTS: Record<string, ProductHighlight> = {
+  'es-kopi-susu-gula-aren': 'BEST_SELLER',
+  'caffe-latte': 'BEST_SELLER',
+  'nasi-goreng-kampung': 'BEST_SELLER',
+  'ayam-geprek': 'BEST_SELLER',
+  'red-velvet-latte': 'NEW_MENU',
+  'nasi-ayam-sambal-matah': 'NEW_MENU',
+};
 
 const PRODUCTS: ProductDef[] = [
   // Kopi
@@ -710,6 +714,7 @@ class DemoSeeder {
         name: def.name,
         description: def.description,
         imageUrl: `/demo/menu/${def.key}.webp`,
+        highlight: DEMO_HIGHLIGHTS[def.key] ?? null,
         productType: def.combo ? 'COMBO' : 'REGULAR',
         station: def.station,
         priceRp: def.priceRp,
@@ -729,11 +734,6 @@ class DemoSeeder {
       });
       this.products.set(def.key, { def, record });
     });
-
-    // The cashier's Favorites category is not empty on a fresh demo.
-    for (const key of DEMO_FAVORITE_KEYS) {
-      setProductFavorite(db, outletId, this.mustProduct(key).record.id, true);
-    }
   }
 
   private mustProduct(key: string): SeededProduct {

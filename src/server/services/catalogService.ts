@@ -9,6 +9,7 @@ import {
 import type {
   DeliveryChannelCode,
   OrderType,
+  ProductHighlight,
   ProductType,
   RecipeRuleType,
   Station,
@@ -166,6 +167,7 @@ export interface CreateProductInput {
   name: string;
   description?: string;
   imageUrl?: string | null;
+  highlight?: ProductHighlight | null;
   productType: ProductType;
   station: Station;
   priceRp: number;
@@ -184,6 +186,7 @@ export interface UpdateProductInput {
   name?: string;
   description?: string;
   imageUrl?: string | null;
+  highlight?: ProductHighlight | null;
   productType?: ProductType;
   station?: Station;
   priceRp?: number;
@@ -204,6 +207,7 @@ export interface CatalogProductRecord {
   name: string;
   description: string;
   imageUrl: string | null;
+  highlight: ProductHighlight | null;
   productType: ProductType;
   station: Station;
   priceRp: number;
@@ -399,6 +403,7 @@ interface ProductRow {
   name: string;
   description: string;
   image_url: string | null;
+  highlight: ProductHighlight | null;
   product_type: ProductType;
   station: Station;
   base_price: number;
@@ -1706,6 +1711,7 @@ function hydrateOutletProducts(
       name: row.name,
       description: row.description,
       imageUrl: row.image_url,
+      highlight: row.highlight,
       productType: row.product_type,
       station: row.station,
       priceRp: row.base_price,
@@ -1965,9 +1971,9 @@ export function createProduct(
         db.prepare(
           `INSERT INTO products (
              id, outlet_id, category_id, sku, barcode, name, description,
-             image_url, product_type, station, base_price, is_active,
+             image_url, highlight, product_type, station, base_price, is_active,
              manual_available_override, sort_order
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
         ).run(
           id,
           outletId,
@@ -1977,6 +1983,7 @@ export function createProduct(
           name,
           description,
           imageUrl,
+          input.highlight ?? null,
           input.productType,
           input.station,
           priceRp,
@@ -2104,6 +2111,10 @@ export function updateProduct(
     if (input.imageUrl !== undefined) {
       updates.push('image_url = ?');
       params.push(normalizeOptionalUrl(input.imageUrl, 'product photo'));
+    }
+    if (input.highlight !== undefined) {
+      updates.push('highlight = ?');
+      params.push(input.highlight);
     }
     if (input.productType !== undefined) {
       updates.push('product_type = ?');

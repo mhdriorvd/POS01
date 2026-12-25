@@ -16,6 +16,9 @@ export type RecipeRuleType = 'ADD' | 'REPLACE' | 'REMOVE' | 'SCALE';
 
 export type ProductType = 'REGULAR' | 'COMBO';
 
+/** The menu label the owner picks in the menu form; the cashier shows it as a category chip. */
+export type ProductHighlight = 'BEST_SELLER' | 'NEW_MENU';
+
 export type OrderStatus =
   | 'DRAFT'
   | 'AWAITING_PAYMENT'

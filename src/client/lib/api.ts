@@ -5,6 +5,7 @@ import type {
   OrderStatus,
   OrderType,
   PaymentMethod,
+  ProductHighlight,
   ProductType,
   RecipeRuleType,
   RestockDecision,
@@ -571,8 +572,8 @@ export interface CatalogProductDto {
   baseRecipe: ProductRecipeLineDto[];
   variantGroups: VariantGroupDto[];
   comboItems: ComboItemDto[];
-  /** Marked by the owner as a favorite for the cashier screen. Missing in catalogs cached before favorites existed. */
-  isFavorite?: boolean;
+  /** The owner's menu label, shown as a category chip on the cashier screen. */
+  highlight: ProductHighlight | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -584,6 +585,7 @@ export interface SaveProductPayload {
   name: string;
   description?: string;
   imageUrl?: string | null;
+  highlight?: ProductHighlight | null;
   productType: ProductType;
   station: Station;
   priceRp: number;
@@ -776,19 +778,6 @@ export const catalogApi = {
       {
         method: 'PATCH',
         body: { manualOverride },
-      },
-    );
-  },
-  /** Owner only: puts a menu in, or takes it out of, the cashier's Favorites category. */
-  setFavorite(
-    id: string,
-    favorite: boolean,
-  ): Promise<{ productId: string; isFavorite: boolean }> {
-    return apiRequest<{ productId: string; isFavorite: boolean }>(
-      `/api/catalog/products/${encodeURIComponent(id)}/favorite`,
-      {
-        method: 'PUT',
-        body: { favorite },
       },
     );
   },

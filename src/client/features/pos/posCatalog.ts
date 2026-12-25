@@ -1,5 +1,11 @@
 import { resolveUnitPriceRp, type CouponPricingInput, type OrderTaxRuleInput } from '../../../shared/pricing';
-import type { DeliveryChannelCode, OrderType, ProductType, Station } from '../../../shared/types';
+import type {
+  DeliveryChannelCode,
+  OrderType,
+  ProductHighlight,
+  ProductType,
+  Station,
+} from '../../../shared/types';
 import type {
   CatalogResponseDto,
   ComboItemDto,
@@ -49,7 +55,7 @@ export interface PosFixtureProduct {
   channelPriceOverrides?: { channelCode: DeliveryChannelCode; overridePriceRp: number }[];
   variantGroups?: VariantGroupDto[];
   comboItems?: ComboItemDto[];
-  isFavorite?: boolean;
+  highlight?: ProductHighlight | null;
 }
 
 export interface PosFixtureCategory {
@@ -94,6 +100,10 @@ export function createLineId(): string {
   }
   fallbackLineIdCounter += 1;
   return `line-${Date.now()}-${fallbackLineIdCounter}`;
+}
+
+function normalizeHighlight(value: unknown): ProductHighlight | null {
+  return value === 'BEST_SELLER' || value === 'NEW_MENU' ? value : null;
 }
 
 export function normalizeCatalog(input: PosCatalogInput | null | undefined): NormalizedPosCatalog {
@@ -147,8 +157,8 @@ export function normalizeCatalog(input: PosCatalogInput | null | undefined): Nor
         variantGroups: product.variantGroups ?? [],
         comboItems: product.comboItems ?? [],
         sortOrder: product.sortOrder ?? 0,
-        // A catalog cached before favorites existed has no flag.
-        isFavorite: product.isFavorite === true,
+        // A catalog cached before menu labels existed has none.
+        highlight: normalizeHighlight(product.highlight),
       };
     })
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'id'));

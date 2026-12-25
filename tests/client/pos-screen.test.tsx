@@ -147,6 +147,7 @@ const liveShapeCatalog: CatalogResponseDto = {
       name: 'Kopi Hitam',
       description: 'Espresso dan air panas',
       imageUrl: '/hitam.webp',
+      highlight: null,
       productType: 'REGULAR',
       station: 'BAR',
       priceRp: 20000,
@@ -679,7 +680,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         unavailableVariantIds: [],
         channelOverrides: {},
         sortOrder: 1,
-        isFavorite: false,
+        highlight: null,
       };
       const props = { product, displayPriceRp: 20000, inCartQty: 0, compact: false, index: 0, onSelect: vi.fn() };
 
@@ -699,7 +700,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         unavailableVariantIds: [],
         channelOverrides: {},
         sortOrder: 1,
-        isFavorite: false,
+        highlight: null,
       };
       const onSelect = vi.fn();
       render(
@@ -1771,8 +1772,9 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
   });
 });
 
-describe('favorite menus', () => {
-  const FAVORITES_CHIP = { name: 'Favorites' };
+describe('menu labels Best Seller and New Menu', () => {
+  const BEST_SELLER_CHIP = { name: 'Best Seller' };
+  const NEW_MENU_CHIP = { name: 'New Menu' };
   const esTeh = {
     ...sampleCatalog.products[0],
     id: 'p3',
@@ -1781,207 +1783,161 @@ describe('favorite menus', () => {
     barcode: null,
     imageUrl: '/teh.webp',
   };
-  /** Es Kopi Susu and Es Teh Manis are available, Croissant Butter is sold out; none is a favorite. */
+  /** Es Kopi Susu (p1) and Es Teh Manis (p3) are available, Croissant Butter (p2) is sold out; none has a label. */
   const threeMenus = { ...sampleCatalog, products: [...sampleCatalog.products, esTeh] };
-  const withFavorites = (...ids: string[]) => ({
+  const withLabels = (labels: Record<string, 'BEST_SELLER' | 'NEW_MENU'>) => ({
     ...threeMenus,
-    products: threeMenus.products.map((product) => ({ ...product, isFavorite: ids.includes(product.id) })),
+    products: threeMenus.products.map((product) => ({ ...product, highlight: labels[product.id] ?? null })),
   });
 
-  const renderCashier = (catalog: object, props: Record<string, unknown> = {}) =>
-    render(
-      <MemoryRouter>
-        <PosWorkspace
-          initialCatalog={catalog as never}
-          activeShift={{ id: 's1' } as never}
-          isOnlineOverride={true}
-          {...props}
-        />
-      </MemoryRouter>,
-    );
+  const workspace = (catalog: object, props: Record<string, unknown> = {}) => (
+    <MemoryRouter>
+      <PosWorkspace
+        initialCatalog={catalog as never}
+        activeShift={{ id: 's1' } as never}
+        isOnlineOverride={true}
+        {...props}
+      />
+    </MemoryRouter>
+  );
+  const renderCashier = (catalog: object, props: Record<string, unknown> = {}) => render(workspace(catalog, props));
 
   /** The menu card button: its name is its photo alt, an optional "N in cart" badge, the name and the price. */
   const cardOf = (name: string) =>
     screen.getByRole('button', { name: new RegExp(`^(\\d+ in cart )?${name}.*Rp\\d`) });
   const strip = () => screen.getByRole('group', { name: 'Menu categories' });
   const chips = () => within(strip()).getAllByRole('button').map((chip) => chip.textContent);
+  /** Names of the menu cards on screen, in grid order. */
+  const shownMenus = () =>
+    ['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis'].filter(
+      (name) => screen.queryByRole('button', { name: new RegExp(`^(\\d+ in cart )?${name}.*Rp\\d`) }) !== null,
+    );
 
-  it('leaves the cards without any favorite control, whether or not a menu is a favorite', () => {
-    renderCashier(withFavorites('p1'));
-
-    for (const compact of [false, true]) {
-      if (compact) fireEvent.click(screen.getByRole('button', { name: 'Switch to the compact grid' }));
-      const grid = cardOf('Es Kopi Susu').parentElement!;
-      // Every button in the grid is a menu card: the card is the grid item and holds no button.
-      expect(grid.querySelectorAll('button')).toHaveLength(3);
-      for (const name of ['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']) {
-        const card = cardOf(name);
-        expect(card.parentElement).toBe(grid);
-        expect(card.querySelectorAll('button')).toHaveLength(0);
-      }
-      // The only control named after favorites is the chip in the category strip.
-      expect(within(grid).queryByRole('button', { name: /favorite/i })).not.toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: /favorite/i })).toEqual([
-        within(strip()).getByRole('button', FAVORITES_CHIP),
-      ]);
-    }
-  });
-
-  it('shows the Favorites chip first, only while some menu is a favorite', () => {
+  it('puts Best Seller then New Menu first in the chip row, each only while some menu has that label', () => {
     const { rerender } = renderCashier(threeMenus);
     expect(chips()).toEqual(['Kopi', 'Makanan']);
 
-    rerender(
-      <MemoryRouter>
-        <PosWorkspace
-          initialCatalog={withFavorites('p1') as never}
-          activeShift={{ id: 's1' } as never}
-          isOnlineOverride={true}
-        />
-      </MemoryRouter>,
-    );
+    rerender(workspace(withLabels({ p1: 'BEST_SELLER', p3: 'NEW_MENU' })));
+    expect(chips()).toEqual(['Best Seller', 'New Menu', 'Kopi', 'Makanan']);
 
-    expect(chips()).toEqual(['Favorites', 'Kopi', 'Makanan']);
-    const chip = within(strip()).getByRole('button', FAVORITES_CHIP);
-    expect(chip).toHaveAttribute('aria-pressed', 'false');
-    expect(chip.className).toContain('min-h-[48px]');
-    expect(chip.className).toContain('bg-[var(--color-surface-subtle)]');
-    const icon = chip.querySelector('svg')!;
-    expect(icon).toHaveAttribute('width', '16');
-    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    rerender(workspace(withLabels({ p3: 'NEW_MENU' })));
+    expect(chips()).toEqual(['New Menu', 'Kopi', 'Makanan']);
+
+    rerender(workspace(withLabels({ p1: 'BEST_SELLER', p2: 'BEST_SELLER' })));
+    expect(chips()).toEqual(['Best Seller', 'Kopi', 'Makanan']);
   });
 
-  it('filters the grid to the favorites under a "Favorites" heading, and a second tap clears it', () => {
-    renderCashier(withFavorites('p1', 'p3'));
+  it('draws the label chips like the category chips: text only, 48px, pale until pressed', () => {
+    renderCashier(withLabels({ p1: 'BEST_SELLER', p3: 'NEW_MENU' }));
+    const kopi = within(strip()).getByRole('button', { name: 'Kopi' });
 
-    expect(screen.getByText('· 3 items')).toBeInTheDocument();
-    const chip = within(strip()).getByRole('button', FAVORITES_CHIP);
-    fireEvent.click(chip);
-
-    expect(chip).toHaveAttribute('aria-pressed', 'true');
-    expect(chip.className).toContain('bg-[var(--color-accent)]');
-    expect(chip.className).toContain('text-[var(--color-on-accent)]');
-    expect(screen.getByRole('heading', { level: 2, name: 'Favorites' })).toBeInTheDocument();
-    expect(screen.getByText('· 2 items')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Es Kopi Susu.*Rp\d/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Es Teh Manis.*Rp\d/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Croissant Butter.*Rp\d/ })).not.toBeInTheDocument();
-    expect(within(strip()).getByRole('button', { name: 'Kopi' })).toHaveAttribute('aria-pressed', 'false');
-
-    fireEvent.click(chip);
-    expect(chip).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Croissant Butter.*Rp\d/ })).toBeInTheDocument();
+    for (const name of ['Best Seller', 'New Menu']) {
+      const chip = within(strip()).getByRole('button', { name });
+      expect(chip).toHaveAttribute('aria-pressed', 'false');
+      expect(chip.className).toBe(kopi.className);
+      expect(chip.className).toContain('min-h-[48px]');
+      expect(chip.className).toContain('bg-[var(--color-surface-subtle)]');
+      expect(chip.querySelector('svg')).toBeNull();
+    }
   });
 
-  it('switches between Favorites and a category in one tap', () => {
-    renderCashier(withFavorites('p1'));
-    const chip = within(strip()).getByRole('button', FAVORITES_CHIP);
+  it('filters the grid to the menus of each label, and a second tap shows every menu again', () => {
+    renderCashier(withLabels({ p1: 'BEST_SELLER', p2: 'BEST_SELLER', p3: 'NEW_MENU' }));
+    expect(shownMenus()).toEqual(['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']);
+    const best = within(strip()).getByRole('button', BEST_SELLER_CHIP);
+    const fresh = within(strip()).getByRole('button', NEW_MENU_CHIP);
+
+    fireEvent.click(best);
+    expect(best).toHaveAttribute('aria-pressed', 'true');
+    expect(best.className).toContain('bg-[var(--color-accent)]');
+    expect(best.className).toContain('text-[var(--color-on-accent)]');
+    expect(shownMenus()).toEqual(['Es Kopi Susu', 'Croissant Butter']);
+
+    fireEvent.click(fresh);
+    expect(best).toHaveAttribute('aria-pressed', 'false');
+    expect(fresh).toHaveAttribute('aria-pressed', 'true');
+    expect(shownMenus()).toEqual(['Es Teh Manis']);
+
+    fireEvent.click(fresh);
+    expect(fresh).toHaveAttribute('aria-pressed', 'false');
+    expect(shownMenus()).toEqual(['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']);
+  });
+
+  it('switches between a label chip and a category in one tap', () => {
+    renderCashier(withLabels({ p3: 'NEW_MENU' }));
+    const fresh = within(strip()).getByRole('button', NEW_MENU_CHIP);
     const makanan = within(strip()).getByRole('button', { name: 'Makanan' });
 
-    fireEvent.click(chip);
+    fireEvent.click(fresh);
     fireEvent.click(makanan);
-    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    expect(fresh).toHaveAttribute('aria-pressed', 'false');
     expect(makanan).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('heading', { level: 2, name: 'Makanan' })).toBeInTheDocument();
+    expect(shownMenus()).toEqual(['Croissant Butter']);
 
-    fireEvent.click(chip);
+    fireEvent.click(fresh);
     expect(makanan).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('heading', { level: 2, name: 'Favorites' })).toBeInTheDocument();
+    expect(shownMenus()).toEqual(['Es Teh Manis']);
   });
 
-  it('searches inside the favorites only', () => {
-    renderCashier(withFavorites('p1', 'p3'));
-    fireEvent.click(within(strip()).getByRole('button', FAVORITES_CHIP));
-    const search = screen.getByLabelText('Search menu or scan a barcode');
+  it('puts no label badge on the cards', () => {
+    renderCashier(withLabels({ p1: 'BEST_SELLER', p3: 'NEW_MENU' }));
 
-    fireEvent.change(search, { target: { value: 'teh' } });
-    expect(screen.getByRole('heading', { level: 2, name: 'Search results' })).toBeInTheDocument();
-    expect(screen.getByText('· 1 item')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Es Teh Manis.*Rp\d/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Es Kopi Susu.*Rp\d/ })).not.toBeInTheDocument();
-
-    // A menu outside the favorites is not found while Favorites is selected.
-    fireEvent.change(search, { target: { value: 'croissant' } });
-    expect(screen.getByText('No menu matches "croissant".')).toBeInTheDocument();
-    expect(within(strip()).getByRole('button', FAVORITES_CHIP)).toHaveAttribute('aria-pressed', 'true');
+    const grid = cardOf('Es Kopi Susu').parentElement!;
+    expect(grid.querySelectorAll('button')).toHaveLength(3);
+    expect(within(grid).queryByText(/Best Seller|New Menu/)).not.toBeInTheDocument();
   });
 
-  it('takes the owner\'s list again whenever the catalog is refreshed', () => {
-    const { rerender } = renderCashier(withFavorites('p1'));
-    fireEvent.click(within(strip()).getByRole('button', FAVORITES_CHIP));
-    expect(screen.getByText('· 1 item')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Es Kopi Susu.*Rp\d/ })).toBeInTheDocument();
+  it('takes the owner\'s labels again whenever the catalog is refreshed', () => {
+    const { rerender } = renderCashier(withLabels({ p1: 'BEST_SELLER' }));
+    fireEvent.click(within(strip()).getByRole('button', BEST_SELLER_CHIP));
+    expect(shownMenus()).toEqual(['Es Kopi Susu']);
 
-    // The owner swapped Es Kopi Susu for Es Teh Manis in Admin.
-    rerender(
-      <MemoryRouter>
-        <PosWorkspace
-          initialCatalog={withFavorites('p3') as never}
-          activeShift={{ id: 's1' } as never}
-          isOnlineOverride={true}
-        />
-      </MemoryRouter>,
-    );
+    // The owner moved the label from Es Kopi Susu to Es Teh Manis in Admin.
+    rerender(workspace(withLabels({ p3: 'BEST_SELLER' })));
 
-    expect(within(strip()).getByRole('button', FAVORITES_CHIP)).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('· 1 item')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Es Teh Manis.*Rp\d/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Es Kopi Susu.*Rp\d/ })).not.toBeInTheDocument();
+    expect(within(strip()).getByRole('button', BEST_SELLER_CHIP)).toHaveAttribute('aria-pressed', 'true');
+    expect(shownMenus()).toEqual(['Es Teh Manis']);
   });
 
-  it('falls back to All menus when a refresh leaves no favorite while Favorites is selected', () => {
-    const { rerender } = renderCashier(withFavorites('p1'));
-    fireEvent.click(within(strip()).getByRole('button', FAVORITES_CHIP));
-    expect(screen.getByRole('heading', { level: 2, name: 'Favorites' })).toBeInTheDocument();
+  it.each([
+    ['Best Seller', 'BEST_SELLER' as const],
+    ['New Menu', 'NEW_MENU' as const],
+  ])('falls back to every menu when a refresh leaves no %s menu while that chip is selected', (name, label) => {
+    const { rerender } = renderCashier(withLabels({ p1: label }));
+    fireEvent.click(within(strip()).getByRole('button', { name }));
+    expect(shownMenus()).toEqual(['Es Kopi Susu']);
 
-    rerender(
-      <MemoryRouter>
-        <PosWorkspace
-          initialCatalog={threeMenus as never}
-          activeShift={{ id: 's1' } as never}
-          isOnlineOverride={true}
-        />
-      </MemoryRouter>,
-    );
+    rerender(workspace(threeMenus));
 
-    expect(within(strip()).queryByRole('button', FAVORITES_CHIP)).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
-    expect(screen.getByText('· 3 items')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Croissant Butter.*Rp\d/ })).toBeInTheDocument();
+    expect(within(strip()).queryByRole('button', { name })).not.toBeInTheDocument();
+    expect(shownMenus()).toEqual(['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']);
+    for (const chip of within(strip()).getAllByRole('button')) {
+      expect(chip).toHaveAttribute('aria-pressed', 'false');
+    }
 
-    // The owner picks a favorite again later: the old selection does not come back.
-    rerender(
-      <MemoryRouter>
-        <PosWorkspace
-          initialCatalog={withFavorites('p1') as never}
-          activeShift={{ id: 's1' } as never}
-          isOnlineOverride={true}
-        />
-      </MemoryRouter>,
-    );
-    expect(within(strip()).getByRole('button', FAVORITES_CHIP)).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
+    // The owner labels a menu again later: the old selection does not come back.
+    rerender(workspace(withLabels({ p1: label })));
+    expect(within(strip()).getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false');
+    expect(shownMenus()).toEqual(['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']);
   });
 
-  it('keeps the Favorites chip while offline: the list comes from the cached catalog', () => {
-    renderCashier(withFavorites('p3'), { isOnlineOverride: false });
+  it('keeps the label chips while offline: the labels come from the cached catalog', () => {
+    renderCashier(withLabels({ p3: 'BEST_SELLER' }), { isOnlineOverride: false });
 
-    expect(chips()[0]).toBe('Favorites');
-    fireEvent.click(within(strip()).getByRole('button', FAVORITES_CHIP));
-    expect(screen.getByRole('button', { name: /^Es Teh Manis.*Rp\d/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Es Kopi Susu.*Rp\d/ })).not.toBeInTheDocument();
+    expect(chips()[0]).toBe('Best Seller');
+    fireEvent.click(within(strip()).getByRole('button', BEST_SELLER_CHIP));
+    expect(shownMenus()).toEqual(['Es Teh Manis']);
   });
 
-  it('keeps the catalog free of bordered controls with the chip on screen', () => {
-    renderCashier(withFavorites('p1'));
+  it('keeps the catalog free of bordered controls with the label chips on screen', () => {
+    renderCashier(withLabels({ p1: 'BEST_SELLER', p3: 'NEW_MENU' }));
     expectNoBorderedControls(screen.getByRole('main'));
   });
 
-  it('shows the favorites a PosPage load serves and caches them as served', async () => {
+  it('shows the labels a PosPage load serves and caches them as served', async () => {
     const served: CatalogResponseDto = {
       ...liveShapeCatalog,
-      products: liveShapeCatalog.products.map((product) => ({ ...product, isFavorite: true })),
+      products: liveShapeCatalog.products.map((product) => ({ ...product, highlight: 'NEW_MENU' as const })),
     };
     vi.spyOn(catalogApi, 'getCatalog').mockResolvedValueOnce(served);
     vi.spyOn(shiftsApi, 'getActive').mockResolvedValueOnce({ shift: null, summary: null, cashMovements: [] });
@@ -1997,8 +1953,8 @@ describe('favorite menus', () => {
     );
 
     expect(await screen.findByRole('button', { name: /^Kopi Hitam.*Rp\d/ })).toBeInTheDocument();
-    expect(chips()).toEqual(['Favorites', 'Kopi']);
-    expect((await getCachedCatalogSnapshot())?.products[0].isFavorite).toBe(true);
+    expect(chips()).toEqual(['New Menu', 'Kopi']);
+    expect((await getCachedCatalogSnapshot())?.products[0].highlight).toBe('NEW_MENU');
   });
 });
 

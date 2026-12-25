@@ -88,6 +88,21 @@ describe('theme guard', () => {
     }
   });
 
+  it('uses the pale text token only on the cashier screen', () => {
+    // Spec §9 decision 12: item counts, the shift line, placeholders and small captions on the
+    // cashier screen. Admin, KDS and the guest QR menu never use it.
+    const cashierOnly = [
+      'src/client/styles/tokens.css',
+      'src/client/features/pos/CatalogPanel.tsx',
+      'src/client/features/pos/PosTopBar.tsx',
+      'src/client/features/pos/CartPanel.tsx',
+      'src/client/features/pos/PaymentMethodTiles.tsx',
+    ];
+    const users = filesMatching(/--color-text-muted/);
+    expect(users).toContain('src/client/styles/tokens.css');
+    expect(users.filter((path) => !cashierOnly.includes(path))).toEqual([]);
+  });
+
   it('paints the demo logo terracotta instead of green', () => {
     const svg = readFileSync(resolve(root, 'public/demo/logo-rindang.svg'), 'utf8');
     expect(svg).toContain('#A94A28');

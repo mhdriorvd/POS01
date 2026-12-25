@@ -101,6 +101,15 @@ describe('Terracotta & Cream tokens (spec §6.1, §6.2)', () => {
     for (const [fg, bg] of pairs) expect(contrastRatio(resolveToken(tokens, fg), resolveToken(tokens, bg)), `${fg} vs ${bg}`).toBeGreaterThanOrEqual(3);
   });
 
+  it('defines the pale text token as a documented exception', () => {
+    expect(resolveToken(tokens, '--color-text-muted')).toBe('#9A8B81');
+    // Intentionally below 4.5:1 (spec §9 decision 12): supplementary text only. The floor keeps it
+    // from drifting paler by accident, the ceiling keeps it from being "fixed" into the body text.
+    const onCanvas = contrastRatio('#9A8B81', resolveToken(tokens, '--color-canvas'));
+    expect(onCanvas).toBeGreaterThanOrEqual(2.5);
+    expect(onCanvas).toBeLessThan(4.5);
+  });
+
   it('defines the elevation and radius tokens from spec §6.2', () => {
     const squash = (v: string) => v.replace(/\s/g, '');
     expect(squash(resolveToken(tokens, '--shadow-card'))).toBe('01px2pxrgba(43,32,27,.06),04px14pxrgba(43,32,27,.05)');

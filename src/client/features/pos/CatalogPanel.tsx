@@ -1,13 +1,4 @@
-import {
-  Coffee,
-  ForkKnife,
-  GridFour,
-  MagnifyingGlass,
-  Package,
-  Plus,
-  SquaresFour,
-  X,
-} from '@phosphor-icons/react';
+import { GridFour, MagnifyingGlass, Plus, SquaresFour, X } from '@phosphor-icons/react';
 import { resolveUnitPriceRp } from '../../../shared/pricing';
 import type {
   DeliveryChannelCode,
@@ -16,9 +7,11 @@ import type {
   Station,
 } from '../../../shared/types';
 import type { ComboItemDto, VariantGroupDto } from '../../lib/api';
-import { formatRupiah } from '../../lib/format';
+import { countLabel } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 import { StateView } from '../../components/ui/StateView';
+import { ProductCard } from './ProductCard';
+import { resolveTemperatureTag } from './posCatalog';
 
 export interface NormalizedPosCategory {
   id: string;
@@ -70,16 +63,6 @@ export interface CatalogPanelProps {
   onSelectProduct: (product: NormalizedPosProduct) => void;
 }
 
-function ProductPlaceholderIcon({ product }: { product: NormalizedPosProduct }) {
-  if (product.productType === 'COMBO') {
-    return <Package size={28} weight="regular" aria-hidden="true" className="text-[var(--color-text-secondary)]" />;
-  }
-  if (product.station === 'KITCHEN') {
-    return <ForkKnife size={28} weight="regular" aria-hidden="true" className="text-[var(--color-text-secondary)]" />;
-  }
-  return <Coffee size={28} weight="regular" aria-hidden="true" className="text-[var(--color-text-secondary)]" />;
-}
-
 export function CatalogPanel({
   categories,
   products,
@@ -105,9 +88,14 @@ export function CatalogPanel({
   const trimmedQuery = searchQuery.trim();
   const hasSearchOrFilter = trimmedQuery.length > 0 || selectedCategoryId !== null;
 
+  // Columns follow the panel width (auto-fill), not the viewport: 168px minimum per photo card.
   const gridClasses = compactGrid
-    ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5'
-    : 'grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4';
+    ? 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(136px,1fr))]'
+    : 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(168px,1fr))]';
+
+  const selectedCategory = categories.find((category) => category.id === selectedCategoryId);
+  const sectionTitle =
+    trimmedQuery.length > 0 ? 'Search results' : (selectedCategory?.name ?? 'All menus');
 
   return (
     <main
@@ -115,72 +103,38 @@ export function CatalogPanel({
       tabIndex={-1}
       className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-5 pt-3 focus:outline-none"
     >
-      {/* Utility bar: permanent search + Item custom + Grid density toggle (AUD-05, AUD-10) */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex min-w-[200px] flex-1 items-center">
-          <label htmlFor="pos-search" className="sr-only">
-            Search menu or scan a barcode
-          </label>
-          <MagnifyingGlass
-            size={20}
-            weight="regular"
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3.5 text-[var(--color-text-secondary)]"
-          />
-          <input
-            id="pos-search"
-            type="search"
-            value={searchQuery}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search menu or scan a barcode..."
-            autoComplete="off"
-            className={`min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-11 ${
-              searchQuery.length > 0 ? 'pr-12' : 'pr-3.5'
-            } text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]`}
-          />
-          {searchQuery.length > 0 ? (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => onSearchChange('')}
-              className="pressable absolute right-0 inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
-            >
-              <X size={18} weight="bold" aria-hidden="true" />
-            </button>
-          ) : null}
-        </div>
-
-        <Button
-          variant="secondary"
-          onClick={onOpenCustomItem}
-          className="shrink-0 whitespace-nowrap"
-        >
-          <Plus size={18} weight="bold" aria-hidden="true" />
-          <span>Custom item</span>
-        </Button>
-
-        <button
-          type="button"
-          aria-pressed={compactGrid}
-          aria-label={
-            compactGrid
-              ? 'Switch to the 4-column photo grid'
-              : 'Switch to the 5-column compact grid'
-          }
-          title={compactGrid ? '4-column photo grid' : '5-column compact grid'}
-          onClick={onToggleCompactGrid}
-          className={`pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] ${
-            compactGrid
-              ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
-              : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
-          }`}
-        >
-          {compactGrid ? (
-            <GridFour size={22} weight="fill" aria-hidden="true" />
-          ) : (
-            <SquaresFour size={22} weight="regular" aria-hidden="true" />
-          )}
-        </button>
+      {/* Permanent search (AUD-05) */}
+      <div className="relative flex items-center">
+        <label htmlFor="pos-search" className="sr-only">
+          Search menu or scan a barcode
+        </label>
+        <MagnifyingGlass
+          size={20}
+          weight="regular"
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3.5 text-[var(--color-text-secondary)]"
+        />
+        <input
+          id="pos-search"
+          type="search"
+          value={searchQuery}
+          onChange={(event) => onSearchChange(event.target.value)}
+          placeholder="Search menu or scan a barcode..."
+          autoComplete="off"
+          className={`min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-11 ${
+            searchQuery.length > 0 ? 'pr-12' : 'pr-3.5'
+          } text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]`}
+        />
+        {searchQuery.length > 0 ? (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => onSearchChange('')}
+            className="pressable absolute right-0 inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+          >
+            <X size={18} weight="bold" aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
 
       {/* Swipeable category pills with right fade, zero < > arrows (AUD-10) */}
@@ -227,6 +181,47 @@ export function CatalogPanel({
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[var(--color-canvas)] to-transparent"
         />
+      </div>
+
+      {/* Section title with the item count, Custom item and the grid density toggle (AUD-10) */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+        <h2 className="min-w-0 truncate text-[1rem] font-bold text-[var(--color-text-primary)]">
+          {sectionTitle}
+        </h2>
+        {loading || error ? null : (
+          <span className="shrink-0 text-[0.8125rem] font-medium text-[var(--color-text-muted)]">
+            · {countLabel(products.length, 'item')}
+          </span>
+        )}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <Button
+            variant="secondary"
+            onClick={onOpenCustomItem}
+            className="shrink-0 whitespace-nowrap"
+          >
+            <Plus size={18} weight="bold" aria-hidden="true" />
+            <span>Custom item</span>
+          </Button>
+
+          <button
+            type="button"
+            aria-pressed={compactGrid}
+            aria-label={compactGrid ? 'Switch to the photo grid' : 'Switch to the compact grid'}
+            title={compactGrid ? 'Photo grid' : 'Compact grid'}
+            onClick={onToggleCompactGrid}
+            className={`pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] ${
+              compactGrid
+                ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
+            }`}
+          >
+            {compactGrid ? (
+              <GridFour size={22} weight="fill" aria-hidden="true" />
+            ) : (
+              <SquaresFour size={22} weight="regular" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Product Grid or UI States. p-1 with -m-1 gives the in-cart ring and card shadow room
@@ -295,115 +290,23 @@ export function CatalogPanel({
           </div>
         ) : (
           <div className={gridClasses}>
-            {products.map((product, index) => {
-              const inCartQty = qtyByProductId.get(product.id) ?? 0;
-              const isInCart = inCartQty > 0;
-              const displayPriceRp = resolveUnitPriceRp(
-                product,
-                orderType,
-                deliveryChannel ?? undefined,
-                channelMarkupPct,
-              );
-
-              return (
-                <button
-                  key={product.id}
-                  type="button"
-                  disabled={!product.isAvailable}
-                  onClick={() => onSelectProduct(product)}
-                  className={`pressable relative flex h-full w-full flex-col rounded-[var(--radius-lg)] p-3 text-left shadow-[var(--shadow-card)] ${
-                    isInCart
-                      ? 'bg-[var(--color-surface-active)] ring-2 ring-[var(--color-accent)]'
-                      : 'bg-[var(--color-surface)] hover:bg-[var(--color-surface-receipt)]'
-                  } disabled:opacity-90`}
-                >
-                  {compactGrid ? (
-                    <div className="flex flex-1 flex-col justify-between gap-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-[var(--color-text-primary)]">
-                          {product.name}
-                        </span>
-                        {isInCart ? (
-                          <span
-                            aria-label={`${inCartQty} in cart`}
-                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[0.8125rem] font-bold tabular-nums text-[var(--color-on-accent)]"
-                          >
-                            {inCartQty}
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <span className="text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]">
-                          {formatRupiah(displayPriceRp)}
-                        </span>
-                        {!product.isAvailable ? (
-                          <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]">
-                            Sold out
-                          </span>
-                        ) : product.productType === 'COMBO' ? (
-                          <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
-                            Combo
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-sm)] bg-[var(--color-surface-subtle)]">
-                        {product.imageUrl ? (
-                          <img
-                            src={product.imageUrl}
-                            alt={product.name}
-                            width={320}
-                            height={240}
-                            loading={index < 4 ? 'eager' : 'lazy'}
-                            fetchPriority={index === 0 ? 'high' : undefined}
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center">
-                            <ProductPlaceholderIcon product={product} />
-                          </div>
-                        )}
-
-                        {isInCart ? (
-                          <span
-                            aria-label={`${inCartQty} in cart`}
-                            className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-accent)] text-[0.8125rem] font-bold tabular-nums text-[var(--color-on-accent)]"
-                          >
-                            {inCartQty}
-                          </span>
-                        ) : null}
-
-                        {!product.isAvailable ? (
-                          <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-scrim-solid)]">
-                            <span className="text-[0.9375rem] font-bold text-[var(--color-on-ink)]">
-                              Sold out
-                            </span>
-                          </div>
-                        ) : null}
-                      </div>
-
-                      <div className="mt-2.5 flex flex-1 flex-col justify-between gap-1.5">
-                        <div className="flex items-start justify-between gap-1.5">
-                          <span className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-[var(--color-text-primary)]">
-                            {product.name}
-                          </span>
-                          {product.productType === 'COMBO' ? (
-                            <span className="shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
-                              Combo
-                            </span>
-                          ) : null}
-                        </div>
-                        <span className="text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]">
-                          {formatRupiah(displayPriceRp)}
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </button>
-              );
-            })}
+            {products.map((product, index) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                displayPriceRp={resolveUnitPriceRp(
+                  product,
+                  orderType,
+                  deliveryChannel ?? undefined,
+                  channelMarkupPct,
+                )}
+                inCartQty={qtyByProductId.get(product.id) ?? 0}
+                compact={compactGrid}
+                index={index}
+                temperatureTag={resolveTemperatureTag(product)}
+                onSelect={() => onSelectProduct(product)}
+              />
+            ))}
           </div>
         )}
       </div>

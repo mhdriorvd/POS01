@@ -16,6 +16,7 @@
   /* Core: Tinta Cokelat Tua (Teks, Tombol Primer non-uang, Focus Ring, Scrim) */
   --color-text-primary: #2B201B;       /* 15.85:1 di #FFF, 14.11:1 di kanvas, 12.88:1 di tint terpilih (PASS) */
   --color-text-secondary: #6A5C54;     /* 6.42:1 di #FFF, 5.72:1 di kanvas, 5.15:1 di isian lembut, 5.22:1 di tint (PASS) */
+  --color-text-muted: #9A8B81;         /* Teks pucat: 3.29:1 di #FFF, 2.93:1 di kanvas, 2.64:1 di isian lembut. Sengaja di bawah 4.5:1 (pengecualian pemilik), pelengkap saja, lihat spec §6.4: jumlah item, baris shift, placeholder, keterangan kecil. Bukan untuk nama, harga, total, label tombol, tag Iced/Hot atau ringkasan varian */
   --color-ink: #2B201B;                /* Tinta: tombol primer non-uang, filter/toggle aktif non-kategori, toast gelap. 12.88:1 di tint terpilih (PASS >= 3:1 sebagai penanda) */
   --color-on-ink: #FFFFFF;             /* Teks di atas tinta: 15.85:1 (PASS) */
   --color-ink-hover: #47382F;          /* Hover tinta: 11.20:1 dgn #FFF (PASS) */

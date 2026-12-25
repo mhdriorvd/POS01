@@ -73,6 +73,49 @@ const sampleCatalog = {
   ],
 };
 
+/** Es Kopi Susu gains a "Suhu" group defaulting to Dingin; Croissant Butter keeps no temperature group. */
+const temperatureCatalog = {
+  ...sampleCatalog,
+  products: sampleCatalog.products.map((product) =>
+    product.id === 'p1'
+      ? {
+          ...product,
+          variantGroups: [
+            {
+              id: 'vg-suhu',
+              name: 'Suhu',
+              isRequired: true,
+              isMultiSelect: false,
+              sortOrder: 1,
+              variants: [
+                {
+                  id: 'v-dingin',
+                  name: 'Dingin',
+                  priceDeltaRp: 0,
+                  isDefault: true,
+                  sortOrder: 1,
+                  isActive: true,
+                  isAvailable: true,
+                  rules: [],
+                },
+                {
+                  id: 'v-panas',
+                  name: 'Panas',
+                  priceDeltaRp: 0,
+                  isDefault: false,
+                  sortOrder: 2,
+                  isActive: true,
+                  isAvailable: true,
+                  rules: [],
+                },
+              ],
+            },
+          ],
+        }
+      : product,
+  ),
+};
+
 const liveShapeCatalog: CatalogResponseDto = {
   categories: [
     {
@@ -514,6 +557,101 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       'border-[var(--color-border-input)]',
     );
     expectNoBorderedControls(document.body);
+  });
+
+  describe('menu cards', () => {
+    const renderCatalog = () =>
+      render(
+        <MemoryRouter>
+          <PosWorkspace initialCatalog={temperatureCatalog} activeShift={{ id: 's1' } as any} />
+        </MemoryRouter>,
+      );
+
+    /** The decorative + circle: the aria-hidden element carrying the tint fill. */
+    const plusOf = (card: HTMLElement) =>
+      Array.from(card.querySelectorAll('[aria-hidden="true"]')).find((el) =>
+        (el.getAttribute('class') ?? '').includes('bg-[var(--color-surface-active)]'),
+      );
+
+    it('shows the default temperature tag on the card in ink on soft fill', () => {
+      renderCatalog();
+
+      const tag = within(screen.getByRole('button', { name: /Es Kopi Susu/i })).getByText('Iced');
+      expect(tag.className).toContain('bg-[var(--color-surface-subtle)]');
+      expect(tag.className).toContain('text-[var(--color-text-primary)]');
+      expect(tag.className).not.toContain('accent');
+      expect(tag.className).not.toContain('text-muted');
+
+      const plain = screen.getByRole('button', { name: /Croissant Butter/i });
+      expect(within(plain).queryByText(/^(Iced|Hot)$/)).not.toBeInTheDocument();
+    });
+
+    it('keeps the + affordance decorative inside a single card button', () => {
+      renderCatalog();
+
+      const card = screen.getByRole('button', { name: /Es Kopi Susu/i });
+      expect(card.querySelectorAll('button')).toHaveLength(0);
+      const plus = plusOf(card)!;
+      expect(plus).toHaveAttribute('aria-hidden', 'true');
+      expect(plus.getAttribute('class')).toContain('bg-[var(--color-surface-active)]');
+      expect(plus.getAttribute('class')).toContain('text-[var(--color-accent)]');
+
+      // A sold-out menu cannot be added, so it does not offer the + at all.
+      expect(plusOf(screen.getByRole('button', { name: /Croissant Butter/i }))).toBeUndefined();
+
+      // The compact layout keeps the same decorative +.
+      fireEvent.click(screen.getByRole('button', { name: /grid/i }));
+      const compact = screen.getByRole('button', { name: /Es Kopi Susu/i });
+      expect(compact.querySelectorAll('button')).toHaveLength(0);
+      expect(plusOf(compact)).toBeDefined();
+      expect(within(compact).getByText('Iced')).toBeInTheDocument();
+    });
+
+    it('sizes grid columns from the panel width', () => {
+      renderCatalog();
+
+      const toggle = screen.getByRole('button', { name: 'Switch to the compact grid' });
+      expect(toggle).toHaveAttribute('title', 'Compact grid');
+      const grid = screen.getByRole('button', { name: /Es Kopi Susu/i }).parentElement!;
+      expect(grid.className).toContain('grid-cols-[repeat(auto-fill,minmax(168px,1fr))]');
+
+      fireEvent.click(toggle);
+      const switched = screen.getByRole('button', { name: 'Switch to the photo grid' });
+      expect(switched).toHaveAttribute('title', 'Photo grid');
+      const compactGrid = screen.getByRole('button', { name: /Es Kopi Susu/i }).parentElement!;
+      expect(compactGrid.className).toContain('grid-cols-[repeat(auto-fill,minmax(136px,1fr))]');
+      expect(compactGrid.className).not.toContain('minmax(168px,1fr)');
+    });
+
+    it('titles the grid section with a pale item count', () => {
+      renderCatalog();
+
+      expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
+      const count = screen.getByText('· 2 items');
+      expect(count.className).toContain('text-[var(--color-text-muted)]');
+      expect(screen.getByRole('heading', { name: 'All menus' }).className).not.toContain('text-muted');
+
+      const tabs = screen.getByRole('tablist', { name: 'Menu categories' });
+      fireEvent.click(within(tabs).getByRole('tab', { name: 'Kopi' }));
+      expect(screen.getByRole('heading', { name: 'Kopi' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'All menus' })).not.toBeInTheDocument();
+      expect(screen.getByText('· 1 item')).toBeInTheDocument();
+
+      fireEvent.click(within(tabs).getByRole('tab', { name: 'All' }));
+      fireEvent.change(screen.getByLabelText('Search menu or scan a barcode'), {
+        target: { value: 'croissant' },
+      });
+      expect(screen.getByRole('heading', { name: 'Search results' })).toBeInTheDocument();
+      expect(screen.getByText('· 1 item')).toBeInTheDocument();
+    });
+
+    it('keeps Custom item and the grid toggle at the right end of the heading row', () => {
+      renderCatalog();
+
+      const row = screen.getByRole('heading', { name: 'All menus' }).parentElement!;
+      expect(within(row).getByRole('button', { name: 'Custom item' })).toBeInTheDocument();
+      expect(within(row).getByRole('button', { name: /grid/i })).toBeInTheDocument();
+    });
   });
 
   it('keeps the offline pill in warning colors with its warning border', () => {

@@ -17,7 +17,7 @@
 | Dial | Nilai | Arti di `POS01` |
 |---|---|---|
 | **ENERGY** | **2 (Balanced)** | Tenang dan fokus untuk operasional kasir seharian, namun tetap hangat khas kedai kopi melalui kanvas krem (`--color-canvas`), tinta cokelat tua (`--color-ink`), dan satu aksen terakota (`--color-accent`) yang hanya muncul di momen uang dan penanda terpilih. |
-| **RHYTHM** | **2 (Varied with Purpose)** | Grid menu seragam untuk kecepatan pemindaian mata, dipatahkan secara sengaja oleh proporsi asimetris `64% / 36%`, ringkasan harga gaya struk (di keranjang tanpa latar terpisah, di modal bayar di atas `--color-surface-receipt` dengan garis pemisah tipis, tanpa border putus-putus; satu garis putus-putus hanya memisahkan baris sebelum `Total`), dan tombol bayar lebar penuh. |
+| **RHYTHM** | **2 (Varied with Purpose)** | Grid menu seragam untuk kecepatan pemindaian mata, dipatahkan secara sengaja oleh proporsi asimetris rail ramping `76px`, katalog lebar, dan keranjang `31.5%`, ringkasan harga gaya struk (di keranjang tanpa latar terpisah, di modal bayar di atas `--color-surface-receipt` dengan garis pemisah tipis, tanpa border putus-putus; satu garis putus-putus hanya memisahkan baris sebelum `Total`), dan tombol bayar lebar penuh. |
 | **MOTION** | **1 (Tactile Feedback Only)** | Hanya respons tekan `< 100ms` dan transisi buka/tutup modal ringkas. Nol animasi berulang, nol titik berdenyut, nol animasi masuk bertumpuk. |
 
 ### Liveliness Levers (Karakter yang Membedakan `POS01`)
@@ -35,7 +35,7 @@
 | **Elevasi** | Empat level: kartu, terangkat, sticky, modal (tabel di §5.3) | Kartu terpisah dari kanvas oleh bayangan tipis, bukan garis; setiap level punya satu alasan tertulis sehingga tidak ada bayangan dekoratif. |
 | **Peran terakota** | Terakota hanya untuk enam peran: chip kategori aktif, kartu menu di keranjang, tombol + di kartu, navigasi aktif, tombol uang, tile bayar terpilih | Aksen yang jarang muncul tetap terbaca sebagai sinyal: kasir mengenalinya sebagai uang atau terpilih. Selain itu tinta atau warna status, tidak pernah terakota. |
 | **Tema tetap terang (R-21)** | Light Mode tetap untuk `/pos`, `/m/:tableCode`, `/kds`, `/admin` | Kafe beroperasi di bawah cahaya siang dan lampu overhead; tema gelap di layar kaca tablet memantulkan cahaya seperti cermin dan membuat foto makanan kusam. |
-| **Tata letak utama** | Katalog kiri (`64%`) + Keranjang dan Bayar menyatu di kanan (`36%`) | Mengikuti arah baca kiri ke kanan dan menempatkan tombol bayar dalam jangkauan tangan kanan kasir tepat di bawah nominal total. |
+| **Tata letak utama** | Rail `76px` + katalog di tengah + Keranjang dan Bayar menyatu di kanan (`31.5%`, minimal `360px`, maksimal `440px`) | Mengikuti arah baca kiri ke kanan dan menempatkan tombol bayar dalam jangkauan tangan kanan kasir tepat di bawah nominal total. |
 | **Tipografi** | `Plus Jakarta Sans` (`tabular-nums`) + `IBM Plex Mono` khusus kode struk/SKU | `Plus Jakarta Sans` (karya studio Indonesia Tokotype) punya bukaan huruf lebar yang terbaca dari jarak 60 cm; `IBM Plex Mono` dipakai sebatas nomor struk dan pratinjau cetak thermal 58mm/80mm. |
 | **Radius sudut** | Bertingkat: `4px` tag, `8px` foto dalam kartu dan segmen, `10px` thumbnail keranjang, `12px` kontrol dan kolom ketik, `16px` kartu, modal, dan laci; pill untuk chip, stepper, dan badge | Mencegah semua komponen berbentuk kapsul seragam sehingga jenis kontrol langsung dikenali dari bentuknya (R-11). |
 | **Set ikon** | `Phosphor Icons` (`regular` untuk diam, `fill` untuk aktif) | Garis geometrisnya lebih tegas daripada set garis tipis standar sehingga tetap terbaca dari jarak berdiri, dan varian `regular`/`fill` membedakan status tanpa menggeser tata letak (R-04). |
@@ -44,8 +44,8 @@
 
 | Perangkat | Resolusi Target | Perilaku Layout |
 |---|---|---|
-| Tablet Android landscape (utama) | `1024×768` hingga `1440×900` (10 hingga 11 inci) | Split-screen permanen: katalog `64%` (kiri) + pesanan dan bayar `36%` (kanan). |
-| Desktop / monitor KDS & Admin | `≥ 1440px` | Katalog `66%` / keranjang `34%` (grid 5 kolom); dukungan penuh keyboard dan barcode scanner. |
+| Tablet Android landscape (utama) | `1024×768` hingga `1440×900` (10 hingga 11 inci) | Rail `76px`, katalog, dan keranjang `31.5%` (minimal `360px`, maksimal `440px`, sekitar `403px` di `1280`) berdampingan permanen. |
+| Desktop / monitor KDS & Admin | `≥ 1440px` | Rail `76px`, keranjang tertahan `440px`, katalog menyerap sisanya (grid foto kolom otomatis, sekitar tujuh kolom di `1920`); dukungan penuh keyboard dan barcode scanner. |
 | Mobile QR Menu & Tablet Portrait | `360px` hingga `768px` | Satu kolom penuh tanpa scroll horizontal, sticky bottom bar (`Lihat keranjang • Total`), modal sheet penuh untuk checkout. |
 
 ---
@@ -58,7 +58,7 @@ Seluruh 12 temuan audit dari referensi kompetitor berikut menjadi syarat wajib a
 
 | ID | Masalah pada Referensi | Solusi Final di `POS01` | Kriteria Verifikasi |
 |---|---|---|---|
-| **AUD-01** | **Split-brain checkout:** `Total` di pojok kiri bawah terpisah jauh dari tombol `Checkout` kecil di pojok kanan bawah yang tidak menampilkan nominal. | Balik komposisi ke katalog kiri (`64%`) dan keranjang + bayar kanan (`36%`). Letakkan tombol `Bayar • Rp...` selebar panel (`height: 56px`) tepat di bawah `Total`. | Kasir memeriksa total dan menekan bayar dalam satu titik pandang tanpa menyilang layar. |
+| **AUD-01** | **Split-brain checkout:** `Total` di pojok kiri bawah terpisah jauh dari tombol `Checkout` kecil di pojok kanan bawah yang tidak menampilkan nominal. | Balik komposisi ke katalog di kiri (setelah rail `76px`) dan keranjang + bayar di kanan (`31.5%`, minimal `360px`, maksimal `440px`). Letakkan tombol `Bayar • Rp...` selebar panel (`height: 56px`) tepat di bawah `Total`. | Kasir memeriksa total dan menekan bayar dalam satu titik pandang tanpa menyilang layar. |
 | **AUD-02** | **Bentrok safe-area Android:** taskbar dan navigasi Android (`|||`, `O`, `<`) aktif persis di bawah tombol aksi dan jepitan stand tablet. | Aktifkan Android Lock Task Kiosk Mode melalui Android Native Wrapper di Fase 1, plus `padding-bottom` minimal `20px` di atas `env(safe-area-inset-bottom)`. | Nol tombol interaktif berada dalam jarak `< 20px` dari tepi bawah layar atau tertutup bilah OS. |
 | **AUD-03** | **Touch target terlalu kecil dan rapat:** stepper `- 1 +`, panah kategori `< >`, dan ikon pojok kanan atas di bawah `48×48dp`. | Tetapkan semua area sentuh minimal `48×48dp` (`44px` minimum di mobile web) dengan jarak antar kontrol minimal `8px`. Ketuk angka qty membuka numpad cepat. | Seluruh tombol interaktif lolos pengukuran `≥ 48×48dp` di tablet Android dan jarak `≥ 8px`. |
 | **AUD-04** | **Alur Dine In tidak cocok untuk kasir cepat:** kolom utama `Customer Name` memicu keyboard virtual menutupi separuh layar, tanpa pemilih meja cepat. | Saat `Makan di Tempat` aktif, tampilkan tombol 1-tap `Pilih meja` (membuka grid meja) + tombol opsional `Pelanggan`. Pisahkan tombol `Simpan` (*hold cart* sementara sebelum bayar) dari `Bayar` (*Pay-First*). | Memilih meja dan menyimpan draf selesai dalam `≤ 2` ketukan tanpa memunculkan keyboard virtual. |
@@ -68,16 +68,16 @@ Seluruh 12 temuan audit dari referensi kompetitor berikut menjadi syarat wajib a
 | ID | Masalah pada Referensi | Solusi Final di `POS01` | Kriteria Verifikasi |
 |---|---|---|---|
 | **AUD-05** | **Tile `Open Item` tampak seperti gambar rusak:** teks melayang di pojok grid tanpa wadah, border, atau ikon. | Pindahkan tombol `+ Item custom` ke bilah utilitas tetap di samping kolom pencarian. Grid katalog 100% berisi produk dengan bentuk kartu seragam. | Tidak ada sel grid kosong atau teks melayang di dalam katalog produk. |
-| **AUD-06** | **Duplikasi foto di cart dan katalog polos:** foto besar di cart membuat hanya 3 dari 6 item terlihat tanpa penanda scroll; kartu menu yang sudah masuk cart tidak punya tanda jumlah. | Hapus foto thumbnail dari daftar keranjang agar 6 sampai 8 item terlihat langsung, ditambah bayangan indikator scroll saat meluap. Tampilkan badge angka jumlah (`1`, `2`) + ring terakota `2px` pada kartu produk aktif di katalog. | Saat 6 item masuk cart, minimal 5 sampai 6 item terlihat tanpa scroll dan kartu produknya menampilkan badge sinkron. |
+| **AUD-06** | **Duplikasi foto di cart dan katalog polos:** foto besar di cart membuat hanya 3 dari 6 item terlihat tanpa penanda scroll; kartu menu yang sudah masuk cart tidak punya tanda jumlah. | Ganti foto besar dengan thumbnail kecil `48×48px` (keputusan Bagian 2a redesign) pada baris keranjang yang ringkas (sekitar `82px`), ditambah penanda `Scroll to see more items` saat meluap. Tampilkan badge angka jumlah (`1`, `2`) + ring terakota `2px` pada kartu produk aktif di katalog. | Di `1280×800`, minimal 3 baris item penuh terlihat tanpa scroll bersama kupon, tile metode bayar, rincian, dan Pay, dan kartu produknya menampilkan badge sinkron. |
 | **AUD-07** | **Kontras warna gagal di bawah lampu kafe:** badge hijau di header biru, teks varian, `SERVICE CHARGE`, dan tab non-aktif terlalu pudar. | Terapkan palet Terracotta & Cream yang seluruh pasangan teks (`≥ 4.5:1`) dan penanda kontrolnya (`≥ 3.0:1`) dihitung otomatis oleh `tests/shared/theme-tokens.test.ts`. | 100% pasangan warna teks dan non-teks lolos rasio WCAG 2.2 AA tanpa menebak dengan mata. |
-| **AUD-08** | **Ruang mati dan hirarki footer terpecah:** `Generate QR` terisolasi di kiri bawah dengan ruang kosong lebar menuju `Coupon` dan `Checkout`. | Satukan seluruh aksi di footer panel kanan: satu baris 3 tombol sekunder (`Kupon`, `Simpan`, `QR`), diikuti satu tombol primer lebar penuh (`Bayar • Rp...`). | Nol ruang kosong tak terpakai di footer dan tepat satu CTA primer di seluruh layar. |
+| **AUD-08** | **Ruang mati dan hirarki footer terpecah:** `Generate QR` terisolasi di kiri bawah dengan ruang kosong lebar menuju `Coupon` dan `Checkout`. | Satukan aksi pembayaran di area bawah panel kanan yang tidak ikut menggulir: kolom `Coupon code`, tile metode bayar, rincian harga, lalu satu tombol uang lebar penuh (`Pay • Rp...`). `Save` pindah ke kepala keranjang dan `Table QR` ke menu ⋯ (`Order options`). | Nol ruang kosong tak terpakai di footer dan tepat satu CTA primer di seluruh layar. |
 
 ### [MEDIUM] Kerapian Visual, Konsistensi, dan Kepercayaan Struk
 
 | ID | Masalah pada Referensi | Solusi Final di `POS01` | Kriteria Verifikasi |
 |---|---|---|---|
 | **AUD-09** | **Kartu tanpa batas jelas dan hirarki harga lemah:** foto mengambang di latar, bobot nama dan harga mirip, kapitalisasi acak (`Pepes ikan kembung` vs `Ayam Bakar`). | Bungkus tiap produk dalam kartu putih (`--color-surface`) tanpa garis, dengan `--shadow-card` dan sudut `16px`. Gunakan `SemiBold 14px` (maksimal 2 baris) untuk nama produk (sentence/title case konsisten) dan `Bold 15px tabular-nums` berwarna tinta untuk harga. | Batas klik tiap kartu jelas dan harga langsung tertangkap mata saat memindai grid. |
-| **AUD-10** | **Navigasi kategori pakai panah `< >` dan pencarian tersembunyi:** panah mikro tidak ramah sentuh, ikon cari terlalu kecil di pojok. | Pasang kolom pencarian permanen (`height: 48px`, siap scan barcode) di atas katalog. Ubah kategori menjadi deretan pill horizontal yang bisa digeser dengan efek pudar di tepi kanan. | Pencarian dapat langsung diakses dalam 1 ketukan dan kategori dapat digeser tanpa tombol panah. |
+| **AUD-10** | **Navigasi kategori pakai panah `< >` dan pencarian tersembunyi:** panah mikro tidak ramah sentuh, ikon cari terlalu kecil di pojok. | Pasang kolom pencarian permanen (`height: 48px`, siap scan barcode) di bar atas. Ubah kategori menjadi deretan pill horizontal yang bisa digeser dengan efek pudar di tepi kanan. | Pencarian dapat langsung diakses dalam 1 ketukan dan kategori dapat digeser tanpa tombol panah. |
 | **AUD-11** | **Bahasa campur aduk:** label Inggris (`Dine In`, `New Order`, `Coupon`, `Checkout`) bercampur Indonesia (`Varian`, `Lainnya`). | Seluruh teks antarmuka memakai Bahasa Inggris yang singkat dan konsisten (diputuskan 2026-12-24), sedangkan format tanggal, jam, dan angka tetap `id-ID` (`23 Des`, `07.00`, `Rp184.800`). Data demo (nama menu, bahan, kafe) tetap Bahasa Indonesia. | Nol pencampuran bahasa pada tombol, label, maupun pesan status. |
 | **AUD-12** | **Ringkasan harga tidak transparan:** potongan `SERVICE CHARGE` langsung ke `Total` tanpa `Subtotal` dan `PB1` jelas; selisih harga varian tidak terbaca. | Tampilkan urutan lengkap rata kanan (`tabular-nums`): `Subtotal`, `Diskon` (bila aktif), `Layanan (%)` (sesuai tipe pesanan), `Pajak PB1 (%)`, garis putus-putus, dan `Total`. Tampilkan selisih varian (`+Rp3.000`) dengan kontras penuh. | Kasir dan tamu dapat memeriksa hitungan struk langsung tanpa kalkulator. |
 
@@ -354,12 +354,12 @@ Peran 3 berlaku di penanda + pada kartu menu kasir, peran 4 di rail kasir (dan `
 | Judul modal | `1.125rem` (`18px`) | `700` | Judul modal |
 | Tombol Pay | `1.0625rem` sampai `1.125rem` (`17px` sampai `18px`) | `700` | Tombol `Pay • Rp...` |
 | Judul outlet | `1.0625rem` (`17px`) | `700` | Nama outlet di header |
-| Judul bagian | `1rem` (`16px`) | `700` | Judul bagian dan nomor pesanan; jumlah di sebelahnya `0.8125rem` (`13px`) / `500` berwarna sekunder |
+| Judul bagian | `1rem` (`16px`) | `700` | Judul bagian dan nomor pesanan; jumlah di sebelahnya `0.8125rem` (`13px`) / `500` berwarna `--color-text-muted` (teks pucat, §5.1) |
 | Harga di kartu | `0.9375rem` (`15px`) | `700` | Harga di kartu katalog dan subtotal baris keranjang, berwarna tinta (bukan terakota) |
 | Nama menu di kartu | `0.875rem` (`14px`) | `600` | Kartu katalog, maksimal 2 baris |
 | Nama item di keranjang | `0.875rem` (`14px`) | `600` | Baris keranjang |
 | Body & kontrol | `0.875rem` (`14px`) | `500` sampai `600` | Chip, tab, tombol, ringkasan |
-| Teks meta | `0.8125rem` (`13px`) | `400` sampai `500` | Varian, catatan, selisih harga (`+Rp5.000`). Batas bawah semua teks meta `0.75rem` (`12px`); teks operasional kasir tetap `≥ 13px` (larangan 7 di §6.2) |
+| Teks meta | `0.8125rem` (`13px`) | `400` sampai `500` | Varian, catatan, selisih harga (`+Rp5.000`). Batas bawah semua teks meta `0.75rem` (`12px`); teks operasional kasir tetap `≥ 13px` kecuali pengecualian `12px` yang terdaftar di larangan 7 di §6.2 |
 
 ### 5.3 Spacing, Radius, dan Elevasi Terukur
 
@@ -401,8 +401,8 @@ Alasan: bentuk membedakan jenis elemen, sehingga tidak semuanya berupa kapsul se
 - Pemisah dekoratif (`--color-border-divider`) boleh dipakai antar baris dan blok, serta sebagai bingkai panel modal dan menu popover; ia bukan batas kontrol.
 - Kotak status yang bukan kontrol (pesan galat, peringatan, sukses) boleh memakai garis berwarna status (`--color-destructive`, `--color-warning-border`, `--color-status-online-dot`).
 - Tombol pill `Offline` di header kasir dan tile meja `Occupied` mempertahankan border `--color-warning-border` sebagai penanda status.
-- Tombol `Choose table` saat Dine in tanpa meja dan keranjang terisi: border `2px` `--color-warning-border` di atas `--color-warning-bg` sebagai penanda langkah wajib. Ia tetap tombol, bukan kotak status.
-- Tombol `Coupon` saat kupon terpasang tetapi di bawah minimal belanja: border `2px` `--color-warning-border` di atas `--color-warning-bg`, dengan teks `--color-warning-text`.
+- Field meja `Choose table` saat Dine in tanpa meja dan keranjang terisi: field bergaya kolom ketik (`data-input-field`) berganti ke border `1px` `--color-warning-border` di atas `--color-warning-bg`, dengan teks `--color-warning-text` dan ikon peringatan, sebagai penanda langkah wajib. Ia tetap kontrol yang membuka modal, bukan kotak status.
+- Field `Coupon code` saat kupon terpasang tetapi di bawah minimal belanja: sama dengan field meja, border `1px` `--color-warning-border` di atas `--color-warning-bg` dengan teks `--color-warning-text`. Strip `role="status"` di bawahnya adalah kotak status dengan border `1px` `--color-warning-border`.
 - Tag dan pill non-interaktif boleh memakai border `--color-border-divider` karena bukan kontrol: tag `Available` di tabel menu `MenuRecipePage` dan kotak logo di halaman login.
 - Opsi terpilih memakai border `2px` tinta; hanya kartu menu di keranjang dan tile metode bayar terpilih yang memakai ring terakota (aturan turunan di §5.1).
 - CSS khusus cetak yang berdiri sendiri (stiker QR meja di `TableQrPage.tsx` dan struk cetak peramban di `androidBridge.ts`) boleh memakai hex netral karena bukan UI bertema. Pratinjau QR di dialog `Table QR` memakai `bg-white` literal karena kode yang dapat dipindai butuh putih murni apa pun permukaan temanya.
@@ -478,7 +478,7 @@ Ketentuan tambahan aksesibilitas dokumen penuh (R-32, R-39):
 4. Membiarkan slot teks tanpa wadah seperti `Open Item` melayang di grid produk (`AUD-05`).
 5. Membedakan status Online/Offline, status meja, atau error hanya dengan warna tanpa ikon dan label teks (C-4).
 6. Menggunakan emoji di heading, label tombol, badge, atau ikon navigasi produksi (R-04).
-7. Menggunakan target sentuh `< 48dp` di tablet kasir atau ukuran teks `< 13px` untuk teks operasional (R-03).
+7. Menggunakan target sentuh `< 48dp` di tablet kasir atau ukuran teks `< 13px` untuk teks operasional (R-03). Pengecualian `12px` yang disetujui di spesifikasi redesign (batas bawah teks meta, §5.2): label item rail, label tile metode bayar, tag `Iced` / `Hot` di kartu menu, dan chip catatan `Note: ...` di baris keranjang. Semuanya berwarna tinta atau `--color-text-secondary` (item rail aktif terakota, `Sign out` crimson), tidak pernah `--color-text-muted`.
 8. Menggunakan teks abu-abu tipis atau border kontrol di bawah rasio kontras WCAG AA (`4.5:1` teks, `3.0:1` non-teks) tanpa pasangan terdaftar di `tests/shared/theme-tokens.test.ts` (R-25). Satu-satunya pengecualian adalah `--color-text-muted`, dengan daftar pemakaian dan larangan di §5.1.
 9. Memasang `outline: none` tanpa `:focus-visible`, atau memakai `<div onClick>` sebagai tombol (R-32, R-39).
 10. Menampilkan angka statistik fiktif, aktivitas palsu, atau logo kafe karangan di antarmuka produksi (R-17, R-23, R-38).

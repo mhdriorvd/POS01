@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CaretDown,
+  ClockCounterClockwise,
   DotsThree,
+  Files,
   FloppyDisk,
   Hash,
   Moped,
@@ -27,6 +29,7 @@ import { countLabel, formatRupiah } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 import { CartItemRow } from './CartItemRow';
 import { PaymentMethodTiles } from './PaymentMethodTiles';
+import { COUNT_BADGE_BASE_CLASS } from './PosTopBar';
 
 export interface SelectedCartVariant {
   groupId: string;
@@ -109,6 +112,10 @@ export interface CartPanelProps {
   onSelectPaymentMethod: (method: PaymentMethod) => void;
   onSaveDraft: () => void;
   savingDraft?: boolean;
+  /** Saved drafts waiting to be resumed: the badge on Drafts. */
+  draftCount?: number;
+  onOpenDrafts: () => void;
+  onOpenHistory: () => void;
   onOpenQrTable: () => void;
   onOpenCheckout: () => void;
 }
@@ -142,6 +149,14 @@ function fieldTextClass(filled: boolean, warning: boolean): string {
       : 'text-[var(--color-text-muted)]'
   }`;
 }
+
+/**
+ * Drafts and History in the Bill header: 48x48 ghost icons named in `aria-label` and `title`.
+ * With text, Save, Drafts, History and the order menu need about 311px beside the title (title
+ * 82-92px), more than the ~370px inside the cart at 1280, so only Save keeps its word.
+ */
+const HEADER_ICON_BUTTON_CLASS =
+  'pressable relative inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]';
 
 const ORDER_TYPE_TABS: { value: OrderType; label: string }[] = [
   { value: 'DINE_IN', label: 'Dine in' },
@@ -187,6 +202,9 @@ export function CartPanel({
   onSelectPaymentMethod,
   onSaveDraft,
   savingDraft = false,
+  draftCount = 0,
+  onOpenDrafts,
+  onOpenHistory,
   onOpenQrTable,
   onOpenCheckout,
 }: CartPanelProps) {
@@ -198,6 +216,7 @@ export function CartPanel({
   const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
   const showTableWarning = tableRequired && items.length > 0;
   const saveDisabled = items.length === 0 || savingDraft;
+  const draftsName = draftCount > 0 ? `Drafts (${draftCount})` : 'Drafts';
 
   const updateScrollCue = useCallback(() => {
     const el = listRef.current;
@@ -248,32 +267,32 @@ export function CartPanel({
   return (
     <aside
       aria-label="Order cart"
-      className="flex w-full shrink-0 flex-col border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] lg:h-screen lg:w-[31.5%] lg:min-w-[360px] lg:max-w-[440px] lg:border-l lg:border-t-0"
+      className="flex w-full shrink-0 flex-col border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] lg:min-h-0 lg:w-[31.5%] lg:min-w-[360px] lg:max-w-[440px] lg:border-l lg:border-t-0"
     >
       <div className="border-b border-[var(--color-border-divider)] px-4 pb-3 pt-2">
-        {/* 1. Header: title, pale item count, Save and the order menu */}
+        {/* 1. Header: title over the pale item count, then Save, Drafts, History and the order menu */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-baseline gap-2.5">
-            <h2 className="truncate text-[1rem] font-bold text-[var(--color-text-primary)]">
+          <div className="flex min-w-0 flex-col">
+            <h2 className="truncate text-[1rem] font-bold leading-tight text-[var(--color-text-primary)]">
               {orderNumberLabel}
             </h2>
             <span
               aria-live="polite"
               aria-atomic="true"
-              className="shrink-0 whitespace-nowrap text-[0.8125rem] font-medium tabular-nums text-[var(--color-text-muted)]"
+              className="whitespace-nowrap text-[0.8125rem] font-medium leading-tight tabular-nums text-[var(--color-text-muted)]"
             >
               {countLabel(totalQty, 'item')}
             </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             {/* Disabled, Save drops its fill and goes pale so the header's one live action is clear;
                 the 48px target stays. */}
             <Button
               variant={saveDisabled ? 'ghost' : 'secondary'}
               disabled={saveDisabled}
               onClick={onSaveDraft}
-              className={`gap-1.5! whitespace-nowrap px-3! ${
+              className={`min-w-[48px] gap-1.5! whitespace-nowrap px-3! text-[0.8125rem]! ${
                 saveDisabled
                   ? 'text-[var(--color-text-muted)]! opacity-100! hover:bg-transparent!'
                   : ''
@@ -282,6 +301,36 @@ export function CartPanel({
               <FloppyDisk size={18} weight="regular" aria-hidden="true" />
               <span>{savingDraft ? 'Saving...' : 'Save'}</span>
             </Button>
+
+            <button
+              type="button"
+              aria-label={draftsName}
+              title={draftsName}
+              onClick={onOpenDrafts}
+              className={HEADER_ICON_BUTTON_CLASS}
+            >
+              <span className="relative inline-flex">
+                <Files size={22} weight="regular" aria-hidden="true" />
+                {draftCount > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className={`${COUNT_BADGE_BASE_CLASS} -right-2.5 -top-2`}
+                  >
+                    {draftCount}
+                  </span>
+                ) : null}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-label="History"
+              title="History"
+              onClick={onOpenHistory}
+              className={HEADER_ICON_BUTTON_CLASS}
+            >
+              <ClockCounterClockwise size={22} weight="regular" aria-hidden="true" />
+            </button>
 
             <div ref={menuContainerRef} className="relative">
               <button

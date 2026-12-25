@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Trash, Warning, WarningCircle } from '@phosphor-icons/react';
 import type { OrderType } from '../../../shared/types';
 import { ApiError, ordersApi, type OrderRecordDto } from '../../lib/api';
@@ -19,6 +19,8 @@ export interface DraftsModalProps {
   onClose: () => void;
   onResumeDraft: (draft: OrderRecordDto) => void;
   onDraftDeleted?: (draftId: string) => void;
+  /** How many drafts the server holds, each time the list loads or a draft is deleted. */
+  onDraftsCounted?: (count: number) => void;
   fetchDrafts?: () => Promise<{ drafts: OrderRecordDto[] }>;
   deleteDraft?: (draftId: string) => Promise<{ ok: boolean; id: string }>;
 }
@@ -29,6 +31,7 @@ export function DraftsModal({
   onClose,
   onResumeDraft,
   onDraftDeleted,
+  onDraftsCounted,
   fetchDrafts,
   deleteDraft,
 }: DraftsModalProps) {
@@ -37,6 +40,8 @@ export function DraftsModal({
   const [error, setError] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const onDraftsCountedRef = useRef(onDraftsCounted);
+  onDraftsCountedRef.current = onDraftsCounted;
 
   const loadDrafts = useCallback(async () => {
     if (!isOnline) {
@@ -47,6 +52,7 @@ export function DraftsModal({
     try {
       const response = fetchDrafts ? await fetchDrafts() : await ordersApi.listDrafts();
       setDrafts(response.drafts);
+      onDraftsCountedRef.current?.(response.drafts.length);
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -81,7 +87,9 @@ export function DraftsModal({
       } else {
         await ordersApi.deleteDraft(draftId);
       }
-      setDrafts((prev) => prev.filter((item) => item.id !== draftId));
+      const remaining = drafts.filter((item) => item.id !== draftId);
+      setDrafts(remaining);
+      onDraftsCountedRef.current?.(remaining.length);
       setConfirmDeleteId(null);
       onDraftDeleted?.(draftId);
     } catch (err) {

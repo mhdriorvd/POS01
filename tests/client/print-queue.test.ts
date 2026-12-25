@@ -1041,10 +1041,10 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
       'AA:BB:CC:DD:EE:01',
     ]);
 
-    // Drawer opens Printer Bluetooth modal cleanly
+    // The profile menu opens the Bluetooth printer modal cleanly
     fireEvent.click(screen.getByRole('button', { name: 'New order' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Bluetooth printer' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Profile \(/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Printer' }));
     expect(
       await screen.findByRole('heading', { name: /Bluetooth printer settings/i }),
     ).toBeInTheDocument();

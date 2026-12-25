@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import {
-  ArrowsClockwise,
-  CashRegister,
-  ClockCounterClockwise,
-  FloppyDisk,
-  Monitor,
-  Printer,
-  ShieldCheck,
-  SignOut,
-} from '@phosphor-icons/react';
+import { useNavigate } from 'react-router-dom';
 import { calculateOrderTotals, resolveUnitPriceRp } from '../../../shared/pricing';
 import type { DeliveryChannelCode, OrderType, PaymentMethod } from '../../../shared/types';
 import {
@@ -81,9 +71,7 @@ import {
 import { CustomItemModal, type CustomItemSubmission } from './CustomItemModal';
 import { DraftsModal } from './DraftsModal';
 import { OfflineQueueModal } from './OfflineQueueModal';
-import { PosDrawer } from './PosDrawer';
 import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
-import { PosRail } from './PosRail';
 import { PosTopBar } from './PosTopBar';
 import { QrQueueDrawer } from './QrQueueDrawer';
 import {
@@ -230,6 +218,10 @@ export interface PosWorkspaceProps {
   initialCoupons?: CouponDto[];
   onUserSwitched?: (user: PublicUserDto) => void;
   onLogout?: () => void;
+  /** Saved drafts on the server, for the badge on the Bill header's Drafts button. */
+  draftCount?: number;
+  /** A draft was saved, deleted or paid: the parent recounts the saved drafts. */
+  onDraftsChanged?: () => void;
   onOpenVariantCombo?: (product: NormalizedPosProduct, existingItem?: PosCartItem) => void;
   onOpenTablePicker?: (currentTable: TableDto | null) => void;
   onOpenCheckout?: (context: {
@@ -270,9 +262,6 @@ interface UndoToastState {
   item: PosCartItem;
   index: number;
 }
-
-const DRAWER_ITEM_CLASS =
-  'flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-md)] px-3 text-left text-[0.875rem] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]';
 
 function buildPaymentInputs(payments: CheckoutPaymentSubmission[]): OrderPaymentInputDto[] {
   return payments.map((payment) => {
@@ -344,6 +333,8 @@ export function PosWorkspace({
   initialCoupons = [],
   onUserSwitched,
   onLogout,
+  draftCount,
+  onDraftsChanged,
   onOpenVariantCombo,
   onOpenTablePicker,
   onOpenCheckout,
@@ -373,6 +364,14 @@ export function PosWorkspace({
   useEffect(() => {
     setDisplayPendingCount(pendingOfflineCount);
   }, [pendingOfflineCount]);
+
+  // The parent's count when it gives one; the drafts modal updates it whenever its list loads.
+  const [displayDraftCount, setDisplayDraftCount] = useState(draftCount ?? 0);
+  useEffect(() => {
+    if (draftCount !== undefined) {
+      setDisplayDraftCount(draftCount);
+    }
+  }, [draftCount]);
 
   useEffect(() => {
     document.title = 'Cashier screen | POS01';
@@ -463,7 +462,6 @@ export function PosWorkspace({
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
 
-  const [navOpen, setNavOpen] = useState(false);
   const [qrDrawerOpen, setQrDrawerOpen] = useState(false);
   const [qtyEditItem, setQtyEditItem] = useState<PosCartItem | null>(null);
   const [qtyInputValue, setQtyInputValue] = useState('');
@@ -532,7 +530,6 @@ export function PosWorkspace({
     [onSavePrinterConfig],
   );
 
-  const navTriggerRef = useRef<HTMLButtonElement>(null);
   const qrTriggerRef = useRef<HTMLButtonElement>(null);
   const reopenHistoryAfterVoidRef = useRef(false);
 
@@ -981,6 +978,7 @@ export function PosWorkspace({
         if (result && 'id' in result) {
           setActiveDraftId(result.id);
         }
+        onDraftsChanged?.();
       } finally {
         setSavingDraft(false);
       }
@@ -1007,6 +1005,7 @@ export function PosWorkspace({
       });
       setActiveDraftId(response.draft.id);
       showNotice(`Draft ${response.draft.orderNumber} saved.`);
+      onDraftsChanged?.();
     } catch (err) {
       showNotice(err instanceof ApiError ? err.message : "Couldn't save the draft.");
     } finally {
@@ -1020,6 +1019,7 @@ export function PosWorkspace({
     effectiveCouponCode,
     externalOrderRef,
     isOnline,
+    onDraftsChanged,
     onSaveDraft,
     orderNotes,
     orderType,
@@ -1229,6 +1229,10 @@ export function PosWorkspace({
           printData: receiptPrintData,
         });
         onOrderCompleted?.(result);
+        // Paying a resumed draft takes it off the saved list.
+        if (activeDraftId) {
+          onDraftsChanged?.();
+        }
       } catch (err) {
         setCheckoutError(
           err instanceof Error
@@ -1254,6 +1258,7 @@ export function PosWorkspace({
       effectiveCouponCode,
       externalOrderRef,
       isOnline,
+      onDraftsChanged,
       onOfflineEnqueued,
       onOrderCompleted,
       orderNotes,
@@ -1316,7 +1321,7 @@ export function PosWorkspace({
   const displayCashier = currentUser?.name ?? 'Cashier';
   const isOwner = currentUser?.role === 'OWNER';
 
-  // Shared by the rail (lg and up), the drawer (below lg) and the cart footer.
+  // Drafts and History sit in the Bill header; Shift, Printer and Sign out in the profile menu.
   const openDrafts = () => {
     if (onOpenDrafts) {
       onOpenDrafts();
@@ -1345,49 +1350,39 @@ export function PosWorkspace({
   const openPrinter = () => setPrinterModalOpen(true);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--color-canvas)] lg:h-screen lg:flex-row lg:overflow-hidden">
+    <div className="flex min-h-screen flex-col bg-[var(--color-canvas)] lg:h-screen lg:overflow-hidden">
       <a href="#main-content" className="skip-link">
         Skip to menu
       </a>
 
-      <PosRail
-        isOwner={isOwner}
+      {/* The top bar spans the page; below it one row holds the catalog and the cart. */}
+      <PosTopBar
+        outletName={displayOutlet}
+        cashierName={displayCashier}
+        shiftOpen={Boolean(activeShift)}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        qrQueueCount={qrQueueCount}
+        qrDrawerOpen={qrDrawerOpen}
+        qrTriggerRef={qrTriggerRef}
+        onOpenQrQueue={() => setQrDrawerOpen(true)}
+        isOnline={isOnline}
         pendingOfflineCount={displayPendingCount}
-        onOpenDrafts={openDrafts}
-        onOpenHistory={openHistory}
+        syncingOutbox={syncingOutbox}
+        onOpenOfflineQueue={openOfflineQueue}
+        onSwitchCashier={() => {
+          if (onRequestSwitchPin) {
+            onRequestSwitchPin();
+          } else {
+            setSwitchPinOpen(true);
+          }
+        }}
         onOpenShift={openShift}
-        onOpenOffline={openOfflineQueue}
         onOpenPrinter={openPrinter}
         onLogout={onLogout}
       />
 
-      {/* Middle column: top bar above the catalog; the cart is the right column. */}
-      <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
-        <PosTopBar
-          outletName={displayOutlet}
-          cashierName={displayCashier}
-          shiftOpen={Boolean(activeShift)}
-          qrQueueCount={qrQueueCount}
-          qrDrawerOpen={qrDrawerOpen}
-          qrTriggerRef={qrTriggerRef}
-          onOpenQrQueue={() => setQrDrawerOpen(true)}
-          isOnline={isOnline}
-          pendingOfflineCount={displayPendingCount}
-          syncingOutbox={syncingOutbox}
-          onOpenOfflineQueue={openOfflineQueue}
-          navOpen={navOpen}
-          navTriggerRef={navTriggerRef}
-          onOpenNav={() => setNavOpen(true)}
-          onSwitchCashier={() => {
-            setNavOpen(false);
-            if (onRequestSwitchPin) {
-              onRequestSwitchPin();
-            } else {
-              setSwitchPinOpen(true);
-            }
-          }}
-        />
-
+      <div className="flex flex-1 flex-col lg:min-h-0 lg:flex-row">
         <CatalogPanel
           categories={normalizedCatalog.categories}
           products={filteredProducts}
@@ -1396,7 +1391,7 @@ export function PosWorkspace({
           onSelectCategory={setSelectedCategoryId}
           highlightChips={highlightChips}
           searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          onClearSearch={() => setSearchQuery('')}
           orderType={orderType}
           deliveryChannel={deliveryChannel}
           channelMarkupPct={activeChannelConfig?.defaultMarkupPct ?? 0}
@@ -1408,127 +1403,130 @@ export function PosWorkspace({
           onOpenAdmin={() => navigate('/admin/menu')}
           onSelectProduct={handleSelectProduct}
         />
-      </div>
 
-      {/* Right column: unified cart and pay (AUD-01) */}
-      <CartPanel
-        orderType={orderType}
-        onOrderTypeChange={handleOrderTypeChange}
-        deliveryChannel={deliveryChannel}
-        onDeliveryChannelChange={handleDeliveryChannelChange}
-        deliveryChannels={normalizedCatalog.deliveryChannels}
-        externalOrderRef={externalOrderRef}
-        onExternalOrderRefChange={setExternalOrderRef}
-        selectedTable={selectedTable}
-        onOpenTablePicker={() => {
-          if (onOpenTablePicker) {
-            onOpenTablePicker(selectedTable);
-          } else {
-            setTableModalOpen(true);
-          }
-        }}
-        tableRequired={tableRequired}
-        customerName={customerName}
-        onOpenCustomerModal={() => {
-          setCustomerDraft(customerName);
-          setCustomerModalOpen(true);
-        }}
-        orderNumberLabel={activeDraftId ? 'Active draft' : 'New order'}
-        orderNotes={orderNotes}
-        onOpenOrderNotes={() => {
-          setOrderNotesDraft(orderNotes);
-          setOrderNotesModalOpen(true);
-        }}
-        onRequestClearCart={() => setClearConfirmOpen(true)}
-        items={cartItems}
-        imageUrlByProductId={imageUrlByProductId}
-        comboProductIds={comboProductIds}
-        onDecrementQty={handleDecrementQty}
-        onIncrementQty={handleIncrementQty}
-        onOpenQtyNumpad={(item) => {
-          setQtyEditItem(item);
-          setQtyInputValue(String(item.qty));
-        }}
-        onEditItem={(item) => {
-          if (item.isCustom) {
-            setCustomItemModalState({ existingItem: item });
-            return;
-          }
-          if (item.productId) {
-            const product = productsById.get(item.productId);
-            if (product && hasVariantChoices(product)) {
-              if (onOpenVariantCombo) {
-                onOpenVariantCombo(product, item);
-              } else {
-                setVariantComboState({ product, existingItem: item });
-              }
-              return;
-            }
-          }
-          setEditItemTarget(item);
-          setEditItemNoteDraft(item.notes);
-        }}
-        onDeleteItem={handleDeleteItem}
-        totals={totals}
-        taxRule={activeTaxRule}
-        appliedCouponCode={appliedCoupon?.code ?? null}
-        appliedCouponMinSubtotalRp={appliedCoupon?.minSubtotalRp ?? null}
-        isCouponBelowMinimum={isCouponBelowMinimum}
-        onOpenCoupon={() => {
-          setCouponCodeDraft(appliedCoupon?.code ?? '');
-          setCouponError('');
-          setCouponModalOpen(true);
-        }}
-        onRemoveCoupon={() => setAppliedCoupon(null)}
-        paymentMethods={paymentMethods}
-        selectedPaymentMethod={paymentMethod}
-        isOnline={isOnline}
-        onSelectPaymentMethod={setPaymentMethod}
-        onSaveDraft={() => void handleSaveDraftClick()}
-        savingDraft={savingDraft}
-        onOpenQrTable={() => setQrTableModalOpen(true)}
-        onOpenCheckout={() => {
-          if (cartItems.length === 0) return;
-          if (tableRequired) {
+        {/* Right column: unified cart and pay (AUD-01) */}
+        <CartPanel
+          orderType={orderType}
+          onOrderTypeChange={handleOrderTypeChange}
+          deliveryChannel={deliveryChannel}
+          onDeliveryChannelChange={handleDeliveryChannelChange}
+          deliveryChannels={normalizedCatalog.deliveryChannels}
+          externalOrderRef={externalOrderRef}
+          onExternalOrderRefChange={setExternalOrderRef}
+          selectedTable={selectedTable}
+          onOpenTablePicker={() => {
             if (onOpenTablePicker) {
               onOpenTablePicker(selectedTable);
             } else {
               setTableModalOpen(true);
             }
-            return;
-          }
-          if (onOpenCheckout) {
-            onOpenCheckout({
-              items: cartItems,
-              orderType,
-              deliveryChannel,
-              externalOrderRef,
-              selectedTable,
-              customerName,
-              orderNotes,
-              appliedCoupon: isCouponEligible ? appliedCoupon : null,
-              paymentMethod,
-              totals,
-            });
-            return;
-          }
-          if (!activeShift) {
-            showNotice(
-              "The cashier shift isn't open. Open a shift before taking payment.",
-            );
-            setShiftModalOpen(true);
-            return;
-          }
-          setCheckoutError('');
-          setCheckoutModalOpen(true);
-        }}
-      />
+          }}
+          tableRequired={tableRequired}
+          customerName={customerName}
+          onOpenCustomerModal={() => {
+            setCustomerDraft(customerName);
+            setCustomerModalOpen(true);
+          }}
+          orderNumberLabel={activeDraftId ? 'Active draft' : 'New order'}
+          orderNotes={orderNotes}
+          onOpenOrderNotes={() => {
+            setOrderNotesDraft(orderNotes);
+            setOrderNotesModalOpen(true);
+          }}
+          onRequestClearCart={() => setClearConfirmOpen(true)}
+          items={cartItems}
+          imageUrlByProductId={imageUrlByProductId}
+          comboProductIds={comboProductIds}
+          onDecrementQty={handleDecrementQty}
+          onIncrementQty={handleIncrementQty}
+          onOpenQtyNumpad={(item) => {
+            setQtyEditItem(item);
+            setQtyInputValue(String(item.qty));
+          }}
+          onEditItem={(item) => {
+            if (item.isCustom) {
+              setCustomItemModalState({ existingItem: item });
+              return;
+            }
+            if (item.productId) {
+              const product = productsById.get(item.productId);
+              if (product && hasVariantChoices(product)) {
+                if (onOpenVariantCombo) {
+                  onOpenVariantCombo(product, item);
+                } else {
+                  setVariantComboState({ product, existingItem: item });
+                }
+                return;
+              }
+            }
+            setEditItemTarget(item);
+            setEditItemNoteDraft(item.notes);
+          }}
+          onDeleteItem={handleDeleteItem}
+          totals={totals}
+          taxRule={activeTaxRule}
+          appliedCouponCode={appliedCoupon?.code ?? null}
+          appliedCouponMinSubtotalRp={appliedCoupon?.minSubtotalRp ?? null}
+          isCouponBelowMinimum={isCouponBelowMinimum}
+          onOpenCoupon={() => {
+            setCouponCodeDraft(appliedCoupon?.code ?? '');
+            setCouponError('');
+            setCouponModalOpen(true);
+          }}
+          onRemoveCoupon={() => setAppliedCoupon(null)}
+          paymentMethods={paymentMethods}
+          selectedPaymentMethod={paymentMethod}
+          isOnline={isOnline}
+          onSelectPaymentMethod={setPaymentMethod}
+          onSaveDraft={() => void handleSaveDraftClick()}
+          savingDraft={savingDraft}
+          draftCount={displayDraftCount}
+          onOpenDrafts={openDrafts}
+          onOpenHistory={openHistory}
+          onOpenQrTable={() => setQrTableModalOpen(true)}
+          onOpenCheckout={() => {
+            if (cartItems.length === 0) return;
+            if (tableRequired) {
+              if (onOpenTablePicker) {
+                onOpenTablePicker(selectedTable);
+              } else {
+                setTableModalOpen(true);
+              }
+              return;
+            }
+            if (onOpenCheckout) {
+              onOpenCheckout({
+                items: cartItems,
+                orderType,
+                deliveryChannel,
+                externalOrderRef,
+                selectedTable,
+                customerName,
+                orderNotes,
+                appliedCoupon: isCouponEligible ? appliedCoupon : null,
+                paymentMethod,
+                totals,
+              });
+              return;
+            }
+            if (!activeShift) {
+              showNotice(
+                "The cashier shift isn't open. Open a shift before taking payment.",
+              );
+              setShiftModalOpen(true);
+              return;
+            }
+            setCheckoutError('');
+            setCheckoutModalOpen(true);
+          }}
+        />
+      </div>
 
       {undoToast ? (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 lg:left-[calc(76px+1rem)] flex max-w-md items-center gap-3 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-2.5 text-[0.875rem] text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
+          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 flex max-w-md items-center gap-3 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-2.5 text-[0.875rem] text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
         >
           <span>{undoToast.item.name} removed from cart.</span>
           <button
@@ -1543,145 +1541,11 @@ export function PosWorkspace({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 lg:left-[calc(76px+1rem)] max-w-md rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
+          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 max-w-md rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
         >
           {noticeMessage}
         </div>
       ) : null}
-
-      <PosDrawer
-        open={navOpen}
-        side="left"
-        ariaLabel="Cashier navigation menu"
-        closeAriaLabel="Close navigation menu"
-        onClose={() => setNavOpen(false)}
-        triggerRef={navTriggerRef}
-        headerContent={
-          <div>
-            <p className="text-[1rem] font-bold text-[var(--color-text-primary)]">
-              {displayOutlet}
-            </p>
-            <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-              {displayCashier}
-            </p>
-          </div>
-        }
-        footer={
-          onLogout ? (
-            <button
-              type="button"
-              onClick={() => {
-                setNavOpen(false);
-                onLogout();
-              }}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-destructive-bg)] px-4 text-[0.875rem] font-semibold text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]"
-            >
-              <SignOut size={18} weight="regular" aria-hidden="true" />
-              <span>Sign out</span>
-            </button>
-          ) : undefined
-        }
-      >
-        <nav aria-label="Main cashier navigation" className="space-y-5 px-3 py-4">
-          <div className="space-y-2">
-            <p className="px-3 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-              Operations
-            </p>
-            <button
-              type="button"
-              aria-current="page"
-              onClick={() => setNavOpen(false)}
-              className="flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-md)] bg-[var(--color-surface-active)] px-3 text-left text-[0.875rem] font-bold text-[var(--color-accent)]"
-            >
-              <CashRegister size={20} weight="fill" aria-hidden="true" />
-              <span>Cashier</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setNavOpen(false);
-                openDrafts();
-              }}
-              className={DRAWER_ITEM_CLASS}
-            >
-              <FloppyDisk size={20} weight="regular" aria-hidden="true" />
-              <span>Saved drafts</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setNavOpen(false);
-                openHistory();
-              }}
-              className={DRAWER_ITEM_CLASS}
-            >
-              <ClockCounterClockwise size={20} weight="regular" aria-hidden="true" />
-              <span>Transaction history</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setNavOpen(false);
-                openShift();
-              }}
-              className={DRAWER_ITEM_CLASS}
-            >
-              <ShieldCheck size={20} weight="regular" aria-hidden="true" />
-              <span>Cashier shift</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setNavOpen(false);
-                openOfflineQueue();
-              }}
-              className={DRAWER_ITEM_CLASS}
-            >
-              <ArrowsClockwise size={20} weight="regular" aria-hidden="true" />
-              <span className="tabular-nums">
-                Offline queue{displayPendingCount > 0 ? ` (${displayPendingCount})` : ''}
-              </span>
-            </button>
-          </div>
-
-          <div className="space-y-2">
-            <p className="px-3 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-              Other screens
-            </p>
-            <Link to="/kds" onClick={() => setNavOpen(false)} className={DRAWER_ITEM_CLASS}>
-              <Monitor size={20} weight="regular" aria-hidden="true" />
-              <span>KDS bar/kitchen</span>
-            </Link>
-            {isOwner ? (
-              <Link
-                to="/admin/inventory"
-                onClick={() => setNavOpen(false)}
-                className={DRAWER_ITEM_CLASS}
-              >
-                <ShieldCheck size={20} weight="regular" aria-hidden="true" />
-                <span>Admin back office</span>
-              </Link>
-            ) : null}
-          </div>
-
-          <div className="space-y-2">
-            <p className="px-3 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-              Device
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setNavOpen(false);
-                openPrinter();
-              }}
-              className={DRAWER_ITEM_CLASS}
-            >
-              <Printer size={20} weight="regular" aria-hidden="true" />
-              <span>Bluetooth printer</span>
-            </button>
-          </div>
-        </nav>
-      </PosDrawer>
 
       <QrQueueDrawer
         open={qrDrawerOpen}
@@ -1838,11 +1702,13 @@ export function PosWorkspace({
         isOnline={isOnline}
         onClose={() => setDraftsModalOpen(false)}
         onResumeDraft={handleResumeDraft}
+        onDraftsCounted={setDisplayDraftCount}
         onDraftDeleted={(deletedId) => {
           if (activeDraftId === deletedId) {
             setActiveDraftId(undefined);
           }
           showNotice('Draft deleted.');
+          onDraftsChanged?.();
         }}
       />
 
@@ -2071,6 +1937,7 @@ export function PosPage({
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
+  const [draftCount, setDraftCount] = useState(0);
   const [syncingOutbox, setSyncingOutbox] = useState(false);
   const [qrPendingOrders, setQrPendingOrders] = useState<QrQueuePendingOrderDto[]>([]);
   const [qrOccupiedTables, setQrOccupiedTables] = useState<OccupiedTableSummaryDto[]>([]);
@@ -2114,6 +1981,18 @@ export function PosPage({
         setPendingOfflineCount(0);
       }
       return 0;
+    }
+  }, []);
+
+  // A failed count (offline, server down) keeps the last known number.
+  const refreshDraftCount = useCallback(async () => {
+    try {
+      const res = await ordersApi.listDrafts();
+      if (isMountedRef.current) {
+        setDraftCount(res.drafts.length);
+      }
+    } catch {
+      // Abaikan: badge tetap memakai jumlah terakhir
     }
   }, []);
 
@@ -2284,6 +2163,7 @@ export function PosPage({
   useEffect(() => {
     void loadPosData();
     void refreshQrQueue();
+    void refreshDraftCount();
     void settingsApi
       .getSettings()
       .then((res) => {
@@ -2293,7 +2173,7 @@ export function PosPage({
         setPrinterConfig(loadDevicePrinterConfig(res.outlet.printerConfig));
       })
       .catch(() => undefined);
-  }, [loadPosData, refreshQrQueue]);
+  }, [loadPosData, refreshDraftCount, refreshQrQueue]);
 
   const { connected: sseConnected } = useRealtime(
     isOnline ? '/api/events?channels=pos,catalog' : null,
@@ -2339,6 +2219,7 @@ export function PosPage({
     const handleOnline = () => {
       setIsOnline(true);
       void refreshQrQueue({ silent: true });
+      void refreshDraftCount();
       void refreshPendingCount().then(async (count) => {
         if (!isMountedRef.current) return;
         if (count > 0) {
@@ -2361,7 +2242,7 @@ export function PosPage({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [handleSyncOutbox, loadPosData, refreshPendingCount, refreshQrQueue]);
+  }, [handleSyncOutbox, loadPosData, refreshDraftCount, refreshPendingCount, refreshQrQueue]);
 
   return (
     <PosWorkspace
@@ -2426,6 +2307,8 @@ export function PosPage({
       initialCoupons={coupons}
       onUserSwitched={onUserSwitched}
       onLogout={onLogout}
+      draftCount={draftCount}
+      onDraftsChanged={() => void refreshDraftCount()}
       onOrderCompleted={() => void loadPosData({ silent: true })}
       onOfflineEnqueued={() => void refreshPendingCount()}
       onSyncOutbox={() => void handleSyncOutbox()}

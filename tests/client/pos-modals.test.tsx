@@ -2116,8 +2116,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Transaction history' }));
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
 
     expect(await screen.findByText('#007')).toBeInTheDocument();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);

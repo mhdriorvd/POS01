@@ -247,6 +247,42 @@ const makeCoupon = (overrides: Partial<CouponDto>): CouponDto => ({
   ...overrides,
 });
 
+/** A saved draft holding one plain line; only the id changes between drafts. */
+const makeDraft = (id: string): OrderRecordDto => ({
+  id,
+  outletId: 'outlet-1',
+  orderNumber: `#D-${id}`,
+  offlineClientId: null,
+  source: 'POS',
+  orderType: 'TAKEAWAY',
+  deliveryChannel: null,
+  externalOrderRef: null,
+  tableId: null,
+  shiftId: null,
+  cashierId: 'u1',
+  customerName: '',
+  queueNumber: null,
+  status: 'DRAFT',
+  subtotalRp: 20000,
+  discountRp: 0,
+  couponId: null,
+  serviceChargePct: 0,
+  serviceChargeRp: 0,
+  taxPct: 0,
+  taxRp: 0,
+  totalRp: 20000,
+  platformCommissionPct: 0,
+  platformCommissionRp: 0,
+  notes: '',
+  paidAt: null,
+  completedAt: null,
+  createdAt: '2026-12-23T02:00:00.000Z',
+  updatedAt: '2026-12-23T02:05:00.000Z',
+  items: [],
+  payments: [],
+  refund: null,
+});
+
 const makeUser = (role: PublicUserDto['role'], name = 'Sari'): PublicUserDto => ({
   id: `u-${role}`,
   outlet_id: 'outlet-1',
@@ -390,7 +426,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(screen.getByRole('button', { name: /Pay • Rp32\.340/i })).toBeInTheDocument();
   });
 
-  it('ignores barcode scanner when input/textarea/select is focused, dialog or nav drawer is open, or typing is slow', () => {
+  it('ignores barcode scanner when input/textarea/select is focused, a dialog or drawer is open, or typing is slow', () => {
     vi.useFakeTimers();
     render(
       <MemoryRouter>
@@ -423,9 +459,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.keyDown(channelSelect, { key: 'Enter' });
     expect(screen.getByRole('button', { name: 'Add a menu item first' })).toBeDisabled();
 
-    // nav drawer open (role="dialog")
+    // QR queue drawer open (role="dialog")
     channelSelect.blur();
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Incoming QR orders/ }));
+    expect(screen.getByRole('dialog', { name: 'Incoming QR queue' })).toBeInTheDocument();
     for (const ch of '89912345') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(screen.getByRole('button', { name: 'Add a menu item first' })).toBeDisabled();
@@ -698,11 +735,12 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('button', { name: /grid/i })).not.toBeInTheDocument();
     });
 
-    it('shows only the chips, the search field and the photo grid: no heading, item count, Custom item or grid toggle', () => {
+    it('shows only the chips and the photo grid: no search field, heading, item count, Custom item or grid toggle', () => {
       renderCatalog();
 
       const main = screen.getByRole('main', { name: 'Menus' });
-      expect(within(main).getAllByRole('searchbox')).toHaveLength(1);
+      // The search moved to the top bar.
+      expect(within(main).queryByRole('searchbox')).not.toBeInTheDocument();
       expect(within(main).queryByRole('heading')).not.toBeInTheDocument();
       expect(within(main).queryByText(/·\s*\d+ items?/)).not.toBeInTheDocument();
       expect(within(main).queryByText(/All menus/)).not.toBeInTheDocument();
@@ -762,43 +800,34 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('button', { name: /Es Kopi Susu/i })).not.toBeInTheDocument();
     });
 
-    it('puts natural-width chips on the left of the row and the search field in all the width that is left', () => {
+    it('keeps the chips on one swipeable row under a right fade, with no search field beside them', () => {
       renderCatalog();
 
       const main = screen.getByRole('main');
       const strip = screen.getByRole('group', { name: 'Menu categories' });
-      const search = within(main).getByLabelText('Search menu or scan a barcode');
       expect(strip.className).toContain('overflow-x-auto');
       expect(strip.className).not.toContain('flex-wrap');
       for (const chip of within(strip).getAllByRole('button')) {
         expect(chip.className).toContain('shrink-0');
         expect(chip.className).toContain('whitespace-nowrap');
       }
-      // One row holds the chips first and the search second; below md the search takes its own row.
+      // The chip row sits straight in the catalog and swipes when the chips overflow.
       const stripBox = strip.parentElement as HTMLElement;
-      const row = stripBox.parentElement as HTMLElement;
-      expect(row.parentElement).toBe(main);
-      expect(row).toContainElement(search);
-      expect(row.className).toContain('flex-col');
-      expect(row.className).toContain('md:flex-row');
-      expect(strip.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      // The chips keep their natural width (scrolling when they overflow) under the edge fade.
+      expect(stripBox.parentElement).toBe(main);
       expect(stripBox.className).toContain('min-w-0');
-      expect(stripBox.className).not.toContain('flex-1');
       const fade = stripBox.querySelector('[aria-hidden="true"]') as HTMLElement;
       expect(fade.className).toContain('bg-gradient-to-l');
       expect(fade.className).toContain('right-0');
-      // The search fills the rest of the row, never under 200px, and the full width below md.
-      const searchBox = search.parentElement as HTMLElement;
-      expect(searchBox.className).toContain('w-full');
-      expect(searchBox.className).toContain('md:flex-1');
-      expect(searchBox.className).toContain('md:min-w-[200px]');
+      expect(within(main).queryByRole('searchbox')).not.toBeInTheDocument();
     });
 
-    it('draws the search field as a 48px input with the input border, a muted placeholder and the magnifier', () => {
+    it('draws the search field in the top bar as a 48px input with the input border, a muted placeholder and the magnifier', () => {
       renderCatalog();
 
-      const search = screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' });
+      const banner = screen.getByRole('banner');
+      const search = within(banner).getByRole('searchbox', { name: 'Search menu or scan a barcode' });
+      expect(within(screen.getByRole('main')).queryByRole('searchbox')).not.toBeInTheDocument();
+      expect(search).toHaveAttribute('id', 'pos-search');
       expect(screen.getByText('Search menu or scan a barcode')).toHaveClass('sr-only');
       expect(search).toHaveAttribute('placeholder', 'Search menu…');
       expect(search.className).toContain('placeholder:text-[var(--color-text-muted)]');
@@ -807,14 +836,16 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       // Chromium's own cancel x would sit beside the Clear search button, so it is hidden.
       expect(search.className).toContain('[&::-webkit-search-cancel-button]:appearance-none');
       expect((search.parentElement as HTMLElement).querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
-      expect(within(screen.getByRole('banner')).queryByRole('searchbox')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument();
       expectNoBorderedControls(screen.getByRole('main'));
+      expectNoBorderedControls(banner);
     });
 
-    it('filters the grid by name, SKU or barcode within the selected chip', () => {
+    it('filters the grid from the top bar by name, SKU or barcode within the selected chip', () => {
       renderCatalog();
-      const search = screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' });
+      const search = within(screen.getByRole('banner')).getByRole('searchbox', {
+        name: 'Search menu or scan a barcode',
+      });
       const shown = () =>
         ['Es Kopi Susu', 'Croissant Butter'].filter(
           (name) => screen.queryByRole('button', { name: new RegExp(name) }) !== null,
@@ -906,7 +937,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     });
   });
 
-  describe('rail and top bar', () => {
+  describe('top bar and profile menu', () => {
     const renderCashier = (props: Partial<ComponentProps<typeof PosWorkspace>> = {}) =>
       render(
         <MemoryRouter>
@@ -922,142 +953,40 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         </MemoryRouter>,
       );
 
-    it('renders the rail with labeled items, the active Cashier marker and owner-only Admin', () => {
-      const { unmount } = renderCashier();
+    const profileButton = (name = 'Sari Dewi') =>
+      within(screen.getByRole('banner')).getByRole('button', { name: `Profile (${name})` });
+    const openProfileMenu = () => {
+      fireEvent.click(profileButton());
+      return screen.getByRole('menu', { name: 'Profile' });
+    };
 
-      const rail = screen.getByRole('navigation', { name: 'Cashier rail' });
-      expect(rail).toHaveClass('hidden', 'lg:flex', 'w-[76px]');
+    it('has no rail, menu button, navigation drawer, Cashier or Offline item, and no KDS or Admin link', () => {
+      for (const role of ['CASHIER', 'OWNER'] as const) {
+        const { unmount } = renderCashier({ currentUser: makeUser(role, 'Sari Dewi') });
 
-      const cashier = within(rail).getByRole('button', { name: 'Cashier' });
-      expect(cashier).toHaveAttribute('aria-current', 'page');
-      expect(cashier).toHaveClass(
-        'bg-[var(--color-surface-active)]',
-        'text-[var(--color-accent)]',
-        'font-bold',
-      );
+        expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /navigation menu/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Cashier' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Offline orders/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /KDS/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument();
 
-      for (const name of ['Drafts', 'History', 'Shift', 'Offline', 'Printer', 'Sign out']) {
-        const item = within(rail).getByRole('button', { name });
-        expect(item).not.toHaveAttribute('aria-current');
-        expect(item.className).not.toContain('text-[var(--color-accent)]');
-      }
-      expect(within(rail).getByRole('link', { name: 'KDS' })).toHaveAttribute('href', '/kds');
-
-      const items = [...within(rail).getAllByRole('button'), ...within(rail).getAllByRole('link')];
-      expect(items).toHaveLength(8);
-      for (const item of items) {
-        expect(item.className, item.textContent ?? '').toContain('min-h-[56px]');
-      }
-
-      expect(within(rail).queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
-      expectNoBorderedControls(rail);
-      unmount();
-
-      renderCashier({ currentUser: makeUser('OWNER', 'Raka') });
-      const ownerRail = screen.getByRole('navigation', { name: 'Cashier rail' });
-      const admin = within(ownerRail).getByRole('link', { name: 'Admin' });
-      expect(admin).toHaveAttribute('href', '/admin/inventory');
-      expect(admin.className).toContain('min-h-[56px]');
-    });
-
-    it('puts Printer and a crimson Sign out at the bottom, and omits Sign out without a handler', () => {
-      const { unmount } = renderCashier();
-
-      const rail = screen.getByRole('navigation', { name: 'Cashier rail' });
-      const labels = within(rail)
-        .getAllByRole('button')
-        .map((button) => button.textContent);
-      expect(labels.slice(-2)).toEqual(['Printer', 'Sign out']);
-
-      const signOut = within(rail).getByRole('button', { name: 'Sign out' });
-      expect(signOut).toHaveClass(
-        'bg-[var(--color-destructive-bg)]',
-        'text-[var(--color-destructive-text)]',
-      );
-      expect(signOut.querySelector('svg')).not.toBeNull();
-      unmount();
-
-      renderCashier({ onLogout: undefined });
-      expect(
-        within(screen.getByRole('navigation', { name: 'Cashier rail' })).queryByRole('button', {
-          name: 'Sign out',
-        }),
-      ).not.toBeInTheDocument();
-    });
-
-    it('signs out from the rail', () => {
-      const onLogout = vi.fn();
-      renderCashier({ onLogout });
-
-      fireEvent.click(
-        within(screen.getByRole('navigation', { name: 'Cashier rail' })).getByRole('button', {
-          name: 'Sign out',
-        }),
-      );
-      expect(onLogout).toHaveBeenCalledTimes(1);
-    });
-
-    it('shows the queued order count on the rail Offline item only when above zero', () => {
-      const { unmount } = renderCashier({ pendingOfflineCount: 3 });
-      let rail = screen.getByRole('navigation', { name: 'Cashier rail' });
-      const badged = within(rail).getByRole('button', { name: 'Offline orders (3)' });
-      expect(within(badged).getByText('3')).toBeInTheDocument();
-      // The same 12px badge as the top bar icons.
-      expect(within(badged).getByText('3').className).toContain('text-[0.75rem]');
-      expect(within(rail).queryByRole('button', { name: 'Offline' })).not.toBeInTheDocument();
-      unmount();
-
-      renderCashier({ pendingOfflineCount: 0 });
-      rail = screen.getByRole('navigation', { name: 'Cashier rail' });
-      const plain = within(rail).getByRole('button', { name: 'Offline' });
-      expect(within(plain).queryByText('0')).not.toBeInTheDocument();
-    });
-
-    it('opens History, Shift, Offline, Drafts and Printer from the rail', () => {
-      renderCashier();
-      const rail = screen.getByRole('navigation', { name: 'Cashier rail' });
-
-      const expected: Array<[label: string, dialogName: string]> = [
-        ['History', 'Transaction history'],
-        ['Shift', 'Cashier shift open'],
-        ['Offline', 'Offline queue'],
-        ['Drafts', 'Saved drafts'],
-        ['Printer', 'Bluetooth printer settings'],
-      ];
-      for (const [label, dialogName] of expected) {
-        fireEvent.click(within(rail).getByRole('button', { name: label }));
-        const dialog = screen.getByRole('dialog', { name: dialogName });
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+        const menu = openProfileMenu();
+        expect(within(menu).queryByText(/KDS|Admin/)).not.toBeInTheDocument();
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        unmount();
       }
     });
 
-    it('hands the rail Drafts, History and Shift to their route overrides', () => {
-      const onOpenDrafts = vi.fn();
-      const onOpenHistory = vi.fn();
-      const onOpenShift = vi.fn();
-      renderCashier({ onOpenDrafts, onOpenHistory, onOpenShift });
-      const rail = screen.getByRole('navigation', { name: 'Cashier rail' });
-
-      fireEvent.click(within(rail).getByRole('button', { name: 'Drafts' }));
-      fireEvent.click(within(rail).getByRole('button', { name: 'History' }));
-      fireEvent.click(within(rail).getByRole('button', { name: 'Shift' }));
-
-      expect(onOpenDrafts).toHaveBeenCalledTimes(1);
-      expect(onOpenHistory).toHaveBeenCalledTimes(1);
-      expect(onOpenShift).toHaveBeenCalledTimes(1);
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
-
-    it('shows the logged-in name on the switch button with a title and the full accessible name', () => {
+    it('opens a profile menu from the user name with Switch cashier, Shift, Printer and a crimson Sign out', () => {
       renderCashier();
 
-      const banner = screen.getByRole('banner');
-      const nameButton = within(banner).getByRole('button', { name: 'Switch cashier (Sari Dewi)' });
-      expect(nameButton).toHaveTextContent('Sari Dewi');
-      expect(nameButton).not.toHaveTextContent('SD');
-      expect(nameButton).toHaveAttribute('title', 'Sari Dewi');
-      expect(nameButton).toHaveClass(
+      const button = profileButton();
+      expect(button).toHaveTextContent('Sari Dewi');
+      expect(button).toHaveAttribute('title', 'Sari Dewi');
+      expect(button).toHaveAttribute('aria-haspopup', 'menu');
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(button).toHaveClass(
         'min-h-[48px]',
         'rounded-[var(--radius-pill)]',
         'bg-[var(--color-surface-subtle)]',
@@ -1065,32 +994,135 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         'font-semibold',
         'text-[var(--color-text-primary)]',
       );
-      expect(nameButton.className).toContain('max-w-');
+      expect(button.className).toContain('max-w-');
       // The name truncates inside the pill instead of widening the top bar.
-      expect(within(nameButton).getByText('Sari Dewi').className).toContain('truncate');
-      expectNoBorderedControls(nameButton);
+      expect(within(button).getByText('Sari Dewi').className).toContain('truncate');
+      expectNoBorderedControls(button);
 
-      fireEvent.click(nameButton);
-      expect(screen.getByRole('dialog', { name: 'Switch cashier' })).toBeInTheDocument();
+      fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+      const menu = screen.getByRole('menu', { name: 'Profile' });
+      expect(button).toHaveAttribute('aria-controls', menu.id);
+      const items = within(menu).getAllByRole('menuitem');
+      expect(items.map((item) => item.textContent)).toEqual([
+        'Switch cashier',
+        'Shift',
+        'Printer',
+        'Sign out',
+      ]);
+      for (const item of items) {
+        expect(item.className, item.textContent ?? '').toContain('min-h-[48px]');
+        expect(item.querySelector('svg'), item.textContent ?? '').not.toBeNull();
+      }
+      expect(items[3].className).toContain('text-[var(--color-destructive-text)]');
+      expect(items[0].className).not.toContain('destructive');
+      // Opening moves focus to the first item, as a menu button does.
+      expect(items[0]).toHaveFocus();
+      expectNoBorderedControls(menu);
+    });
+
+    it('runs each profile menu item, closes the menu and returns focus to the name when the dialog closes', () => {
+      const onLogout = vi.fn();
+      renderCashier({ onLogout });
+
+      const expected: Array<[item: string, dialogName: string]> = [
+        ['Switch cashier', 'Switch cashier'],
+        ['Shift', 'Cashier shift open'],
+        ['Printer', 'Bluetooth printer settings'],
+      ];
+      for (const [item, dialogName] of expected) {
+        fireEvent.click(within(openProfileMenu()).getByRole('menuitem', { name: item }));
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        const dialog = screen.getByRole('dialog', { name: dialogName });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(profileButton()).toHaveFocus();
+      }
+
+      fireEvent.click(within(openProfileMenu()).getByRole('menuitem', { name: 'Sign out' }));
+      expect(onLogout).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    it('hands Shift and Switch cashier to their route overrides', () => {
+      const onOpenShift = vi.fn();
+      const onRequestSwitchPin = vi.fn();
+      renderCashier({ onOpenShift, onRequestSwitchPin });
+
+      fireEvent.click(within(openProfileMenu()).getByRole('menuitem', { name: 'Shift' }));
+      fireEvent.click(within(openProfileMenu()).getByRole('menuitem', { name: 'Switch cashier' }));
+
+      expect(onOpenShift).toHaveBeenCalledTimes(1);
+      expect(onRequestSwitchPin).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('leaves Sign out out of the menu without a sign-out handler', () => {
+      renderCashier({ onLogout: undefined });
+
+      expect(
+        within(openProfileMenu())
+          .getAllByRole('menuitem')
+          .map((item) => item.textContent),
+      ).toEqual(['Switch cashier', 'Shift', 'Printer']);
+    });
+
+    it('moves through the profile menu with arrows, Home and End, and closes on Escape, Tab, a tap outside or a second tap', () => {
+      renderCashier();
+      const button = profileButton();
+
+      button.focus();
+      fireEvent.keyDown(button, { key: 'ArrowDown' });
+      const items = within(screen.getByRole('menu', { name: 'Profile' })).getAllByRole('menuitem');
+      for (const item of items) {
+        expect(item).toHaveAttribute('tabindex', '-1');
+      }
+      expect(items[0]).toHaveFocus();
+      fireEvent.keyDown(items[0], { key: 'ArrowDown' });
+      expect(items[1]).toHaveFocus();
+      fireEvent.keyDown(items[1], { key: 'ArrowUp' });
+      expect(items[0]).toHaveFocus();
+      fireEvent.keyDown(items[0], { key: 'ArrowUp' });
+      expect(items[3]).toHaveFocus();
+      fireEvent.keyDown(items[3], { key: 'ArrowDown' });
+      expect(items[0]).toHaveFocus();
+      fireEvent.keyDown(items[0], { key: 'End' });
+      expect(items[3]).toHaveFocus();
+      fireEvent.keyDown(items[3], { key: 'Home' });
+      expect(items[0]).toHaveFocus();
+
+      fireEvent.keyDown(items[0], { key: 'Escape' });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(button).toHaveFocus();
+
+      // ArrowUp on the name opens the menu on its last item.
+      fireEvent.keyDown(button, { key: 'ArrowUp' });
+      const reopened = within(screen.getByRole('menu')).getAllByRole('menuitem');
+      expect(reopened[3]).toHaveFocus();
+
+      // Tab leaves the menu from the name, so focus moves on from there.
+      fireEvent.keyDown(reopened[3], { key: 'Tab' });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(button).toHaveFocus();
+
+      fireEvent.click(button);
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+      fireEvent.mouseDown(screen.getByRole('main'));
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(button).toHaveAttribute('aria-expanded', 'false');
     });
 
     it('shows the owner name the same way', () => {
       renderCashier({ currentUser: makeUser('OWNER', 'Pemilik Kafe') });
 
-      const nameButton = within(screen.getByRole('banner')).getByRole('button', {
-        name: 'Switch cashier (Pemilik Kafe)',
-      });
+      const nameButton = profileButton('Pemilik Kafe');
       expect(nameButton).toHaveTextContent('Pemilik Kafe');
       expect(nameButton).toHaveAttribute('title', 'Pemilik Kafe');
-    });
-
-    it('asks the parent to switch cashier when a route override is given', () => {
-      const onRequestSwitchPin = vi.fn();
-      renderCashier({ onRequestSwitchPin });
-
-      fireEvent.click(screen.getByRole('button', { name: 'Switch cashier (Sari Dewi)' }));
-      expect(onRequestSwitchPin).toHaveBeenCalledTimes(1);
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('shows the pale shift line under the outlet name without the cashier name, and Shift closed in the warning color', () => {
@@ -1112,18 +1144,24 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(closed.className).not.toContain('text-muted');
     });
 
-    it('keeps the top bar on one row at lg in the order menu, outlet, QR icon, connection icon, user name', () => {
-      renderCashier({ isOnlineOverride: true, qrQueueCount: 2 });
+    it('keeps the top bar on one row at lg: outlet, search, connection icon, QR icon, profile', () => {
+      renderCashier({ isOnlineOverride: true, qrQueueCount: 2, outletName: 'Azhariv Cafe' });
 
       const banner = screen.getByRole('banner');
       expect(banner).toHaveClass('lg:h-14', 'lg:flex-nowrap');
 
+      const outlet = within(banner).getByRole('heading', { level: 1, name: 'Azhariv Cafe' });
+      // A long outlet name truncates with its full text in the title, never clipped bare.
+      expect(outlet.className).toContain('truncate');
+      expect(outlet).toHaveAttribute('title', 'Azhariv Cafe');
+
+      const search = within(banner).getByRole('searchbox', { name: 'Search menu or scan a barcode' });
       const sequence = [
-        within(banner).getByRole('button', { name: 'Open navigation menu' }),
-        within(banner).getByRole('heading', { level: 1 }),
-        within(banner).getByRole('button', { name: 'Incoming QR orders (2)' }),
+        outlet,
+        search,
         within(banner).getByRole('button', { name: 'Online. View offline queue' }),
-        within(banner).getByRole('button', { name: 'Switch cashier (Sari Dewi)' }),
+        within(banner).getByRole('button', { name: 'Incoming QR orders (2)' }),
+        within(banner).getByRole('button', { name: 'Profile (Sari Dewi)' }),
       ];
       for (let i = 1; i < sequence.length; i += 1) {
         expect(
@@ -1136,8 +1174,17 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
           /min-h-\[48px\]/,
         );
       }
-      // The search field lives in the catalog row, never in the top bar.
-      expect(within(banner).queryByRole('searchbox')).not.toBeInTheDocument();
+
+      // The search fills the middle up to 560px, never under 200px from md (160px below md).
+      const searchBox = within(banner).getByRole('search');
+      expect(searchBox).toContainElement(search);
+      expect(searchBox).toHaveClass('flex-1', 'max-w-[560px]', 'min-w-[160px]', 'md:min-w-[200px]');
+
+      // The bar spans the page above one row holding the catalog and the cart.
+      const row = banner.nextElementSibling as HTMLElement;
+      expect(row).toContainElement(screen.getByRole('main'));
+      expect(row).toContainElement(screen.getByLabelText('Order cart'));
+      expect(row.className).toContain('lg:flex-row');
     });
 
     describe('connection icon', () => {
@@ -1282,23 +1329,14 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       });
     });
 
-    it('keeps the cart near 404px at 1280 so four grid columns still fit beside the rail', () => {
+    it('keeps the cart near 404px at 1280 and below the top bar instead of the full screen height', () => {
       renderCashier();
 
-      // 1280 - 76 (rail) - 404 = 800px of catalog: four 176px columns plus gaps, padding and a
-      // scrollbar. A wider cart (the old 36%, capped at 440) leaves 764px and the grid drops to 3
-      // columns, which hides the second and third rows' worth of cards. jsdom cannot measure it.
-      expect(screen.getByLabelText('Order cart')).toHaveClass(
-        'lg:w-[31.5%]',
-        'lg:min-w-[360px]',
-        'lg:max-w-[440px]',
-      );
-    });
-
-    it('hides the menu trigger from lg up, where the rail takes over', () => {
-      renderCashier();
-
-      expect(screen.getByRole('button', { name: 'Open navigation menu' })).toHaveClass('lg:hidden');
+      // 1280 - 404 = 876px of catalog: four 176px columns plus gaps, padding and a scrollbar.
+      // jsdom cannot measure it. The cart starts under the top bar, so it fills the row's height.
+      const cart = screen.getByLabelText('Order cart');
+      expect(cart).toHaveClass('lg:w-[31.5%]', 'lg:min-w-[360px]', 'lg:max-w-[440px]', 'lg:min-h-0');
+      expect(cart.className).not.toContain('h-screen');
     });
   });
 
@@ -1411,7 +1449,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       };
       vi.spyOn(ordersApi, 'listDrafts').mockResolvedValueOnce({ drafts: [draft] });
       fireEvent.click(
-        within(screen.getByRole('navigation', { name: 'Cashier rail' })).getByRole('button', { name: 'Drafts' }),
+        within(screen.getByLabelText('Order cart')).getByRole('button', { name: /^Drafts/ }),
       );
       fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
       await waitFor(() => {
@@ -1426,7 +1464,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       return node!;
     };
 
-    it('puts Save and the order menu in the cart header', async () => {
+    it('puts the title over the count, then Save, Drafts, History and the order menu in the Bill header', async () => {
       let finishSave: () => void = () => {};
       const onSaveDraft = vi.fn(
         () => new Promise<void>((resolve) => void (finishSave = resolve)),
@@ -1435,24 +1473,48 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
       const title = screen.getByRole('heading', { level: 2, name: 'New order' });
       const save = screen.getByRole('button', { name: 'Save' });
+      const drafts = screen.getByRole('button', { name: 'Drafts' });
+      const history = screen.getByRole('button', { name: 'History' });
       const options = screen.getByRole('button', { name: 'Order options' });
-      const header = commonAncestor(title, save);
-      expect(header).toContainElement(options);
+      const header = commonAncestor(title, options);
       expect(within(header).queryByRole('tablist')).not.toBeInTheDocument();
       expect(header.closest('aside')).toBe(screen.getByLabelText('Order cart'));
+      const sequence = [title, save, drafts, history, options];
+      for (let i = 1; i < sequence.length; i += 1) {
+        expect(header).toContainElement(sequence[i]);
+        expect(
+          sequence[i - 1].compareDocumentPosition(sequence[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+          `item ${i} follows item ${i - 1}`,
+        ).toBeTruthy();
+      }
 
-      // The count is pale and announced politely; Save waits for a first item.
+      // The count sits under the title, pale and announced politely; Save waits for a first item.
       const count = within(header).getByText('0 items');
       expect(count.className).toContain('text-[var(--color-text-muted)]');
       expect(count).toHaveAttribute('aria-live', 'polite');
+      expect(commonAncestor(title, count).className).toContain('flex-col');
       expect(save).toBeDisabled();
-      expect(save.querySelector('svg')).not.toBeNull();
+
+      // Save keeps its 13px text; Drafts and History are 48x48 icons that name themselves in the
+      // title, because four labelled buttons and the title do not fit the ~403px cart on one row.
+      expect(save).toHaveTextContent('Save');
+      expect(save.className).toContain('text-[0.8125rem]!');
+      for (const button of [drafts, history]) {
+        expect(button.textContent, button.getAttribute('aria-label') ?? '').toBe('');
+        expect(button).toHaveAttribute('title', button.getAttribute('aria-label'));
+      }
+      for (const button of [save, drafts, history, options]) {
+        expect(button.className, button.getAttribute('aria-label') ?? '').toContain('min-h-[48px]');
+        expect(button.className, button.getAttribute('aria-label') ?? '').toContain('min-w-[48px]');
+        expect(button.querySelector('svg')).not.toBeNull();
+      }
+      expectNoBorderedControls(header);
 
       fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
       expect(within(header).getByText('1 item')).toBe(count);
       expect(save).toBeEnabled();
 
-      // The menu keeps the note, table QR and clearing; drafts live in the rail and the drawer.
+      // The menu keeps the note, table QR and clearing; drafts and history have their own buttons.
       fireEvent.click(options);
       const menu = screen.getByRole('menu', { name: 'Order options' });
       expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
@@ -1474,6 +1536,63 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       await act(async () => finishSave());
       await waitFor(() => expect(save).toHaveTextContent('Save'));
       expect(save).toBeEnabled();
+    });
+
+    it('badges Drafts with the saved draft count and opens the drafts and the history from the Bill header', () => {
+      const { unmount } = renderCart({ draftCount: 3, isOnlineOverride: false });
+
+      const cart = screen.getByLabelText('Order cart');
+      const badged = within(cart).getByRole('button', { name: 'Drafts (3)' });
+      expect(badged).toHaveAttribute('title', 'Drafts (3)');
+      const badge = within(badged).getByText('3');
+      expect(badge).toHaveAttribute('aria-hidden', 'true');
+      // The same 12px count badge as the top bar icons.
+      expect(badge.className).toContain('text-[0.75rem]');
+      expect(badge.className).toContain('bg-[var(--color-warning-bg)]');
+      expect(badge.className).not.toContain('accent');
+      unmount();
+
+      renderCart({ draftCount: 0, isOnlineOverride: false });
+      const drafts = within(screen.getByLabelText('Order cart')).getByRole('button', { name: 'Drafts' });
+      expect(drafts.textContent).toBe('');
+
+      // A tap focuses the button in a browser; jsdom's click does not, so focus it first.
+      drafts.focus();
+      fireEvent.click(drafts);
+      let dialog = screen.getByRole('dialog', { name: 'Saved drafts' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(drafts).toHaveFocus();
+
+      const history = within(screen.getByLabelText('Order cart')).getByRole('button', { name: 'History' });
+      fireEvent.click(history);
+      dialog = screen.getByRole('dialog', { name: 'Transaction history' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('takes the Drafts count from the drafts the modal loads', async () => {
+      vi.spyOn(ordersApi, 'listDrafts').mockResolvedValueOnce({
+        drafts: [makeDraft('d1'), makeDraft('d2')],
+      });
+      renderCart({ isOnlineOverride: true });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Drafts' }));
+      expect(await screen.findByText('#D-d2')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Drafts (2)' })).toBeInTheDocument();
+    });
+
+    it('hands the Bill header Drafts and History to their route overrides', () => {
+      const onOpenDrafts = vi.fn();
+      const onOpenHistory = vi.fn();
+      renderCart({ onOpenDrafts, onOpenHistory });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Drafts' }));
+      fireEvent.click(screen.getByRole('button', { name: 'History' }));
+
+      expect(onOpenDrafts).toHaveBeenCalledTimes(1);
+      expect(onOpenHistory).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('draws the delivery channel and order number like the other fields: leading icon, caret, muted placeholder', () => {
@@ -1848,12 +1967,13 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(pill.className).toContain('text-[var(--color-warning-text)]');
   });
 
-  it('shows the active order type as a raised white segment and keeps the drawer and toast borderless', () => {
+  it('shows the active order type as a raised white segment and keeps the profile menu and toast borderless', () => {
     render(
       <MemoryRouter>
         <PosWorkspace
           initialCatalog={sampleCatalog}
           activeShift={{ id: 's1' } as any}
+          currentUser={makeUser('CASHIER', 'Sari Dewi')}
           onLogout={vi.fn()}
         />
       </MemoryRouter>,
@@ -1868,7 +1988,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
 
-    // Undo toast (ink fill, borderless button) and the navigation drawer with its active item.
+    // Undo toast (ink fill, borderless button) and the open profile menu.
     fireEvent.click(screen.getByRole('button', { name: 'Remove Es Kopi Susu' }));
     const undo = screen.getByRole('button', { name: 'Undo' });
     expect(undo.className).toContain('bg-[var(--color-ink-hover)]');
@@ -1876,16 +1996,34 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     // The base focus ring is ink, so on the ink toast the Undo ring must flip to the on-ink color.
     expect(undo.className).toContain('focus-visible:outline-[var(--color-on-ink)]');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
-    const dialog = screen.getByRole('dialog', { name: 'Cashier navigation menu' });
-    const cashierItem = within(dialog).getByRole('button', { name: 'Cashier' });
-    expect(cashierItem.className).toContain('bg-[var(--color-surface-active)]');
-    expect(cashierItem.className).toContain('text-[var(--color-accent)]');
-    expect(cashierItem).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(screen.getByRole('button', { name: 'Profile (Sari Dewi)' }));
+    expect(screen.getByRole('menu', { name: 'Profile' })).toBeInTheDocument();
     expectNoBorderedControls(document.body);
   });
 
-  it('cycles Tab and Shift+Tab inside navigation drawer and closes both drawers via Escape with focus restore', () => {
+  it('puts the undo and notice toasts at left-4 with no rail offset', () => {
+    render(
+      <MemoryRouter>
+        <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Es Kopi Susu' }));
+    const undoToast = screen.getByRole('button', { name: 'Undo' }).parentElement as HTMLElement;
+    expect(undoToast).toHaveClass('fixed', 'left-4');
+    expect(undoToast.className).not.toMatch(/lg:left-|76px/);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    // A scan of an unknown code puts up the plain notice toast.
+    for (const ch of '55555555') fireEvent.keyDown(window, { key: ch });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    const notice = screen.getByText('Barcode "55555555" not found.');
+    expect(notice).toHaveClass('fixed', 'left-4');
+    expect(notice.className).not.toMatch(/lg:left-|76px/);
+  });
+
+  it('cycles Tab and Shift+Tab inside the QR drawer and closes it via Escape with focus restore', () => {
     render(
       <MemoryRouter>
         <PosWorkspace
@@ -1896,30 +2034,23 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </MemoryRouter>,
     );
 
-    const navTrigger = screen.getByRole('button', { name: 'Open navigation menu' });
-    navTrigger.focus();
-    fireEvent.click(navTrigger);
-
-    // The rail has its own Sign out, so look inside the drawer.
-    const drawer = screen.getByRole('dialog', { name: 'Cashier navigation menu' });
-    const closeBtn = within(drawer).getByRole('button', { name: 'Close navigation menu' });
-    const logoutBtn = within(drawer).getByRole('button', { name: 'Sign out' });
-    expect(closeBtn).toHaveFocus();
-
-    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
-    expect(logoutBtn).toHaveFocus();
-
-    fireEvent.keyDown(document, { key: 'Tab' });
-    expect(closeBtn).toHaveFocus();
-
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Cashier navigation menu' })).not.toBeInTheDocument();
-    expect(navTrigger).toHaveFocus();
-
     const qrTrigger = screen.getByRole('button', { name: /Incoming QR/i });
+    qrTrigger.focus();
     fireEvent.click(qrTrigger);
-    expect(screen.getByRole('dialog', { name: 'Incoming QR queue' })).toBeInTheDocument();
+    const drawer = screen.getByRole('dialog', { name: 'Incoming QR queue' });
+    expect(within(drawer).getByRole('button', { name: 'Close incoming QR panel' })).toHaveFocus();
     expect(screen.getByText('No QR orders waiting for verification.')).toBeInTheDocument();
+
+    const focusables = Array.from(drawer.querySelectorAll<HTMLElement>('button:not([disabled])'));
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    expect(first).not.toBe(last);
+    first.focus();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(first).toHaveFocus();
+
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Incoming QR queue' })).not.toBeInTheDocument();
     expect(qrTrigger).toHaveFocus();
@@ -2435,8 +2566,7 @@ describe('PosPage IndexedDB cache & offline fallback', () => {
     const callsBeforeVoid = getCatalogSpy.mock.calls.length;
 
     // Perform void/refund with RESTOCK => silently refreshes catalog
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Transaction history' }));
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
     expect(await screen.findByText('#050')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Void & refund/i }));
     fireEvent.change(screen.getByLabelText('Owner / supervisor PIN'), {
@@ -2451,6 +2581,37 @@ describe('PosPage IndexedDB cache & offline fallback', () => {
     await waitFor(() => {
       expect(getCatalogSpy.mock.calls.length).toBeGreaterThan(callsBeforeVoid);
     });
+  });
+});
+
+describe('PosPage saved draft count', () => {
+  it('counts the saved drafts on load and again after the cashier saves one', async () => {
+    vi.spyOn(catalogApi, 'getCatalog').mockResolvedValue(liveShapeCatalog);
+    vi.spyOn(shiftsApi, 'getActive').mockResolvedValue({ shift: null, summary: null, cashMovements: [] });
+    vi.spyOn(catalogApi, 'listTables').mockResolvedValue({ tables: [] });
+    vi.spyOn(catalogApi, 'listCoupons').mockResolvedValue({ coupons: [] });
+    // Every other request (queue, settings) is unreachable here.
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    const listDrafts = vi
+      .spyOn(ordersApi, 'listDrafts')
+      .mockResolvedValueOnce({ drafts: [makeDraft('d1'), makeDraft('d2')] })
+      .mockResolvedValue({ drafts: [makeDraft('d1'), makeDraft('d2'), makeDraft('d3')] });
+    vi.spyOn(ordersApi, 'saveDraft').mockResolvedValueOnce({ draft: makeDraft('d3') });
+
+    render(
+      <MemoryRouter>
+        <PosPage currentUser={makeUser('CASHIER')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Drafts (2)' })).toBeInTheDocument();
+    const callsAfterLoad = listDrafts.mock.calls.length;
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Kopi Hitam/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('button', { name: 'Drafts (3)' })).toBeInTheDocument();
+    expect(listDrafts.mock.calls.length).toBeGreaterThan(callsAfterLoad);
   });
 });
 
@@ -2502,13 +2663,13 @@ describe('PosGuard RBAC', () => {
 
     const r4 = renderGuard(makeUser('CASHIER', 'Sari'));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Switch cashier (Sari)' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Profile (Sari)' })).toBeInTheDocument();
     });
     r4.unmount();
 
     renderGuard(makeUser('OWNER', 'Raka'));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Switch cashier (Raka)' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Profile (Raka)' })).toBeInTheDocument();
     });
   });
 });

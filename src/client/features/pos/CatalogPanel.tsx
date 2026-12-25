@@ -1,4 +1,3 @@
-import { MagnifyingGlass, X } from '@phosphor-icons/react';
 import { resolveUnitPriceRp } from '../../../shared/pricing';
 import type {
   DeliveryChannelCode,
@@ -63,9 +62,9 @@ export interface CatalogPanelProps {
   onSelectCategory: (categoryId: string | null) => void;
   /** The label chips to show before the categories: only those with at least one menu. */
   highlightChips: readonly HighlightChip[];
-  /** The search field at the right end of the chip row; it filters within the selected chip. */
+  /** The top bar's search query, already applied to `products`; the empty state names it. */
   searchQuery: string;
-  onSearchChange: (value: string) => void;
+  onClearSearch: () => void;
   orderType: OrderType;
   deliveryChannel: DeliveryChannelCode | null;
   channelMarkupPct: number;
@@ -86,7 +85,7 @@ export function CatalogPanel({
   onSelectCategory,
   highlightChips,
   searchQuery,
-  onSearchChange,
+  onClearSearch,
   orderType,
   deliveryChannel,
   channelMarkupPct,
@@ -105,75 +104,40 @@ export function CatalogPanel({
       id="main-content"
       tabIndex={-1}
       aria-label="Menus"
-      className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-5 pt-3 focus:outline-none"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-4 pb-5 pt-3 focus:outline-none"
     >
-      {/* Chip row: label chips first, then the categories, at their natural width on the left,
-          swiping sideways under a right fade when they overflow (zero < > arrows, AUD-10); the search
-          field takes all the width that is left, never under 200px, and its own row below md.
-          With nothing selected every menu shows; tapping the active chip again clears the selection. */}
-      <div className="flex flex-col gap-2 md:flex-row md:items-start md:gap-3">
-        <div className="relative min-w-0">
-          <div
-            role="group"
-            aria-label="Menu categories"
-            className="flex items-center gap-2 overflow-x-auto pb-1 pr-6"
-          >
-            {[
-              ...highlightChips.map((chip) => ({ id: chip.id, name: chip.label })),
-              ...categories,
-            ].map((category) => {
-              const isSelected = selectedCategoryId === category.id;
-              return (
-                <button
-                  key={category.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => onSelectCategory(isSelected ? null : category.id)}
-                  className={`${CHIP_CLASS} ${chipTone(isSelected)}`}
-                >
-                  {category.name}
-                </button>
-              );
-            })}
-          </div>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[var(--color-canvas)] to-transparent"
-          />
+      {/* Chip row: label chips first, then the categories, at their natural width, swiping
+          sideways under a right fade when they overflow (zero < > arrows, AUD-10). The search lives
+          in the top bar. With nothing selected every menu shows; tapping the active chip again
+          clears the selection. */}
+      <div className="relative min-w-0">
+        <div
+          role="group"
+          aria-label="Menu categories"
+          className="flex items-center gap-2 overflow-x-auto pb-1 pr-6"
+        >
+          {[
+            ...highlightChips.map((chip) => ({ id: chip.id, name: chip.label })),
+            ...categories,
+          ].map((category) => {
+            const isSelected = selectedCategoryId === category.id;
+            return (
+              <button
+                key={category.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onSelectCategory(isSelected ? null : category.id)}
+                className={`${CHIP_CLASS} ${chipTone(isSelected)}`}
+              >
+                {category.name}
+              </button>
+            );
+          })}
         </div>
-
-        <div className="relative flex w-full items-center md:w-auto md:min-w-[200px] md:flex-1">
-          <label htmlFor="pos-search" className="sr-only">
-            Search menu or scan a barcode
-          </label>
-          <MagnifyingGlass
-            size={20}
-            weight="regular"
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3.5 text-[var(--color-text-secondary)]"
-          />
-          <input
-            id="pos-search"
-            type="search"
-            value={searchQuery}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search menu…"
-            autoComplete="off"
-            className={`min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-11 ${
-              searchQuery.length > 0 ? 'pr-12' : 'pr-3.5'
-            } text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] [&::-webkit-search-cancel-button]:appearance-none`}
-          />
-          {searchQuery.length > 0 ? (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => onSearchChange('')}
-              className="pressable absolute right-0 inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
-            >
-              <X size={18} weight="bold" aria-hidden="true" />
-            </button>
-          ) : null}
-        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[var(--color-canvas)] to-transparent"
+        />
       </div>
 
       {/* Product Grid or UI States. p-1 with -m-1 gives the in-cart ring and card shadow room
@@ -220,7 +184,7 @@ export function CatalogPanel({
                 : 'No menus in this category yet.'}
             </p>
             {trimmedQuery.length > 0 ? (
-              <Button variant="secondary" onClick={() => onSearchChange('')}>
+              <Button variant="secondary" onClick={onClearSearch}>
                 Clear search
               </Button>
             ) : null}

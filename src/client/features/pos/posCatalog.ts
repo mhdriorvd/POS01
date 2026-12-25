@@ -43,6 +43,90 @@ export const HIGHLIGHT_CHIPS: readonly HighlightChip[] = [
   { id: NEW_MENU_CATEGORY_ID, highlight: 'NEW_MENU', label: 'New Menu' },
 ];
 
+/** The headings of the category column, in the order they appear. */
+export type CategoryGroupName = 'Drinks' | 'Food' | 'Bundles';
+const CATEGORY_GROUP_ORDER: readonly CategoryGroupName[] = ['Drinks', 'Food', 'Bundles'];
+
+/** One tile of the category column: a label (Best Seller, New Menu) or a category. */
+export interface CategoryColumnTile {
+  /** The selection value: a category id or a label chip id. */
+  id: string;
+  name: string;
+  /** The photo of the first menu (sort order, then name) that has one; null draws the placeholder. */
+  imageUrl: string | null;
+  /** The group the menus lean to; it also picks the placeholder icon. */
+  group: CategoryGroupName;
+}
+
+export interface CategoryColumnGroup {
+  name: CategoryGroupName;
+  tiles: CategoryColumnTile[];
+}
+
+export interface CategoryColumnModel {
+  labelTiles: CategoryColumnTile[];
+  /** Only the groups that have tiles, in Drinks, Food, Bundles order. */
+  groups: CategoryColumnGroup[];
+}
+
+/**
+ * The column group of a set of menus (a category's active menus). The categories carry no group
+ * yet, so it comes from the KDS station: only combos -> Bundles; otherwise the regular menus vote,
+ * bar for Drinks and everything else (kitchen, or no station such as pastry from the display) for
+ * Food, a tie going to Drinks. No menus at all -> Food.
+ */
+export function categoryGroupOf(
+  products: readonly Pick<NormalizedPosProduct, 'productType' | 'station'>[],
+): CategoryGroupName {
+  if (products.length === 0) return 'Food';
+  const regular = products.filter((product) => product.productType !== 'COMBO');
+  if (regular.length === 0) return 'Bundles';
+  const bar = regular.filter((product) => product.station === 'BAR').length;
+  return bar >= regular.length - bar ? 'Drinks' : 'Food';
+}
+
+function firstPhotoUrl(products: readonly NormalizedPosProduct[]): string | null {
+  const first = [...products]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'id-ID'))
+    .find((product) => Boolean(product.imageUrl));
+  return first?.imageUrl ?? null;
+}
+
+function toTile(id: string, name: string, products: readonly NormalizedPosProduct[]): CategoryColumnTile {
+  return { id, name, imageUrl: firstPhotoUrl(products), group: categoryGroupOf(products) };
+}
+
+/**
+ * The category column: the label tiles (only the chips passed in, which are those with menus), then
+ * every category grouped as Drinks, Food and Bundles. Categories keep their given order inside a
+ * group; a group without categories is left out.
+ */
+export function buildCategoryColumn(
+  categories: readonly NormalizedPosCategory[],
+  products: readonly NormalizedPosProduct[],
+  highlightChips: readonly HighlightChip[],
+): CategoryColumnModel {
+  const labelTiles = highlightChips.map((chip) =>
+    toTile(
+      chip.id,
+      chip.label,
+      products.filter((product) => product.highlight === chip.highlight),
+    ),
+  );
+  const categoryTiles = categories.map((category) =>
+    toTile(
+      category.id,
+      category.name,
+      products.filter((product) => product.categoryId === category.id),
+    ),
+  );
+  const groups = CATEGORY_GROUP_ORDER.map((name) => ({
+    name,
+    tiles: categoryTiles.filter((tile) => tile.group === name),
+  })).filter((group) => group.tiles.length > 0);
+  return { labelTiles, groups };
+}
+
 export interface PosFixtureDeliveryChannel {
   code: DeliveryChannelCode;
   name: string;

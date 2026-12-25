@@ -36,6 +36,22 @@ const addWithDefaults = (menu: RegExp) => {
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Add to cart/i }));
 };
 
+/**
+ * jsdom applies no CSS, so both category controls are in the DOM: the category column (lg and
+ * wider) and the chip row that takes its place below lg (inside an `lg:hidden` box). A browser
+ * shows only one at a time, so both carry the same group name.
+ */
+const categoryControls = () => screen.getAllByRole('group', { name: 'Menu categories' });
+const pickControl = (belowLg: boolean) => {
+  const found = categoryControls().filter((group) => (group.closest('.lg\\:hidden') !== null) === belowLg);
+  expect(found).toHaveLength(1);
+  return found[0];
+};
+/** The lg+ category column: photo tiles grouped under Drinks, Food and Bundles. */
+const categoryColumn = () => pickControl(false);
+/** The chip row that stands in for the column below lg. */
+const chipRow = () => pickControl(true);
+
 const sampleCatalog = {
   categories: [
     { id: 'c1', name: 'Kopi', sortOrder: 1 },
@@ -558,9 +574,11 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(payCta.parentElement?.className).toContain('pb-[calc(20px+env(safe-area-inset-bottom))]');
     expect(payCta).toBeDisabled();
 
-    // AUD-10 zero < or > arrows in the category strip
-    const categoryStrip = screen.getByRole('group', { name: 'Menu categories' });
-    expect(within(categoryStrip).queryByRole('button', { name: /^[<>]$/ })).not.toBeInTheDocument();
+    // AUD-10 zero < or > arrows in the category column or the chip row
+    expect(categoryControls()).toHaveLength(2);
+    for (const control of categoryControls()) {
+      expect(within(control).queryByRole('button', { name: /^[<>]$/ })).not.toBeInTheDocument();
+    }
 
     // AUD-08 secondary actions: the coupon field above the totals, Save in the header, Table QR in the menu
     expect(screen.getByRole('button', { name: 'Coupon code' })).toBeInTheDocument();
@@ -571,23 +589,31 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
   });
 
-  it('marks the active category chip and the in-cart card in the brown accent, prices in ink, and keeps controls borderless', () => {
+  it('marks the active category tile and chip and the in-cart card in the brown accent, prices in ink, and keeps controls borderless', () => {
     render(
       <MemoryRouter>
         <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
       </MemoryRouter>,
     );
 
-    // No category is selected on load, so no chip wears the accent fill yet.
-    const strip = screen.getByRole('group', { name: 'Menu categories' });
-    const chips = within(strip).getAllByRole('button');
-    for (const chip of chips) {
+    // No category is selected on load, so no tile or chip wears the accent fill yet.
+    for (const tile of within(categoryColumn()).getAllByRole('button')) {
+      expect(tile.className).not.toContain('bg-[var(--color-accent)]');
+    }
+    for (const chip of within(chipRow()).getAllByRole('button')) {
       expect(chip.className).toContain('bg-[var(--color-surface-subtle)]');
       expect(chip.className).not.toContain('bg-[var(--color-accent)]');
     }
-    fireEvent.click(within(strip).getByRole('button', { name: 'Kopi' }));
-    const active = within(strip).getByRole('button', { name: 'Kopi' });
-    const inactive = within(strip).getByRole('button', { name: 'Makanan' });
+    fireEvent.click(within(categoryColumn()).getByRole('button', { name: 'Kopi' }));
+    expect(within(categoryColumn()).getByRole('button', { name: 'Kopi' }).className).toContain(
+      'bg-[var(--color-accent)]',
+    );
+    expect(within(categoryColumn()).getByRole('button', { name: 'Makanan' }).className).not.toContain(
+      'bg-[var(--color-accent)]',
+    );
+    // The chip row below lg shares the selection.
+    const active = within(chipRow()).getByRole('button', { name: 'Kopi' });
+    const inactive = within(chipRow()).getByRole('button', { name: 'Makanan' });
     expect(active.className).toContain('bg-[var(--color-accent)]');
     expect(inactive.className).toContain('bg-[var(--color-surface-subtle)]');
 
@@ -616,10 +642,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         </MemoryRouter>,
       );
 
-    /** The decorative + circle: the aria-hidden element carrying the tint fill. */
+    /** The decorative + circle: the aria-hidden round span holding the plus icon. */
     const plusOf = (card: HTMLElement) =>
-      Array.from(card.querySelectorAll('[aria-hidden="true"]')).find((el) =>
-        (el.getAttribute('class') ?? '').includes('bg-[var(--color-surface-active)]'),
+      Array.from(card.querySelectorAll('span[aria-hidden="true"]')).find(
+        (el) => (el.getAttribute('class') ?? '').includes('rounded-full') && el.querySelector('svg') !== null,
       );
 
     it('shows the default temperature tag on the card in ink on soft fill', () => {
@@ -652,6 +678,25 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
       // A sold-out menu cannot be added, so it does not offer the + at all.
       expect(plusOf(screen.getByRole('button', { name: /Croissant Butter/i }))).toBeUndefined();
+    });
+
+    it('keeps the + visible on an in-cart card: solid accent circle with a white plus', () => {
+      render(
+        <MemoryRouter>
+          <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
+        </MemoryRouter>,
+      );
+      const card = () => screen.getByRole('button', { name: /^(\d+ in cart )?Es Kopi Susu.*Rp\d/ });
+      fireEvent.click(card());
+
+      // The in-cart card wears the tint, so a tint circle would vanish into it (1:1). The accent
+      // circle stays 6.65:1 against the tint.
+      expect(card().className).toContain('bg-[var(--color-surface-active)]');
+      const plus = plusOf(card())!;
+      expect(plus).toBeDefined();
+      expect(plus.getAttribute('class')).toContain('bg-[var(--color-accent)]');
+      expect(plus.getAttribute('class')).toContain('text-[var(--color-on-accent)]');
+      expect(plus.getAttribute('class')).not.toContain('bg-[var(--color-surface-active)]');
     });
 
     it('puts the in-cart badge in the photo\'s top-right corner', () => {
@@ -735,7 +780,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('button', { name: /grid/i })).not.toBeInTheDocument();
     });
 
-    it('shows only the chips and the photo grid: no search field, heading, item count, Custom item or grid toggle', () => {
+    it('shows only the category controls and the photo grid: no search field, section heading, item count, Custom item or grid toggle', () => {
       renderCatalog();
 
       const main = screen.getByRole('main', { name: 'Menus' });
@@ -746,75 +791,91 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(within(main).queryByText(/All menus/)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Custom item/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /grid/i })).not.toBeInTheDocument();
-      // Every button in the catalog is a chip or a menu card.
-      const strip = within(main).getByRole('group', { name: 'Menu categories' });
+      // Every button in the catalog is a category tile, a chip or a menu card.
       const grid = screen.getByRole('button', { name: /Es Kopi Susu/i }).parentElement!;
       for (const button of within(main).getAllByRole('button')) {
-        expect(strip.contains(button) || button.parentElement === grid).toBe(true);
+        expect(
+          categoryColumn().contains(button) || chipRow().contains(button) || button.parentElement === grid,
+        ).toBe(true);
       }
     });
 
-    it('has no All chip: with nothing selected every menu shows', () => {
+    it('has no All tile or chip: with nothing selected every menu shows', () => {
       renderCatalog();
 
-      const strip = screen.getByRole('group', { name: 'Menu categories' });
-      const chips = within(strip).getAllByRole('button');
+      const tiles = within(categoryColumn()).getAllByRole('button');
+      expect(tiles.map((tile) => tile.textContent)).toEqual(['Kopi', 'Makanan']);
+      for (const tile of tiles) {
+        expect(tile).toHaveAttribute('aria-pressed', 'false');
+        expect(tile.className).toContain('h-16');
+      }
+      const chips = within(chipRow()).getAllByRole('button');
       expect(chips.map((chip) => chip.textContent)).toEqual(['Kopi', 'Makanan']);
-      expect(within(strip).queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
       for (const chip of chips) {
         expect(chip).toHaveAttribute('aria-pressed', 'false');
         expect(chip.className).toContain('min-h-[48px]');
       }
+      for (const control of categoryControls()) {
+        expect(within(control).queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
+      }
       expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Croissant Butter/i })).toBeInTheDocument();
     });
 
-    it('selects a category on tap and clears it when the active chip is tapped again', () => {
+    it('selects a category from its tile and clears it when the active tile is tapped again; the chip row follows', () => {
       renderCatalog();
 
-      const strip = screen.getByRole('group', { name: 'Menu categories' });
-      const kopi = within(strip).getByRole('button', { name: 'Kopi' });
-      fireEvent.click(kopi);
-      expect(kopi).toHaveAttribute('aria-pressed', 'true');
-      expect(within(strip).getByRole('button', { name: 'Makanan' })).toHaveAttribute(
-        'aria-pressed',
-        'false',
-      );
+      const tile = (name: string) => within(categoryColumn()).getByRole('button', { name });
+      const chip = (name: string) => within(chipRow()).getByRole('button', { name });
+      fireEvent.click(tile('Kopi'));
+      expect(tile('Kopi')).toHaveAttribute('aria-pressed', 'true');
+      expect(tile('Makanan')).toHaveAttribute('aria-pressed', 'false');
+      expect(chip('Kopi')).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Croissant Butter/i })).not.toBeInTheDocument();
 
-      fireEvent.click(kopi);
-      expect(kopi).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(tile('Kopi'));
+      expect(tile('Kopi')).toHaveAttribute('aria-pressed', 'false');
+      expect(chip('Kopi')).toHaveAttribute('aria-pressed', 'false');
       expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Croissant Butter/i })).toBeInTheDocument();
 
-      // Tapping another chip while one is active switches to it instead of clearing.
-      fireEvent.click(kopi);
-      fireEvent.click(within(strip).getByRole('button', { name: 'Makanan' }));
-      expect(within(strip).getByRole('button', { name: 'Makanan' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
-      expect(kopi).toHaveAttribute('aria-pressed', 'false');
+      // Tapping another tile while one is active switches to it instead of clearing.
+      fireEvent.click(tile('Kopi'));
+      fireEvent.click(tile('Makanan'));
+      expect(tile('Makanan')).toHaveAttribute('aria-pressed', 'true');
+      expect(tile('Kopi')).toHaveAttribute('aria-pressed', 'false');
       expect(screen.getByRole('button', { name: /Croissant Butter/i })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Es Kopi Susu/i })).not.toBeInTheDocument();
+
+      // The chip row (below lg) follows the same rule on the same selection.
+      fireEvent.click(chip('Makanan'));
+      expect(tile('Makanan')).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
+      fireEvent.click(chip('Kopi'));
+      expect(tile('Kopi')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.queryByRole('button', { name: /Croissant Butter/i })).not.toBeInTheDocument();
     });
 
-    it('keeps the chips on one swipeable row under a right fade, with no search field beside them', () => {
+    it('keeps the chip row below lg only: one swipeable row under a right fade, above the grid', () => {
       renderCatalog();
 
       const main = screen.getByRole('main');
-      const strip = screen.getByRole('group', { name: 'Menu categories' });
+      const strip = chipRow();
       expect(strip.className).toContain('overflow-x-auto');
       expect(strip.className).not.toContain('flex-wrap');
       for (const chip of within(strip).getAllByRole('button')) {
         expect(chip.className).toContain('shrink-0');
         expect(chip.className).toContain('whitespace-nowrap');
       }
-      // The chip row sits straight in the catalog and swipes when the chips overflow.
+      // The chip row box hides from lg up, where the column takes over, and sits in the catalog
+      // above the grid scroller.
       const stripBox = strip.parentElement as HTMLElement;
-      expect(stripBox.parentElement).toBe(main);
+      expect(stripBox.className).toContain('lg:hidden');
       expect(stripBox.className).toContain('min-w-0');
+      expect(main).toContainElement(stripBox);
+      const scroller = screen.getByRole('button', { name: /Es Kopi Susu/i }).closest('.overflow-y-auto') as HTMLElement;
+      expect(stripBox.nextElementSibling).toBe(scroller);
       const fade = stripBox.querySelector('[aria-hidden="true"]') as HTMLElement;
       expect(fade.className).toContain('bg-gradient-to-l');
       expect(fade.className).toContain('right-0');
@@ -860,15 +921,20 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       fireEvent.change(search, { target: { value: '' } });
       expect(shown()).toEqual(['Es Kopi Susu', 'Croissant Butter']);
 
-      // Inside a category the query only looks at that category's menus.
-      fireEvent.click(within(screen.getByRole('group', { name: 'Menu categories' })).getByRole('button', { name: 'Kopi' }));
+      // Inside a category tile the query only looks at that category's menus.
+      fireEvent.click(within(categoryColumn()).getByRole('button', { name: 'Kopi' }));
       fireEvent.change(search, { target: { value: 's' } });
       expect(shown()).toEqual(['Es Kopi Susu']);
+      fireEvent.click(within(categoryColumn()).getByRole('button', { name: 'Makanan' }));
+      expect(shown()).toEqual(['Croissant Butter']);
+      fireEvent.change(search, { target: { value: 'kopi' } });
+      expect(shown()).toEqual([]);
+      expect(screen.getByText('No menus match "kopi".')).toBeInTheDocument();
     });
 
-    it('clears the query from the 48px X and from the empty state, keeping the chip selected', () => {
+    it('clears the query from the 48px X and from the empty state, keeping the tile selected', () => {
       renderCatalog();
-      const strip = screen.getByRole('group', { name: 'Menu categories' });
+      const strip = categoryColumn();
       fireEvent.click(within(strip).getByRole('button', { name: 'Kopi' }));
       const search = screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' });
 
@@ -927,12 +993,12 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         </MemoryRouter>,
       );
 
-      fireEvent.click(within(screen.getByRole('group', { name: 'Menu categories' })).getByRole('button', { name: 'Pastry' }));
+      fireEvent.click(within(categoryColumn()).getByRole('button', { name: 'Pastry' }));
 
       expect(screen.getByText('No menus in this category yet.')).toBeInTheDocument();
       const main = screen.getByRole('main');
       const buttons = within(main).getAllByRole('button');
-      expect(buttons.every((button) => screen.getByRole('group', { name: 'Menu categories' }).contains(button))).toBe(true);
+      expect(buttons.every((button) => categoryColumn().contains(button) || chipRow().contains(button))).toBe(true);
       expect(screen.queryByRole('button', { name: /Reset/i })).not.toBeInTheDocument();
     });
   });
@@ -2140,6 +2206,210 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
   });
 });
 
+describe('category column (lg and wider)', () => {
+  const product = (
+    id: string,
+    categoryId: string,
+    station: 'BAR' | 'KITCHEN' | 'NONE',
+    extra: Record<string, unknown> = {},
+  ) => ({
+    ...sampleCatalog.products[0],
+    id,
+    categoryId,
+    name: `Menu ${id}`,
+    sku: id,
+    barcode: null,
+    station,
+    isAvailable: true,
+    imageUrl: null,
+    ...extra,
+  });
+  /** Categories in sort order: Makanan, Paket Hemat, Kopi, Pastry, Non-Kopi. */
+  const groupedCatalog = {
+    ...sampleCatalog,
+    categories: [
+      { id: 'c-food', name: 'Makanan', sortOrder: 1 },
+      { id: 'c-bundle', name: 'Paket Hemat', sortOrder: 2 },
+      { id: 'c-coffee', name: 'Kopi', sortOrder: 3 },
+      { id: 'c-pastry', name: 'Pastry', sortOrder: 4 },
+      { id: 'c-tea', name: 'Non-Kopi Dengan Nama Yang Sangat Panjang', sortOrder: 5 },
+    ],
+    products: [
+      product('nasi', 'c-food', 'KITCHEN', { imageUrl: '/nasi.webp', name: 'Nasi Goreng' }),
+      product('paket', 'c-bundle', 'NONE', { productType: 'COMBO' }),
+      product('latte', 'c-coffee', 'BAR', { imageUrl: '/latte.webp', name: 'Caffe Latte', highlight: 'BEST_SELLER' }),
+      product('croissant', 'c-pastry', 'NONE', { name: 'Croissant' }),
+      product('teh', 'c-tea', 'BAR', { imageUrl: '/teh.webp', name: 'Teh Tarik' }),
+    ],
+  };
+  const renderColumn = (catalog: object = groupedCatalog) =>
+    render(
+      <MemoryRouter>
+        <PosWorkspace initialCatalog={catalog as never} activeShift={{ id: 's1' } as never} isOnlineOverride={true} />
+      </MemoryRouter>,
+    );
+  const tile = (name: string) => within(categoryColumn()).getByRole('button', { name });
+
+  it('sits left of the grid as a 208px white column with its own scroll, shown from lg up', () => {
+    renderColumn();
+
+    const main = screen.getByRole('main', { name: 'Menus' });
+    expect(main.className).toContain('lg:flex-row');
+    const box = categoryColumn().parentElement as HTMLElement;
+    expect(box.parentElement).toBe(main);
+    expect(main.firstElementChild).toBe(box);
+    for (const cls of ['hidden', 'lg:block', 'w-[208px]', 'shrink-0', 'overflow-y-auto', 'bg-[var(--color-surface)]']) {
+      expect(box.className.split(' ')).toContain(cls);
+    }
+    // The chip row is the category control only below lg.
+    expect((chipRow().parentElement as HTMLElement).className.split(' ')).toContain('lg:hidden');
+    expectNoBorderedControls(categoryColumn());
+  });
+
+  it('puts the label tiles first, then the categories under Drinks, Food and Bundles in category order', () => {
+    renderColumn();
+
+    const column = categoryColumn();
+    expect(within(column).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Best Seller',
+      'Kopi',
+      'Non-Kopi Dengan Nama Yang Sangat Panjang',
+      'Makanan',
+      'Pastry',
+      'Paket Hemat',
+    ]);
+    const groups = ['Drinks', 'Food', 'Bundles'].map((name) => within(column).getByRole('group', { name }));
+    const namesIn = (group: HTMLElement) => within(group).getAllByRole('button').map((button) => button.textContent);
+    expect(groups.map(namesIn)).toEqual([
+      ['Kopi', 'Non-Kopi Dengan Nama Yang Sangat Panjang'],
+      ['Makanan', 'Pastry'],
+      ['Paket Hemat'],
+    ]);
+    // Best Seller leads, outside every group; the groups follow in order.
+    const best = tile('Best Seller');
+    for (const group of groups) {
+      expect(group).not.toContainElement(best);
+      expect(best.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(groups[0].compareDocumentPosition(groups[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(groups[1].compareDocumentPosition(groups[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Small sentence-case headings in the secondary text colour, not uppercase-tracked labels.
+    for (const name of ['Drinks', 'Food', 'Bundles']) {
+      const heading = within(column).getByText(name);
+      expect(heading.textContent).toBe(name);
+      for (const cls of ['text-[0.8125rem]', 'font-semibold', 'text-[var(--color-text-secondary)]']) {
+        expect(heading.className).toContain(cls);
+      }
+      expect(heading.className).not.toMatch(/uppercase|tracking-/);
+      expect(heading.className).not.toContain('text-muted');
+    }
+    expect(within(screen.getByRole('main')).queryByRole('heading')).not.toBeInTheDocument();
+  });
+
+  it('shows a group heading only when it has tiles', () => {
+    renderColumn(sampleCatalog);
+
+    expect(within(categoryColumn()).getByRole('group', { name: 'Drinks' })).toBeInTheDocument();
+    expect(within(categoryColumn()).getByRole('group', { name: 'Food' })).toBeInTheDocument();
+    expect(within(categoryColumn()).queryByRole('group', { name: 'Bundles' })).not.toBeInTheDocument();
+    expect(within(categoryColumn()).queryByText('Bundles')).not.toBeInTheDocument();
+  });
+
+  it('draws a tile over its first menu photo with a dark overlay and a white name that truncates', () => {
+    renderColumn();
+
+    const kopi = tile('Kopi');
+    expect(kopi).toHaveAttribute('aria-pressed', 'false');
+    for (const cls of ['h-16', 'w-full', 'rounded-[var(--radius-lg)]', 'text-left', 'overflow-hidden', 'text-[var(--color-on-ink)]']) {
+      expect(kopi.className.split(' ')).toContain(cls);
+    }
+    expect(kopi.className).not.toContain('bg-[var(--color-accent)]');
+    const photo = kopi.querySelector('img')!;
+    expect(photo).toHaveAttribute('src', '/latte.webp');
+    expect(photo).toHaveAttribute('alt', '');
+    expect(photo).toHaveAttribute('loading', 'lazy');
+    expect(photo).toHaveAttribute('width');
+    expect(photo).toHaveAttribute('height');
+    expect(photo.className).toContain('object-cover');
+    const overlay = kopi.querySelector('[aria-hidden="true"]')!;
+    expect(overlay.className).toContain('bg-[var(--color-overlay-photo)]');
+    expect(overlay.className).toContain('inset-0');
+
+    const longName = 'Non-Kopi Dengan Nama Yang Sangat Panjang';
+    const label = within(tile(longName)).getByText(longName);
+    for (const cls of ['truncate', 'text-[0.9375rem]', 'font-semibold', 'min-w-0']) {
+      expect(label.className).toContain(cls);
+    }
+    expect(label).toHaveAttribute('title', longName);
+    // The photo has no text, so the name stays the tile's accessible name.
+    expect(tile(longName).querySelector('img')).toHaveAttribute('src', '/teh.webp');
+  });
+
+  it('draws the active tile in solid accent with no photo, and tapping it again shows every menu', () => {
+    renderColumn();
+
+    fireEvent.click(tile('Kopi'));
+    const kopi = tile('Kopi');
+    expect(kopi).toHaveAttribute('aria-pressed', 'true');
+    expect(kopi.className).toContain('bg-[var(--color-accent)]');
+    expect(kopi.className).toContain('text-[var(--color-on-accent)]');
+    expect(kopi.className).not.toContain('text-[var(--color-on-ink)]');
+    expect(kopi.querySelector('img')).toBeNull();
+    expect(kopi.querySelector('svg')).toBeNull();
+    expect(screen.getByRole('button', { name: /Caffe Latte/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Nasi Goreng/ })).not.toBeInTheDocument();
+
+    fireEvent.click(kopi);
+    expect(tile('Kopi')).toHaveAttribute('aria-pressed', 'false');
+    expect(tile('Kopi').querySelector('img')).toHaveAttribute('src', '/latte.webp');
+    expect(screen.getByRole('button', { name: /Nasi Goreng/ })).toBeInTheDocument();
+  });
+
+  it('falls back to the soft fill with the station icon when no menu in the category has a photo', () => {
+    renderColumn();
+
+    const iconHtml = (props: ComponentProps<typeof StationPlaceholderIcon>) => {
+      const { container, unmount } = render(<StationPlaceholderIcon {...props} />);
+      const html = container.innerHTML;
+      unmount();
+      return html;
+    };
+    for (const [name, icon] of [
+      ['Pastry', iconHtml({ station: 'KITCHEN', size: 24 })],
+      ['Paket Hemat', iconHtml({ station: 'NONE', isCombo: true, size: 24 })],
+    ] as const) {
+      const fallback = tile(name);
+      expect(fallback.querySelector('img')).toBeNull();
+      expect(fallback.className).toContain('bg-[var(--color-surface-subtle)]');
+      expect(fallback.className).toContain('text-[var(--color-text-primary)]');
+      expect(fallback.className).not.toContain('text-[var(--color-on-ink)]');
+      expect(fallback.querySelector('svg')!.outerHTML).toBe(icon);
+    }
+  });
+
+  it('filters the grid by the selected tile and keeps the search inside it', () => {
+    renderColumn();
+    const shown = () =>
+      ['Nasi Goreng', 'Caffe Latte', 'Croissant', 'Teh Tarik'].filter(
+        (name) => screen.queryByRole('button', { name: new RegExp(`^(\\d+ in cart )?${name}.*Rp\\d`) }) !== null,
+      );
+    expect(shown()).toEqual(['Nasi Goreng', 'Caffe Latte', 'Croissant', 'Teh Tarik']);
+
+    fireEvent.click(tile('Best Seller'));
+    expect(shown()).toEqual(['Caffe Latte']);
+    fireEvent.click(tile('Makanan'));
+    expect(shown()).toEqual(['Nasi Goreng']);
+
+    const search = screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' });
+    fireEvent.change(search, { target: { value: 'te' } });
+    // Teh Tarik matches "te" but sits in another category.
+    expect(shown()).toEqual([]);
+    fireEvent.click(tile('Non-Kopi Dengan Nama Yang Sangat Panjang'));
+    expect(shown()).toEqual(['Teh Tarik']);
+  });
+});
+
 describe('menu labels Best Seller and New Menu', () => {
   const BEST_SELLER_CHIP = { name: 'Best Seller' };
   const NEW_MENU_CHIP = { name: 'New Menu' };
@@ -2173,39 +2443,64 @@ describe('menu labels Best Seller and New Menu', () => {
   /** The menu card button: its name is its photo alt, an optional "N in cart" badge, the name and the price. */
   const cardOf = (name: string) =>
     screen.getByRole('button', { name: new RegExp(`^(\\d+ in cart )?${name}.*Rp\\d`) });
-  const strip = () => screen.getByRole('group', { name: 'Menu categories' });
+  /** The category column (lg+), where the label tiles lead; the chip row shares its selection. */
+  const strip = () => categoryColumn();
   const chips = () => within(strip()).getAllByRole('button').map((chip) => chip.textContent);
+  const rowChips = () => within(chipRow()).getAllByRole('button').map((chip) => chip.textContent);
   /** Names of the menu cards on screen, in grid order. */
   const shownMenus = () =>
     ['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis'].filter(
       (name) => screen.queryByRole('button', { name: new RegExp(`^(\\d+ in cart )?${name}.*Rp\\d`) }) !== null,
     );
 
-  it('puts Best Seller then New Menu first in the chip row, each only while some menu has that label', () => {
+  it('puts Best Seller then New Menu first in the column and the chip row, each only while some menu has that label', () => {
     const { rerender } = renderCashier(threeMenus);
     expect(chips()).toEqual(['Kopi', 'Makanan']);
+    expect(rowChips()).toEqual(['Kopi', 'Makanan']);
 
     rerender(workspace(withLabels({ p1: 'BEST_SELLER', p3: 'NEW_MENU' })));
     expect(chips()).toEqual(['Best Seller', 'New Menu', 'Kopi', 'Makanan']);
+    expect(rowChips()).toEqual(['Best Seller', 'New Menu', 'Kopi', 'Makanan']);
 
     rerender(workspace(withLabels({ p3: 'NEW_MENU' })));
     expect(chips()).toEqual(['New Menu', 'Kopi', 'Makanan']);
+    expect(rowChips()).toEqual(['New Menu', 'Kopi', 'Makanan']);
 
     rerender(workspace(withLabels({ p1: 'BEST_SELLER', p2: 'BEST_SELLER' })));
     expect(chips()).toEqual(['Best Seller', 'Kopi', 'Makanan']);
+    expect(rowChips()).toEqual(['Best Seller', 'Kopi', 'Makanan']);
   });
 
   it('draws the label chips like the category chips: text only, 48px, pale until pressed', () => {
     renderCashier(withLabels({ p1: 'BEST_SELLER', p3: 'NEW_MENU' }));
-    const kopi = within(strip()).getByRole('button', { name: 'Kopi' });
+    const kopi = within(chipRow()).getByRole('button', { name: 'Kopi' });
 
     for (const name of ['Best Seller', 'New Menu']) {
-      const chip = within(strip()).getByRole('button', { name });
+      const chip = within(chipRow()).getByRole('button', { name });
       expect(chip).toHaveAttribute('aria-pressed', 'false');
       expect(chip.className).toBe(kopi.className);
       expect(chip.className).toContain('min-h-[48px]');
       expect(chip.className).toContain('bg-[var(--color-surface-subtle)]');
       expect(chip.querySelector('svg')).toBeNull();
+    }
+  });
+
+  it('draws the label tiles like the category tiles, with the photo of their first labelled menu', () => {
+    renderCashier(withLabels({ p1: 'BEST_SELLER', p3: 'BEST_SELLER', p2: 'NEW_MENU' }));
+    const kopi = within(strip()).getByRole('button', { name: 'Kopi' });
+    const best = within(strip()).getByRole('button', { name: 'Best Seller' });
+    const fresh = within(strip()).getByRole('button', { name: 'New Menu' });
+
+    expect(best.className).toBe(kopi.className);
+    expect(fresh.className).toBe(kopi.className);
+    // Both fixtures share sortOrder 0, so the id-ID name order decides: Es Kopi Susu before Es Teh Manis.
+    expect(best.querySelector('img')).toHaveAttribute('src', '/kopi.webp');
+    expect(fresh.querySelector('img')).toHaveAttribute('src', '/croissant.webp');
+    // Label tiles sit above every group, outside the Drinks and Food groups.
+    for (const group of ['Drinks', 'Food']) {
+      const box = within(strip()).getByRole('group', { name: group });
+      expect(box).not.toContainElement(best);
+      expect(box).not.toContainElement(fresh);
     }
   });
 

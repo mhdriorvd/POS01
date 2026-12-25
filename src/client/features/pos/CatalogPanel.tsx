@@ -9,12 +9,17 @@ import type {
 import type { ComboItemDto, VariantGroupDto } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { StateView } from '../../components/ui/StateView';
+import { CategoryColumn } from './CategoryColumn';
 import { ProductCard } from './ProductCard';
-import { resolveTemperatureTag, type HighlightChip } from './posCatalog';
+import {
+  resolveTemperatureTag,
+  type CategoryColumnModel,
+  type HighlightChip,
+} from './posCatalog';
 
 // Columns follow the panel width (auto-fill), not the viewport. The photo minimum is 176px
-// (spec allows 160-180): wide enough for price + Iced tag + the + on one line, and still 4
-// columns at 1280 when a vertical scrollbar takes about 15px.
+// (spec allows 160-180): wide enough for price + Iced tag + the + on one line. At 1280 the
+// 208px category column and the cart leave room for 3 columns, at 1920 for 6.
 const GRID_CLASS = 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(176px,1fr))]';
 
 const CHIP_CLASS =
@@ -62,6 +67,8 @@ export interface CatalogPanelProps {
   onSelectCategory: (categoryId: string | null) => void;
   /** The label chips to show before the categories: only those with at least one menu. */
   highlightChips: readonly HighlightChip[];
+  /** The lg+ category column: the same labels and categories as tiles, grouped. */
+  categoryColumn: CategoryColumnModel;
   /** The top bar's search query, already applied to `products`; the empty state names it. */
   searchQuery: string;
   onClearSearch: () => void;
@@ -84,6 +91,7 @@ export function CatalogPanel({
   selectedCategoryId,
   onSelectCategory,
   highlightChips,
+  categoryColumn,
   searchQuery,
   onClearSearch,
   orderType,
@@ -104,111 +112,120 @@ export function CatalogPanel({
       id="main-content"
       tabIndex={-1}
       aria-label="Menus"
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-4 pb-5 pt-3 focus:outline-none"
+      className="flex min-h-0 min-w-0 flex-1 flex-col focus:outline-none lg:flex-row"
     >
-      {/* Chip row: label chips first, then the categories, at their natural width, swiping
-          sideways under a right fade when they overflow (zero < > arrows, AUD-10). The search lives
-          in the top bar. With nothing selected every menu shows; tapping the active chip again
-          clears the selection. */}
-      <div className="relative min-w-0">
-        <div
-          role="group"
-          aria-label="Menu categories"
-          className="flex items-center gap-2 overflow-x-auto pb-1 pr-6"
-        >
-          {[
-            ...highlightChips.map((chip) => ({ id: chip.id, name: chip.label })),
-            ...categories,
-          ].map((category) => {
-            const isSelected = selectedCategoryId === category.id;
-            return (
-              <button
-                key={category.id}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => onSelectCategory(isSelected ? null : category.id)}
-                className={`${CHIP_CLASS} ${chipTone(isSelected)}`}
-              >
-                {category.name}
-              </button>
-            );
-          })}
-        </div>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[var(--color-canvas)] to-transparent"
-        />
-      </div>
+      {/* lg and wider: the category column left of the grid. */}
+      <CategoryColumn
+        model={categoryColumn}
+        selectedId={selectedCategoryId}
+        onSelect={onSelectCategory}
+      />
 
-      {/* Product Grid or UI States. p-1 with -m-1 gives the in-cart ring and card shadow room
-          inside the scroll container (it clips at its padding box) without moving the grid. */}
-      <div className="-m-1 min-h-0 flex-1 overflow-y-auto p-1">
-        {loading ? (
-          <div role="status" aria-live="polite" className="space-y-3">
-            <p className="text-[0.875rem] font-medium text-[var(--color-text-secondary)]">
-              Loading menu...
-            </p>
-            <div className={GRID_CLASS} aria-hidden="true">
-              {Array.from({ length: 8 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-3 shadow-[var(--shadow-card)]"
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-4 pb-5 pt-3">
+        {/* Below lg the chip row stands in for the column, on the same selection: label chips first,
+            then the categories, at their natural width, swiping sideways under a right fade when
+            they overflow (zero < > arrows, AUD-10). The search lives in the top bar. With nothing
+            selected every menu shows; tapping the active chip again clears the selection. */}
+        <div className="relative min-w-0 lg:hidden">
+          <div
+            role="group"
+            aria-label="Menu categories"
+            className="flex items-center gap-2 overflow-x-auto pb-1 pr-6"
+          >
+            {[
+              ...highlightChips.map((chip) => ({ id: chip.id, name: chip.label })),
+              ...categories,
+            ].map((category) => {
+              const isSelected = selectedCategoryId === category.id;
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => onSelectCategory(isSelected ? null : category.id)}
+                  className={`${CHIP_CLASS} ${chipTone(isSelected)}`}
                 >
-                  <div className="aspect-[4/3] w-full rounded-[var(--radius-sm)] bg-[var(--color-surface-subtle)]" />
-                  <div className="mt-2.5 h-4 w-3/4 rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)]" />
-                  <div className="mt-2 h-4 w-1/2 rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)]" />
-                </div>
+                  {category.name}
+                </button>
+              );
+            })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[var(--color-canvas)] to-transparent"
+          />
+        </div>
+
+        {/* Product Grid or UI States. p-1 with -m-1 gives the in-cart ring and card shadow room
+            inside the scroll container (it clips at its padding box) without moving the grid. */}
+        <div className="-m-1 min-h-0 flex-1 overflow-y-auto p-1">
+          {loading ? (
+            <div role="status" aria-live="polite" className="space-y-3">
+              <p className="text-[0.875rem] font-medium text-[var(--color-text-secondary)]">
+                Loading menu...
+              </p>
+              <div className={GRID_CLASS} aria-hidden="true">
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-3 shadow-[var(--shadow-card)]"
+                  >
+                    <div className="aspect-[4/3] w-full rounded-[var(--radius-sm)] bg-[var(--color-surface-subtle)]" />
+                    <div className="mt-2.5 h-4 w-3/4 rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)]" />
+                    <div className="mt-2 h-4 w-1/2 rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)]" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : error ? (
+            <StateView
+              status="error"
+              title="Couldn't load the menu from the server."
+              description={error}
+              actionLabel="Try again"
+              onAction={onRetry}
+            />
+          ) : totalActiveProductCount === 0 ? (
+            <StateView
+              status="empty"
+              title="No active menus yet. Add menus in Admin to start selling."
+              actionLabel={isOwner ? 'Open Admin' : undefined}
+              onAction={isOwner ? onOpenAdmin : undefined}
+            />
+          ) : products.length === 0 ? (
+            <div className="space-y-3 rounded-[var(--radius-lg)] bg-[var(--color-surface)] px-6 py-8 text-center shadow-[var(--shadow-card)]">
+              <p className="text-[1rem] font-semibold text-[var(--color-text-primary)]">
+                {trimmedQuery.length > 0
+                  ? `No menus match "${trimmedQuery}".`
+                  : 'No menus in this category yet.'}
+              </p>
+              {trimmedQuery.length > 0 ? (
+                <Button variant="secondary" onClick={onClearSearch}>
+                  Clear search
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <div className={GRID_CLASS}>
+              {products.map((product, index) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  displayPriceRp={resolveUnitPriceRp(
+                    product,
+                    orderType,
+                    deliveryChannel ?? undefined,
+                    channelMarkupPct,
+                  )}
+                  inCartQty={qtyByProductId.get(product.id) ?? 0}
+                  index={index}
+                  temperatureTag={resolveTemperatureTag(product)}
+                  onSelect={() => onSelectProduct(product)}
+                />
               ))}
             </div>
-          </div>
-        ) : error ? (
-          <StateView
-            status="error"
-            title="Couldn't load the menu from the server."
-            description={error}
-            actionLabel="Try again"
-            onAction={onRetry}
-          />
-        ) : totalActiveProductCount === 0 ? (
-          <StateView
-            status="empty"
-            title="No active menus yet. Add menus in Admin to start selling."
-            actionLabel={isOwner ? 'Open Admin' : undefined}
-            onAction={isOwner ? onOpenAdmin : undefined}
-          />
-        ) : products.length === 0 ? (
-          <div className="space-y-3 rounded-[var(--radius-lg)] bg-[var(--color-surface)] px-6 py-8 text-center shadow-[var(--shadow-card)]">
-            <p className="text-[1rem] font-semibold text-[var(--color-text-primary)]">
-              {trimmedQuery.length > 0
-                ? `No menus match "${trimmedQuery}".`
-                : 'No menus in this category yet.'}
-            </p>
-            {trimmedQuery.length > 0 ? (
-              <Button variant="secondary" onClick={onClearSearch}>
-                Clear search
-              </Button>
-            ) : null}
-          </div>
-        ) : (
-          <div className={GRID_CLASS}>
-            {products.map((product, index) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                displayPriceRp={resolveUnitPriceRp(
-                  product,
-                  orderType,
-                  deliveryChannel ?? undefined,
-                  channelMarkupPct,
-                )}
-                inCartQty={qtyByProductId.get(product.id) ?? 0}
-                index={index}
-                temperatureTag={resolveTemperatureTag(product)}
-                onSelect={() => onSelectProduct(product)}
-              />
-            ))}
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </main>
   );

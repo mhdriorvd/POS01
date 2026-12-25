@@ -6,7 +6,10 @@ import type {
   SelectedComboComponent,
 } from '../../src/client/features/pos/CartPanel';
 import {
+  buildCategoryColumn,
+  categoryGroupOf,
   findMergeableLineIndex,
+  HIGHLIGHT_CHIPS,
   hasVariantChoices,
   normalizeCatalog,
   resolveTemperatureTag,
@@ -292,6 +295,123 @@ describe('normalizeCatalog menu labels', () => {
       legacy: null,
       'legacy-favorite': null,
       odd: null,
+    });
+  });
+});
+
+describe('categoryGroupOf', () => {
+  const bar = (id: string) => makeProduct({ id, station: 'BAR' });
+  const kitchen = (id: string) => makeProduct({ id, station: 'KITCHEN' });
+  const none = (id: string) => makeProduct({ id, station: 'NONE' });
+  const combo = (id: string, station: 'BAR' | 'KITCHEN' | 'NONE' = 'NONE') =>
+    makeProduct({ id, productType: 'COMBO', station });
+
+  it('puts a category whose menus are all combos under Bundles', () => {
+    expect(categoryGroupOf([combo('k1'), combo('k2', 'BAR')])).toBe('Bundles');
+  });
+
+  it('puts a bar majority under Drinks', () => {
+    expect(categoryGroupOf([bar('b1'), bar('b2'), kitchen('k1')])).toBe('Drinks');
+  });
+
+  it('puts a kitchen majority under Food', () => {
+    expect(categoryGroupOf([kitchen('k1'), kitchen('k2'), bar('b1')])).toBe('Food');
+  });
+
+  it('breaks a tie towards Drinks', () => {
+    expect(categoryGroupOf([bar('b1'), kitchen('k1')])).toBe('Drinks');
+  });
+
+  it('puts a category with no menus under Food', () => {
+    expect(categoryGroupOf([])).toBe('Food');
+  });
+
+  it('ignores combos when the category also holds regular menus', () => {
+    expect(categoryGroupOf([combo('c1'), combo('c2'), combo('c3'), bar('b1')])).toBe('Drinks');
+    expect(categoryGroupOf([combo('c1', 'BAR'), combo('c2', 'BAR'), kitchen('k1')])).toBe('Food');
+  });
+
+  it('counts a menu without a KDS station (pastry from the display) toward Food', () => {
+    expect(categoryGroupOf([none('n1'), none('n2')])).toBe('Food');
+    expect(categoryGroupOf([none('n1'), none('n2'), bar('b1')])).toBe('Food');
+    expect(categoryGroupOf([none('n1'), bar('b1')])).toBe('Drinks');
+  });
+});
+
+describe('buildCategoryColumn', () => {
+  const categories = [
+    { id: 'c-food', name: 'Makanan', sortOrder: 1 },
+    { id: 'c-pastry', name: 'Pastry', sortOrder: 2 },
+    { id: 'c-coffee', name: 'Kopi', sortOrder: 3 },
+    { id: 'c-bundle', name: 'Paket Hemat', sortOrder: 4 },
+    { id: 'c-tea', name: 'Teh', sortOrder: 5 },
+    { id: 'c-empty', name: 'Musiman', sortOrder: 6 },
+  ];
+  const products = [
+    makeProduct({ id: 'nasi', categoryId: 'c-food', station: 'KITCHEN', sortOrder: 2, name: 'Nasi Goreng', imageUrl: '/nasi.webp' }),
+    makeProduct({ id: 'mie', categoryId: 'c-food', station: 'KITCHEN', sortOrder: 1, name: 'Mie Goreng', imageUrl: '/mie.webp' }),
+    makeProduct({ id: 'croissant', categoryId: 'c-pastry', station: 'NONE', imageUrl: null }),
+    // Same sortOrder: the name decides, so Americano (with a photo) comes before Latte.
+    makeProduct({ id: 'latte', categoryId: 'c-coffee', sortOrder: 1, name: 'Latte', imageUrl: '/latte.webp', highlight: 'BEST_SELLER' }),
+    makeProduct({ id: 'americano', categoryId: 'c-coffee', sortOrder: 1, name: 'Americano', imageUrl: '/americano.webp' }),
+    // The first menu by sort order has no photo, so the next one with a photo is used.
+    makeProduct({ id: 'espresso', categoryId: 'c-coffee', sortOrder: 0, name: 'Espresso', imageUrl: null, highlight: 'BEST_SELLER' }),
+    makeProduct({ id: 'paket', categoryId: 'c-bundle', productType: 'COMBO', station: 'NONE', imageUrl: '/paket.webp', highlight: 'NEW_MENU' }),
+    makeProduct({ id: 'teh', categoryId: 'c-tea', station: 'BAR', imageUrl: '' }),
+    makeProduct({ id: 'loose', categoryId: null, station: 'BAR', imageUrl: '/loose.webp' }),
+  ];
+
+  it('groups the categories as Drinks, Food, Bundles, keeping the category order inside each group', () => {
+    const column = buildCategoryColumn(categories, products, []);
+
+    expect(column.labelTiles).toEqual([]);
+    expect(column.groups.map((group) => [group.name, group.tiles.map((tile) => tile.name)])).toEqual([
+      ['Drinks', ['Kopi', 'Teh']],
+      ['Food', ['Makanan', 'Pastry', 'Musiman']],
+      ['Bundles', ['Paket Hemat']],
+    ]);
+  });
+
+  it('takes the photo of the first menu with a photo, by menu sort order then name', () => {
+    const tiles = buildCategoryColumn(categories, products, []).groups.flatMap((group) => group.tiles);
+    const photo = Object.fromEntries(tiles.map((tile) => [tile.id, tile.imageUrl]));
+
+    expect(photo).toEqual({
+      'c-coffee': '/americano.webp',
+      'c-tea': null,
+      'c-food': '/mie.webp',
+      'c-pastry': null,
+      'c-empty': null,
+      'c-bundle': '/paket.webp',
+    });
+  });
+
+  it('leaves out a group heading that has no tiles', () => {
+    const drinksOnly = buildCategoryColumn(
+      [categories[2]],
+      products.filter((product) => product.categoryId === 'c-coffee'),
+      [],
+    );
+    expect(drinksOnly.groups.map((group) => group.name)).toEqual(['Drinks']);
+    expect(buildCategoryColumn([], [], []).groups).toEqual([]);
+  });
+
+  it('builds the label tiles in chip order with the photo of their first labelled menu', () => {
+    const column = buildCategoryColumn(categories, products, HIGHLIGHT_CHIPS);
+
+    expect(column.labelTiles).toEqual([
+      { id: 'best-seller', name: 'Best Seller', imageUrl: '/latte.webp', group: 'Drinks' },
+      { id: 'new-menu', name: 'New Menu', imageUrl: '/paket.webp', group: 'Bundles' },
+    ]);
+  });
+
+  it('gives a tile its group, which picks the placeholder icon when there is no photo', () => {
+    const tiles = buildCategoryColumn(categories, products, []).groups.flatMap((group) => group.tiles);
+    expect(tiles.find((tile) => tile.id === 'c-pastry')).toEqual({
+      id: 'c-pastry',
+      name: 'Pastry',
+      imageUrl: null,
+      group: 'Food',
     });
   });
 });

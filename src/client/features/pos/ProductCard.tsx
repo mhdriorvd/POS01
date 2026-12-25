@@ -56,9 +56,20 @@ function ComboBadge({ className }: { className: string }) {
  * Price, the default temperature tag, then the decorative + at the right edge, on one line so
  * the tag never makes the card taller. The price and the + never shrink; the tag does (it
  * truncates, the full text is in its title), so a long tag or a long price cannot push the row
- * out of a narrow card.
+ * out of a narrow card. On an in-cart card (tint fill) the + turns solid accent: a tint circle
+ * would vanish into the tinted card.
  */
-function PriceRow({ priceRp, tag, canAdd }: { priceRp: number; tag: string | null; canAdd: boolean }) {
+function PriceRow({
+  priceRp,
+  tag,
+  canAdd,
+  isInCart,
+}: {
+  priceRp: number;
+  tag: string | null;
+  canAdd: boolean;
+  isInCart: boolean;
+}) {
   return (
     <div className="flex flex-nowrap items-center gap-x-1">
       <span className="shrink-0 whitespace-nowrap text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]">
@@ -75,7 +86,11 @@ function PriceRow({ priceRp, tag, canAdd }: { priceRp: number; tag: string | nul
       {canAdd ? (
         <span
           aria-hidden="true"
-          className="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-active)] text-[var(--color-accent)]"
+          className={`ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+            isInCart
+              ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)]'
+              : 'bg-[var(--color-surface-active)] text-[var(--color-accent)]'
+          }`}
         >
           <Plus size={18} weight="bold" />
         </span>
@@ -148,7 +163,7 @@ export function ProductCard({
           </span>
           {isCombo ? <ComboBadge className="shrink-0" /> : null}
         </div>
-        <PriceRow priceRp={displayPriceRp} tag={tag} canAdd={product.isAvailable} />
+        <PriceRow priceRp={displayPriceRp} tag={tag} canAdd={product.isAvailable} isInCart={isInCart} />
       </div>
     </button>
   );

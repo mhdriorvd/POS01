@@ -75,6 +75,7 @@ import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
 import { PosTopBar } from './PosTopBar';
 import { QrQueueDrawer } from './QrQueueDrawer';
 import {
+  buildCategoryColumn,
   createLineId,
   findMergeableLineIndex,
   hasVariantChoices,
@@ -892,6 +893,11 @@ export function PosWorkspace({
     const used = new Set(normalizedCatalog.products.map((product) => product.highlight));
     return HIGHLIGHT_CHIPS.filter((chip) => used.has(chip.highlight));
   }, [normalizedCatalog.products]);
+  // The lg+ category column: the same labels and categories as photo tiles, grouped.
+  const categoryColumn = useMemo(
+    () => buildCategoryColumn(normalizedCatalog.categories, normalizedCatalog.products, highlightChips),
+    [normalizedCatalog.categories, normalizedCatalog.products, highlightChips],
+  );
   // After a catalog refresh the selection must still be on screen: a label chip no menu carries any
   // more, or a category that left the catalog, sends the grid back to every menu.
   const activeCategoryId =
@@ -1390,6 +1396,7 @@ export function PosWorkspace({
           selectedCategoryId={activeCategoryId}
           onSelectCategory={setSelectedCategoryId}
           highlightChips={highlightChips}
+          categoryColumn={categoryColumn}
           searchQuery={searchQuery}
           onClearSearch={() => setSearchQuery('')}
           orderType={orderType}

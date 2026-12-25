@@ -23,6 +23,7 @@
   --color-focus-ring: #241B16;         /* Ring fokus keyboard 3px: 16.89:1 di #FFF, 15.48:1 di kanvas (PASS). Jauh lebih gelap dari tinta cokelat, jadi tetap terlihat di sekitar tombol cokelat lewat jeda outline-offset 2px */
   --color-scrim-solid: #241B16;        /* Latar solid badge "Habis" di atas foto: 16.89:1 dgn #FFF (PASS) */
   --color-overlay: rgba(36, 27, 22, 0.5); /* Scrim modal dan drawer, tinta gelap pada 50% */
+  --color-overlay-photo: rgba(36, 27, 22, 0.65); /* Lapisan gelap di atas foto tile kategori kasir. Di atas piksel foto putih murni hasilnya #716B68, nama putih 5.24:1 (PASS); 50% hanya 3.28:1 */
 
   /* 1 Deliberate Accent: Cokelat (hanya 6 peran: chip kategori aktif, kartu di keranjang, + di kartu, nav aktif, tombol uang, tile bayar terpilih). Nilainya sama dengan tinta; yang membedakan adalah peran, bukan warna */
   --color-accent: #6F4A33;             /* 7.77:1 dgn #FFF, 7.12:1 di kanvas, 6.65:1 di tint dan di isian lembut (PASS, juga >= 3:1 sebagai ring dan penanda). Hampir sama terang dgn crimson (1.24:1): pembedanya rona, ikon dan label */

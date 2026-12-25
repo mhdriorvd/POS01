@@ -124,6 +124,19 @@ describe('White & Brown tokens (owner decision 2026-12-25)', () => {
     for (const [fg, bg] of pairs) expect(contrastRatio(resolveToken(tokens, fg), resolveToken(tokens, bg)), `${fg} vs ${bg}`).toBeGreaterThanOrEqual(3);
   });
 
+  it('keeps white text on a category photo tile at 4.5:1 even over a pure white photo', () => {
+    // The overlay is the dark ink at a fixed alpha over the photo. The worst photo pixel is white,
+    // so composite the overlay over #FFFFFF and check the tile name (on-ink white) against it.
+    const raw = resolveToken(tokens, '--color-overlay-photo').replace(/\s/g, '');
+    const m = /^rgba\((\d+),(\d+),(\d+),(0?\.\d+|1)\)$/.exec(raw);
+    expect(m, raw).not.toBeNull();
+    const [r, g, b, a] = [Number(m![1]), Number(m![2]), Number(m![3]), Number(m![4])];
+    expect([r, g, b]).toEqual([36, 27, 22]);
+    const over = (channel: number) => Math.round(channel * a + 255 * (1 - a));
+    const hex = `#${[r, g, b].map((channel) => over(channel).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+    expect(contrastRatio(resolveToken(tokens, '--color-on-ink'), hex)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('defines the pale text token as a documented exception', () => {
     expect(resolveToken(tokens, '--color-text-muted')).toBe('#968D87');
     // Intentionally below 4.5:1 (spec §9 decision 12): supplementary text only. The floor keeps it

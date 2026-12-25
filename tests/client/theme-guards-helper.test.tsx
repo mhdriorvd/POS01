@@ -26,6 +26,41 @@ describe('expectNoBorderedControls', () => {
     expect(() => expectNoBorderedControls(container)).toThrow(/Tab/);
   });
 
+  it('exempts buttons drawn as text fields', () => {
+    const field = render(
+      <button type="button" data-input-field className="border border-[var(--color-border-input)]">
+        Choose table
+      </button>,
+    );
+    expect(() => expectNoBorderedControls(field.container)).not.toThrow();
+    field.unmount();
+
+    const plain = render(
+      <button type="button" className="border border-[var(--color-border-input)]">
+        Choose table
+      </button>,
+    );
+    expect(() => expectNoBorderedControls(plain.container)).toThrow(/Choose table/);
+    plain.unmount();
+
+    // The exemption covers the input border only: a text field still never hard-codes a hex color.
+    const hex = render(
+      <button type="button" data-input-field className="bg-[#FFFFFF]">
+        Name
+      </button>,
+    );
+    expect(() => expectNoBorderedControls(hex.container)).toThrow(/Name/);
+    hex.unmount();
+
+    // Nor does it excuse the legacy control or destructive outlines.
+    const legacy = render(
+      <button type="button" data-input-field className="border border-[var(--color-border-control)]">
+        Legacy
+      </button>,
+    );
+    expect(() => expectNoBorderedControls(legacy.container)).toThrow(/Legacy/);
+  });
+
   it('passes on a bordered input, a warning border, a transparent selection border and a plain button', () => {
     const { container } = render(
       <div>

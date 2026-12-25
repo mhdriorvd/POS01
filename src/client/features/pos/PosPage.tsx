@@ -402,6 +402,14 @@ export function PosWorkspace({
     return map;
   }, [normalizedCatalog.products]);
 
+  const imageUrlByProductId = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const [id, product] of productsById) {
+      map.set(id, product.imageUrl);
+    }
+    return map;
+  }, [productsById]);
+
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [compactGrid, setCompactGrid] = useState(false);
@@ -1390,9 +1398,9 @@ export function PosWorkspace({
           setOrderNotesDraft(orderNotes);
           setOrderNotesModalOpen(true);
         }}
-        onOpenDrafts={openDrafts}
         onRequestClearCart={() => setClearConfirmOpen(true)}
         items={cartItems}
+        imageUrlByProductId={imageUrlByProductId}
         onDecrementQty={handleDecrementQty}
         onIncrementQty={handleIncrementQty}
         onOpenQtyNumpad={(item) => {
@@ -1429,6 +1437,7 @@ export function PosWorkspace({
           setCouponError('');
           setCouponModalOpen(true);
         }}
+        onRemoveCoupon={() => setAppliedCoupon(null)}
         onSaveDraft={() => void handleSaveDraftClick()}
         savingDraft={savingDraft}
         onOpenQrTable={() => setQrTableModalOpen(true)}

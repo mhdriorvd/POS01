@@ -1909,7 +1909,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     fireEvent.click(menuCard('Caffe Latte'));
     fireEvent.click(menuCard('Caffe Latte'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Coupon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Coupon code' }));
     fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'MIN50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use coupon' }));
 
@@ -1919,6 +1919,12 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(
       screen.getByText(/Coupon MIN50 isn't active yet \(min\. spend Rp50\.000\)/i),
     ).toBeInTheDocument();
+    // The coupon field itself turns to the warning state, still drawn as a text field.
+    const couponField = screen.getByRole('button', { name: 'Coupon MIN50' });
+    expect(couponField.className).toContain('bg-[var(--color-warning-bg)]');
+    expect(couponField.className).toContain('border-[var(--color-warning-border)]');
+    expect(couponField.className).not.toContain('border-[var(--color-border-input)]');
+    expectNoBorderedControls(screen.getByLabelText('Order cart'));
 
     // Online checkout omits couponCode
     fireEvent.click(screen.getByRole('button', { name: /Pay • Rp32\.340/i }));
@@ -1970,7 +1976,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     fireEvent.click(menuCard('Caffe Latte'));
     fireEvent.click(menuCard('Caffe Latte'));
-    fireEvent.click(screen.getByRole('button', { name: 'Coupon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Coupon code' }));
     fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'MIN50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use coupon' }));
     fireEvent.click(screen.getByRole('button', { name: 'Decrease Caffe Latte quantity' }));

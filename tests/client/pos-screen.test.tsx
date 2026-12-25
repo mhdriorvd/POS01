@@ -260,7 +260,7 @@ afterEach(() => {
 });
 
 describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
-  it('adds item without thumbnail in cart, shows active qty badge on card, and switches price + drops Service Charge on GoFood', () => {
+  it('adds an item with its thumbnail in the cart, shows active qty badge on card, and switches price + drops Service Charge on GoFood', () => {
     render(
       <MemoryRouter>
         <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
@@ -271,7 +271,9 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.click(productBtn);
 
     const cart = screen.getByLabelText('Order cart');
-    expect(cart.querySelectorAll('img')).toHaveLength(0);
+    // The row carries a decorative 48px thumbnail of the menu photo (the old cart had none).
+    expect(cart.querySelectorAll('img')).toHaveLength(1);
+    expect(cart.querySelector('img')).toHaveAttribute('alt', '');
     expect(within(cart).getByText(/Service \(5%\)/i)).toBeInTheDocument();
     expect(within(cart).getByText(/PB1 tax \(10%\)/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Pay • Rp23\.100/i })).toBeInTheDocument();
@@ -486,7 +488,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     const orderTypeTablist = screen.getByRole('tablist', { name: 'Order type' });
     expect(orderTypeTablist.className).toContain('gap-2');
     expect(screen.getByRole('button', { name: 'Choose table' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Customer' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Name / queue no.' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
     expect(screen.getByRole('button', { name: 'Name / queue no.' })).toBeInTheDocument();
@@ -504,10 +506,13 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     const categoryTablist = screen.getByRole('tablist', { name: 'Menu categories' });
     expect(within(categoryTablist).queryByRole('button', { name: /^[<>]$/ })).not.toBeInTheDocument();
 
-    // AUD-08 footer secondary actions
-    expect(screen.getByRole('button', { name: 'Coupon' })).toBeInTheDocument();
+    // AUD-08 secondary actions: the coupon field above the totals, Save in the header, Table QR in the menu
+    expect(screen.getByRole('button', { name: 'Coupon code' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Table QR' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Table QR' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Order options' }));
+    expect(screen.getByRole('menuitem', { name: 'Table QR' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
 
     // Grid toggle aria-pressed
     const toggleBtn = screen.getByRole('button', { name: /grid/i });
@@ -985,6 +990,285 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     });
   });
 
+  describe('cart header, fields and rows', () => {
+    const latte = {
+      id: 'p3',
+      categoryId: 'c1',
+      name: 'Caffe Latte',
+      sku: 'LAT-01',
+      barcode: null,
+      productType: 'REGULAR' as const,
+      station: 'BAR' as const,
+      priceRp: 28000,
+      channelPrices: {},
+      isAvailable: true,
+      imageUrl: null,
+      variantGroups: [
+        {
+          id: 'vg-milk',
+          name: 'Pilihan Susu',
+          isRequired: true,
+          isMultiSelect: false,
+          sortOrder: 1,
+          variants: [
+            {
+              id: 'v-fresh',
+              name: 'Fresh Milk',
+              priceDeltaRp: 0,
+              isDefault: true,
+              sortOrder: 1,
+              isActive: true,
+              isAvailable: true,
+              rules: [],
+            },
+          ],
+        },
+      ],
+      comboItems: [],
+    };
+    const photoAndLatteCatalog = {
+      ...sampleCatalog,
+      products: [...sampleCatalog.products, latte],
+    };
+
+    const renderCart = (props: Partial<ComponentProps<typeof PosWorkspace>> = {}) =>
+      render(
+        <MemoryRouter>
+          <PosWorkspace
+            initialCatalog={photoAndLatteCatalog}
+            activeShift={{ id: 's1' } as any}
+            {...props}
+          />
+        </MemoryRouter>,
+      );
+
+    /** The smallest element that holds both nodes, so the test does not depend on wrapper depth. */
+    const commonAncestor = (a: HTMLElement, b: HTMLElement): HTMLElement => {
+      let node: HTMLElement | null = a.parentElement;
+      while (node && !node.contains(b)) node = node.parentElement;
+      return node!;
+    };
+
+    it('puts Save and the order menu in the cart header', async () => {
+      let finishSave: () => void = () => {};
+      const onSaveDraft = vi.fn(
+        () => new Promise<void>((resolve) => void (finishSave = resolve)),
+      );
+      renderCart({ onSaveDraft });
+
+      const title = screen.getByRole('heading', { level: 2, name: 'New order' });
+      const save = screen.getByRole('button', { name: 'Save' });
+      const options = screen.getByRole('button', { name: 'Order options' });
+      const header = commonAncestor(title, save);
+      expect(header).toContainElement(options);
+      expect(within(header).queryByRole('tablist')).not.toBeInTheDocument();
+      expect(header.closest('aside')).toBe(screen.getByLabelText('Order cart'));
+
+      // The count is pale and announced politely; Save waits for a first item.
+      const count = within(header).getByText('0 items');
+      expect(count.className).toContain('text-[var(--color-text-muted)]');
+      expect(count).toHaveAttribute('aria-live', 'polite');
+      expect(save).toBeDisabled();
+      expect(save.querySelector('svg')).not.toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      expect(within(header).getByText('1 item')).toBe(count);
+      expect(save).toBeEnabled();
+
+      // The menu keeps the note, table QR and clearing; drafts live in the rail and the drawer.
+      fireEvent.click(options);
+      const menu = screen.getByRole('menu', { name: 'Order options' });
+      expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+        'Order note',
+        'Table QR',
+        'Clear cart',
+      ]);
+      expect(within(menu).queryByText('Saved drafts')).not.toBeInTheDocument();
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Table QR' }));
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Table QR' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+
+      // While the draft saves the button says so and cannot be pressed again.
+      fireEvent.click(save);
+      expect(onSaveDraft).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(save).toHaveTextContent('Saving...'));
+      expect(save).toBeDisabled();
+      await act(async () => finishSave());
+      await waitFor(() => expect(save).toHaveTextContent('Save'));
+      expect(save).toBeEnabled();
+    });
+
+    it('draws the name and table as input-style fields with a warning when a table is needed', () => {
+      renderCart({ initialTables: [sampleTable] });
+
+      const name = screen.getByRole('button', { name: 'Name / queue no.' });
+      const table = screen.getByRole('button', { name: 'Choose table' });
+      for (const field of [name, table]) {
+        expect(field).toHaveAttribute('data-input-field');
+        expect(field.className).toContain('border-[var(--color-border-input)]');
+        expect(field.className).toContain('bg-[var(--color-surface)]');
+        expect(field.className).toContain('rounded-[var(--radius-md)]');
+        expect(field.className).toContain('min-h-[48px]');
+        expect(within(field).getByText(/^(Name \/ queue no\.|Choose table)$/).className).toContain(
+          'text-[var(--color-text-muted)]',
+        );
+      }
+      // An empty cart asks for nothing yet.
+      expect(table.className).not.toContain('bg-[var(--color-warning-bg)]');
+      expectNoBorderedControls(document.body);
+
+      // With an item and no table the field turns to the warning state, still a text field.
+      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      const warned = screen.getByRole('button', { name: 'Choose table' });
+      expect(warned).toHaveAttribute('data-input-field');
+      expect(warned.className).toContain('bg-[var(--color-warning-bg)]');
+      expect(warned.className).toContain('border-[var(--color-warning-border)]');
+      expect(warned.className).not.toContain('border-[var(--color-border-input)]');
+      expect(warned.querySelector('svg')).not.toBeNull();
+      expectNoBorderedControls(document.body);
+
+      // A chosen table reads in ink; the name reads in ink once typed.
+      fireEvent.click(warned);
+      fireEvent.click(
+        within(screen.getByRole('dialog', { name: 'Choose table' })).getByRole('button', {
+          name: /Meja 01/i,
+        }),
+      );
+      const chosen = screen.getByRole('button', { name: 'Meja 01' });
+      expect(chosen.className).not.toContain('bg-[var(--color-warning-bg)]');
+      expect(chosen.className).toContain('border-[var(--color-border-input)]');
+      expect(within(chosen).getByText('Meja 01').className).toContain('text-[var(--color-text-primary)]');
+      expect(within(chosen).getByText('Meja 01').className).not.toContain('text-muted');
+
+      fireEvent.click(name);
+      fireEvent.change(screen.getByLabelText('Customer name (optional)'), {
+        target: { value: 'Rina' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+      const named = screen.getByRole('button', { name: 'Rina' });
+      expect(within(named).getByText('Rina').className).toContain('text-[var(--color-text-primary)]');
+      expect(named).toHaveAttribute('data-input-field');
+      expectNoBorderedControls(document.body);
+
+      // Takeaway keeps only the name field.
+      fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
+      expect(screen.getByRole('button', { name: 'Rina' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Meja 01' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Choose table' })).not.toBeInTheDocument();
+    });
+
+    it('shows a 48px thumbnail, keeps the variant summary in secondary text, and falls back to the station icon', () => {
+      renderCart();
+
+      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Custom item' }));
+      fireEvent.change(screen.getByLabelText('Custom item name'), { target: { value: 'Sirup Ekstra' } });
+      fireEvent.change(screen.getByLabelText('Unit price (Rp)'), { target: { value: '7000' } });
+      fireEvent.click(screen.getByRole('button', { name: /Add to cart/i }));
+
+      const rows = within(screen.getByLabelText('Order cart')).getAllByRole('listitem');
+      expect(rows).toHaveLength(3);
+      const [photoRow, variantRow, customRow] = rows;
+      const thumbOf = (row: HTMLElement) =>
+        row.querySelector<HTMLElement>('[class*="rounded-[var(--radius-thumb)]"]')!;
+
+      // A menu with a photo shows it, decorative because the name sits right beside it.
+      const photo = photoRow.querySelector('img')!;
+      expect(photo).toHaveAttribute('src', '/kopi.webp');
+      expect(photo).toHaveAttribute('alt', '');
+      expect(thumbOf(photoRow)).toContainElement(photo);
+      expect(thumbOf(photoRow).className).toContain('h-12');
+      expect(thumbOf(photoRow).className).toContain('w-12');
+
+      // No photo, and a custom item: the station icon on a soft fill, never a broken image.
+      for (const row of [variantRow, customRow]) {
+        expect(row.querySelector('img')).toBeNull();
+        const thumb = thumbOf(row);
+        expect(thumb.className).toContain('h-12');
+        expect(thumb.className).toContain('w-12');
+        expect(thumb.className).toContain('bg-[var(--color-surface-subtle)]');
+        expect(thumb.querySelector('svg')).not.toBeNull();
+      }
+
+      // The variant summary is secondary text, not the pale token reserved for counts and placeholders.
+      const summary = within(variantRow).getByText('Fresh Milk');
+      expect(summary.className).toContain('text-[var(--color-text-secondary)]');
+      expect(summary.className).not.toContain('text-muted');
+      // Names and prices stay in ink.
+      expect(within(variantRow).getByText('Caffe Latte').className).toContain(
+        'text-[var(--color-text-primary)]',
+      );
+      expect(within(variantRow).getByText('Rp28.000').className).toContain(
+        'text-[var(--color-text-primary)]',
+      );
+    });
+
+    it('sets the item note as a chip and keeps Edit and the stepper at 48px', () => {
+      renderCart();
+
+      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      const row = () => within(screen.getByLabelText('Order cart')).getByRole('listitem');
+      expect(within(row()).queryByText(/^Note:/)).not.toBeInTheDocument();
+
+      const edit = within(row()).getByRole('button', { name: 'Edit Es Kopi Susu' });
+      expect(edit.className).toContain('min-h-[48px]');
+      expect(edit.className).toContain('min-w-[48px]');
+      expect(edit.className).toContain('bg-transparent');
+      fireEvent.click(edit);
+      fireEvent.change(screen.getByLabelText('Item note'), { target: { value: 'less sugar' } });
+      fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
+
+      const chip = within(row()).getByText('Note: less sugar');
+      expect(chip.className).toContain('rounded-[var(--radius-pill)]');
+      expect(chip.className).toContain('bg-[var(--color-surface-subtle)]');
+      expect(chip.className).toContain('text-[0.75rem]');
+      expect(chip.className).not.toContain('text-muted');
+
+      for (const name of ['Remove Es Kopi Susu', 'Change Es Kopi Susu quantity', 'Increase Es Kopi Susu quantity']) {
+        expect(within(row()).getByRole('button', { name }).className, name).toContain('min-h-[48px]');
+      }
+      expectNoBorderedControls(document.body);
+    });
+
+    it('applies and removes a coupon from the coupon field', () => {
+      renderCart({ initialCoupons: [makeCoupon({ id: 'cp-ok', code: 'HEMAT' })] });
+      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+
+      const empty = screen.getByRole('button', { name: 'Coupon code' });
+      expect(empty).toHaveAttribute('data-input-field');
+      expect(empty.className).toContain('border-[var(--color-border-input)]');
+      expect(empty.className).toContain('min-h-[48px]');
+      expect(within(empty).getByText('Coupon code').className).toContain('text-[var(--color-text-muted)]');
+      expect(empty.querySelector('svg')).not.toBeNull();
+
+      fireEvent.click(empty);
+      fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'HEMAT' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Use coupon' }));
+
+      const applied = screen.getByRole('button', { name: 'Coupon HEMAT' });
+      const chip = within(applied).getByText('HEMAT');
+      expect(chip.className).toContain('rounded-[var(--radius-pill)]');
+      expect(chip.className).toContain('text-[var(--color-text-primary)]');
+      expect(screen.getByText('Discount (HEMAT)')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Coupon code' })).not.toBeInTheDocument();
+
+      // Taking a coupon off deletes no data, so the button is a plain ghost, not a danger one.
+      const remove = screen.getByRole('button', { name: 'Remove coupon HEMAT' });
+      expect(remove.className).toContain('bg-transparent');
+      expect(remove.className).toContain('min-h-[48px]');
+      expect(remove.className).toContain('min-w-[48px]');
+      expect(remove.className).not.toContain('destructive');
+      expectNoBorderedControls(document.body);
+
+      fireEvent.click(remove);
+      expect(screen.queryByRole('button', { name: 'Remove coupon HEMAT' })).not.toBeInTheDocument();
+      expect(screen.queryByText('Discount (HEMAT)')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Coupon code' })).toBeInTheDocument();
+    });
+  });
+
   it('keeps the offline pill in warning colors with its warning border', () => {
     render(
       <MemoryRouter>
@@ -1143,7 +1427,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Coupon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Coupon code' }));
 
     fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'LAMA' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use coupon' }));

@@ -72,7 +72,12 @@ import {
   type FlushOfflineOutboxResult,
   type SyncAck,
 } from '../../lib/offlineDb';
-import { CartPanel, type PosCartItem, type SelectedCartVariant } from './CartPanel';
+import {
+  CartPanel,
+  type PosCartItem,
+  type SelectedCartVariant,
+  type SelectedComboComponent,
+} from './CartPanel';
 import { CatalogPanel, type NormalizedPosProduct } from './CatalogPanel';
 import {
   CheckoutModal,
@@ -87,10 +92,12 @@ import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
 import { QrQueueDrawer } from './QrQueueDrawer';
 import {
   createLineId,
+  findMergeableLineIndex,
+  hasVariantChoices,
   normalizeCatalog,
   orderRecordToCartItems,
-  pickDefaultVariants,
   repriceCartItems,
+  resolveCardTapAction,
   toOrderItemInputs,
   validateCouponForPos,
   type AppliedPosCoupon,
@@ -581,7 +588,11 @@ export function PosWorkspace({
   );
 
   const addProductDirect = useCallback(
-    (product: NormalizedPosProduct, selectedVariants: SelectedCartVariant[] = []) => {
+    (
+      product: NormalizedPosProduct,
+      selectedVariants: SelectedCartVariant[],
+      comboSelections: SelectedComboComponent[] = [],
+    ) => {
       const unitPriceRp = resolveUnitPriceRp(
         product,
         orderType,
@@ -591,24 +602,15 @@ export function PosWorkspace({
       const variantsDeltaRp = selectedVariants.reduce((sum, v) => sum + v.priceDeltaRp, 0);
 
       setCartItems((prev) => {
-        if (selectedVariants.length === 0 && product.productType === 'REGULAR') {
-          const existingIndex = prev.findIndex(
-            (line) =>
-              !line.isCustom &&
-              line.productId === product.id &&
-              line.selectedVariants.length === 0 &&
-              line.comboSelections.length === 0 &&
-              line.notes.trim().length === 0,
-          );
-          if (existingIndex >= 0) {
-            const copy = [...prev];
-            copy[existingIndex] = {
-              ...copy[existingIndex],
-              unitPriceRp,
-              qty: copy[existingIndex].qty + 1,
-            };
-            return copy;
-          }
+        const existingIndex = findMergeableLineIndex(prev, product.id, selectedVariants);
+        if (existingIndex >= 0) {
+          const copy = [...prev];
+          copy[existingIndex] = {
+            ...copy[existingIndex],
+            unitPriceRp,
+            qty: copy[existingIndex].qty + 1,
+          };
+          return copy;
         }
         return [
           ...prev,
@@ -623,7 +625,7 @@ export function PosWorkspace({
             unitPriceRp,
             qty: 1,
             selectedVariants,
-            comboSelections: [],
+            comboSelections,
             variantsDeltaRp,
             notes: '',
           },
@@ -636,8 +638,8 @@ export function PosWorkspace({
   const handleSelectProduct = useCallback(
     (product: NormalizedPosProduct) => {
       if (!product.isAvailable) return;
-      const needsModal = product.variantGroups.length > 0 || product.productType === 'COMBO';
-      if (needsModal) {
+      const action = resolveCardTapAction(product, productsById);
+      if (action.kind === 'modal') {
         if (onOpenVariantCombo) {
           onOpenVariantCombo(product);
         } else {
@@ -645,10 +647,9 @@ export function PosWorkspace({
         }
         return;
       }
-      const defaultVariants = product.variantGroups.length > 0 ? pickDefaultVariants(product) : [];
-      addProductDirect(product, defaultVariants);
+      addProductDirect(product, action.selectedVariants, action.comboSelections);
     },
-    [addProductDirect, onOpenVariantCombo],
+    [addProductDirect, onOpenVariantCombo, productsById],
   );
 
   const handleSaveVariantCombo = useCallback(
@@ -1436,7 +1437,7 @@ export function PosWorkspace({
           }
           if (item.productId) {
             const product = productsById.get(item.productId);
-            if (product && (product.variantGroups.length > 0 || product.productType === 'COMBO')) {
+            if (product && hasVariantChoices(product)) {
               if (onOpenVariantCombo) {
                 onOpenVariantCombo(product, item);
               } else {

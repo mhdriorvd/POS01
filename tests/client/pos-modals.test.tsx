@@ -1210,7 +1210,129 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(screen.getByRole('button', { name: /Pay • Rp18\.000/i })).toBeInTheDocument();
   });
 
-  it('opens VariantComboModal for variant/combo products, opens CheckoutModal on Bayar, and enqueues #OFF-001 offline', async () => {
+  function renderCashier(products: NormalizedPosProduct[]) {
+    return render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={{
+            categories: [
+              { id: 'c1', name: 'Kopi', sortOrder: 1 },
+              { id: 'c2', name: 'Makanan', sortOrder: 2 },
+            ],
+            products,
+            deliveryChannels: [],
+            taxRules: {
+              DINE_IN: { serviceChargePct: 5, taxPct: 10, taxIncludesService: true },
+              TAKEAWAY: { serviceChargePct: 0, taxPct: 10, taxIncludesService: true },
+              DELIVERY: { serviceChargePct: 0, taxPct: 0, taxIncludesService: true },
+            },
+          }}
+          activeShift={sampleActiveShift}
+          shiftSummary={sampleShiftSummary}
+          isOnlineOverride={false}
+          outletName="Kopi Nusantara"
+        />
+      </MemoryRouter>,
+    );
+  }
+
+  /** Menu card, not the cart's Edit/Increase buttons that repeat the name. */
+  const menuCard = (name: string) =>
+    screen.getByRole('button', { name: new RegExp(`^(\\d+ in cart )?${name}.*Rp\\d`) });
+  const cartRows = () => within(screen.getByLabelText('Order cart')).queryAllByRole('listitem');
+
+  it('adds a variant menu with its default options on one tap, without opening the modal', () => {
+    renderCashier([sampleDrinkProduct]);
+
+    fireEvent.click(menuCard('Caffe Latte'));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const rows = cartRows();
+    expect(rows).toHaveLength(1);
+    expect(within(rows[0]).getByText('Fresh Milk')).toBeInTheDocument();
+    expect(
+      within(rows[0]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
+    ).toHaveTextContent('1');
+  });
+
+  it('merges a second tap into the same line and keeps an edited line separate', () => {
+    renderCashier([sampleDrinkProduct]);
+
+    fireEvent.click(menuCard('Caffe Latte'));
+    fireEvent.click(menuCard('Caffe Latte'));
+    expect(cartRows()).toHaveLength(1);
+    expect(
+      within(cartRows()[0]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
+    ).toHaveTextContent('2');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Caffe Latte' }));
+    const editDialog = screen.getByRole('dialog');
+    fireEvent.click(within(editDialog).getByRole('button', { name: /Soy Milk/i }));
+    fireEvent.click(within(editDialog).getByRole('button', { name: /Save changes/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(within(cartRows()[0]).getByText('Soy Milk')).toBeInTheDocument();
+
+    fireEvent.click(menuCard('Caffe Latte'));
+    const rows = cartRows();
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText('Soy Milk')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Fresh Milk')).toBeInTheDocument();
+    expect(
+      within(rows[1]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
+    ).toHaveTextContent('1');
+  });
+
+  it('opens the modal on tap when a required group has no default', () => {
+    const noDefaultLatte: NormalizedPosProduct = {
+      ...sampleDrinkProduct,
+      variantGroups: sampleDrinkProduct.variantGroups.map((group) => ({
+        ...group,
+        variants: group.variants.map((variant) => ({ ...variant, isDefault: false })),
+      })),
+    };
+    renderCashier([noDefaultLatte]);
+
+    fireEvent.click(menuCard('Caffe Latte'));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(cartRows()).toHaveLength(0);
+    expect(screen.getByText(/The cart is empty/i)).toBeInTheDocument();
+  });
+
+  it('adds a combo without variant-selectable components on one tap and merges the next tap', () => {
+    const plainCombo: NormalizedPosProduct = {
+      ...sampleComboProduct,
+      comboItems: sampleComboProduct.comboItems.map((item) => ({
+        ...item,
+        allowVariantSelection: false,
+      })),
+    };
+    renderCashier([sampleDrinkProduct, sampleSnackProduct, plainCombo]);
+
+    fireEvent.click(menuCard('Paket Pagi'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(cartRows()).toHaveLength(1);
+    expect(within(cartRows()[0]).getByText('Includes: Caffe Latte, Roti Bakar')).toBeInTheDocument();
+
+    fireEvent.click(menuCard('Paket Pagi'));
+    expect(cartRows()).toHaveLength(1);
+    expect(
+      within(cartRows()[0]).getByRole('button', { name: 'Change Paket Pagi quantity' }),
+    ).toHaveTextContent('2');
+  });
+
+  it('uses the ink primary button for the confirm action in the cashier variant modal', () => {
+    renderCashier([sampleDrinkProduct]);
+
+    fireEvent.click(menuCard('Caffe Latte'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Caffe Latte' }));
+
+    const save = within(screen.getByRole('dialog')).getByRole('button', { name: /Save changes/i });
+    expect(save.className).toContain('bg-[var(--color-ink)]');
+    expect(save.className).not.toContain('bg-[var(--color-accent)]');
+  });
+
+  it('adds variant menus on tap, edits through VariantComboModal, opens CheckoutModal on Bayar, and enqueues #OFF-001 offline', async () => {
     render(
       <MemoryRouter>
         <PosWorkspace
@@ -1235,10 +1357,13 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
+    // One tap adds Fresh Milk; the modal stays reachable through the edit button.
+    fireEvent.click(menuCard('Caffe Latte'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Caffe Latte' }));
     const variantDialog = screen.getByRole('dialog');
     expect(within(variantDialog).getByRole('button', { name: /Oat Milk/i })).toBeDisabled();
-    fireEvent.click(within(variantDialog).getByRole('button', { name: /Add to cart/i }));
+    fireEvent.click(within(variantDialog).getByRole('button', { name: /Save changes/i }));
 
     pickTableFromCart('Meja 01');
     fireEvent.click(screen.getByRole('button', { name: /Pay • Rp32\.340/i }));
@@ -1686,11 +1811,9 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       </MemoryRouter>,
     );
 
-    // Add 2 Caffe Latte (56.000) so MIN50 applies cleanly
-    fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
-    const vDialog = screen.getByRole('dialog');
-    fireEvent.click(within(vDialog).getByRole('button', { name: 'Increase item quantity' }));
-    fireEvent.click(within(vDialog).getByRole('button', { name: /Add to cart/i }));
+    // Add 2 Caffe Latte (56.000) so MIN50 applies cleanly: the second tap merges into the line.
+    fireEvent.click(menuCard('Caffe Latte'));
+    fireEvent.click(menuCard('Caffe Latte'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Coupon' }));
     fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'MIN50' } });
@@ -1751,10 +1874,8 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Caffe Latte/i }));
-    const vDialog2 = screen.getByRole('dialog');
-    fireEvent.click(within(vDialog2).getByRole('button', { name: 'Increase item quantity' }));
-    fireEvent.click(within(vDialog2).getByRole('button', { name: /Add to cart/i }));
+    fireEvent.click(menuCard('Caffe Latte'));
+    fireEvent.click(menuCard('Caffe Latte'));
     fireEvent.click(screen.getByRole('button', { name: 'Coupon' }));
     fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'MIN50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use coupon' }));

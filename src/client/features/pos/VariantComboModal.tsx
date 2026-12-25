@@ -465,7 +465,7 @@ export function VariantComboModal({
             Cancel
           </Button>
           <Button
-            variant="pay"
+            variant="primary"
             disabled={!canSubmit}
             onClick={() => {
               if (!canSubmit) return;

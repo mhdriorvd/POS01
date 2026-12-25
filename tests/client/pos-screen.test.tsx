@@ -260,6 +260,73 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(screen.getByRole('button', { name: /Pay • Rp46\.200/i })).toBeInTheDocument();
   });
 
+  it('adds a scanned menu with a defaulted required group without opening a dialog', () => {
+    const variantCatalog = {
+      ...sampleCatalog,
+      products: [
+        ...sampleCatalog.products,
+        {
+          id: 'p3',
+          categoryId: 'c1',
+          name: 'Caffe Latte',
+          sku: 'LAT-01',
+          barcode: null,
+          productType: 'REGULAR' as const,
+          station: 'BAR' as const,
+          priceRp: 28000,
+          channelPrices: {},
+          isAvailable: true,
+          imageUrl: null,
+          variantGroups: [
+            {
+              id: 'vg-milk',
+              name: 'Pilihan Susu',
+              isRequired: true,
+              isMultiSelect: false,
+              sortOrder: 1,
+              variants: [
+                {
+                  id: 'v-fresh',
+                  name: 'Fresh Milk',
+                  priceDeltaRp: 0,
+                  isDefault: true,
+                  sortOrder: 1,
+                  isActive: true,
+                  isAvailable: true,
+                  rules: [],
+                },
+                {
+                  id: 'v-soy',
+                  name: 'Soy Milk',
+                  priceDeltaRp: 4000,
+                  isDefault: false,
+                  sortOrder: 2,
+                  isActive: true,
+                  isAvailable: true,
+                  rules: [],
+                },
+              ],
+            },
+          ],
+          comboItems: [],
+        },
+      ],
+    };
+    render(
+      <MemoryRouter>
+        <PosWorkspace initialCatalog={variantCatalog} activeShift={{ id: 's1' } as any} />
+      </MemoryRouter>,
+    );
+
+    for (const ch of 'LAT-01') fireEvent.keyDown(window, { key: ch });
+    fireEvent.keyDown(window, { key: 'Enter' });
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const cart = screen.getByLabelText('Order cart');
+    expect(within(cart).getByText('Fresh Milk')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Pay • Rp32\.340/i })).toBeInTheDocument();
+  });
+
   it('ignores barcode scanner when input/textarea/select is focused, dialog or nav drawer is open, or typing is slow', () => {
     vi.useFakeTimers();
     render(

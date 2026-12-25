@@ -416,6 +416,7 @@ export function PosWorkspace({
   }, [productsById]);
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [orderType, setOrderType] = useState<OrderType>('DINE_IN');
   const [deliveryChannel, setDeliveryChannel] = useState<DeliveryChannelCode | null>(null);
@@ -908,13 +909,23 @@ export function PosWorkspace({
     }
   }, [activeCategoryId, selectedCategoryId]);
 
+  // The selected chip (a label or a category) first, then the query on name, SKU or barcode.
   const filteredProducts = useMemo(() => {
-    if (activeCategoryId === null) return normalizedCatalog.products;
     const activeChip = HIGHLIGHT_CHIPS.find((chip) => chip.id === activeCategoryId);
-    return normalizedCatalog.products.filter((product) =>
-      activeChip ? product.highlight === activeChip.highlight : product.categoryId === activeCategoryId,
-    );
-  }, [normalizedCatalog.products, activeCategoryId]);
+    const query = searchQuery.trim().toLowerCase();
+    return normalizedCatalog.products.filter((product) => {
+      if (activeChip && product.highlight !== activeChip.highlight) return false;
+      if (!activeChip && activeCategoryId !== null && product.categoryId !== activeCategoryId) {
+        return false;
+      }
+      if (query.length === 0) return true;
+      return (
+        product.name.toLowerCase().includes(query) ||
+        product.sku.toLowerCase().includes(query) ||
+        (product.barcode?.toLowerCase().includes(query) ?? false)
+      );
+    });
+  }, [normalizedCatalog.products, activeCategoryId, searchQuery]);
 
   const qtyByProductId = useMemo(() => {
     const map = new Map<string, number>();
@@ -1384,6 +1395,8 @@ export function PosWorkspace({
           selectedCategoryId={activeCategoryId}
           onSelectCategory={setSelectedCategoryId}
           highlightChips={highlightChips}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
           orderType={orderType}
           deliveryChannel={deliveryChannel}
           channelMarkupPct={activeChannelConfig?.defaultMarkupPct ?? 0}

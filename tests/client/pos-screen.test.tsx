@@ -698,12 +698,11 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('button', { name: /grid/i })).not.toBeInTheDocument();
     });
 
-    it('shows only the chips and the photo grid: no search, heading, item count, Custom item or grid toggle', () => {
+    it('shows only the chips, the search field and the photo grid: no heading, item count, Custom item or grid toggle', () => {
       renderCatalog();
 
       const main = screen.getByRole('main', { name: 'Menus' });
-      expect(within(main).queryByRole('searchbox')).not.toBeInTheDocument();
-      expect(within(main).queryByRole('textbox')).not.toBeInTheDocument();
+      expect(within(main).getAllByRole('searchbox')).toHaveLength(1);
       expect(within(main).queryByRole('heading')).not.toBeInTheDocument();
       expect(within(main).queryByText(/·\s*\d+ items?/)).not.toBeInTheDocument();
       expect(within(main).queryByText(/All menus/)).not.toBeInTheDocument();
@@ -763,23 +762,125 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('button', { name: /Es Kopi Susu/i })).not.toBeInTheDocument();
     });
 
-    it('lets the chip row stand alone across the catalog width: natural-width chips that scroll sideways under an edge fade', () => {
+    it('puts natural-width chips on the left of the row and the search field in all the width that is left', () => {
       renderCatalog();
 
+      const main = screen.getByRole('main');
       const strip = screen.getByRole('group', { name: 'Menu categories' });
+      const search = within(main).getByLabelText('Search menu or scan a barcode');
       expect(strip.className).toContain('overflow-x-auto');
       expect(strip.className).not.toContain('flex-wrap');
       for (const chip of within(strip).getAllByRole('button')) {
         expect(chip.className).toContain('shrink-0');
         expect(chip.className).toContain('whitespace-nowrap');
       }
-      // The row's box is the full width of the catalog column, and the fade sits on its right edge.
-      const rowBox = strip.parentElement as HTMLElement;
-      expect(rowBox.parentElement).toBe(screen.getByRole('main'));
-      expect(rowBox.className).not.toContain('md:flex-row');
-      const fade = rowBox.querySelector('[aria-hidden="true"]') as HTMLElement;
+      // One row holds the chips first and the search second; below md the search takes its own row.
+      const stripBox = strip.parentElement as HTMLElement;
+      const row = stripBox.parentElement as HTMLElement;
+      expect(row.parentElement).toBe(main);
+      expect(row).toContainElement(search);
+      expect(row.className).toContain('flex-col');
+      expect(row.className).toContain('md:flex-row');
+      expect(strip.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // The chips keep their natural width (scrolling when they overflow) under the edge fade.
+      expect(stripBox.className).toContain('min-w-0');
+      expect(stripBox.className).not.toContain('flex-1');
+      const fade = stripBox.querySelector('[aria-hidden="true"]') as HTMLElement;
       expect(fade.className).toContain('bg-gradient-to-l');
       expect(fade.className).toContain('right-0');
+      // The search fills the rest of the row, never under 200px, and the full width below md.
+      const searchBox = search.parentElement as HTMLElement;
+      expect(searchBox.className).toContain('w-full');
+      expect(searchBox.className).toContain('md:flex-1');
+      expect(searchBox.className).toContain('md:min-w-[200px]');
+    });
+
+    it('draws the search field as a 48px input with the input border, a muted placeholder and the magnifier', () => {
+      renderCatalog();
+
+      const search = screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' });
+      expect(screen.getByText('Search menu or scan a barcode')).toHaveClass('sr-only');
+      expect(search).toHaveAttribute('placeholder', 'Search menu…');
+      expect(search.className).toContain('placeholder:text-[var(--color-text-muted)]');
+      expect(search.className).toContain('border-[var(--color-border-input)]');
+      expect(search.className).toContain('min-h-[48px]');
+      // Chromium's own cancel x would sit beside the Clear search button, so it is hidden.
+      expect(search.className).toContain('[&::-webkit-search-cancel-button]:appearance-none');
+      expect((search.parentElement as HTMLElement).querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+      expect(within(screen.getByRole('banner')).queryByRole('searchbox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument();
+      expectNoBorderedControls(screen.getByRole('main'));
+    });
+
+    it('filters the grid by name, SKU or barcode within the selected chip', () => {
+      renderCatalog();
+      const search = screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' });
+      const shown = () =>
+        ['Es Kopi Susu', 'Croissant Butter'].filter(
+          (name) => screen.queryByRole('button', { name: new RegExp(name) }) !== null,
+        );
+
+      fireEvent.change(search, { target: { value: 'croiss' } });
+      expect(shown()).toEqual(['Croissant Butter']);
+      fireEvent.change(search, { target: { value: 'CRO-0' } });
+      expect(shown()).toEqual(['Croissant Butter']);
+      fireEvent.change(search, { target: { value: '89999999' } });
+      expect(shown()).toEqual(['Es Kopi Susu']);
+      fireEvent.change(search, { target: { value: '' } });
+      expect(shown()).toEqual(['Es Kopi Susu', 'Croissant Butter']);
+
+      // Inside a category the query only looks at that category's menus.
+      fireEvent.click(within(screen.getByRole('group', { name: 'Menu categories' })).getByRole('button', { name: 'Kopi' }));
+      fireEvent.change(search, { target: { value: 's' } });
+      expect(shown()).toEqual(['Es Kopi Susu']);
+    });
+
+    it('clears the query from the 48px X and from the empty state, keeping the chip selected', () => {
+      renderCatalog();
+      const strip = screen.getByRole('group', { name: 'Menu categories' });
+      fireEvent.click(within(strip).getByRole('button', { name: 'Kopi' }));
+      const search = screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' });
+
+      fireEvent.change(search, { target: { value: 'croissant' } });
+      expect(screen.getByText('No menus match "croissant".')).toBeInTheDocument();
+      const [clearX, clearEmpty] = screen.getAllByRole('button', { name: 'Clear search' });
+      expect(clearX.className).toContain('min-h-[48px]');
+      expect(clearX.className).toContain('min-w-[48px]');
+      expect(search.parentElement).toContainElement(clearX);
+      // The empty state's button is the secondary one, not a money or ink button.
+      expect(clearEmpty.className).toContain('bg-[var(--color-surface-subtle)]');
+      expect(within(screen.getByRole('main')).queryByRole('heading')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Custom item/i })).not.toBeInTheDocument();
+
+      fireEvent.click(clearEmpty);
+      expect(search).toHaveValue('');
+      expect(within(strip).getByRole('button', { name: 'Kopi' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
+
+      fireEvent.change(search, { target: { value: 'zzz' } });
+      fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' })[0]);
+      expect(search).toHaveValue('');
+      expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the barcode scanner adding while a query is on screen, and quiet while the field has focus', () => {
+      renderCatalog();
+      const search = screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' });
+      fireEvent.change(search, { target: { value: 'croissant' } });
+
+      // Typing into the field never reaches the scanner.
+      search.focus();
+      for (const ch of 'CRO-001') fireEvent.keyDown(search, { key: ch });
+      fireEvent.keyDown(search, { key: 'Enter' });
+      expect(screen.queryByText('"Croissant Butter" is sold out.')).not.toBeInTheDocument();
+
+      // Out of the field, a scan adds the menu even though the grid is filtered to something else.
+      search.blur();
+      for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
+      fireEvent.keyDown(window, { key: 'Enter' });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Add to cart/i }));
+      expect(within(screen.getByLabelText('Order cart')).getAllByRole('listitem')).toHaveLength(1);
     });
 
     it('shows a short empty state, without actions, for a category that has no menus', () => {
@@ -1035,8 +1136,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
           /min-h-\[48px\]/,
         );
       }
-      // The cashier screen has no search field anywhere; the barcode scanner listens globally.
-      expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+      // The search field lives in the catalog row, never in the top bar.
+      expect(within(banner).queryByRole('searchbox')).not.toBeInTheDocument();
     });
 
     describe('connection icon', () => {
@@ -1984,6 +2085,20 @@ describe('menu labels Best Seller and New Menu', () => {
     rerender(workspace(threeMenus));
     expect(within(strip()).getByRole('button', { name: 'Makanan' })).toHaveAttribute('aria-pressed', 'false');
     expect(shownMenus()).toEqual(['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']);
+  });
+
+  it('searches inside a label chip', () => {
+    renderCashier(withLabels({ p1: 'BEST_SELLER', p3: 'BEST_SELLER' }));
+    fireEvent.click(within(strip()).getByRole('button', BEST_SELLER_CHIP));
+    expect(shownMenus()).toEqual(['Es Kopi Susu', 'Es Teh Manis']);
+
+    const search = screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' });
+    fireEvent.change(search, { target: { value: 'teh' } });
+    expect(shownMenus()).toEqual(['Es Teh Manis']);
+    // Croissant matches "o" too, but it carries no label.
+    fireEvent.change(search, { target: { value: 'o' } });
+    expect(shownMenus()).toEqual(['Es Kopi Susu']);
+    expect(within(strip()).getByRole('button', BEST_SELLER_CHIP)).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('keeps the label chips while offline: the labels come from the cached catalog', () => {

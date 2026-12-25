@@ -280,6 +280,7 @@ Sketsa di 1280×800 (rail 76px | katalog ±800px | keranjang ±404px):
     - Tidak ada animasi progres saat menahan; kartu cukup memakai keadaan tertekan yang sama dengan ketukan.
     - Jalan keyboard dan pembaca layar tetap lewat ✎ di baris keranjang. Tekan lama hanya jalan pintas.
     - Karena tekan lama tidak terlihat, teks keranjang kosong diganti menjadi: "The cart is empty. Tap a menu item to add it, or press and hold to choose options." (keputusan saya).
+    - Amandemen 2026-12-25 (pemilik): tekan lama dihapus; ketuk kartu bermenu pilihan membuka modal pilihan, menu tanpa pilihan langsung masuk keranjang.
   - **Tag suhu bawaan** (§9 keputusan 11): bila menu punya grup bernama "Suhu" atau "Temperature" (tanpa membedakan huruf besar), kartu menampilkan tag teks kecil berisi opsi bawaannya. "Dingin" atau "Iced" tampil sebagai **Iced**; "Panas" atau "Hot" tampil sebagai **Hot**; nama lain tampil apa adanya. Menu tanpa grup suhu tidak diberi tag. Tag memakai isian lembut dan teks tinta (bukan terakota, bukan teks pucat), tanpa emoji, dan tidak menambah tinggi kartu (sebaris dengan harga).
   - Tombol "Add to cart" di `VariantComboModal` memakai tingkat primer (tinta), bukan `pay`, karena modal ini sekarang hampir hanya dipakai untuk mengubah item (§9 keputusan 13).
   - Badge "Habis" dan perilaku menu habis tidak berubah.

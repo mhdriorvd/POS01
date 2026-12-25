@@ -234,7 +234,6 @@ export interface PosWorkspaceProps {
   initialCoupons?: CouponDto[];
   onUserSwitched?: (user: PublicUserDto) => void;
   onLogout?: () => void;
-  onOpenCustomItem?: () => void;
   onOpenVariantCombo?: (product: NormalizedPosProduct, existingItem?: PosCartItem) => void;
   onOpenTablePicker?: (currentTable: TableDto | null) => void;
   onOpenCheckout?: (context: {
@@ -349,7 +348,6 @@ export function PosWorkspace({
   initialCoupons = [],
   onUserSwitched,
   onLogout,
-  onOpenCustomItem,
   onOpenVariantCombo,
   onOpenTablePicker,
   onOpenCheckout,
@@ -422,8 +420,6 @@ export function PosWorkspace({
   }, [productsById]);
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [compactGrid, setCompactGrid] = useState(false);
 
   const [orderType, setOrderType] = useState<OrderType>('DINE_IN');
   const [deliveryChannel, setDeliveryChannel] = useState<DeliveryChannelCode | null>(null);
@@ -926,21 +922,12 @@ export function PosWorkspace({
   }, [activeCategoryId, selectedCategoryId]);
 
   const filteredProducts = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+    if (activeCategoryId === null) return normalizedCatalog.products;
     const activeChip = HIGHLIGHT_CHIPS.find((chip) => chip.id === activeCategoryId);
-    return normalizedCatalog.products.filter((product) => {
-      if (activeChip) {
-        if (product.highlight !== activeChip.highlight) return false;
-      } else if (activeCategoryId !== null && product.categoryId !== activeCategoryId) {
-        return false;
-      }
-      if (query.length === 0) return true;
-      const matchName = product.name.toLowerCase().includes(query);
-      const matchSku = product.sku.toLowerCase().includes(query);
-      const matchBarcode = product.barcode ? product.barcode.toLowerCase().includes(query) : false;
-      return matchName || matchSku || matchBarcode;
-    });
-  }, [normalizedCatalog.products, searchQuery, activeCategoryId]);
+    return normalizedCatalog.products.filter((product) =>
+      activeChip ? product.highlight === activeChip.highlight : product.categoryId === activeCategoryId,
+    );
+  }, [normalizedCatalog.products, activeCategoryId]);
 
   const qtyByProductId = useMemo(() => {
     const map = new Map<string, number>();
@@ -1407,11 +1394,6 @@ export function PosWorkspace({
           selectedCategoryId={activeCategoryId}
           onSelectCategory={setSelectedCategoryId}
           highlightChips={highlightChips}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          onClearSearch={() => setSearchQuery('')}
-          compactGrid={compactGrid}
-          onToggleCompactGrid={() => setCompactGrid((prev) => !prev)}
           orderType={orderType}
           deliveryChannel={deliveryChannel}
           channelMarkupPct={activeChannelConfig?.defaultMarkupPct ?? 0}
@@ -1421,13 +1403,6 @@ export function PosWorkspace({
           onRetry={() => onRetryCatalog?.()}
           isOwner={isOwner}
           onOpenAdmin={() => navigate('/admin/menu')}
-          onOpenCustomItem={() => {
-            if (onOpenCustomItem) {
-              onOpenCustomItem();
-            } else {
-              setCustomItemModalState({});
-            }
-          }}
           onSelectProduct={handleSelectProduct}
         />
       </div>

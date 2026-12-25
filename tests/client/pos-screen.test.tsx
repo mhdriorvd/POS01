@@ -16,6 +16,7 @@ import {
   shiftsApi,
   type CatalogResponseDto,
   type CouponDto,
+  type OrderRecordDto,
   type PublicUserDto,
   type TableDto,
 } from '../../src/client/lib/api';
@@ -295,7 +296,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(screen.getByRole('button', { name: /Pay • Rp26\.000/i })).toBeInTheDocument();
   });
 
-  it('adds product via rapid barcode scanner keystrokes + Enter when search is unfocused (RF-2.5)', () => {
+  it('adds product via rapid barcode scanner keystrokes + Enter when no field is focused (RF-2.5)', () => {
     render(
       <MemoryRouter>
         <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
@@ -394,16 +395,17 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     render(
       <MemoryRouter>
         <div>
+          <input aria-label="Input test" />
           <textarea aria-label="Catatan test" />
           <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
         </div>
       </MemoryRouter>,
     );
 
-    const searchInput = screen.getByLabelText('Search menu or scan a barcode');
-    searchInput.focus();
-    for (const ch of '89912345') fireEvent.keyDown(searchInput, { key: ch });
-    fireEvent.keyDown(searchInput, { key: 'Enter' });
+    const input = screen.getByLabelText('Input test');
+    input.focus();
+    for (const ch of '89912345') fireEvent.keyDown(input, { key: ch });
+    fireEvent.keyDown(input, { key: 'Enter' });
     expect(screen.getByRole('button', { name: 'Add a menu item first' })).toBeDisabled();
 
     // textarea focused
@@ -485,7 +487,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 
-  it('renders AUD-04 context strip, AUD-02 safe-area footer, AUD-03 tab gap, grid toggle, empty search, offline pill, and zero category arrows', () => {
+  it('renders AUD-04 context strip, AUD-02 safe-area footer, AUD-03 tab gap, offline pill, and zero category arrows', () => {
     render(
       <MemoryRouter>
         <PosWorkspace
@@ -530,24 +532,6 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Order options' }));
     expect(screen.getByRole('menuitem', { name: 'Table QR' })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
-
-    // Grid toggle aria-pressed
-    const toggleBtn = screen.getByRole('button', { name: /grid/i });
-    expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
-    const main = screen.getByRole('main');
-    expect(main.querySelectorAll('img').length).toBeGreaterThan(0);
-
-    fireEvent.click(toggleBtn);
-    expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(main.querySelectorAll('img')).toHaveLength(0);
-
-    // Empty search state
-    const searchInput = screen.getByLabelText('Search menu or scan a barcode');
-    fireEvent.change(searchInput, { target: { value: 'Matcha Unicorn' } });
-    expect(screen.getByText('No menu matches "Matcha Unicorn".')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reset search' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Reset search' }));
-    expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
   });
 
   it('marks the active category chip and the in-cart card in terracotta, prices in ink, and keeps controls borderless', () => {
@@ -584,9 +568,6 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(scroller.className).toContain('-m-1');
     expect(scroller.className).not.toContain('pr-0.5');
     expect(screen.getByRole('button', { name: /Pay • Rp/ }).className).toContain('bg-[var(--color-accent)]');
-    expect(screen.getByLabelText('Search menu or scan a barcode').className).toContain(
-      'border-[var(--color-border-input)]',
-    );
     expectNoBorderedControls(document.body);
   });
 
@@ -634,16 +615,9 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
       // A sold-out menu cannot be added, so it does not offer the + at all.
       expect(plusOf(screen.getByRole('button', { name: /Croissant Butter/i }))).toBeUndefined();
-
-      // The compact layout keeps the same decorative +.
-      fireEvent.click(screen.getByRole('button', { name: /grid/i }));
-      const compact = screen.getByRole('button', { name: /Es Kopi Susu/i });
-      expect(compact.querySelectorAll('button')).toHaveLength(0);
-      expect(plusOf(compact)).toBeDefined();
-      expect(within(compact).getByText('Iced')).toBeInTheDocument();
     });
 
-    it('puts the in-cart badge in the photo\'s top-right corner on the photo card and in the name row on the compact card', () => {
+    it('puts the in-cart badge in the photo\'s top-right corner', () => {
       render(
         <MemoryRouter>
           <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
@@ -660,16 +634,6 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(photoBadge.className).not.toContain('left-');
       // Inside the photo box, on top of the picture.
       expect(photoBadge.parentElement!.className).toContain('aspect-[4/3]');
-
-      fireEvent.click(screen.getByRole('button', { name: 'Switch to the compact grid' }));
-      const compact = card();
-      const compactBadge = within(compact).getByLabelText('1 in cart');
-      expect(compactBadge.className).not.toContain('absolute');
-      expect(compactBadge.className).toContain('shrink-0');
-      // Beside the name, in the same row, and the name keeps its full width.
-      const name = within(compact).getByText('Es Kopi Susu');
-      expect(compactBadge.parentElement).toBe(name.parentElement);
-      expect(name.className).not.toContain('pr-8');
     });
 
     it('renders a raw temperature name trimmed and ignores a blank tag', () => {
@@ -682,7 +646,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         sortOrder: 1,
         highlight: null,
       };
-      const props = { product, displayPriceRp: 20000, inCartQty: 0, compact: false, index: 0, onSelect: vi.fn() };
+      const props = { product, displayPriceRp: 20000, inCartQty: 0, index: 0, onSelect: vi.fn() };
 
       const { rerender } = render(<ProductCard {...props} temperatureTag="  Hangat " />);
       expect(screen.getByText('Hangat').textContent).toBe('Hangat');
@@ -708,7 +672,6 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
           product={product}
           displayPriceRp={20000}
           inCartQty={0}
-          compact={false}
           index={0}
           temperatureTag={null}
           onSelect={onSelect}
@@ -723,53 +686,35 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(card.className).toContain('[-webkit-touch-callout:none]');
     });
 
-    it('sizes grid columns from the panel width', () => {
+    it('sizes the photo grid columns from the panel width, with no other grid', () => {
       renderCatalog();
 
-      const toggle = screen.getByRole('button', { name: 'Switch to the compact grid' });
-      expect(toggle).toHaveAttribute('title', 'Compact grid');
       const grid = screen.getByRole('button', { name: /Es Kopi Susu/i }).parentElement!;
       expect(grid.className).toContain('grid-cols-[repeat(auto-fill,minmax(176px,1fr))]');
-
-      fireEvent.click(toggle);
-      const switched = screen.getByRole('button', { name: 'Switch to the photo grid' });
-      expect(switched).toHaveAttribute('title', 'Photo grid');
-      const compactGrid = screen.getByRole('button', { name: /Es Kopi Susu/i }).parentElement!;
-      expect(compactGrid.className).toContain('grid-cols-[repeat(auto-fill,minmax(136px,1fr))]');
-      expect(compactGrid.className).not.toContain('minmax(176px,1fr)');
+      expect(grid.className).not.toContain('minmax(136px,1fr)');
+      expect(screen.queryByRole('button', { name: /grid/i })).not.toBeInTheDocument();
     });
 
-    it('titles the grid section with a pale item count', () => {
+    it('shows only the chips and the photo grid: no search, heading, item count, Custom item or grid toggle', () => {
       renderCatalog();
 
-      expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
-      const count = screen.getByText('· 2 items');
-      expect(count.className).toContain('text-[var(--color-text-muted)]');
-      expect(screen.getByRole('heading', { name: 'All menus' }).className).not.toContain('text-muted');
-
-      const strip = screen.getByRole('group', { name: 'Menu categories' });
-      fireEvent.click(within(strip).getByRole('button', { name: 'Kopi' }));
-      expect(screen.getByRole('heading', { name: 'Kopi' })).toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: 'All menus' })).not.toBeInTheDocument();
-      expect(screen.getByText('· 1 item')).toBeInTheDocument();
-
-      fireEvent.click(within(strip).getByRole('button', { name: 'Kopi' }));
-      fireEvent.change(screen.getByLabelText('Search menu or scan a barcode'), {
-        target: { value: 'croissant' },
-      });
-      expect(screen.getByRole('heading', { name: 'Search results' })).toBeInTheDocument();
-      expect(screen.getByText('· 1 item')).toBeInTheDocument();
+      const main = screen.getByRole('main', { name: 'Menus' });
+      expect(within(main).queryByRole('searchbox')).not.toBeInTheDocument();
+      expect(within(main).queryByRole('textbox')).not.toBeInTheDocument();
+      expect(within(main).queryByRole('heading')).not.toBeInTheDocument();
+      expect(within(main).queryByText(/·\s*\d+ items?/)).not.toBeInTheDocument();
+      expect(within(main).queryByText(/All menus/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Custom item/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /grid/i })).not.toBeInTheDocument();
+      // Every button in the catalog is a chip or a menu card.
+      const strip = within(main).getByRole('group', { name: 'Menu categories' });
+      const grid = screen.getByRole('button', { name: /Es Kopi Susu/i }).parentElement!;
+      for (const button of within(main).getAllByRole('button')) {
+        expect(strip.contains(button) || button.parentElement === grid).toBe(true);
+      }
     });
 
-    it('keeps Custom item and the grid toggle at the right end of the heading row', () => {
-      renderCatalog();
-
-      const row = screen.getByRole('heading', { name: 'All menus' }).parentElement!;
-      expect(within(row).getByRole('button', { name: 'Custom item' })).toBeInTheDocument();
-      expect(within(row).getByRole('button', { name: /grid/i })).toBeInTheDocument();
-    });
-
-    it('has no All chip: with nothing selected every menu shows under All menus', () => {
+    it('has no All chip: with nothing selected every menu shows', () => {
       renderCatalog();
 
       const strip = screen.getByRole('group', { name: 'Menu categories' });
@@ -780,8 +725,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         expect(chip).toHaveAttribute('aria-pressed', 'false');
         expect(chip.className).toContain('min-h-[48px]');
       }
-      expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
-      expect(screen.getByText('· 2 items')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Croissant Butter/i })).toBeInTheDocument();
     });
 
     it('selects a category on tap and clears it when the active chip is tapped again', () => {
@@ -795,12 +740,12 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         'aria-pressed',
         'false',
       );
-      expect(screen.getByRole('heading', { level: 2, name: 'Kopi' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Croissant Butter/i })).not.toBeInTheDocument();
 
       fireEvent.click(kopi);
       expect(kopi).toHaveAttribute('aria-pressed', 'false');
-      expect(screen.getByRole('heading', { level: 2, name: 'All menus' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Croissant Butter/i })).toBeInTheDocument();
 
       // Tapping another chip while one is active switches to it instead of clearing.
@@ -811,64 +756,49 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         'true',
       );
       expect(kopi).toHaveAttribute('aria-pressed', 'false');
-      expect(screen.getByRole('heading', { level: 2, name: 'Makanan' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Croissant Butter/i })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Es Kopi Susu/i })).not.toBeInTheDocument();
     });
 
-    it('puts the search field at the right end of the category row, inside the catalog', () => {
+    it('lets the chip row stand alone across the catalog width: natural-width chips that scroll sideways under an edge fade', () => {
       renderCatalog();
 
-      const main = screen.getByRole('main');
-      const search = within(main).getByLabelText('Search menu or scan a barcode');
-      expect(search).toHaveAttribute('id', 'pos-search');
-      expect(search).toHaveAttribute('placeholder', 'Search menu…');
-      expect(search.className).toContain('placeholder:text-[var(--color-text-muted)]');
-      expect(search.className).toContain('border-[var(--color-border-input)]');
-      expect(search.className).toContain('min-h-[48px]');
-      expect(
-        within(screen.getByRole('banner')).queryByLabelText('Search menu or scan a barcode'),
-      ).not.toBeInTheDocument();
-
-      // One row container holds the chip strip first and the search second.
       const strip = screen.getByRole('group', { name: 'Menu categories' });
-      const row = strip.closest('[data-category-row]') as HTMLElement;
-      expect(row).not.toBeNull();
-      expect(row).toContainElement(search);
-      expect(strip.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      // The strip scrolls sideways without wrapping and takes only its natural width; the search
-      // fills the rest of the row (never under 200px) and takes a full row of its own below md.
       expect(strip.className).toContain('overflow-x-auto');
       expect(strip.className).not.toContain('flex-wrap');
-      const stripBox = strip.parentElement as HTMLElement;
-      expect(stripBox.className).not.toContain('flex-1');
-      const searchBox = search.parentElement as HTMLElement;
-      expect(searchBox.className).toContain('md:flex-1');
-      expect(searchBox.className).toContain('md:min-w-[200px]');
-      expect(searchBox.className).toContain('w-full');
-      expect(searchBox.className).not.toContain('w-[240px]');
+      for (const chip of within(strip).getAllByRole('button')) {
+        expect(chip.className).toContain('shrink-0');
+        expect(chip.className).toContain('whitespace-nowrap');
+      }
+      // The row's box is the full width of the catalog column, and the fade sits on its right edge.
+      const rowBox = strip.parentElement as HTMLElement;
+      expect(rowBox.parentElement).toBe(screen.getByRole('main'));
+      expect(rowBox.className).not.toContain('md:flex-row');
+      const fade = rowBox.querySelector('[aria-hidden="true"]') as HTMLElement;
+      expect(fade.className).toContain('bg-gradient-to-l');
+      expect(fade.className).toContain('right-0');
     });
 
-    it('filters by search from the catalog row, clears it and keeps the category chip pressed', () => {
-      renderCatalog();
-
-      const strip = screen.getByRole('group', { name: 'Menu categories' });
-      fireEvent.click(within(strip).getByRole('button', { name: 'Kopi' }));
-      const search = screen.getByLabelText('Search menu or scan a barcode');
-      expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument();
-
-      fireEvent.change(search, { target: { value: 'croissant' } });
-      expect(screen.getByRole('heading', { name: 'Search results' })).toBeInTheDocument();
-      expect(screen.getByText('No menu matches "croissant".')).toBeInTheDocument();
-      const clear = screen.getByRole('button', { name: 'Clear search' });
-      expect(clear.className).toContain('min-h-[48px]');
-      expect(clear.className).toContain('min-w-[48px]');
-
-      fireEvent.click(clear);
-      expect(search).toHaveValue('');
-      expect(within(strip).getByRole('button', { name: 'Kopi' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
+    it('shows a short empty state, without actions, for a category that has no menus', () => {
+      render(
+        <MemoryRouter>
+          <PosWorkspace
+            initialCatalog={{
+              ...temperatureCatalog,
+              categories: [...temperatureCatalog.categories, { id: 'c-empty', name: 'Pastry', sortOrder: 9 }],
+            }}
+            activeShift={{ id: 's1' } as any}
+          />
+        </MemoryRouter>,
       );
-      expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
+
+      fireEvent.click(within(screen.getByRole('group', { name: 'Menu categories' })).getByRole('button', { name: 'Pastry' }));
+
+      expect(screen.getByText('No menus in this category yet.')).toBeInTheDocument();
+      const main = screen.getByRole('main');
+      const buttons = within(main).getAllByRole('button');
+      expect(buttons.every((button) => screen.getByRole('group', { name: 'Menu categories' }).contains(button))).toBe(true);
+      expect(screen.queryByRole('button', { name: /Reset/i })).not.toBeInTheDocument();
     });
   });
 
@@ -1102,8 +1032,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
           /min-h-\[48px\]/,
         );
       }
-      // Search moved into the catalog row, so the banner no longer holds a search field.
-      expect(within(banner).queryByRole('searchbox')).not.toBeInTheDocument();
+      // The cashier screen has no search field anywhere; the barcode scanner listens globally.
+      expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     });
 
     describe('connection icon', () => {
@@ -1293,6 +1223,71 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         </MemoryRouter>,
       );
 
+    /**
+     * Moves a saved draft holding one custom line back to the cart. The catalog no longer creates
+     * custom items; existing custom lines reach the cart from drafts and resumed orders.
+     */
+    const resumeDraftWithCustomLine = async () => {
+      const draft: OrderRecordDto = {
+        id: 'draft-custom',
+        outletId: 'outlet-1',
+        orderNumber: '#D-009',
+        offlineClientId: null,
+        source: 'POS',
+        orderType: 'DINE_IN',
+        deliveryChannel: null,
+        externalOrderRef: null,
+        tableId: null,
+        shiftId: null,
+        cashierId: 'u1',
+        customerName: '',
+        queueNumber: null,
+        status: 'DRAFT',
+        subtotalRp: 7000,
+        discountRp: 0,
+        couponId: null,
+        serviceChargePct: 0,
+        serviceChargeRp: 0,
+        taxPct: 0,
+        taxRp: 0,
+        totalRp: 7000,
+        platformCommissionPct: 0,
+        platformCommissionRp: 0,
+        notes: '',
+        paidAt: null,
+        completedAt: null,
+        createdAt: '2026-12-23T02:00:00.000Z',
+        updatedAt: '2026-12-23T02:05:00.000Z',
+        items: [
+          {
+            id: 'di-custom',
+            orderId: 'draft-custom',
+            productId: null,
+            comboParentItemId: null,
+            isCustom: true,
+            productName: 'Sirup Ekstra',
+            station: 'BAR',
+            qty: 1,
+            unitPriceRp: 7000,
+            variantTotalDeltaRp: 0,
+            lineTotalRp: 7000,
+            notes: '',
+            variants: [],
+          },
+        ],
+        payments: [],
+        refund: null,
+      };
+      vi.spyOn(ordersApi, 'listDrafts').mockResolvedValueOnce({ drafts: [draft] });
+      fireEvent.click(
+        within(screen.getByRole('navigation', { name: 'Cashier rail' })).getByRole('button', { name: 'Drafts' }),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+      await waitFor(() => {
+        expect(within(screen.getByLabelText('Order cart')).getByText('Sirup Ekstra')).toBeInTheDocument();
+      });
+    };
+
     /** The smallest element that holds both nodes, so the test does not depend on wrapper depth. */
     const commonAncestor = (a: HTMLElement, b: HTMLElement): HTMLElement => {
       let node: HTMLElement | null = a.parentElement;
@@ -1409,19 +1404,16 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('button', { name: 'Choose table' })).not.toBeInTheDocument();
     });
 
-    it('shows a 48px thumbnail, keeps the variant summary in secondary text, and falls back to the station icon', () => {
+    it('shows a 48px thumbnail, keeps the variant summary in secondary text, and falls back to the station icon', async () => {
       renderCart();
 
+      await resumeDraftWithCustomLine();
       fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
       addWithDefaults(/Caffe Latte/i);
-      fireEvent.click(screen.getByRole('button', { name: 'Custom item' }));
-      fireEvent.change(screen.getByLabelText('Custom item name'), { target: { value: 'Sirup Ekstra' } });
-      fireEvent.change(screen.getByLabelText('Unit price (Rp)'), { target: { value: '7000' } });
-      fireEvent.click(screen.getByRole('button', { name: /Add to cart/i }));
 
       const rows = within(screen.getByLabelText('Order cart')).getAllByRole('listitem');
       expect(rows).toHaveLength(3);
-      const [photoRow, variantRow, customRow] = rows;
+      const [customRow, photoRow, variantRow] = rows;
       const thumbOf = (row: HTMLElement) =>
         row.querySelector<HTMLElement>('[class*="rounded-[var(--radius-thumb)]"]')!;
 
@@ -1456,7 +1448,18 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       );
     });
 
-    it('shows the package icon for a combo without a photo, even before it has component selections', () => {
+    it('still edits a custom line from a resumed draft through Edit in the cart', async () => {
+      renderCart();
+      await resumeDraftWithCustomLine();
+
+      const row = within(screen.getByLabelText('Order cart')).getByRole('listitem');
+      fireEvent.click(within(row).getByRole('button', { name: 'Edit Sirup Ekstra' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'Edit custom item' });
+      expect(within(dialog).getByLabelText('Custom item name')).toHaveValue('Sirup Ekstra');
+    });
+
+    it('shows the package icon for a combo without a photo, even before it has component selections', async () => {
       const combo = {
         id: 'p-combo',
         categoryId: 'c1',
@@ -1474,13 +1477,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       };
       renderCart({ initialCatalog: { ...sampleCatalog, products: [...sampleCatalog.products, combo] } });
 
+      await resumeDraftWithCustomLine();
       addWithDefaults(/Paket Pagi/i);
-      fireEvent.click(screen.getByRole('button', { name: 'Custom item' }));
-      fireEvent.change(screen.getByLabelText('Custom item name'), { target: { value: 'Sirup Ekstra' } });
-      fireEvent.change(screen.getByLabelText('Unit price (Rp)'), { target: { value: '7000' } });
-      fireEvent.click(screen.getByRole('button', { name: /Add to cart/i }));
 
-      const [comboRow, customRow] = within(screen.getByLabelText('Order cart')).getAllByRole('listitem');
+      const [customRow, comboRow] = within(screen.getByLabelText('Order cart')).getAllByRole('listitem');
       const iconOf = (row: HTMLElement) =>
         row.querySelector<HTMLElement>('[class*="rounded-[var(--radius-thumb)]"] svg')!.innerHTML;
       const markup = (props: ComponentProps<typeof StationPlaceholderIcon>) => {
@@ -1605,7 +1605,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(pill.className).toContain('text-[var(--color-warning-text)]');
   });
 
-  it('shows the active order type as a raised white segment and keeps the drawer, toast and compact cards borderless', () => {
+  it('shows the active order type as a raised white segment and keeps the drawer and toast borderless', () => {
     render(
       <MemoryRouter>
         <PosWorkspace
@@ -1623,13 +1623,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(takeaway.className).toContain('bg-transparent');
     expect(takeaway.className).not.toContain('shadow-[var(--shadow-raised)]');
 
-    // Compact grid: in-cart badge and price follow the same roles as the photo layout.
-    fireEvent.click(screen.getByRole('button', { name: /grid/i }));
-    const compactCard = screen.getByRole('button', { name: /Es Kopi Susu/i });
-    fireEvent.click(compactCard);
-    expect(compactCard.className).toContain('ring-[var(--color-accent)]');
-    expect(within(compactCard).getByText('1').className).toContain('bg-[var(--color-accent)]');
-    expect(within(compactCard).getByText(/Rp20\.000/).className).toContain('text-[var(--color-text-primary)]');
+    fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
 
     // Undo toast (ink fill, borderless button) and the navigation drawer with its active item.
     fireEvent.click(screen.getByRole('button', { name: 'Remove Es Kopi Susu' }));

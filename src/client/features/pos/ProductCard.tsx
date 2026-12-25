@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { Coffee, ForkKnife, Package, Plus } from '@phosphor-icons/react';
 import type { Station } from '../../../shared/types';
 import { formatRupiah } from '../../lib/format';
@@ -27,7 +26,6 @@ export interface ProductCardProps {
   product: NormalizedPosProduct;
   displayPriceRp: number;
   inCartQty: number;
-  compact: boolean;
   index: number;
   temperatureTag: string | null;
   onSelect: () => void;
@@ -55,29 +53,14 @@ function ComboBadge({ className }: { className: string }) {
 }
 
 /**
- * Price, the default temperature tag, then the decorative + at the right edge. The photo card
- * keeps this on one line so the tag never makes the card taller. The price and the + never
- * shrink; the tag does (it truncates, the full text is in its title), so a long tag or a long
- * price cannot push the row out of a narrow card. The compact card is only 136px wide at its
- * minimum, where price, tag and + cannot share a line, so it may wrap instead.
+ * Price, the default temperature tag, then the decorative + at the right edge, on one line so
+ * the tag never makes the card taller. The price and the + never shrink; the tag does (it
+ * truncates, the full text is in its title), so a long tag or a long price cannot push the row
+ * out of a narrow card.
  */
-function PriceRow({
-  priceRp,
-  tag,
-  canAdd,
-  wrap,
-  badge,
-}: {
-  priceRp: number;
-  tag: string | null;
-  canAdd: boolean;
-  wrap: boolean;
-  badge?: ReactNode;
-}) {
+function PriceRow({ priceRp, tag, canAdd }: { priceRp: number; tag: string | null; canAdd: boolean }) {
   return (
-    <div
-      className={`flex items-center gap-x-1 ${wrap ? 'flex-wrap gap-y-1.5' : 'flex-nowrap'}`}
-    >
+    <div className="flex flex-nowrap items-center gap-x-1">
       <span className="shrink-0 whitespace-nowrap text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]">
         {formatRupiah(priceRp)}
       </span>
@@ -89,7 +72,6 @@ function PriceRow({
           {tag}
         </span>
       ) : null}
-      {badge}
       {canAdd ? (
         <span
           aria-hidden="true"
@@ -111,7 +93,6 @@ export function ProductCard({
   product,
   displayPriceRp,
   inCartQty,
-  compact,
   index,
   temperatureTag,
   onSelect,
@@ -131,69 +112,41 @@ export function ProductCard({
           : 'bg-[var(--color-surface)] hover:bg-[var(--color-surface-receipt)]'
       } disabled:opacity-90`}
     >
-      {compact ? (
-        <div className="flex flex-1 flex-col justify-between gap-2">
-          <div className="flex items-start justify-between gap-2">
-            <span className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-[var(--color-text-primary)]">
-              {product.name}
-            </span>
-            {isInCart ? <InCartBadge qty={inCartQty} className="shrink-0" /> : null}
-          </div>
-          <PriceRow
-            priceRp={displayPriceRp}
-            tag={tag}
-            canAdd={product.isAvailable}
-            wrap
-            badge={
-              !product.isAvailable ? (
-                <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]">
-                  Sold out
-                </span>
-              ) : isCombo ? (
-                <ComboBadge className="inline-flex" />
-              ) : null
-            }
+      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-sm)] bg-[var(--color-surface-subtle)]">
+        {product.imageUrl ? (
+          <img
+            src={product.imageUrl}
+            alt={product.name}
+            width={320}
+            height={240}
+            loading={index < 4 ? 'eager' : 'lazy'}
+            fetchPriority={index === 0 ? 'high' : undefined}
+            className="h-full w-full object-cover"
           />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center">
+            <StationPlaceholderIcon station={product.station} isCombo={isCombo} />
+          </div>
+        )}
+
+        {isInCart ? <InCartBadge qty={inCartQty} className="absolute right-2 top-2" /> : null}
+
+        {!product.isAvailable ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-scrim-solid)]">
+            <span className="text-[0.9375rem] font-bold text-[var(--color-on-ink)]">Sold out</span>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2">
+        <div className="flex items-start justify-between gap-1.5">
+          <span className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-[var(--color-text-primary)]">
+            {product.name}
+          </span>
+          {isCombo ? <ComboBadge className="shrink-0" /> : null}
         </div>
-      ) : (
-        <>
-          <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-sm)] bg-[var(--color-surface-subtle)]">
-            {product.imageUrl ? (
-              <img
-                src={product.imageUrl}
-                alt={product.name}
-                width={320}
-                height={240}
-                loading={index < 4 ? 'eager' : 'lazy'}
-                fetchPriority={index === 0 ? 'high' : undefined}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center">
-                <StationPlaceholderIcon station={product.station} isCombo={isCombo} />
-              </div>
-            )}
-
-            {isInCart ? <InCartBadge qty={inCartQty} className="absolute right-2 top-2" /> : null}
-
-            {!product.isAvailable ? (
-              <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-scrim-solid)]">
-                <span className="text-[0.9375rem] font-bold text-[var(--color-on-ink)]">Sold out</span>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2">
-            <div className="flex items-start justify-between gap-1.5">
-              <span className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-[var(--color-text-primary)]">
-                {product.name}
-              </span>
-              {isCombo ? <ComboBadge className="shrink-0" /> : null}
-            </div>
-            <PriceRow priceRp={displayPriceRp} tag={tag} canAdd={product.isAvailable} wrap={false} />
-          </div>
-        </>
-      )}
+        <PriceRow priceRp={displayPriceRp} tag={tag} canAdd={product.isAvailable} />
+      </div>
     </button>
   );
 }

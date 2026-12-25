@@ -223,7 +223,7 @@ export function CartPanel({
   return (
     <aside
       aria-label="Order cart"
-      className="flex w-full shrink-0 flex-col border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] lg:h-screen lg:w-[36%] lg:min-w-[360px] lg:max-w-[440px] lg:border-l lg:border-t-0"
+      className="flex w-full shrink-0 flex-col border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] lg:h-screen lg:w-[31.5%] lg:min-w-[360px] lg:max-w-[440px] lg:border-l lg:border-t-0"
     >
       {/* 1. Segmented Order Type (AUD-04) */}
       <div className="border-b border-[var(--color-border-divider)] px-4 pb-2.5 pt-3">

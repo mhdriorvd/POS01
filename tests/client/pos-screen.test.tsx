@@ -956,6 +956,19 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.getByRole('dialog', { name: 'Incoming QR queue' })).toBeInTheDocument();
     });
 
+    it('keeps the cart near 404px at 1280 so four grid columns still fit beside the rail', () => {
+      renderCashier();
+
+      // 1280 - 76 (rail) - 404 = 800px of catalog: four 176px columns plus gaps, padding and a
+      // scrollbar. A wider cart (the old 36%, capped at 440) leaves 764px and the grid drops to 3
+      // columns, which hides the second and third rows' worth of cards. jsdom cannot measure it.
+      expect(screen.getByLabelText('Order cart')).toHaveClass(
+        'lg:w-[31.5%]',
+        'lg:min-w-[360px]',
+        'lg:max-w-[440px]',
+      );
+    });
+
     it('hides the menu trigger from lg up, where the rail takes over', () => {
       renderCashier();
 

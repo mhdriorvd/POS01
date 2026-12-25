@@ -88,10 +88,12 @@ export function CatalogPanel({
   const trimmedQuery = searchQuery.trim();
   const hasSearchOrFilter = trimmedQuery.length > 0 || selectedCategoryId !== null;
 
-  // Columns follow the panel width (auto-fill), not the viewport: 168px minimum per photo card.
+  // Columns follow the panel width (auto-fill), not the viewport. The photo minimum is 176px
+  // (spec allows 160-180): wide enough for price + Iced tag + the + on one line, and still 4
+  // columns at 1280 when a vertical scrollbar takes about 15px.
   const gridClasses = compactGrid
     ? 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(136px,1fr))]'
-    : 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(168px,1fr))]';
+    : 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(176px,1fr))]';
 
   const selectedCategory = categories.find((category) => category.id === selectedCategoryId);
   const sectionTitle =

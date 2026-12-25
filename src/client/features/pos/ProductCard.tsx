@@ -58,7 +58,7 @@ function ComboBadge({ className }: { className: string }) {
  * Price, the default temperature tag, then the decorative + at the right edge. The photo card
  * keeps this on one line so the tag never makes the card taller. The price and the + never
  * shrink; the tag does (it truncates, the full text is in its title), so a long tag or a long
- * price cannot push the row out of a 168px card. The compact card is only 136px wide at its
+ * price cannot push the row out of a narrow card. The compact card is only 136px wide at its
  * minimum, where price, tag and + cannot share a line, so it may wrap instead.
  */
 function PriceRow({

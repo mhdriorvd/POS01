@@ -582,7 +582,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(tag.className).toContain('text-[var(--color-text-primary)]');
       expect(tag.className).not.toContain('accent');
       expect(tag.className).not.toContain('text-muted');
-      // Shrinkable, so a long tag gives way before the price or the + leaves a 168px card.
+      // Shrinkable, so a long tag gives way before the price or the + leaves a 176px card.
       expect(tag.className).toContain('min-w-0');
       expect(tag.className).toContain('truncate');
       expect(tag.className).not.toContain('shrink-0');
@@ -638,14 +638,14 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const toggle = screen.getByRole('button', { name: 'Switch to the compact grid' });
       expect(toggle).toHaveAttribute('title', 'Compact grid');
       const grid = screen.getByRole('button', { name: /Es Kopi Susu/i }).parentElement!;
-      expect(grid.className).toContain('grid-cols-[repeat(auto-fill,minmax(168px,1fr))]');
+      expect(grid.className).toContain('grid-cols-[repeat(auto-fill,minmax(176px,1fr))]');
 
       fireEvent.click(toggle);
       const switched = screen.getByRole('button', { name: 'Switch to the photo grid' });
       expect(switched).toHaveAttribute('title', 'Photo grid');
       const compactGrid = screen.getByRole('button', { name: /Es Kopi Susu/i }).parentElement!;
       expect(compactGrid.className).toContain('grid-cols-[repeat(auto-fill,minmax(136px,1fr))]');
-      expect(compactGrid.className).not.toContain('minmax(168px,1fr)');
+      expect(compactGrid.className).not.toContain('minmax(176px,1fr)');
     });
 
     it('titles the grid section with a pale item count', () => {

@@ -33,7 +33,8 @@ export interface CartItemRowProps {
   onDecrementQty: (lineId: string) => void;
   onIncrementQty: (lineId: string) => void;
   onOpenQtyNumpad: (item: PosCartItem) => void;
-  onEditItem: (item: PosCartItem) => void;
+  /** Gets the Edit button too, so the editor it opens can hand focus back to it. */
+  onEditItem: (item: PosCartItem, editButton: HTMLButtonElement) => void;
   onDeleteItem: (lineId: string) => void;
 }
 
@@ -105,7 +106,7 @@ export function CartItemRow({
             <button
               type="button"
               aria-label={`Edit ${item.name}`}
-              onClick={() => onEditItem(item)}
+              onClick={(event) => onEditItem(item, event.currentTarget)}
               className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
             >
               <PencilSimple size={20} weight="regular" aria-hidden="true" />

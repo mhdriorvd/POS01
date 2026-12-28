@@ -27,13 +27,17 @@ import {
   getCachedCatalogSnapshot,
 } from '../../src/client/lib/offlineDb';
 
+/** The options panel above the menu grid (a region, not a dialog). */
+const optionsPanel = () => screen.getByRole('region', { name: /^Options for / });
+const queryOptionsPanel = () => screen.queryByRole('region', { name: /^Options for / });
+
 /**
- * Tap a menu that has options and confirm. Its modal opens with the default options picked, so
- * the common order is the tap and Add to cart.
+ * Tap a menu that has options and confirm. Its options panel opens with the default options
+ * picked, so the common order is the tap and Add to cart.
  */
 const addWithDefaults = (menu: RegExp) => {
   fireEvent.click(screen.getByRole('button', { name: menu }));
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Add to cart/i }));
+  fireEvent.click(within(optionsPanel()).getByRole('button', { name: /Add to cart/i }));
 };
 
 /**
@@ -369,7 +373,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(screen.getByRole('button', { name: /Pay • Rp46\.200/i })).toBeInTheDocument();
   });
 
-  it('opens the options for a scanned menu with variant groups and adds nothing until Add to cart', () => {
+  it('opens the options panel for a scanned menu with variant groups and adds nothing until Add to cart', () => {
     const variantCatalog = {
       ...sampleCatalog,
       products: [
@@ -431,15 +435,73 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.keyDown(window, { key: 'Enter' });
 
     // Same path as a card tap: the options open with the default picked, the cart stays empty.
-    const dialog = screen.getByRole('dialog');
+    const panel = screen.getByRole('region', { name: 'Options for Caffe Latte' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(within(panel).getByRole('heading', { name: 'Caffe Latte' }));
     const cart = screen.getByLabelText('Order cart');
     expect(within(cart).queryAllByRole('listitem')).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Add a menu item first' })).toBeDisabled();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: /Add to cart/i }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // The panel is not a dialog, so the scanner keeps working while it is open: a plain menu is
+    // added and the panel stays, with the choice made in it.
+    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
+    for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(within(cart).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(cart).getByText('Es Kopi Susu')).toBeInTheDocument();
+    expect(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute('aria-checked', 'true');
+
+    // Scanning the menu with options again opens it afresh, defaults picked.
+    for (const ch of 'LAT-01') fireEvent.keyDown(window, { key: ch });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(within(optionsPanel()).getByRole('radio', { name: /Fresh Milk/i })).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(within(optionsPanel()).getByRole('button', { name: /Add to cart/i }));
+    expect(queryOptionsPanel()).not.toBeInTheDocument();
     expect(within(cart).getByText('Fresh Milk')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Pay • Rp32\.340/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Pay • Rp55\.440/i })).toBeInTheDocument();
+  });
+
+  it('replaces the panel when a scan finds another menu with options, dropping the unsaved choice', () => {
+    const combo = {
+      id: 'p-combo',
+      categoryId: 'c1',
+      name: 'Paket Pagi',
+      sku: 'CMB-01',
+      barcode: null,
+      productType: 'COMBO' as const,
+      station: 'NONE' as const,
+      priceRp: 60000,
+      channelPrices: {},
+      isAvailable: true,
+      imageUrl: null,
+      variantGroups: [],
+      comboItems: [],
+    };
+    render(
+      <MemoryRouter>
+        <PosWorkspace
+          initialCatalog={{ ...temperatureCatalog, products: [...temperatureCatalog.products, combo] }}
+          activeShift={{ id: 's1' } as any}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+    expect(optionsPanel()).toHaveAccessibleName('Options for Es Kopi Susu');
+    fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Panas/ }));
+
+    for (const ch of 'CMB-01') fireEvent.keyDown(window, { key: ch });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(screen.getAllByRole('region', { name: /^Options for / })).toHaveLength(1);
+    expect(optionsPanel()).toHaveAccessibleName('Options for Paket Pagi');
+
+    // Back on Es Kopi Susu the Panas pick is gone: Dingin, the default, is picked again.
+    for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(optionsPanel()).toHaveAccessibleName('Options for Es Kopi Susu');
+    expect(within(optionsPanel()).getByRole('radio', { name: /Dingin/ })).toHaveAttribute('aria-checked', 'true');
+    expect(within(screen.getByLabelText('Order cart')).queryAllByRole('listitem')).toHaveLength(0);
   });
 
   it('ignores barcode scanner when input/textarea/select is focused, a dialog or drawer is open, or typing is slow', () => {
@@ -977,8 +1039,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       search.blur();
       for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
       fireEvent.keyDown(window, { key: 'Enter' });
-      expect(screen.getByRole('dialog')).toBeInTheDocument();
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Add to cart/i }));
+      expect(optionsPanel()).toBeInTheDocument();
+      fireEvent.click(within(optionsPanel()).getByRole('button', { name: /Add to cart/i }));
       expect(within(screen.getByLabelText('Order cart')).getAllByRole('listitem')).toHaveLength(1);
     });
 

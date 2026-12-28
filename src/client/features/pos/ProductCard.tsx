@@ -28,7 +28,8 @@ export interface ProductCardProps {
   inCartQty: number;
   index: number;
   temperatureTag: string | null;
-  onSelect: () => void;
+  /** Gets the card itself, so a panel the tap opens can hand focus back to it. */
+  onSelect: (card: HTMLButtonElement) => void;
 }
 
 function InCartBadge({ qty, className }: { qty: number; className: string }) {
@@ -120,7 +121,7 @@ export function ProductCard({
     <button
       type="button"
       disabled={!product.isAvailable}
-      onClick={onSelect}
+      onClick={(event) => onSelect(event.currentTarget)}
       // -webkit-touch-callout only reaches iOS; on Android a long touch on the photo opens the
       // image menu unless the contextmenu event is cancelled.
       onContextMenu={(event) => event.preventDefault()}

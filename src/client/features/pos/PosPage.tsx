@@ -71,6 +71,7 @@ import {
 import { CustomItemModal, type CustomItemSubmission } from './CustomItemModal';
 import { DraftsModal } from './DraftsModal';
 import { OfflineQueueModal } from './OfflineQueueModal';
+import { OptionsPanel } from './OptionsPanel';
 import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
 import { PosTopBar } from './PosTopBar';
 import { QrQueueDrawer } from './QrQueueDrawer';
@@ -96,10 +97,7 @@ import { ShiftModal } from './ShiftModal';
 import { SwitchPinModal } from './SwitchPinModal';
 import { TablePickerModal } from './TablePickerModal';
 import { useBarcodeScanner } from './useBarcodeScanner';
-import {
-  VariantComboModal,
-  type VariantComboSelectionResult,
-} from './VariantComboModal';
+import type { VariantComboSelectionResult } from './VariantComboForm';
 import { VoidRefundModal, type VoidRefundSubmission } from './VoidRefundModal';
 
 export {
@@ -479,11 +477,20 @@ export function PosWorkspace({
   const [couponError, setCouponError] = useState('');
   const [qrTableModalOpen, setQrTableModalOpen] = useState(false);
 
-  // Interactive Task 6 modal states
-  const [variantComboState, setVariantComboState] = useState<{
+  // The options panel above the menu grid: a menu with options, or Edit on a line with options.
+  const [optionsPanel, setOptionsPanel] = useState<{
     product: NormalizedPosProduct;
     existingItem?: PosCartItem;
+    /** Bumped on every opening: the panel remounts, so each tap starts from the defaults. */
+    session: number;
+    /** The card or Edit button that opened it; focus goes back there when it closes. */
+    returnFocusTo: HTMLElement | null;
   } | null>(null);
+  const optionsPanelRef = useRef(optionsPanel);
+  optionsPanelRef.current = optionsPanel;
+  const optionsPanelSessionRef = useRef(0);
+
+  // Interactive Task 6 modal states
   const [customItemModalState, setCustomItemModalState] = useState<{
     existingItem: PosCartItem;
   } | null>(null);
@@ -659,34 +666,74 @@ export function PosWorkspace({
     [activeChannelConfig?.defaultMarkupPct, deliveryChannel, orderType],
   );
 
-  const openVariantModal = useCallback(
-    (product: NormalizedPosProduct) => {
+  /**
+   * Opens the options panel, or replaces what it shows (unsaved picks are dropped). `trigger` is
+   * the card or Edit button that asked; a scan has none, so focus will go back to what had it,
+   * unless that sits in the panel being replaced: then the previous panel's target stays.
+   */
+  const openOptionsPanel = useCallback(
+    (product: NormalizedPosProduct, existingItem?: PosCartItem, trigger?: HTMLElement) => {
       if (onOpenVariantCombo) {
-        onOpenVariantCombo(product);
-      } else {
-        setVariantComboState({ product });
+        onOpenVariantCombo(product, existingItem);
+        return;
       }
+      let returnFocusTo: HTMLElement | null = trigger ?? null;
+      if (!returnFocusTo) {
+        const active = document.activeElement;
+        const previous = optionsPanelRef.current?.returnFocusTo ?? null;
+        returnFocusTo =
+          active instanceof HTMLElement &&
+          active !== document.body &&
+          !active.closest('[data-options-panel]')
+            ? active
+            : previous;
+      }
+      optionsPanelSessionRef.current += 1;
+      setOptionsPanel({
+        product,
+        existingItem,
+        session: optionsPanelSessionRef.current,
+        returnFocusTo,
+      });
     },
     [onOpenVariantCombo],
   );
 
+  const closeOptionsPanel = useCallback(() => {
+    const target = optionsPanelRef.current?.returnFocusTo ?? null;
+    setOptionsPanel(null);
+    if (target?.isConnected) {
+      target.focus();
+    }
+  }, []);
+
+  // The line being edited left the cart (removed, cleared, paid, another draft resumed): there is
+  // nothing left to save, so the panel closes.
+  const editingLineId = optionsPanel?.existingItem?.lineId ?? null;
+  useEffect(() => {
+    if (editingLineId && !cartItems.some((item) => item.lineId === editingLineId)) {
+      setOptionsPanel(null);
+    }
+  }, [cartItems, editingLineId]);
+
   const handleSelectProduct = useCallback(
-    (product: NormalizedPosProduct) => {
+    (product: NormalizedPosProduct, trigger?: HTMLElement) => {
       if (!product.isAvailable) return;
-      // A menu with options opens them (Add to cart is in the modal); a plain menu goes straight in.
+      // A menu with options opens its panel (Add to cart is in it); a plain menu goes straight in
+      // and leaves an open panel as it is.
       if (hasVariantChoices(product)) {
-        openVariantModal(product);
+        openOptionsPanel(product, undefined, trigger);
         return;
       }
       addProductDirect(product);
     },
-    [addProductDirect, openVariantModal],
+    [addProductDirect, openOptionsPanel],
   );
 
   const handleSaveVariantCombo = useCallback(
     (result: VariantComboSelectionResult) => {
-      if (!variantComboState) return;
-      const { product, existingItem } = variantComboState;
+      if (!optionsPanel) return;
+      const { product, existingItem } = optionsPanel;
       const unitPriceRp = resolveUnitPriceRp(
         product,
         orderType,
@@ -750,9 +797,15 @@ export function PosWorkspace({
           ];
         });
       }
-      setVariantComboState(null);
+      closeOptionsPanel();
     },
-    [activeChannelConfig?.defaultMarkupPct, deliveryChannel, orderType, variantComboState],
+    [
+      activeChannelConfig?.defaultMarkupPct,
+      closeOptionsPanel,
+      deliveryChannel,
+      optionsPanel,
+      orderType,
+    ],
   );
 
   // Custom lines only reach the cart from drafts and resumed orders; the modal edits one in place.
@@ -1409,6 +1462,21 @@ export function PosWorkspace({
           isOwner={isOwner}
           onOpenAdmin={() => navigate('/admin/menu')}
           onSelectProduct={handleSelectProduct}
+          optionsPanel={
+            optionsPanel ? (
+              <OptionsPanel
+                key={optionsPanel.session}
+                product={optionsPanel.product}
+                productsById={productsById}
+                orderType={orderType}
+                deliveryChannel={deliveryChannel}
+                channelMarkupPct={activeChannelConfig?.defaultMarkupPct ?? 0}
+                existingItem={optionsPanel.existingItem ?? null}
+                onClose={closeOptionsPanel}
+                onSave={handleSaveVariantCombo}
+              />
+            ) : null
+          }
         />
 
         {/* Right column: unified cart and pay (AUD-01) */}
@@ -1450,7 +1518,7 @@ export function PosWorkspace({
             setQtyEditItem(item);
             setQtyInputValue(String(item.qty));
           }}
-          onEditItem={(item) => {
+          onEditItem={(item, editButton) => {
             if (item.isCustom) {
               setCustomItemModalState({ existingItem: item });
               return;
@@ -1458,11 +1526,7 @@ export function PosWorkspace({
             if (item.productId) {
               const product = productsById.get(item.productId);
               if (product && hasVariantChoices(product)) {
-                if (onOpenVariantCombo) {
-                  onOpenVariantCombo(product, item);
-                } else {
-                  setVariantComboState({ product, existingItem: item });
-                }
+                openOptionsPanel(product, item, editButton);
                 return;
               }
             }
@@ -1609,18 +1673,6 @@ export function PosWorkspace({
             throw new Error("The table clearing service isn't connected.");
           })
         }
-      />
-
-      <VariantComboModal
-        open={variantComboState !== null}
-        product={variantComboState?.product ?? null}
-        productsById={productsById}
-        orderType={orderType}
-        deliveryChannel={deliveryChannel}
-        channelMarkupPct={activeChannelConfig?.defaultMarkupPct ?? 0}
-        existingItem={variantComboState?.existingItem ?? null}
-        onClose={() => setVariantComboState(null)}
-        onSave={handleSaveVariantCombo}
       />
 
       <CustomItemModal

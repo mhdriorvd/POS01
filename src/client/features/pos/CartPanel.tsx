@@ -96,7 +96,7 @@ export interface CartPanelProps {
   onDecrementQty: (lineId: string) => void;
   onIncrementQty: (lineId: string) => void;
   onOpenQtyNumpad: (item: PosCartItem) => void;
-  onEditItem: (item: PosCartItem) => void;
+  onEditItem: (item: PosCartItem, editButton: HTMLButtonElement) => void;
   onDeleteItem: (lineId: string) => void;
   totals: OrderPricingResult;
   taxRule: OrderTaxRuleInput;

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CaretDown,
-  ClockCounterClockwise,
   DotsThree,
   Files,
   FloppyDisk,
@@ -123,7 +122,6 @@ export interface CartPanelProps {
   /** Saved drafts waiting to be resumed: the badge on Drafts. */
   draftCount?: number;
   onOpenDrafts: () => void;
-  onOpenHistory: () => void;
   onOpenQrTable: () => void;
   onOpenCheckout: () => void;
 }
@@ -159,9 +157,8 @@ function fieldTextClass(filled: boolean, warning: boolean): string {
 }
 
 /**
- * Drafts, History and the order menu in the Bill header: 48x48 ghost icons named in `aria-label`
- * (and `title`). With text, Save, Drafts, History and the order menu need about 311px beside the
- * title (title 82-92px), more than the ~370px inside the cart at 1280, so only Save keeps its word.
+ * Drafts and the order menu in the Bill header: 48x48 ghost icons named in `aria-label` (and
+ * `title`). Only Save keeps its word; History moved to the top bar (2026-12-29).
  */
 const HEADER_ICON_BUTTON_CLASS =
   'pressable relative inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]';
@@ -212,7 +209,6 @@ export function CartPanel({
   savingDraft = false,
   draftCount = 0,
   onOpenDrafts,
-  onOpenHistory,
   onOpenQrTable,
   onOpenCheckout,
 }: CartPanelProps) {
@@ -287,7 +283,7 @@ export function CartPanel({
       className="flex w-full shrink-0 flex-col border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] lg:min-h-0 lg:w-[31.5%] lg:min-w-[360px] lg:max-w-[440px] lg:border-l lg:border-t-0"
     >
       <div className="border-b border-[var(--color-border-divider)] px-4 pb-3 pt-2">
-        {/* 1. Header: title over the pale item count, then Save, Drafts, History and the order menu */}
+        {/* 1. Header: title over the pale item count, then Save, Drafts and the order menu */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-col">
             <h2 className="truncate text-[1rem] font-bold leading-tight text-[var(--color-text-primary)]">
@@ -337,16 +333,6 @@ export function CartPanel({
                   </span>
                 ) : null}
               </span>
-            </button>
-
-            <button
-              type="button"
-              aria-label="History"
-              title="History"
-              onClick={onOpenHistory}
-              className={HEADER_ICON_BUTTON_CLASS}
-            >
-              <ClockCounterClockwise size={22} weight="regular" aria-hidden="true" />
             </button>
 
             <div ref={menuContainerRef} className="relative">

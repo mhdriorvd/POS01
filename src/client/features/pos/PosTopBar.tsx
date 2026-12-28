@@ -12,6 +12,7 @@ import {
   ArrowsClockwise,
   BellRinging,
   CaretDown,
+  ClockCounterClockwise,
   MagnifyingGlass,
   Printer,
   QrCode,
@@ -48,6 +49,7 @@ export interface PosTopBarProps {
   onSwitchCashier: () => void;
   onOpenShift: () => void;
   onOpenPrinter: () => void;
+  onOpenHistory: () => void;
   onLogout?: () => void;
 }
 
@@ -181,7 +183,7 @@ function ProfileMenu({ cashierName, items }: ProfileMenuProps) {
   };
 
   return (
-    <div ref={containerRef} className="relative min-w-0">
+    <div ref={containerRef} className="relative flex min-w-0">
       <button
         ref={buttonRef}
         type="button"
@@ -192,7 +194,7 @@ function ProfileMenu({ cashierName, items }: ProfileMenuProps) {
         title={cashierName}
         onClick={() => (open ? setOpen(false) : openMenu('first'))}
         onKeyDown={handleButtonKeyDown}
-        className="pressable inline-flex min-h-[48px] min-w-[48px] max-w-[12rem] shrink items-center justify-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] pl-4 pr-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+        className="pressable inline-flex min-h-[48px] min-w-[48px] max-w-[12rem] shrink items-center overflow-hidden justify-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] pl-4 pr-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
       >
         <span className="truncate">{cashierName}</span>
         <CaretDown size={14} weight="bold" aria-hidden="true" className="shrink-0" />
@@ -284,6 +286,7 @@ export function PosTopBar({
   onSwitchCashier,
   onOpenShift,
   onOpenPrinter,
+  onOpenHistory,
   onLogout,
 }: PosTopBarProps) {
   const allSynced = isOnline && pendingOfflineCount === 0;
@@ -408,6 +411,16 @@ export function PosTopBar({
           className={`${ICON_BUTTON_CLASS} bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]`}
         >
           <Printer size={24} weight="regular" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          aria-label="History"
+          title="History"
+          onClick={onOpenHistory}
+          className={`${ICON_BUTTON_CLASS} bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]`}
+        >
+          <ClockCounterClockwise size={24} weight="regular" aria-hidden="true" />
         </button>
 
         <button

@@ -1634,6 +1634,7 @@ export function PosWorkspace({
         }}
         onOpenShift={openShift}
         onOpenPrinter={openPrinter}
+        onOpenHistory={openHistory}
         onLogout={onLogout}
       />
 
@@ -1739,7 +1740,6 @@ export function PosWorkspace({
           savingDraft={savingDraft}
           draftCount={draftCount}
           onOpenDrafts={openDrafts}
-          onOpenHistory={openHistory}
           onOpenQrTable={() => setQrTableModalOpen(true)}
           onOpenCheckout={() => {
             if (cartItems.length === 0) return;

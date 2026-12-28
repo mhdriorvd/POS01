@@ -1309,7 +1309,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(printer).toHaveFocus();
     });
 
-    it('keeps the top bar on one row at lg: outlet, search, connection icon, printer icon, QR icon, ready orders icon, profile', () => {
+    it('keeps the top bar on one row at lg: outlet, search, connection icon, printer icon, history icon, QR icon, ready orders icon, profile', () => {
       renderCashier({ isOnlineOverride: true, qrQueueCount: 2, outletName: 'Azhariv Coffee' });
 
       const banner = screen.getByRole('banner');
@@ -1326,6 +1326,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         search,
         within(banner).getByRole('button', { name: 'Online. View offline queue' }),
         within(banner).getByRole('button', { name: 'Printer settings' }),
+        within(banner).getByRole('button', { name: 'History' }),
         within(banner).getByRole('button', { name: 'Incoming QR orders (2)' }),
         within(banner).getByRole('button', { name: 'Ready orders' }),
         within(banner).getByRole('button', { name: 'Profile (Sari Dewi)' }),
@@ -1645,7 +1646,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       return node!;
     };
 
-    it('puts the title over the count, then Save, Drafts, History and the order menu in the Bill header', async () => {
+    it('puts the title over the count, then Save, Drafts and the order menu in the Bill header', async () => {
       let finishSave: () => void = () => {};
       const onSaveDraft = vi.fn(
         () => new Promise<void>((resolve) => void (finishSave = resolve)),
@@ -1655,12 +1656,13 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const title = screen.getByRole('heading', { level: 2, name: 'New order' });
       const save = screen.getByRole('button', { name: 'Save' });
       const drafts = screen.getByRole('button', { name: 'Drafts' });
-      const history = screen.getByRole('button', { name: 'History' });
       const options = screen.getByRole('button', { name: 'Order options' });
       const header = commonAncestor(title, options);
       expect(within(header).queryByRole('tablist')).not.toBeInTheDocument();
       expect(header.closest('aside')).toBe(screen.getByLabelText('Order cart'));
-      const sequence = [title, save, drafts, history, options];
+      // History lives in the top bar now, not in the Bill header.
+      expect(within(header).queryByRole('button', { name: 'History' })).not.toBeInTheDocument();
+      const sequence = [title, save, drafts, options];
       for (let i = 1; i < sequence.length; i += 1) {
         expect(header).toContainElement(sequence[i]);
         expect(
@@ -1676,15 +1678,14 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(commonAncestor(title, count).className).toContain('flex-col');
       expect(save).toBeDisabled();
 
-      // Save keeps its 13px text; Drafts and History are 48x48 icons that name themselves in the
-      // title, because four labelled buttons and the title do not fit the ~403px cart on one row.
+      // Save keeps its 13px text; Drafts is a 48x48 icon that names itself in the title.
       expect(save).toHaveTextContent('Save');
       expect(save.className).toContain('text-[0.8125rem]!');
-      for (const button of [drafts, history]) {
+      for (const button of [drafts]) {
         expect(button.textContent, button.getAttribute('aria-label') ?? '').toBe('');
         expect(button).toHaveAttribute('title', button.getAttribute('aria-label'));
       }
-      for (const button of [save, drafts, history, options]) {
+      for (const button of [save, drafts, options]) {
         expect(button.className, button.getAttribute('aria-label') ?? '').toContain('min-h-[48px]');
         expect(button.className, button.getAttribute('aria-label') ?? '').toContain('min-w-[48px]');
         expect(button.querySelector('svg')).not.toBeNull();
@@ -1745,7 +1746,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(drafts).toHaveFocus();
 
-      const history = within(screen.getByLabelText('Order cart')).getByRole('button', { name: 'History' });
+      const history = within(screen.getByRole('banner')).getByRole('button', { name: 'History' });
+      history.focus();
       fireEvent.click(history);
       dialog = screen.getByRole('dialog', { name: 'Transaction history' });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));

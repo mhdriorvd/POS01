@@ -1247,8 +1247,8 @@ describe('OptionsPanel', () => {
     expect(soy().className).toContain('bg-[var(--color-surface-subtle)]');
     fireEvent.click(soy());
     expect(soy()).toHaveAttribute('aria-checked', 'true');
-    expect(soy().className).toContain('bg-[var(--color-accent)]');
-    expect(soy().className).toContain('text-[var(--color-on-accent)]');
+    expect(soy().className).toContain('border-[var(--color-ink)]');
+    expect(soy().className).toContain('bg-[var(--color-surface-active)]');
 
     // Quick notes are pills too: the same soft fill, and solid accent once picked.
     const lessSugar = () => within(panel).getByRole('button', { name: 'Less sugar' });
@@ -1340,8 +1340,8 @@ describe('OptionsPanel', () => {
     );
     expect(within(panel).getByLabelText('Extra note (optional)')).toHaveValue('Less ice');
     expect(within(panel).queryByRole('button', { name: /Add to cart/i })).not.toBeInTheDocument();
-    fireEvent.click(within(panel).getByRole('button', { name: /Extra Shot/i }));
-    fireEvent.click(within(panel).getByRole('button', { name: /Increase item quantity/i }));
+    fireEvent.click(within(panel).getByRole('checkbox', { name: /Extra Shot/i }));
+    fireEvent.click(within(panel).getByRole('button', { name: /Increase quantity/i }));
     fireEvent.click(within(panel).getByRole('button', { name: /Save changes/i }));
 
     expect(onSave).toHaveBeenCalledWith(
@@ -1353,7 +1353,7 @@ describe('OptionsPanel', () => {
     );
   });
 
-  it('draws a white card with the photo, name, base price and close button, then Amount, pills and a full-width Add to cart', () => {
+  it('draws a white card with the photo, name, base price and close button, then tiles, a checklist and the quantity beside Add to cart', () => {
     const { panel } = renderPanel({
       product: { ...sampleDrinkProduct, imageUrl: '/latte.webp' },
     });
@@ -1398,37 +1398,36 @@ describe('OptionsPanel', () => {
     expect(close.className).toContain('min-w-[48px]');
     expect(close.querySelector('svg')).not.toBeNull();
 
-    const amount = within(panel).getByRole('group', { name: 'Amount' });
-    for (const name of ['Decrease item quantity', 'Increase item quantity']) {
-      const button = within(amount).getByRole('button', { name });
+    const quantity = within(panel).getByRole('group', { name: 'Quantity' });
+    for (const name of ['Decrease quantity', 'Increase quantity']) {
+      const button = within(quantity).getByRole('button', { name });
       expect(button.className).toContain('min-h-[48px]');
       expect(button.className).toContain('min-w-[48px]');
     }
 
-    // Label rows read like the modal did: name, Required or Optional, and the choice hint.
-    const milkLabel = within(panel).getByText('Pilihan Susu').parentElement!;
-    expect(within(milkLabel).getByText('Required')).toBeInTheDocument();
-    expect(within(milkLabel).getByText('Choose one')).toBeInTheDocument();
-    const toppingLabel = within(panel).getByText('Topping').parentElement!;
-    expect(within(toppingLabel).getByText('Optional')).toBeInTheDocument();
-    expect(within(toppingLabel).getByText('Multiple choice')).toBeInTheDocument();
-
-    // Every option is a 48px pill; the price delta sits inside it; the picked one carries a check.
-    const pills = [
-      ...within(panel).getAllByRole('radio'),
-      within(panel).getByRole('button', { name: /Extra Shot/i }),
-    ];
-    expect(pills).toHaveLength(4);
-    for (const pill of pills) {
-      expect(pill.className).toContain('min-h-[48px]');
-      expect(pill.className).toContain('rounded-[var(--radius-pill)]');
+    // Each group is described by its short hint; the old badges are gone.
+    expect(within(panel).getByRole('radiogroup', { name: 'Pilihan Susu' })).toHaveAccessibleDescription(
+      'Select 1',
+    );
+    expect(within(panel).getByRole('group', { name: 'Topping' })).toHaveAccessibleDescription(
+      'Optional · Choose any',
+    );
+    for (const gone of ['Required', 'Optional', 'Choose one', 'Multiple choice']) {
+      expect(within(panel).queryByText(gone)).not.toBeInTheDocument();
     }
+
+    // Choose-one options are 56px tiles with no price; choose-many rows carry the price.
+    const tiles = within(panel).getAllByRole('radio');
+    expect(tiles).toHaveLength(3);
+    for (const tile of tiles) expect(tile.className).toContain('min-h-[56px]');
     const soy = within(panel).getByRole('radio', { name: /Soy Milk/i });
-    expect(within(soy).getByText('+Rp4.000')).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: /Extra Shot/i })).toHaveTextContent('+Rp5.000');
+    expect(within(soy).queryByText(/Rp/)).toBeNull();
+    const shot = within(panel).getByRole('checkbox', { name: /Extra Shot/i });
+    expect(shot.className).toContain('min-h-[52px]');
+    expect(shot).toHaveTextContent('+Rp5.000');
     const fresh = within(panel).getByRole('radio', { name: /Fresh Milk/i });
-    expect(fresh.querySelector('svg')).not.toBeNull();
-    expect(soy.querySelector('svg')).toBeNull();
+    expect(fresh.className).toContain('border-[var(--color-ink)]');
+    expect(fresh.className).toContain('bg-[var(--color-surface-active)]');
 
     // The options scroll inside the panel; the header and the footer stay put.
     const body = within(panel).getByRole('radiogroup', { name: 'Pilihan Susu' }).closest('.overflow-y-auto')!;
@@ -1438,8 +1437,10 @@ describe('OptionsPanel', () => {
 
     const add = within(panel).getByRole('button', { name: 'Add to cart • Rp28.000' });
     expect(body.contains(add)).toBe(false);
+    expect(body.contains(quantity)).toBe(false);
+    expect(add.parentElement).toBe(quantity.parentElement);
     expect(add.className).toContain('bg-[var(--color-ink)]');
-    expect(add.className).toContain('w-full');
+    expect(add.className).toContain('flex-1');
     expectNoBorderedControls(panel);
   });
 
@@ -1453,6 +1454,28 @@ describe('OptionsPanel', () => {
     expect(photoBox.className).toContain('bg-[var(--color-surface-subtle)]');
     expect(photoBox.querySelector('svg')).not.toBeNull();
     expect(photoBox).not.toContainElement(within(panel).getByRole('button', { name: 'Close options' }));
+  });
+
+  it('hides a choose-one price on the tile but still counts it in the total', () => {
+    const { panel } = renderPanel();
+    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
+    expect(within(panel).getByRole('button', { name: 'Add to cart • Rp32.000' })).toBeInTheDocument();
+    expect(within(panel).queryByText('+Rp4.000')).not.toBeInTheDocument();
+  });
+
+  it('draws combo component groups with the same tiles', () => {
+    const { panel } = renderPanel({ product: sampleComboProduct, productsById: drinkMap() });
+    const milk = within(panel).getAllByRole('radiogroup', { name: 'Pilihan Susu' })[0];
+    for (const tile of within(milk).getAllByRole('radio')) {
+      expect(tile.className).toContain('min-h-[56px]');
+    }
+  });
+
+  it('titles the quick notes Notes', () => {
+    const { panel } = renderPanel();
+    expect(within(panel).getByText('Notes')).toBeInTheDocument();
+    expect(within(panel).queryByText('Quick notes')).not.toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Less sugar' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('uses radio semantics with arrow keys for choose-one groups and toggle buttons for multiple choice', () => {
@@ -1487,20 +1510,18 @@ describe('OptionsPanel', () => {
     fireEvent.keyDown(soy, { key: 'ArrowUp' });
     expect(fresh).toHaveAttribute('aria-checked', 'true');
 
-    // Multiple choice: toggle buttons in a group named after it, not radios.
+    // Multiple choice: checkbox rows in a group named after it, not radios.
     const topping = within(panel).getByRole('group', { name: 'Topping' });
     expect(within(topping).queryAllByRole('radio')).toHaveLength(0);
-    const shot = within(topping).getByRole('button', { name: /Extra Shot/i });
-    expect(shot).toHaveAttribute('aria-pressed', 'false');
-    expect(shot.className).toContain('bg-[var(--color-surface-subtle)]');
-    expect(shot.className).toContain('text-[var(--color-text-primary)]');
+    const shot = within(topping).getByRole('checkbox', { name: /Extra Shot/i });
+    expect(shot).toHaveAttribute('aria-checked', 'false');
+    expect(shot.querySelector('svg')).toBeNull();
     fireEvent.click(shot);
-    expect(shot).toHaveAttribute('aria-pressed', 'true');
-    expect(shot.className).toContain('bg-[var(--color-accent)]');
-    expect(shot.className).toContain('text-[var(--color-on-accent)]');
+    expect(shot).toHaveAttribute('aria-checked', 'true');
+    expect(within(shot).getByText('Extra Shot').className).toContain('font-bold');
     expect(shot.querySelector('svg')).not.toBeNull();
     fireEvent.click(shot);
-    expect(shot).toHaveAttribute('aria-pressed', 'false');
+    expect(shot).toHaveAttribute('aria-checked', 'false');
   });
 
   it('renders an optional choose-one group as exclusive toggle buttons that clear on a second tap, not radios', () => {
@@ -1610,8 +1631,8 @@ describe('OptionsPanel', () => {
     };
     const { panel } = renderPanel({ product: cheese });
 
-    const keju = within(panel).getByRole('button', { name: /Keju/ });
-    expect(keju).toHaveAttribute('aria-pressed', 'true');
+    const keju = within(panel).getByRole('checkbox', { name: /Keju/ });
+    expect(keju).toHaveAttribute('aria-checked', 'true');
     expect(within(panel).queryByRole('alert')).not.toBeInTheDocument();
 
     fireEvent.click(keju);
@@ -1683,7 +1704,7 @@ describe('OptionsPanel', () => {
       notes: '',
     };
     const { panel, rerender, onClose, onSave } = renderPanel({ existingItem: line });
-    const amount = () => within(panel).getByRole('group', { name: 'Amount' });
+    const amount = () => within(panel).getByRole('group', { name: 'Quantity' });
 
     fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
     fireEvent.change(within(panel).getByLabelText('Extra note (optional)'), {
@@ -1719,7 +1740,7 @@ describe('OptionsPanel', () => {
     expect(confirm()).toHaveTextContent('Add to cart • Rp28.000');
     fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
     expect(confirm()).toHaveTextContent('Add to cart • Rp32.000');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Increase item quantity' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Increase quantity' }));
     // (28.000 + 4.000) x 2.
     expect(confirm()).toHaveTextContent('Add to cart • Rp64.000');
 
@@ -1733,7 +1754,7 @@ describe('OptionsPanel', () => {
     });
 
     fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
-    fireEvent.click(within(panel).getByRole('button', { name: 'Increase item quantity' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Increase quantity' }));
     fireEvent.change(within(panel).getByLabelText('Extra note (optional)'), {
       target: { value: 'Tanpa sedotan' },
     });
@@ -1755,7 +1776,7 @@ describe('OptionsPanel', () => {
       'aria-checked',
       'true',
     );
-    expect(within(within(refreshed).getByRole('group', { name: 'Amount' })).getByText('2')).toBeInTheDocument();
+    expect(within(within(refreshed).getByRole('group', { name: 'Quantity' })).getByText('2')).toBeInTheDocument();
     expect(within(refreshed).getByLabelText('Extra note (optional)')).toHaveValue('Tanpa sedotan');
   });
 });
@@ -2184,8 +2205,8 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     addWithDefaults('Caffe Latte');
     fireEvent.click(menuCard('Caffe Latte'));
     let panel = optionsPanel();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Increase item quantity' }));
-    fireEvent.click(within(panel).getByRole('button', { name: 'Increase item quantity' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Increase quantity' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Increase quantity' }));
     fireEvent.click(within(panel).getByRole('button', { name: /Add to cart/i }));
     expect(cartRows()).toHaveLength(1);
     expect(qty(cartRows()[0])).toHaveTextContent('4');
@@ -2258,7 +2279,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(within(panel).queryByRole('button', { name: /Add to cart/i })).not.toBeInTheDocument();
     const save = within(panel).getByRole('button', { name: /Save changes/i });
     expect(save.className).toContain('bg-[var(--color-ink)]');
-    expect(save.className).toContain('w-full');
+    expect(save.className).toContain('flex-1');
 
     fireEvent.click(within(panel).getByRole('radio', { name: /Fresh Milk/i }));
     fireEvent.click(save);
@@ -2276,7 +2297,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
   describe('a quantity changed in the cart while the edit panel is open', () => {
     const lineQty = () =>
       within(cartRows()[0]).getByRole('button', { name: 'Change Caffe Latte quantity' });
-    const panelAmount = () => within(optionsPanel()).getByRole('group', { name: 'Amount' });
+    const panelAmount = () => within(optionsPanel()).getByRole('group', { name: 'Quantity' });
     const save = () => within(optionsPanel()).getByRole('button', { name: /Save changes/i });
 
     it('keeps the cart stepper quantity on Save changes, with the Amount and the picks following', () => {
@@ -2326,8 +2347,8 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
       // Only the panel changes: its Amount is saved.
       fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
-      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Increase item quantity' }));
-      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Increase item quantity' }));
+      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Increase quantity' }));
+      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Increase quantity' }));
       expect(lineQty()).toHaveTextContent('1');
       fireEvent.click(save());
       expect(lineQty()).toHaveTextContent('3');
@@ -2338,8 +2359,8 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
         within(cartRows()[0]).getByRole('button', { name: 'Increase Caffe Latte quantity' }),
       );
       expect(within(panelAmount()).getByText('4')).toBeInTheDocument();
-      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Decrease item quantity' }));
-      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Decrease item quantity' }));
+      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Decrease quantity' }));
+      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Decrease quantity' }));
       expect(within(panelAmount()).getByText('2')).toBeInTheDocument();
       fireEvent.click(save());
       expect(cartRows()).toHaveLength(1);
@@ -2607,7 +2628,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     const addComboWithShot = () => {
       fireEvent.click(menuCard('Paket Pagi'));
       const panel = optionsPanel();
-      fireEvent.click(within(panel).getByRole('button', { name: /Extra Shot/i }));
+      fireEvent.click(within(panel).getByRole('checkbox', { name: /Extra Shot/i }));
       fireEvent.click(within(panel).getByRole('button', { name: /Add to cart/i }));
     };
     const qtyOf = (row: HTMLElement) =>

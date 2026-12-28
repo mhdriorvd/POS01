@@ -1,10 +1,10 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Check, Minus, Package, Plus } from '@phosphor-icons/react';
+import { useId, useMemo, useState } from 'react';
+import { Check, Package } from '@phosphor-icons/react';
 import { calculateLineTotalRp, resolveUnitPriceRp } from '../../../shared/pricing';
 import type { DeliveryChannelCode, OrderType, Station } from '../../../shared/types';
 import type { VariantGroupDto } from '../../lib/api';
-import { formatRupiah } from '../../lib/format';
 import { LabeledInput } from '../../components/ui/LabeledInput';
+import { OptionGroup, toOptionItems } from '../../components/ui/OptionGroup';
 import type {
   PosCartItem,
   SelectedCartVariant,
@@ -159,12 +159,6 @@ function togglePresetNote(currentNotes: string, preset: string): string {
     tokens.push(preset);
   }
   return tokens.join(', ');
-}
-
-function formatPriceDelta(priceDeltaRp: number): string | null {
-  if (priceDeltaRp === 0) return null;
-  if (priceDeltaRp > 0) return `+${formatRupiah(priceDeltaRp)}`;
-  return `-${formatRupiah(Math.abs(priceDeltaRp))}`;
 }
 
 const bySortOrderThenName = (
@@ -374,146 +368,18 @@ export type VariantComboFormState = ReturnType<typeof useVariantComboForm>;
 const PILL_CLASS =
   'pressable inline-flex min-h-[48px] max-w-full items-center gap-2 rounded-[var(--radius-pill)] px-4 py-2 text-left text-[0.875rem] font-semibold';
 
-/**
- * Option pills: the soft fill with ink text, solid accent with a check once picked (the selected
- * option pill is one of the brown marks); a sold-out option keeps the soft fill in secondary text.
- */
-function pillTone(isSelected: boolean, isUnavailable: boolean): string {
-  if (isUnavailable) return 'bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]';
+/** Quick-note pills: the soft fill with ink text, solid accent with a check once picked. */
+function pillTone(isSelected: boolean): string {
   if (isSelected) return 'bg-[var(--color-accent)] text-[var(--color-on-accent)]';
   return 'bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]';
 }
 
-const ARROW_STEPS: Record<string, number> = {
-  ArrowRight: 1,
-  ArrowDown: 1,
-  ArrowLeft: -1,
-  ArrowUp: -1,
-};
-
-interface VariantGroupPillsProps {
-  group: VariantGroupDto;
-  unavailableSet: ReadonlySet<string>;
-  selectedIds: string[];
-  onToggleVariant: (group: VariantGroupDto, variantId: string) => void;
-}
-
 /**
- * One variant group: a label row (name, Required or Optional, the choice hint), then its options
- * as pills. A required choose-one group is a radiogroup named after the group (one tab stop, arrow
- * keys move and pick, skipping sold-out options). Every other group is a labelled group of
- * `aria-pressed` toggles: multiple choice, and an optional choose-one, whose picked pill a second
- * tap clears, which a radio must not do.
- */
-function VariantGroupPills({
-  group,
-  unavailableSet,
-  selectedIds,
-  onToggleVariant,
-}: VariantGroupPillsProps) {
-  const labelId = useId();
-  const ruleId = useId();
-  const hintId = useId();
-  const pillRefs = useRef(new Map<string, HTMLButtonElement>());
-  const selectedSet = new Set(selectedIds);
-  const isRadio = !group.isMultiSelect && group.isRequired;
-  const variants = group.variants.filter((v) => v.isActive).sort(bySortOrderThenName);
-  const isUnavailable = (variant: (typeof variants)[number]) =>
-    !variant.isAvailable || unavailableSet.has(variant.id);
-  const pickable = variants.filter((v) => !isUnavailable(v));
-  const tabStopId = isRadio
-    ? (pickable.find((v) => selectedSet.has(v.id)) ?? pickable[0])?.id
-    : undefined;
-
-  const handleRadioKeyDown = (event: KeyboardEvent<HTMLButtonElement>, variantId: string) => {
-    const step = ARROW_STEPS[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const index = pickable.findIndex((v) => v.id === variantId);
-    const next = pickable[(index + step + pickable.length) % pickable.length];
-    if (!next || next.id === variantId) return;
-    if (!selectedSet.has(next.id)) onToggleVariant(group, next.id);
-    pillRefs.current.get(next.id)?.focus();
-  };
-
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-        <span id={labelId}>{group.name}</span>
-        <span
-          id={ruleId}
-          className={`rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold ${
-            group.isRequired ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)]'
-          }`}
-        >
-          {group.isRequired ? 'Required' : 'Optional'}
-        </span>
-        <span id={hintId} className="text-[0.8125rem] font-normal text-[var(--color-text-secondary)]">
-          {group.isMultiSelect ? 'Multiple choice' : 'Choose one'}
-        </span>
-      </div>
-
-      <div
-        role={isRadio ? 'radiogroup' : 'group'}
-        aria-labelledby={labelId}
-        aria-describedby={`${ruleId} ${hintId}`}
-        className="flex flex-wrap gap-2"
-      >
-        {variants.map((variant) => {
-          const unavailable = isUnavailable(variant);
-          const isSelected = !unavailable && selectedSet.has(variant.id);
-          const deltaText = formatPriceDelta(variant.priceDeltaRp);
-
-          return (
-            <button
-              key={variant.id}
-              ref={(el) => {
-                if (el) pillRefs.current.set(variant.id, el);
-                else pillRefs.current.delete(variant.id);
-              }}
-              type="button"
-              disabled={unavailable}
-              role={isRadio ? 'radio' : undefined}
-              aria-checked={isRadio ? isSelected : undefined}
-              aria-pressed={isRadio ? undefined : isSelected}
-              tabIndex={isRadio ? (variant.id === tabStopId ? 0 : -1) : undefined}
-              onKeyDown={isRadio ? (event) => handleRadioKeyDown(event, variant.id) : undefined}
-              onClick={() => onToggleVariant(group, variant.id)}
-              className={`${PILL_CLASS} ${pillTone(isSelected, unavailable)}`}
-            >
-              {isSelected ? (
-                <Check size={16} weight="bold" aria-hidden="true" className="shrink-0" />
-              ) : null}
-              <span className="min-w-0 break-words">{variant.name}</span>
-              {deltaText ? (
-                <span
-                  className={`shrink-0 tabular-nums ${
-                    isSelected ? '' : 'text-[var(--color-text-secondary)]'
-                  }`}
-                >
-                  {deltaText}
-                </span>
-              ) : null}
-              {unavailable ? (
-                <span className="shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]">
-                  Sold out
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The body of the options form: Amount, the variant groups as pills, the combo components with
- * their own groups, then quick notes and the note field. Validation messages and the confirm
- * button belong to the surface that hosts it.
+ * The body of the options form: the variant groups as tiles or checklists, the combo components
+ * with their own groups, then quick notes and the note field. The quantity, validation messages
+ * and the confirm button belong to the surface that hosts it.
  */
 export function VariantComboForm({ form }: { form: VariantComboFormState }) {
-  const amountId = useId();
   const notesId = useId();
   const { product, productsById } = form;
   const activeNoteTokens = new Set(parseNoteTokens(form.notes).map((t) => t.toLowerCase()));
@@ -521,48 +387,19 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
 
   return (
     <div className="space-y-5">
-      <div role="group" aria-labelledby={amountId} className="flex items-center gap-4">
-        <span id={amountId} className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-          Amount
-        </span>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            aria-label="Decrease item quantity"
-            disabled={form.qty <= 1}
-            onClick={() => form.setQty((prev) => Math.max(1, prev - 1))}
-            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)] disabled:opacity-50"
-          >
-            <Minus size={18} weight="bold" aria-hidden="true" />
-          </button>
-          <span
-            aria-live="polite"
-            className="min-w-[36px] text-center text-[1.125rem] font-bold tabular-nums text-[var(--color-text-primary)]"
-          >
-            {form.qty}
-          </span>
-          <button
-            type="button"
-            aria-label="Increase item quantity"
-            onClick={() => form.setQty((prev) => Math.min(999, prev + 1))}
-            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
-          >
-            <Plus size={18} weight="bold" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
       {/* From 36rem of popup width the groups sit side by side in two columns instead of one tall
           column that scrolls (the 672px popup gives two). */}
       {product.variantGroups.length > 0 ? (
         <div className="grid gap-5 @xl:grid-cols-2">
           {[...product.variantGroups].sort(bySortOrderThenName).map((group) => (
-            <VariantGroupPills
+            <OptionGroup
               key={group.id}
-              group={group}
-              unavailableSet={parentUnavailable}
+              name={group.name}
+              isRequired={group.isRequired}
+              isMultiSelect={group.isMultiSelect}
+              options={toOptionItems(group.variants, parentUnavailable)}
               selectedIds={form.parentSelections[group.id] ?? []}
-              onToggleVariant={form.toggleParentVariant}
+              onToggle={(variantId) => form.toggleParentVariant(group, variantId)}
             />
           ))}
         </div>
@@ -601,12 +438,16 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
                   {compGroups.length > 0 ? (
                     <div className="space-y-3">
                       {compGroups.map((group) => (
-                        <VariantGroupPills
+                        <OptionGroup
                           key={`${comp.productId}-${group.id}`}
-                          group={group}
-                          unavailableSet={compUnavailable}
+                          name={group.name}
+                          isRequired={group.isRequired}
+                          isMultiSelect={group.isMultiSelect}
+                          options={toOptionItems(group.variants, compUnavailable)}
                           selectedIds={form.comboVariantSelections[comp.productId]?.[group.id] ?? []}
-                          onToggleVariant={(g, vId) => form.toggleComboVariant(comp.productId, g, vId)}
+                          onToggle={(variantId) =>
+                            form.toggleComboVariant(comp.productId, group, variantId)
+                          }
                         />
                       ))}
                     </div>
@@ -623,7 +464,7 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
       ) : null}
 
       <div className="space-y-2.5">
-        <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">Quick notes</p>
+        <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">Notes</p>
         <div className="flex flex-wrap gap-2">
           {PRESET_NOTES.map((preset) => {
             const isActive = activeNoteTokens.has(preset.toLowerCase());
@@ -633,7 +474,7 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => form.setNotes((prev) => togglePresetNote(prev, preset))}
-                className={`${PILL_CLASS} ${pillTone(isActive, false)}`}
+                className={`${PILL_CLASS} ${pillTone(isActive)}`}
               >
                 {isActive ? (
                   <Check size={16} weight="bold" aria-hidden="true" className="shrink-0" />

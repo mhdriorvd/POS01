@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { Warning, X } from '@phosphor-icons/react';
 import type { DeliveryChannelCode, OrderType } from '../../../shared/types';
 import { formatRupiah } from '../../lib/format';
-import { Button } from '../../components/ui/Button';
+import { OptionsFooter } from '../../components/ui/OptionsFooter';
 import { useModalDialog } from '../../components/ui/Modal';
 import type { PosCartItem } from './CartPanel';
 import type { NormalizedPosProduct } from './CatalogPanel';
@@ -28,9 +28,9 @@ export interface OptionsPanelProps {
 /**
  * The cashier's options popup for a menu with options: a modal dialog in the middle of the screen
  * over a dimmed page. Header (photo, name, base price, close), the options form in its own scroll
- * (groups side by side from 36rem of width), then the confirm button pinned to the bottom. Focus
- * moves to the name on open and stays in the popup; Escape, X or a tap on the dimmed page closes it
- * without adding, and the page puts focus back on the card or ✎ that opened it. The barcode scanner
+ * (groups side by side from 36rem of width), then the quantity and confirm button pinned to the
+ * bottom. Focus moves to the name on open and stays in the popup; Escape, X or a tap on the dimmed
+ * page closes it without adding, and the page puts focus back on the card or ✎ that opened it. The barcode scanner
  * pauses while it is open, as it does for every dialog.
  */
 export function OptionsPanel(props: OptionsPanelProps) {
@@ -125,27 +125,30 @@ function OptionsPanelCard({
           <VariantComboForm form={form} />
         </div>
 
-        <div className="shrink-0 space-y-2 border-t border-[var(--color-border-divider)] p-3">
-          {validationError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
-            >
-              <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
-              <span>{validationError}</span>
-            </div>
-          ) : null}
-          <Button
-            variant="primary"
-            fullWidth
+        <div className="shrink-0 border-t border-[var(--color-border-divider)] p-3">
+          <OptionsFooter
+            qty={form.qty}
+            onQtyChange={form.setQty}
+            max={999}
+            buttonVariant="primary"
+            label={`${actionLabel} • ${formatRupiah(form.itemTotalRp)}`}
             disabled={!form.canSubmit}
-            onClick={() => {
+            onSubmit={() => {
               const result = form.buildResult();
               if (result) onSave(result);
             }}
-          >
-            {`${actionLabel} • ${formatRupiah(form.itemTotalRp)}`}
-          </Button>
+            alert={
+              validationError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+                >
+                  <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+                  <span>{validationError}</span>
+                </div>
+              ) : undefined
+            }
+          />
         </div>
       </div>
     </div>

@@ -97,7 +97,7 @@ Catatan risiko untuk Bagian 2 (dari audit awal, tetap berlaku walau sudah diteri
 
 ### 5.1 Pendekatan untuk Bagian 2 (2026-12-25)
 
-1. **Dua rencana: 2a tata letak kasir, lalu 2b ikon kategori. (Dipilih pemilik.)** 2a berisi semua perubahan layar kasir tanpa ikon dan bisa dikerjakan tanpa henti sampai di-merge. 2b berisi migrasi database, grid pilihan ikon di admin, pembuatan set ikon 3D (gayanya dipilih pemilik), dan tampilan ikon di chip. Risiko migrasi dan pembuatan gambar terpisah dari tata letak, dan masing-masing ditinjau sendiri.
+1. **Dua rencana: 2a tata letak kasir, lalu 2b ikon kategori. (Dipilih pemilik; 2b dibatalkan 2026-12-28, lihat §6.4b.)** 2a berisi semua perubahan layar kasir tanpa ikon dan bisa dikerjakan tanpa henti sampai di-merge. 2b berisi migrasi database, grid pilihan ikon di admin, pembuatan set ikon 3D (gayanya dipilih pemilik), dan tampilan ikon di chip. Risiko migrasi dan pembuatan gambar terpisah dari tata letak, dan masing-masing ditinjau sendiri.
 2. **Satu rencana untuk seluruh Bagian 2.** Paling sederhana dikelola, tapi pengerjaan bisa tertahan di tengah saat menunggu persetujuan gaya ikon.
 3. **Per area layar, masing-masing di-merge** (bar atas dan rail, katalog, keranjang, ikon). Empat siklus rencana, tinjauan, dan merge untuk satu layar yang saling terkait.
 
@@ -337,9 +337,11 @@ Sketsa di 1280×800 (rail 76px | katalog ±800px | keranjang ±404px):
 - Tes `pos-screen` dan `pos-modals` diperbarui, dan seluruh tes hijau.
 - Sketsa §3.1 di `design.md` diganti sketsa ini, dan `design.md` mencatat token teks pucat, aturan ketuk-langsung-masuk, tekan lama, dan tag suhu.
 
-### 6.4b Bagian 2b: ikon kategori
+### 6.4b Bagian 2b: ikon kategori (dibatalkan)
 
-Dikerjakan setelah 2a di-merge, dengan rencana sendiri (§5.1, §9 keputusan 14).
+**Dibatalkan pemilik 2026-12-28.** Tile kategori di kasir (dari `xl`) sudah menampilkan foto menu, jadi ikon 3D tidak dibuat. Isi bagian ini disimpan hanya sebagai catatan; tidak ada migrasi `icon_key`, grid ikon admin, atau set ikon.
+
+Semula: dikerjakan setelah 2a di-merge, dengan rencana sendiri (§5.1, §9 keputusan 14).
 
 - **Data:** migrasi `003` menambah kolom `categories.icon_key TEXT NULL`. Nilainya salah satu kunci dari set ikon bawaan, atau `NULL` untuk kategori tanpa ikon. Server menolak kunci yang tidak dikenal (400). Endpoint katalog dan kategori ikut mengirim `iconKey`.
 - **Set ikon bawaan:** sekitar 12 ikon 3D dengan gaya seragam, misalnya kopi, teh, non-kopi (susu/cokelat), nasi, mie, ayam/lauk, camilan, pastry, dessert, jus/minuman buah, paket, dan lainnya. Daftar kunci akhirnya ditetapkan di rencana 2b.
@@ -417,7 +419,6 @@ Setelah Bagian 3, item "Saved drafts" di rail dihapus.
 - **Jumlah item per kategori di chip:** tampilkan bila murah dihitung di client; boleh dihilangkan.
 - **Susunan bar atas di bawah `lg`:** bila tidak muat satu baris, pencarian boleh kembali ke baris sendiri. Rail tetap diganti ☰.
 - **Bentuk tag suhu** (pil kecil atau teks berlatar isian lembut), selama tidak menambah tinggi kartu dan tidak memakai terakota.
-- **Ikon chip "All"** di Bagian 2b.
 - **Struktur komponen:** misalnya memecah `PosPage.tsx` (2.450 baris) saat memindahkan header ke `PosTopBar` dan rail ke `PosRail`.
 
 ## 9. Keputusan pemilik (dari percakapan 2026-12-24)
@@ -435,5 +436,5 @@ Setelah Bagian 3, item "Saved drafts" di rail dihapus.
 11. **Label Hot/Iced berupa tag suhu bawaan ("Iced" atau "Hot") di kartu** (2026-12-25).
 12. **Teks pucat `#9A8B81` hanya untuk teks pelengkap**; ringkasan varian keranjang, nama, harga, total, dan label tombol tetap ≥4.5:1 (2026-12-25, pemilik: "sesuai").
 13. **Tombol "Add to cart" di modal varian kasir memakai tinta, bukan terakota** (usulan saya 2026-12-25, disampaikan ke pemilik tanpa keberatan).
-14. **Ikon kategori: set ikon 3D bawaan, admin memilih dari grid**; dikerjakan sebagai rencana terpisah (2b) setelah tata letak kasir (2a) (2026-12-25).
+14. **Ikon kategori: set ikon 3D bawaan, admin memilih dari grid**; dikerjakan sebagai rencana terpisah (2b) setelah tata letak kasir (2a) (2026-12-25). **Dibatalkan pemilik 2026-12-28** (§6.4b).
 15. **Tekan lama kartu membuka modal varian** untuk pesanan dengan varian selain bawaan, supaya jalur itu tidak lebih lambat dari sekarang (2026-12-25). Durasi, batas geser, dan teks petunjuk di keranjang kosong adalah usulan saya di §6.4.

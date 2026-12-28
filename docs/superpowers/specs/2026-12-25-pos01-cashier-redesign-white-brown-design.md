@@ -75,5 +75,5 @@ Sketsa ini menunjukkan panel pilihan yang terbuka sebagai pop up (permintaan pem
 
 ## Bukan tujuan
 
-Ikon kategori pilihan admin (rencana 2b), penghitung pesanan aktif (Part 3), perubahan server
+Ikon kategori pilihan admin (rencana 2b, dibatalkan pemilik 2026-12-28), penghitung pesanan aktif (Part 3), perubahan server
 selain yang sudah ada, perubahan tata letak admin/menu QR/KDS (hanya warnanya yang ikut berubah).

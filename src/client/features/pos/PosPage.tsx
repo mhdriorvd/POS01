@@ -696,6 +696,11 @@ export function PosWorkspace({
     if (target?.isConnected) {
       target.focus();
     }
+    // The card can be gone (search, another category, a catalog refresh) or disabled (sold out):
+    // focus goes to the menu area rather than falling to the page body.
+    if (!target || document.activeElement !== target) {
+      document.getElementById('main-content')?.focus();
+    }
   }, []);
 
   // The line being edited left the cart (removed, cleared, paid, another draft resumed): there is
@@ -711,6 +716,37 @@ export function PosWorkspace({
   const editingLine = editingLineId
     ? (cartItems.find((item) => item.lineId === editingLineId) ?? null)
     : null;
+
+  // The panel shows its menu as the catalog has it now: a refresh hands over a new object (price,
+  // sold-out options) and the form keeps the picks across it. A menu that sells out or leaves the
+  // catalog while its panel is open closes the panel with a notice, so nothing stale is added.
+  const panelProductId = optionsPanel?.product.id ?? null;
+  const livePanelProduct = panelProductId ? (productsById.get(panelProductId) ?? null) : null;
+  const panelProductLost: 'sold-out' | 'removed' | null =
+    panelProductId === null
+      ? null
+      : !livePanelProduct
+        ? 'removed'
+        : !livePanelProduct.isAvailable
+          ? 'sold-out'
+          : null;
+  useEffect(() => {
+    if (!panelProductLost) return;
+    const name = optionsPanelRef.current?.product.name ?? '';
+    // Focus moves (back to the card, or to the menu area) only if it was in the panel; a cashier
+    // typing in the search keeps the caret there.
+    const active = document.activeElement;
+    if (!active || active === document.body || active.closest('[data-options-panel]')) {
+      closeOptionsPanel();
+    } else {
+      setOptionsPanel(null);
+    }
+    showNotice(
+      panelProductLost === 'sold-out'
+        ? `"${name}" just sold out, so its options were closed.`
+        : `"${name}" was taken off the menu, so its options were closed.`,
+    );
+  }, [closeOptionsPanel, panelProductLost, showNotice]);
 
   const handleSelectProduct = useCallback(
     (product: NormalizedPosProduct, trigger?: HTMLElement) => {
@@ -729,7 +765,11 @@ export function PosWorkspace({
   const handleSaveVariantCombo = useCallback(
     (result: VariantComboSelectionResult) => {
       if (!optionsPanel) return;
-      const { product, existingItem } = optionsPanel;
+      const { existingItem } = optionsPanel;
+      // The live menu, not the one the panel opened on: a refreshed price reaches the line. A menu
+      // that sold out or left the catalog adds nothing (the effect above closes the panel).
+      const product = productsById.get(optionsPanel.product.id);
+      if (!product || !product.isAvailable) return;
       const unitPriceRp = resolveUnitPriceRp(
         product,
         orderType,
@@ -801,6 +841,7 @@ export function PosWorkspace({
       deliveryChannel,
       optionsPanel,
       orderType,
+      productsById,
     ],
   );
 
@@ -1462,7 +1503,7 @@ export function PosWorkspace({
             optionsPanel ? (
               <OptionsPanel
                 key={optionsPanel.session}
-                product={optionsPanel.product}
+                product={livePanelProduct ?? optionsPanel.product}
                 productsById={productsById}
                 orderType={orderType}
                 deliveryChannel={deliveryChannel}
@@ -1521,6 +1562,11 @@ export function PosWorkspace({
             if (item.productId) {
               const product = productsById.get(item.productId);
               if (product && hasVariantChoices(product)) {
+                // The panel never shows a sold-out menu (it would close at once); say so instead.
+                if (!product.isAvailable) {
+                  showNotice(`"${product.name}" is sold out.`);
+                  return;
+                }
                 openOptionsPanel(product, item, editButton);
                 return;
               }

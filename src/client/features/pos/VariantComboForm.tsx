@@ -492,7 +492,7 @@ function VariantGroupPills({
                 </span>
               ) : null}
               {unavailable ? (
-                <span className="shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.75rem] font-bold text-[var(--color-on-ink)]">
+                <span className="shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]">
                   Sold out
                 </span>
               ) : null}

@@ -275,7 +275,11 @@ describe('Offline IndexedDB cache & outbox', () => {
         items: [],
         payments: [{ method: 'QRIS_POS', amountRp: 20000 }],
       }),
-    ).rejects.toThrow(/offline/i);
+    ).rejects.toThrow(
+      // Neutral: the methods an order still takes offline depend on its type (Card is not offered on
+      // Delivery), so the queue does not list them.
+      "QRIS POS (QRIS_POS) can't be used offline. Use a payment method that works offline.",
+    );
 
     await expect(
       enqueueOfflineOrder({

@@ -115,8 +115,19 @@ function ProfileMenu({ cashierName, items }: ProfileMenuProps) {
         setOpen(false);
       }
     };
+    // Escape closes the open menu wherever focus is, as the cart's order menu does; the menu's own
+    // handler already ran (and prevented the default) when focus was inside it.
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        closeToButton();
+      }
+    };
     document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [open]);
 
   const handleButtonKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {

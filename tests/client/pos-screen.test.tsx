@@ -1251,6 +1251,27 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(button).toHaveAttribute('aria-expanded', 'false');
     });
 
+    it('closes the profile menu on Escape and returns focus to the name even when focus has left the menu', () => {
+      renderCashier();
+      const button = profileButton();
+
+      openProfileMenu();
+      // Focus moves out without a tap outside (a script, a scanner, a screen reader cursor).
+      const search = screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' });
+      search.focus();
+      expect(screen.getByRole('menu', { name: 'Profile' })).toBeInTheDocument();
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(button).toHaveFocus();
+
+      // Closed, Escape is not the menu's to handle: focus stays where it is.
+      search.focus();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(search).toHaveFocus();
+    });
+
     it('shows the owner name the same way', () => {
       renderCashier({ currentUser: makeUser('OWNER', 'Pemilik Kafe') });
 
@@ -2742,6 +2763,34 @@ describe('category column (xl and wider)', () => {
     expectNoBorderedControls(categoryColumn());
   });
 
+  it('leaves the column out while the menu loads, after a load error and with no menus, instead of an empty 208px panel', () => {
+    const noMenus = { ...sampleCatalog, categories: [], products: [] };
+    const cases: Array<[label: string, props: Record<string, unknown>]> = [
+      ['loading', { catalogLoading: true }],
+      ['error', { catalogError: 'Network down' }],
+      ['no menus', {}],
+    ];
+    for (const [label, props] of cases) {
+      const { unmount } = render(
+        <MemoryRouter>
+          <PosWorkspace
+            initialCatalog={noMenus as never}
+            activeShift={{ id: 's1' } as never}
+            isOnlineOverride={true}
+            {...props}
+          />
+        </MemoryRouter>,
+      );
+      const main = screen.getByRole('main', { name: 'Menus' });
+      const columns = categoryControls().filter((group) => group.closest('.xl\\:hidden') === null);
+      expect(columns, label).toHaveLength(0);
+      expect(main.querySelector('.w-\\[208px\\]'), label).toBeNull();
+      // The grid column is then the first box in the catalog.
+      expect(main.firstElementChild?.className, label).toContain('flex-1');
+      unmount();
+    }
+  });
+
   it('puts the label tiles first, then the categories under Drinks, Food and Bundles in category order', () => {
     renderColumn();
 
@@ -2843,7 +2892,13 @@ describe('category column (xl and wider)', () => {
   });
 
   it('falls back to the soft fill with the station icon when no menu in the category has a photo', () => {
-    renderColumn();
+    // Jus is a bar category with no photo: it sits under Drinks and draws the cup.
+    renderColumn({
+      ...groupedCatalog,
+      categories: [...groupedCatalog.categories, { id: 'c-juice', name: 'Jus', sortOrder: 6 }],
+      products: [...groupedCatalog.products, product('jus', 'c-juice', 'BAR', { name: 'Jus Jeruk' })],
+    });
+    expect(within(within(categoryColumn()).getByRole('group', { name: 'Drinks' })).getByRole('button', { name: 'Jus' })).toBeInTheDocument();
 
     const iconHtml = (props: ComponentProps<typeof StationPlaceholderIcon>) => {
       const { container, unmount } = render(<StationPlaceholderIcon {...props} />);
@@ -2851,7 +2906,10 @@ describe('category column (xl and wider)', () => {
       unmount();
       return html;
     };
+    const cup = iconHtml({ station: 'BAR', size: 24 });
+    expect(cup).not.toBe(iconHtml({ station: 'KITCHEN', size: 24 }));
     for (const [name, icon] of [
+      ['Jus', cup],
       ['Pastry', iconHtml({ station: 'KITCHEN', size: 24 })],
       ['Paket Hemat', iconHtml({ station: 'NONE', isCombo: true, size: 24 })],
     ] as const) {

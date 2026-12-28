@@ -1237,7 +1237,10 @@ describe('OptionsPanel', () => {
 
     const oat = within(panel).getByRole('radio', { name: /Oat Milk/i });
     expect(oat).toBeDisabled();
-    expect(within(oat).getByText('Sold out')).toBeInTheDocument();
+    // Operational text stays at 13px or more (the 12px exceptions do not include this badge).
+    const soldOut = within(oat).getByText('Sold out');
+    expect(soldOut.className).toContain('text-[0.8125rem]');
+    expect(soldOut.className).not.toContain('text-[0.75rem]');
 
     const soy = () => within(panel).getByRole('radio', { name: /Soy Milk/i });
     expect(soy()).toHaveAttribute('aria-checked', 'false');
@@ -1616,6 +1619,21 @@ describe('OptionsPanel', () => {
     );
   });
 
+  it('totals the button as the base price plus the option deltas, times the amount', () => {
+    const { panel, onSave } = renderPanel();
+    const confirm = () => within(panel).getByRole('button', { name: /^Add to cart • / });
+
+    expect(confirm()).toHaveTextContent('Add to cart • Rp28.000');
+    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
+    expect(confirm()).toHaveTextContent('Add to cart • Rp32.000');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Increase item quantity' }));
+    // (28.000 + 4.000) x 2.
+    expect(confirm()).toHaveTextContent('Add to cart • Rp64.000');
+
+    fireEvent.click(confirm());
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ qty: 2, variantsDeltaRp: 4000 }));
+  });
+
   it('keeps the choices when productsById refreshes while the panel is open', () => {
     const { panel, rerender, onClose, onSave } = renderPanel({
       productsById: new Map([[sampleDrinkProduct.id, sampleDrinkProduct]]),
@@ -1887,7 +1905,12 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
   });
 
   function renderCashier(products: NormalizedPosProduct[]) {
-    return render(
+    return render(cashier(products));
+  }
+
+  /** The cashier on a catalog of these menus; rerender it to hand over a refreshed catalog. */
+  function cashier(products: NormalizedPosProduct[]) {
+    return (
       <MemoryRouter>
         <PosWorkspace
           initialCatalog={{
@@ -1908,7 +1931,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
           isOnlineOverride={false}
           outletName="Kopi Nusantara"
         />
-      </MemoryRouter>,
+      </MemoryRouter>
     );
   }
 
@@ -2288,6 +2311,85 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     expect(queryOptionsPanel()).not.toBeInTheDocument();
     expect(cartRows()).toHaveLength(0);
+  });
+
+  describe('the menu changes in the catalog while its panel is open', () => {
+    it('shows the live menu: a new price reaches the header, the button and the added line, and the picks stay', () => {
+      const { rerender } = renderCashier([sampleDrinkProduct, sampleSnackProduct]);
+      fireEvent.click(menuCard('Caffe Latte'));
+      fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i }));
+
+      rerender(cashier([{ ...sampleDrinkProduct, priceRp: 30000 }, sampleSnackProduct]));
+
+      const panel = optionsPanel();
+      expect(within(panel).getByText('Rp30.000')).toBeInTheDocument();
+      expect(within(panel).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute('aria-checked', 'true');
+      const add = within(panel).getByRole('button', { name: /^Add to cart • / });
+      expect(add).toHaveTextContent('Add to cart • Rp34.000');
+      fireEvent.click(add);
+      expect(cartRows()).toHaveLength(1);
+      expect(within(cartRows()[0]).getByText('Rp34.000')).toBeInTheDocument();
+    });
+
+    it('closes the panel with a notice when the menu sells out, adds nothing, and puts focus on the menu area', () => {
+      const { rerender } = renderCashier([sampleDrinkProduct, sampleSnackProduct]);
+      fireEvent.click(menuCard('Caffe Latte'));
+      expect(document.activeElement).toBe(within(optionsPanel()).getByRole('heading', { name: 'Caffe Latte' }));
+
+      rerender(cashier([{ ...sampleDrinkProduct, isAvailable: false }, sampleSnackProduct]));
+
+      expect(queryOptionsPanel()).not.toBeInTheDocument();
+      expect(screen.getByText('"Caffe Latte" just sold out, so its options were closed.')).toBeInTheDocument();
+      expect(cartRows()).toHaveLength(0);
+      // The card is still there but disabled, so focus cannot go back to it.
+      expect(document.activeElement).toBe(screen.getByRole('main', { name: 'Menus' }));
+    });
+
+    it('closes the panel with a notice when the menu leaves the catalog, leaving focus where the cashier put it', () => {
+      const { rerender } = renderCashier([sampleDrinkProduct, sampleSnackProduct]);
+      fireEvent.click(menuCard('Caffe Latte'));
+      const search = screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' });
+      search.focus();
+
+      rerender(cashier([sampleSnackProduct]));
+
+      expect(queryOptionsPanel()).not.toBeInTheDocument();
+      expect(
+        screen.getByText('"Caffe Latte" was taken off the menu, so its options were closed.'),
+      ).toBeInTheDocument();
+      expect(search).toHaveFocus();
+    });
+
+    it('closes an edit panel the same way and keeps the line in the cart', () => {
+      const { rerender } = renderCashier([sampleDrinkProduct, sampleSnackProduct]);
+      addWithDefaults('Caffe Latte');
+      fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
+      expect(optionsPanel()).toBeInTheDocument();
+
+      rerender(cashier([{ ...sampleDrinkProduct, isAvailable: false }, sampleSnackProduct]));
+
+      expect(queryOptionsPanel()).not.toBeInTheDocument();
+      expect(screen.getByText('"Caffe Latte" just sold out, so its options were closed.')).toBeInTheDocument();
+      expect(cartRows()).toHaveLength(1);
+      // Edit on a sold-out menu says so instead of opening the panel.
+      fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
+      expect(queryOptionsPanel()).not.toBeInTheDocument();
+      expect(screen.getByText('"Caffe Latte" is sold out.')).toBeInTheDocument();
+    });
+  });
+
+  it('puts focus on the menu area when the panel closes and the card that opened it is gone', () => {
+    renderCashier([sampleDrinkProduct, sampleSnackProduct]);
+    fireEvent.click(menuCard('Caffe Latte'));
+    // The search filters the card away while the panel stays open.
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search menu or scan a barcode' }), {
+      target: { value: 'roti' },
+    });
+    expect(screen.queryByRole('button', { name: /^Caffe Latte.*Rp\d/ })).not.toBeInTheDocument();
+
+    fireEvent.click(within(optionsPanel()).getByRole('button', { name: 'Close options' }));
+    expect(queryOptionsPanel()).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole('main', { name: 'Menus' }));
   });
 
   describe('a combo whose component takes options', () => {

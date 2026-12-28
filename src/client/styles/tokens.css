@@ -4,10 +4,10 @@
   /* Neutral Base: putih bersih di atas kanvas abu muda (tidak dihitung ke batas 2-3 warna inti per R-29) */
   --color-canvas: #F5F5F4;             /* Latar halaman, abu muda netral supaya panel putih terlihat menonjol: teks utama 15.48:1 di atasnya, teks sekunder 6.66:1 */
   --color-surface: #FFFFFF;            /* Kartu produk, panel cart, modal: teks utama 16.89:1, teks sekunder 7.27:1 */
-  --color-surface-receipt: #FAFAF9;    /* Blok ringkasan harga gaya struk: teks utama 16.17:1, teks sekunder 6.96:1, garis kolom ketik 3.61:1 di atasnya */
-  --color-surface-subtle: #EFEDEB;     /* Isian lembut: chip biasa, tombol sekunder, track segmen, latar field pembuka modal. Teks utama 14.46:1, teks sekunder 6.23:1 */
+  --color-surface-receipt: #FAFAF9;    /* Permukaan gaya struk: panel rincian di modal, strip catatan, hover kartu menu: teks utama 16.17:1, teks sekunder 6.96:1, garis kolom ketik 3.61:1 di atasnya */
+  --color-surface-subtle: #EFEDEB;     /* Isian lembut: chip biasa, tile kategori tanpa foto, tombol sekunder, track segmen, latar field pembuka modal. Teks utama 14.46:1, teks sekunder 6.23:1 */
   --color-surface-subtle-hover: #E5E2DF; /* Hover isian lembut: teks utama 13.09:1, teks sekunder 5.64:1 (PASS) */
-  --color-surface-active: #F3ECE7;     /* Tint terpilih (tint cokelat): item nav aktif, kartu di keranjang, tombol + di kartu. 1.17:1 dgn putih, jadi tidak pernah jadi satu-satunya penanda. Teks utama 14.45:1, teks sekunder 6.22:1 */
+  --color-surface-active: #F3ECE7;     /* Tint terpilih (tint cokelat): item nav aktif, kartu di keranjang, opsi terpilih, tombol + di kartu yang belum di keranjang. 1.17:1 dgn putih, jadi tidak pernah jadi satu-satunya penanda. Teks utama 14.45:1, teks sekunder 6.22:1 */
 
   /* Borders & Dividers */
   --color-border-input: #8A827D;       /* Garis khusus input, select, textarea dan field tampilan kolom ketik: 3.77:1 di #FFF, 3.46:1 di kanvas, 3.23:1 di isian lembut, 3.61:1 di #FAFAF9 (PASS >= 3:1) */
@@ -16,16 +16,16 @@
   /* Core: Teks dan Tinta Cokelat (Teks, Tombol Primer non-uang, Focus Ring, Scrim) */
   --color-text-primary: #241B16;       /* 16.89:1 di #FFF, 15.48:1 di kanvas, 14.46:1 di isian lembut, 14.45:1 di tint terpilih, 16.17:1 di #FAFAF9 (PASS) */
   --color-text-secondary: #5E554F;     /* 7.27:1 di #FFF, 6.66:1 di kanvas, 6.23:1 di isian lembut, 6.22:1 di tint, 6.96:1 di #FAFAF9, 5.64:1 di hover isian lembut (PASS) */
-  --color-text-muted: #968D87;         /* Teks pucat: 3.25:1 di #FFF, 2.98:1 di kanvas, 2.79:1 di isian lembut. Sengaja di bawah 4.5:1 (pengecualian pemilik), pelengkap saja, lihat spec §6.4: jumlah item, baris shift, placeholder, keterangan kecil. Bukan untuk nama, harga, total, label tombol, tag Iced/Hot atau ringkasan varian */
-  --color-ink: #6F4A33;                /* Tinta cokelat: tombol primer non-uang, filter/toggle aktif non-kategori, toast gelap. 7.77:1 dgn #FFF, 7.12:1 di kanvas, 6.65:1 di tint terpilih (PASS >= 3:1 sebagai penanda) */
+  --color-text-muted: #968D87;         /* Teks pucat: 3.25:1 di #FFF, 2.98:1 di kanvas, 2.79:1 di isian lembut. Sengaja di bawah 4.5:1 (pengecualian pemilik), pelengkap saja, lihat spec §6.4: jumlah item, baris shift, placeholder, keterangan kecil. Bukan untuk nama, harga, total, label tombol, tag Iced/Hot atau baris pilihan di Bill */
+  --color-ink: #6F4A33;                /* Tinta cokelat: tombol primer non-uang, filter/toggle aktif non-kategori, latar toast (cokelat sedang dengan teks putih), border opsi terpilih. 7.77:1 dgn #FFF, 7.12:1 di kanvas, 6.65:1 di tint terpilih (PASS >= 3:1 sebagai penanda) */
   --color-on-ink: #FFFFFF;             /* Teks di atas tinta: 7.77:1 di tinta, 10.04:1 di hover tinta (PASS) */
   --color-ink-hover: #5A3B28;          /* Hover tinta: 10.04:1 dgn #FFF (PASS) */
   --color-focus-ring: #241B16;         /* Ring fokus keyboard 3px: 16.89:1 di #FFF, 15.48:1 di kanvas (PASS). Jauh lebih gelap dari tinta cokelat, jadi tetap terlihat di sekitar tombol cokelat lewat jeda outline-offset 2px */
-  --color-scrim-solid: #241B16;        /* Latar solid badge "Habis" di atas foto: 16.89:1 dgn #FFF (PASS) */
+  --color-scrim-solid: #241B16;        /* Latar solid badge "Sold out" di atas foto dan di pil opsi habis: 16.89:1 dgn #FFF (PASS) */
   --color-overlay: rgba(36, 27, 22, 0.5); /* Scrim modal dan drawer, tinta gelap pada 50% */
   --color-overlay-photo: rgba(36, 27, 22, 0.65); /* Lapisan gelap di atas foto tile kategori kasir. Di atas piksel foto putih murni hasilnya #716B68, nama putih 5.24:1 (PASS); 50% hanya 3.28:1 */
 
-  /* 1 Deliberate Accent: Cokelat (hanya 6 peran: chip kategori aktif, kartu di keranjang, + di kartu, nav aktif, tombol uang, tile bayar terpilih). Nilainya sama dengan tinta; yang membedakan adalah peran, bukan warna */
+  /* 1 Deliberate Accent: Cokelat (hanya 7 peran: chip atau tile kategori aktif, kartu di keranjang, + di kartu, nav aktif, tombol uang, tile bayar terpilih, pil opsi terpilih di panel pilihan kasir). Nilainya sama dengan tinta; yang membedakan adalah peran, bukan warna */
   --color-accent: #6F4A33;             /* 7.77:1 dgn #FFF, 7.12:1 di kanvas, 6.65:1 di tint dan di isian lembut (PASS, juga >= 3:1 sebagai ring dan penanda). Hampir sama terang dgn crimson (1.24:1): pembedanya rona, ikon dan label */
   --color-accent-pressed: #573826;     /* Aksen ditekan: 10.51:1 dgn #FFF (PASS) */
   --color-on-accent: #FFFFFF;          /* Teks di atas aksen: 7.77:1, di aksen ditekan 10.51:1 (PASS) */
@@ -53,9 +53,8 @@
 
   --radius-xs: 4px;   /* Tag paket [Paket] dan label status kecil */
   --radius-sm: 8px;   /* Tag kecil dan foto di kartu */
-  --radius-thumb: 10px; /* Thumbnail item di keranjang */
   --radius-md: 12px;  /* Kontrol dan input teks: tombol, input pencarian, tombol bayar */
-  --radius-lg: 16px;  /* Kartu, modal, bottom sheet, panel drawer */
+  --radius-lg: 16px;  /* Kartu, tile kategori, modal, bottom sheet, panel drawer */
   --radius-pill: 9999px; /* Chip, stepper, badge jumlah dan pill status */
 
   /* Elevasi 4 level (spec 6.2): kartu terpisah dari kanvas oleh bayangan, bukan garis. Semua bayangan bertinta cokelat tua (36,27,22) */

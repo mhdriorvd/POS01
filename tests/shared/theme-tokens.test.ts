@@ -152,7 +152,8 @@ describe('White & Brown tokens (owner decision 2026-12-25)', () => {
     expect(squash(resolveToken(tokens, '--shadow-raised'))).toBe('01px3pxrgba(36,27,22,.12)');
     expect(squash(resolveToken(tokens, '--shadow-sticky'))).toBe('0-2px8pxrgba(36,27,22,0.08)');
     expect(squash(resolveToken(tokens, '--shadow-modal'))).toBe('012px32pxrgba(36,27,22,0.18)');
-    expect(resolveToken(tokens, '--radius-thumb')).toBe('10px');
+    // The cart thumbnail left the Bill lines (redesign Task 20), and its radius token with it.
+    expect(tokens['--radius-thumb']).toBeUndefined();
     expect(resolveToken(tokens, '--radius-md')).toBe('12px');
     expect(resolveToken(tokens, '--radius-lg')).toBe('16px');
   });

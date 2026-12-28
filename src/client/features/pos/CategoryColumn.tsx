@@ -114,6 +114,11 @@ function TileGroup({
  * columns). Tapping the active tile clears the selection (every menu shows).
  */
 export function CategoryColumn({ model, selectedId, onSelect }: CategoryColumnProps) {
+  // While the menu loads, after a load error, or with no menus there is nothing to pick: no empty
+  // 208px panel, the grid column (and its state view) takes the width.
+  if (model.labelTiles.length === 0 && model.groups.length === 0) {
+    return null;
+  }
   return (
     <div className="hidden w-[208px] shrink-0 overflow-y-auto border-r border-[var(--color-border-divider)] bg-[var(--color-surface)] xl:block">
       <div role="group" aria-label="Menu categories" className="flex flex-col gap-4 p-3">

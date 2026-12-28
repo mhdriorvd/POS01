@@ -216,7 +216,9 @@ function validateOfflinePayments(payments: OfflineOrderPaymentInput[]): void {
     if (!OFFLINE_ALLOWED_PAYMENT_METHODS.has(payment.method)) {
       const label = PAYMENT_METHOD_LABELS_ID[payment.method] ?? payment.method;
       throw new Error(
-        `${label} (${payment.method}) can't be used offline. Use cash, card/EDC, or a delivery app settlement.`,
+        // Neutral on purpose: which methods still work offline depends on the order type (no Card
+        // on Delivery), and the checkout modal's banner already names them for the order.
+        `${label} (${payment.method}) can't be used offline. Use a payment method that works offline.`,
       );
     }
   }

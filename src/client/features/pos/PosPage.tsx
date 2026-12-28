@@ -77,7 +77,7 @@ import { OptionsPanel } from './OptionsPanel';
 import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
 import { PosTopBar } from './PosTopBar';
 import { QrQueueDrawer } from './QrQueueDrawer';
-import { readyToastMessage } from './activeOrders';
+import { completeErrorMessage, readyToastMessage } from './activeOrders';
 import {
   buildCategoryColumn,
   createLineId,
@@ -679,12 +679,7 @@ export function PosWorkspace({
           onActiveOrdersChanged?.();
           return;
         }
-        setCompleteErrorById((prev) =>
-          new Map(prev).set(
-            order.id,
-            `Couldn't mark order ${order.orderNumber} as picked up. Try again.`,
-          ),
-        );
+        setCompleteErrorById((prev) => new Map(prev).set(order.id, completeErrorMessage(order)));
       }
     },
     [onActiveOrdersChanged, onCompleteOrder],

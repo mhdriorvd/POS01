@@ -7,6 +7,7 @@ import { PosPage, PosWorkspace } from '../../src/client/features/pos/PosPage';
 import { ReadyOrdersDrawer } from '../../src/client/features/pos/ReadyOrdersDrawer';
 import {
   completeActionLabel,
+  completeErrorMessage,
   readyAgoLabel,
   readyOrderWho,
   readyToastMessage,
@@ -52,6 +53,18 @@ describe('activeOrders helpers', () => {
     expect(completeActionLabel('DINE_IN')).toBe('Served');
     expect(completeActionLabel('TAKEAWAY')).toBe('Picked up');
     expect(completeActionLabel('DELIVERY')).toBe('Picked up');
+  });
+
+  it('words the complete error by order type', () => {
+    expect(completeErrorMessage({ orderNumber: 'A012', orderType: 'TAKEAWAY' })).toBe(
+      "Couldn't mark order A012 as picked up. Try again.",
+    );
+    expect(completeErrorMessage({ orderNumber: 'A014', orderType: 'DELIVERY' })).toBe(
+      "Couldn't mark order A014 as picked up. Try again.",
+    );
+    expect(completeErrorMessage({ orderNumber: 'A015', orderType: 'DINE_IN' })).toBe(
+      "Couldn't mark order A015 as served. Try again.",
+    );
   });
 
   it('shows who an order is for: customer, then queue, then table, else nothing', () => {
@@ -678,7 +691,7 @@ describe('PosWorkspace ready orders', () => {
       }
     });
 
-    it('words a network failure on a dine in order as picked up too', async () => {
+    it('words a network failure on a dine in order as served', async () => {
       const dineIn = makeOrder({
         id: 'o-4',
         orderNumber: 'A015',
@@ -696,7 +709,7 @@ describe('PosWorkspace ready orders', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Served' }));
       });
       expect(within(readyDialog()).getByRole('alert')).toHaveTextContent(
-        "Couldn't mark order A015 as picked up. Try again.",
+        "Couldn't mark order A015 as served. Try again.",
       );
     });
 

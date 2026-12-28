@@ -19,6 +19,14 @@ export function completeActionLabel(orderType: OrderType): 'Picked up' | 'Served
   return orderType === 'DINE_IN' ? 'Served' : 'Picked up';
 }
 
+/** The error shown under an order whose complete call failed (not a 409), e.g. on a network error. */
+export function completeErrorMessage(
+  order: Pick<ActiveOrderSummaryDto, 'orderNumber' | 'orderType'>,
+): string {
+  const done = order.orderType === 'DINE_IN' ? 'served' : 'picked up';
+  return `Couldn't mark order ${order.orderNumber} as ${done}. Try again.`;
+}
+
 /**
  * Who a ready order is for: customer name, else the queue number, else the table label, else
  * nothing. Delivery orders use the server's location label (channel and reference, e.g.

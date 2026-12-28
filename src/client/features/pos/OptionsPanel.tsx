@@ -27,11 +27,11 @@ export interface OptionsPanelProps {
 
 /**
  * The cashier's options popup for a menu with options: a modal dialog in the middle of the screen
- * over a dimmed page. Header (photo, name, base price, close), the options form in its own scroll
- * (groups side by side from 36rem of width), then the quantity and confirm button pinned to the
- * bottom. Focus moves to the name on open and stays in the popup; Escape, X or a tap on the dimmed
- * page closes it without adding, and the page puts focus back on the card or ✎ that opened it. The barcode scanner
- * pauses while it is open, as it does for every dialog.
+ * over a dimmed page. Header (photo, name, description, base price, close), the options form in
+ * its own scroll (groups side by side from 36rem of width), then the quantity and confirm button
+ * pinned to the bottom. Focus moves to the name on open and stays in the popup; Escape, X or a tap
+ * on the dimmed page closes it without adding, and the page puts focus back on the card or ✎ that
+ * opened it. The barcode scanner pauses while it is open, as it does for every dialog.
  */
 export function OptionsPanel(props: OptionsPanelProps) {
   // Another menu or another cart line starts from its own picks; the same one keeps them, even
@@ -107,6 +107,11 @@ function OptionsPanelCard({
             >
               {product.name}
             </h2>
+            {product.description.trim() ? (
+              <p className="mt-0.5 line-clamp-2 text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]">
+                {product.description}
+              </p>
+            ) : null}
             <p className="mt-0.5 text-[0.9375rem] font-semibold tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(form.baseUnitPriceRp)}
             </p>

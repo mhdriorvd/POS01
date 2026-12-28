@@ -1456,6 +1456,23 @@ describe('OptionsPanel', () => {
     expect(photoBox).not.toContainElement(within(panel).getByRole('button', { name: 'Close options' }));
   });
 
+  it('shows the menu description under the name, two lines at most, outside the scroll', () => {
+    const { panel } = renderPanel();
+    const description = within(panel).getByText('Espresso dan susu');
+    expect(description.className).toContain('line-clamp-2');
+    expect(description.className).toContain('text-[var(--color-text-secondary)]');
+    expect(description.closest('.overflow-y-auto')).toBeNull();
+  });
+
+  it('leaves the description out when the menu has none', () => {
+    const { panel } = renderPanel({
+      product: { ...sampleDrinkProduct, description: '  ' },
+      productsById: new Map([[sampleDrinkProduct.id, { ...sampleDrinkProduct, description: '  ' }]]),
+    });
+    const heading = within(panel).getByRole('heading', { name: 'Caffe Latte' });
+    expect(heading.parentElement!.querySelectorAll('p')).toHaveLength(1);
+  });
+
   it('hides a choose-one price on the tile but still counts it in the total', () => {
     const { panel } = renderPanel();
     fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));

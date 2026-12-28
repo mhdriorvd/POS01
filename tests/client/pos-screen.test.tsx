@@ -1113,14 +1113,13 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(items.map((item) => item.textContent)).toEqual([
         'Switch cashier',
         'Shift',
-        'Printer',
         'Sign out',
       ]);
       for (const item of items) {
         expect(item.className, item.textContent ?? '').toContain('min-h-[48px]');
         expect(item.querySelector('svg'), item.textContent ?? '').not.toBeNull();
       }
-      expect(items[3].className).toContain('text-[var(--color-destructive-text)]');
+      expect(items[2].className).toContain('text-[var(--color-destructive-text)]');
       expect(items[0].className).not.toContain('destructive');
       // Opening moves focus to the first item, as a menu button does.
       expect(items[0]).toHaveFocus();
@@ -1134,7 +1133,6 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const expected: Array<[item: string, dialogName: string]> = [
         ['Switch cashier', 'Switch cashier'],
         ['Shift', 'Cashier shift open'],
-        ['Printer', 'Bluetooth printer settings'],
       ];
       for (const [item, dialogName] of expected) {
         fireEvent.click(within(openProfileMenu()).getByRole('menuitem', { name: item }));
@@ -1170,7 +1168,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         within(openProfileMenu())
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Switch cashier', 'Shift', 'Printer']);
+      ).toEqual(['Switch cashier', 'Shift']);
     });
 
     it('moves through the profile menu with arrows, Home and End, and closes on Escape, Tab, a tap outside or a second tap', () => {
@@ -1189,12 +1187,12 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       fireEvent.keyDown(items[1], { key: 'ArrowUp' });
       expect(items[0]).toHaveFocus();
       fireEvent.keyDown(items[0], { key: 'ArrowUp' });
-      expect(items[3]).toHaveFocus();
-      fireEvent.keyDown(items[3], { key: 'ArrowDown' });
+      expect(items[2]).toHaveFocus();
+      fireEvent.keyDown(items[2], { key: 'ArrowDown' });
       expect(items[0]).toHaveFocus();
       fireEvent.keyDown(items[0], { key: 'End' });
-      expect(items[3]).toHaveFocus();
-      fireEvent.keyDown(items[3], { key: 'Home' });
+      expect(items[2]).toHaveFocus();
+      fireEvent.keyDown(items[2], { key: 'Home' });
       expect(items[0]).toHaveFocus();
 
       fireEvent.keyDown(items[0], { key: 'Escape' });
@@ -1205,10 +1203,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       // ArrowUp on the name opens the menu on its last item.
       fireEvent.keyDown(button, { key: 'ArrowUp' });
       const reopened = within(screen.getByRole('menu')).getAllByRole('menuitem');
-      expect(reopened[3]).toHaveFocus();
+      expect(reopened[2]).toHaveFocus();
 
       // Tab leaves the menu from the name, so focus moves on from there.
-      fireEvent.keyDown(reopened[3], { key: 'Tab' });
+      fireEvent.keyDown(reopened[2], { key: 'Tab' });
       expect(screen.queryByRole('menu')).not.toBeInTheDocument();
       expect(button).toHaveFocus();
 
@@ -1293,7 +1291,25 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(heading).toHaveTextContent('Azhariv Coffee');
     });
 
-    it('keeps the top bar on one row at lg: outlet, search, connection icon, QR icon, ready orders icon, profile', () => {
+    it('opens the printer settings from the printer icon and returns focus to it', () => {
+      renderCashier();
+      const banner = screen.getByRole('banner');
+      const printer = within(banner).getByRole('button', { name: 'Printer settings' });
+      expect(printer).toHaveAttribute('title', 'Printer settings');
+      expect(printer.className).toContain('min-h-[48px]');
+      expect(printer.className).toContain('bg-[var(--color-surface-subtle)]');
+      expect(printer.querySelector('svg')).not.toBeNull();
+      expectNoBorderedControls(printer);
+
+      printer.focus();
+      fireEvent.click(printer);
+      const dialog = screen.getByRole('dialog', { name: 'Bluetooth printer settings' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(printer).toHaveFocus();
+    });
+
+    it('keeps the top bar on one row at lg: outlet, search, connection icon, printer icon, QR icon, ready orders icon, profile', () => {
       renderCashier({ isOnlineOverride: true, qrQueueCount: 2, outletName: 'Azhariv Coffee' });
 
       const banner = screen.getByRole('banner');
@@ -1309,6 +1325,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         outlet,
         search,
         within(banner).getByRole('button', { name: 'Online. View offline queue' }),
+        within(banner).getByRole('button', { name: 'Printer settings' }),
         within(banner).getByRole('button', { name: 'Incoming QR orders (2)' }),
         within(banner).getByRole('button', { name: 'Ready orders' }),
         within(banner).getByRole('button', { name: 'Profile (Sari Dewi)' }),

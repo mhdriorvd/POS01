@@ -304,11 +304,6 @@ export function PosTopBar({
       icon: <Wallet size={18} weight="regular" aria-hidden="true" />,
       onSelect: onOpenShift,
     },
-    {
-      label: 'Printer',
-      icon: <Printer size={18} weight="regular" aria-hidden="true" />,
-      onSelect: onOpenPrinter,
-    },
   ];
   if (onLogout) {
     profileItems.push({
@@ -404,6 +399,16 @@ export function PosTopBar({
         <span role="status" className="sr-only">
           {connectionName}
         </span>
+
+        <button
+          type="button"
+          aria-label="Printer settings"
+          title="Printer settings"
+          onClick={onOpenPrinter}
+          className={`${ICON_BUTTON_CLASS} bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]`}
+        >
+          <Printer size={24} weight="regular" aria-hidden="true" />
+        </button>
 
         <button
           ref={qrTriggerRef}

@@ -1,4 +1,4 @@
-import { Coffee, ForkKnife, Package, Plus } from '@phosphor-icons/react';
+import { Coffee, ForkKnife, Package } from '@phosphor-icons/react';
 import type { Station } from '../../../shared/types';
 import { formatRupiah } from '../../lib/format';
 import type { NormalizedPosProduct } from './CatalogPanel';
@@ -27,7 +27,6 @@ export interface ProductCardProps {
   displayPriceRp: number;
   inCartQty: number;
   index: number;
-  temperatureTag: string | null;
   /** Gets the card itself, so a panel the tap opens can hand focus back to it. */
   onSelect: (card: HTMLButtonElement) => void;
 }
@@ -54,68 +53,18 @@ function ComboBadge({ className }: { className: string }) {
 }
 
 /**
- * Price, the default temperature tag, then the decorative + at the right edge, on one line so
- * the tag never makes the card taller. The price and the + never shrink; the tag does (it
- * truncates, the full text is in its title), so a long tag or a long price cannot push the row
- * out of a narrow card. On an in-cart card (tint fill) the + turns solid accent: a tint circle
- * would vanish into the tinted card.
- */
-function PriceRow({
-  priceRp,
-  tag,
-  canAdd,
-  isInCart,
-}: {
-  priceRp: number;
-  tag: string | null;
-  canAdd: boolean;
-  isInCart: boolean;
-}) {
-  return (
-    <div className="flex flex-nowrap items-center gap-x-1">
-      <span className="shrink-0 whitespace-nowrap text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]">
-        {formatRupiah(priceRp)}
-      </span>
-      {tag ? (
-        <span
-          title={tag}
-          className="min-w-0 truncate rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.75rem] font-semibold text-[var(--color-text-primary)]"
-        >
-          {tag}
-        </span>
-      ) : null}
-      {canAdd ? (
-        <span
-          aria-hidden="true"
-          className={`ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-            isInCart
-              ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)]'
-              : 'bg-[var(--color-surface-active)] text-[var(--color-accent)]'
-          }`}
-        >
-          <Plus size={18} weight="bold" />
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * A menu card. The card is the only button: the + is a visual cue, not a control, so a nested
- * button never appears. Tapping calls `onSelect`; the caller decides whether that adds the menu or
- * opens its options.
+ * A menu card: photo, name and price, nothing else. The card is the only button. Tapping calls
+ * `onSelect`; the caller decides whether that adds the menu or opens its options.
  */
 export function ProductCard({
   product,
   displayPriceRp,
   inCartQty,
   index,
-  temperatureTag,
   onSelect,
 }: ProductCardProps) {
   const isInCart = inCartQty > 0;
   const isCombo = product.productType === 'COMBO';
-  const tag = temperatureTag?.trim() || null;
 
   return (
     <button
@@ -157,14 +106,16 @@ export function ProductCard({
         ) : null}
       </div>
 
-      <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2">
+      <div className="mt-2.5 flex flex-1 flex-col justify-between gap-1">
         <div className="flex items-start justify-between gap-1.5">
-          <span className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-[var(--color-text-primary)]">
+          <span className="line-clamp-2 text-[0.875rem] font-semibold leading-tight text-[var(--color-text-primary)]">
             {product.name}
           </span>
           {isCombo ? <ComboBadge className="shrink-0" /> : null}
         </div>
-        <PriceRow priceRp={displayPriceRp} tag={tag} canAdd={product.isAvailable} isInCart={isInCart} />
+        <span className="whitespace-nowrap text-[0.9375rem] font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
+          {formatRupiah(displayPriceRp)}
+        </span>
       </div>
     </button>
   );

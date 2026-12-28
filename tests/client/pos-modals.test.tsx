@@ -2075,8 +2075,8 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
   /**
    * Menu card, not the cart's Edit/Increase buttons that repeat the name. A card's accessible name
-   * is its photo alt, an optional "N in cart" badge, the name, the price and an optional Iced/Hot
-   * tag (the + is aria-hidden), so it starts with the name and has a price after it.
+   * is its photo alt, an optional "N in cart" badge, the name and the price, so it starts with the
+   * name and has a price after it.
    */
   const menuCard = (name: string) =>
     screen.getByRole('button', {

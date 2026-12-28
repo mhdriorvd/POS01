@@ -13,7 +13,6 @@ import {
   hasVariantChoices,
   normalizeCatalog,
   orderRecordToCartItems,
-  resolveTemperatureTag,
   type PosFixtureProduct,
 } from '../../src/client/features/pos/posCatalog';
 import type { OrderItemDto, OrderRecordDto, VariantDto, VariantGroupDto } from '../../src/client/lib/api';
@@ -161,87 +160,6 @@ describe('findMergeableLineIndex', () => {
   it('returns -1 when no line has the product', () => {
     expect(findMergeableLineIndex([makeLine({ productId: 'p-other' })], 'p1', [])).toBe(-1);
     expect(findMergeableLineIndex([], 'p1', [])).toBe(-1);
-  });
-});
-
-describe('resolveTemperatureTag', () => {
-  function withTemperatureGroup(
-    groupName: string,
-    variants: VariantDto[],
-  ): NormalizedPosProduct {
-    return makeProduct({ variantGroups: [makeGroup('g-temp', groupName, variants)] });
-  }
-
-  it('maps Suhu default Dingin to Iced', () => {
-    const product = withTemperatureGroup('Suhu', [
-      makeVariant('v-hot', 'Panas'),
-      makeVariant('v-iced', 'Dingin', { isDefault: true, sortOrder: 2 }),
-    ]);
-    expect(resolveTemperatureTag(product)).toBe('Iced');
-  });
-
-  it('maps Temperature default hot to Hot', () => {
-    const product = withTemperatureGroup('Temperature', [
-      makeVariant('v-hot', 'hot', { isDefault: true }),
-    ]);
-    expect(resolveTemperatureTag(product)).toBe('Hot');
-  });
-
-  it('maps Suhu default Panas and Temperature default Iced', () => {
-    expect(
-      resolveTemperatureTag(withTemperatureGroup('Suhu', [makeVariant('v', 'Panas', { isDefault: true })])),
-    ).toBe('Hot');
-    expect(
-      resolveTemperatureTag(
-        withTemperatureGroup('Temperature', [makeVariant('v', ' ICED ', { isDefault: true })]),
-      ),
-    ).toBe('Iced');
-  });
-
-  it('returns any other default name as written, matching the group name case-insensitively and trimmed', () => {
-    const product = withTemperatureGroup('SUHU ', [
-      makeVariant('v-warm', 'Hangat', { isDefault: true }),
-    ]);
-    expect(resolveTemperatureTag(product)).toBe('Hangat');
-  });
-
-  it('takes the first selectable default by sortOrder', () => {
-    const product = withTemperatureGroup('Suhu', [
-      makeVariant('v-late', 'Panas', { isDefault: true, sortOrder: 3 }),
-      makeVariant('v-early', 'Dingin', { isDefault: true, sortOrder: 1 }),
-    ]);
-    expect(resolveTemperatureTag(product)).toBe('Iced');
-  });
-
-  it('skips a default that is sold out and uses the next selectable default', () => {
-    const product = makeProduct({
-      unavailableVariantIds: ['v-iced'],
-      variantGroups: [
-        makeGroup('g-temp', 'Suhu', [
-          makeVariant('v-iced', 'Dingin', { isDefault: true, sortOrder: 1 }),
-          makeVariant('v-hot', 'Panas', { isDefault: true, sortOrder: 2 }),
-        ]),
-      ],
-    });
-    expect(resolveTemperatureTag(product)).toBe('Hot');
-  });
-
-  it('returns null when there is no temperature group', () => {
-    const product = makeProduct({
-      variantGroups: [
-        makeGroup('g-size', 'Ukuran', [makeVariant('v-l', 'Large', { isDefault: true })]),
-      ],
-    });
-    expect(resolveTemperatureTag(product)).toBeNull();
-    expect(resolveTemperatureTag(makeProduct())).toBeNull();
-  });
-
-  it('returns null when the temperature group has no selectable default', () => {
-    const product = withTemperatureGroup('Suhu', [
-      makeVariant('v-hot', 'Panas'),
-      makeVariant('v-iced', 'Dingin', { isDefault: true, isAvailable: false, sortOrder: 2 }),
-    ]);
-    expect(resolveTemperatureTag(product)).toBeNull();
   });
 });
 

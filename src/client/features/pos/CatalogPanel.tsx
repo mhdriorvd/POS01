@@ -12,13 +12,12 @@ import { StateView } from '../../components/ui/StateView';
 import { CategoryColumn } from './CategoryColumn';
 import { ProductCard } from './ProductCard';
 import {
-  resolveTemperatureTag,
   type CategoryColumnModel,
   type HighlightChip,
 } from './posCatalog';
 
 // Columns follow the panel width (auto-fill), not the viewport. The photo minimum is 176px
-// (spec allows 160-180): wide enough for price + Iced tag + the + on one line. At 1280 the
+// (spec allows 160-180): wide enough for the name and the price. At 1280 the
 // 208px category column and the cart leave room for 3 columns, at 1920 for 6; at 1024 (chip
 // row, no column) for 3.
 const GRID_CLASS = 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(176px,1fr))]';
@@ -221,7 +220,6 @@ export function CatalogPanel({
                   )}
                   inCartQty={qtyByProductId.get(product.id) ?? 0}
                   index={index}
-                  temperatureTag={resolveTemperatureTag(product)}
                   onSelect={(card) => onSelectProduct(product, card)}
                 />
               ))}

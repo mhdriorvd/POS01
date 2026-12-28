@@ -15,7 +15,6 @@ import type {
   OrderItemInputDto,
   OrderRecordDto,
   TaxRuleDto,
-  VariantDto,
   VariantGroupDto,
 } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
@@ -343,10 +342,6 @@ export function repriceCartItems(
   });
 }
 
-function isSelectableVariant(variant: VariantDto, unavailable: ReadonlySet<string>): boolean {
-  return variant.isActive && variant.isAvailable && !unavailable.has(variant.id);
-}
-
 export function hasVariantChoices(product: NormalizedPosProduct): boolean {
   return product.variantGroups.length > 0 || product.productType === 'COMBO';
 }
@@ -364,25 +359,6 @@ export function findMergeableLineIndex(
     const have = new Set(line.selectedVariants.map((variant) => variant.variantId));
     return have.size === wanted.size && [...have].every((id) => wanted.has(id));
   });
-}
-
-export function resolveTemperatureTag(product: NormalizedPosProduct): string | null {
-  const group = product.variantGroups.find((candidate) => {
-    const name = candidate.name.trim().toLowerCase();
-    return name === 'suhu' || name === 'temperature';
-  });
-  if (!group) return null;
-
-  const unavailable = new Set(product.unavailableVariantIds);
-  const chosen = [...group.variants]
-    .filter((variant) => variant.isDefault && isSelectableVariant(variant, unavailable))
-    .sort((a, b) => a.sortOrder - b.sortOrder)[0];
-  if (!chosen) return null;
-
-  const label = chosen.name.trim().toLowerCase();
-  if (label === 'dingin' || label === 'iced') return 'Iced';
-  if (label === 'panas' || label === 'hot') return 'Hot';
-  return chosen.name;
 }
 
 export function parseCouponTimestamp(raw: string, isEnd: boolean): number {

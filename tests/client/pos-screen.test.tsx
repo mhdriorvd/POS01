@@ -730,55 +730,32 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         (el) => (el.getAttribute('class') ?? '').includes('rounded-full') && el.querySelector('svg') !== null,
       );
 
-    it('shows the default temperature tag on the card in ink on soft fill', () => {
-      renderCatalog();
-
-      const tag = within(screen.getByRole('button', { name: /Es Kopi Susu/i })).getByText('Iced');
-      expect(tag.className).toContain('bg-[var(--color-surface-subtle)]');
-      expect(tag.className).toContain('text-[var(--color-text-primary)]');
-      expect(tag.className).not.toContain('accent');
-      expect(tag.className).not.toContain('text-muted');
-      // Shrinkable, so a long tag gives way before the price or the + leaves a 176px card.
-      expect(tag.className).toContain('min-w-0');
-      expect(tag.className).toContain('truncate');
-      expect(tag.className).not.toContain('shrink-0');
-      expect(tag).toHaveAttribute('title', 'Iced');
-
-      const plain = screen.getByRole('button', { name: /Croissant Butter/i });
-      expect(within(plain).queryByText(/^(Iced|Hot)$/)).not.toBeInTheDocument();
-    });
-
-    it('keeps the + affordance decorative inside a single card button', () => {
-      renderCatalog();
-
-      const card = screen.getByRole('button', { name: /Es Kopi Susu/i });
-      expect(card.querySelectorAll('button')).toHaveLength(0);
-      const plus = plusOf(card)!;
-      expect(plus).toHaveAttribute('aria-hidden', 'true');
-      expect(plus.getAttribute('class')).toContain('bg-[var(--color-surface-active)]');
-      expect(plus.getAttribute('class')).toContain('text-[var(--color-accent)]');
-
-      // A sold-out menu cannot be added, so it does not offer the + at all.
-      expect(plusOf(screen.getByRole('button', { name: /Croissant Butter/i }))).toBeUndefined();
-    });
-
-    it('keeps the + visible on an in-cart card: solid accent circle with a white plus', () => {
+    it('draws a plain card: no temperature tag and no + circle, also once in the cart', () => {
       render(
         <MemoryRouter>
           <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
         </MemoryRouter>,
       );
       const card = () => screen.getByRole('button', { name: /^(\d+ in cart )?Es Kopi Susu.*Rp\d/ });
-      fireEvent.click(card());
+      expect(card().querySelectorAll('button')).toHaveLength(0);
+      expect(within(card()).queryByText(/^(Iced|Hot)$/)).not.toBeInTheDocument();
+      expect(plusOf(card())).toBeUndefined();
 
-      // The in-cart card wears the tint, so a tint circle would vanish into it (1:1). The accent
-      // circle stays 6.65:1 against the tint.
+      fireEvent.click(card());
       expect(card().className).toContain('bg-[var(--color-surface-active)]');
-      const plus = plusOf(card())!;
-      expect(plus).toBeDefined();
-      expect(plus.getAttribute('class')).toContain('bg-[var(--color-accent)]');
-      expect(plus.getAttribute('class')).toContain('text-[var(--color-on-accent)]');
-      expect(plus.getAttribute('class')).not.toContain('bg-[var(--color-surface-active)]');
+      expect(plusOf(card())).toBeUndefined();
+    });
+
+    it('sets the name and the price in tight lines close together', () => {
+      renderCatalog();
+      const card = screen.getByRole('button', { name: /Es Kopi Susu/i });
+      const name = within(card).getByText(/^Es Kopi Susu/);
+      expect(name.className).toContain('leading-tight');
+      expect(name.className).not.toContain('leading-snug');
+      const price = within(card).getByText(/^Rp\d/);
+      expect(price.className).toContain('leading-tight');
+      expect(name.closest('div')!.parentElement!.className).toContain('gap-1');
+      expect(name.closest('div')!.parentElement!.className).not.toContain('gap-2');
     });
 
     it('puts the in-cart badge in the photo\'s top-right corner', () => {
@@ -800,26 +777,6 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(photoBadge.parentElement!.className).toContain('aspect-[4/3]');
     });
 
-    it('renders a raw temperature name trimmed and ignores a blank tag', () => {
-      const product = {
-        ...sampleCatalog.products[0],
-        description: '',
-        manualAvailableOverride: false,
-        unavailableVariantIds: [],
-        channelOverrides: {},
-        sortOrder: 1,
-        highlight: null,
-      };
-      const props = { product, displayPriceRp: 20000, inCartQty: 0, index: 0, onSelect: vi.fn() };
-
-      const { rerender } = render(<ProductCard {...props} temperatureTag="  Hangat " />);
-      expect(screen.getByText('Hangat').textContent).toBe('Hangat');
-
-      rerender(<ProductCard {...props} temperatureTag="   " />);
-      expect(screen.queryByText('Hangat')).not.toBeInTheDocument();
-      expect(screen.getByRole('button').querySelectorAll('[class*="rounded-[var(--radius-pill)]"]')).toHaveLength(0);
-    });
-
     it('calls onSelect once per tap and keeps text selection and the touch callout off', () => {
       const product = {
         ...sampleCatalog.products[0],
@@ -837,7 +794,6 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
           displayPriceRp={20000}
           inCartQty={0}
           index={0}
-          temperatureTag={null}
           onSelect={onSelect}
         />,
       );

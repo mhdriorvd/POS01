@@ -320,29 +320,27 @@ export function PosTopBar({
   }
 
   return (
-    <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-2 lg:h-14 lg:flex-nowrap lg:py-1">
-      <div className="min-w-0 max-w-[18rem] shrink">
+    <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-2 lg:h-14 lg:flex-nowrap lg:gap-x-0 lg:px-0 lg:py-1">
+      {/* From lg the bar follows the columns below: the brand sits over the category column (xl),
+          the search over the menu with the same 16px inset, the icons over the cart. */}
+      <div className="min-w-0 max-w-[18rem] shrink lg:px-4 xl:w-[208px] xl:max-w-none xl:shrink-0">
         <h1
           title={outletName}
           className="truncate text-[1.0625rem] font-bold leading-tight text-[var(--color-text-primary)]"
         >
           <OutletBrand name={outletName} logoUrl={outletLogoUrl?.trim() || null} />
         </h1>
-        <p
-          className={`truncate whitespace-nowrap text-[0.8125rem] leading-tight ${
-            shiftOpen
-              ? 'text-[var(--color-text-muted)]'
-              : 'font-medium text-[var(--color-warning-text)]'
-          }`}
-        >
-          {shiftOpen ? 'Shift open' : 'Shift closed'}
-        </p>
+        {shiftOpen ? null : (
+          <p className="truncate whitespace-nowrap text-[0.8125rem] font-medium leading-tight text-[var(--color-warning-text)]">
+            Shift closed
+          </p>
+        )}
       </div>
 
-      {/* The search fills the middle up to 560px; auto margins keep it centred in the space left. */}
+      {/* Below lg the search fills the middle up to 560px, centred; from lg it spans the menu column. */}
       <div
         role="search"
-        className="relative mx-auto flex min-w-[160px] max-w-[560px] flex-1 items-center md:min-w-[200px]"
+        className="relative mx-auto flex min-w-[160px] max-w-[560px] flex-1 items-center md:min-w-[200px] lg:mx-0 lg:max-w-none lg:px-4"
       >
         <label htmlFor="pos-search" className="sr-only">
           Search menu or scan a barcode
@@ -351,7 +349,7 @@ export function PosTopBar({
           size={20}
           weight="regular"
           aria-hidden="true"
-          className="pointer-events-none absolute left-3.5 text-[var(--color-text-secondary)]"
+          className="pointer-events-none absolute left-3.5 text-[var(--color-text-secondary)] lg:left-[1.875rem]"
         />
         <input
           id="pos-search"
@@ -369,14 +367,14 @@ export function PosTopBar({
             type="button"
             aria-label="Clear search"
             onClick={() => onSearchChange('')}
-            className="pressable absolute right-0 inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+            className="pressable absolute right-0 inline-flex min-h-[48px] lg:right-4 min-w-[48px] items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
           >
             <X size={18} weight="bold" aria-hidden="true" />
           </button>
         ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2 lg:w-[31.5%] lg:min-w-[360px] lg:max-w-[440px] lg:justify-end lg:px-4">
         <button
           type="button"
           aria-label={connectionName}

@@ -1252,13 +1252,11 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(nameButton).toHaveAttribute('title', 'Pemilik Kafe');
     });
 
-    it('shows the pale shift line under the outlet name without the cashier name, and Shift closed in the warning color', () => {
+    it('shows no shift line while the shift is open, and Shift closed in the warning color', () => {
       const { unmount } = renderCashier({ outletName: 'Azhariv Coffee' });
       let banner = screen.getByRole('banner');
       expect(within(banner).getByRole('heading', { level: 1, name: 'Azhariv Coffee' })).toBeInTheDocument();
-      const line = within(banner).getByText('Shift open');
-      expect(line.textContent).toBe('Shift open');
-      expect(line.className).toContain('text-[var(--color-text-muted)]');
+      expect(within(banner).queryByText(/Shift open/)).not.toBeInTheDocument();
       expect(within(banner).queryByText(/Sari Dewi · /)).not.toBeInTheDocument();
       unmount();
 
@@ -1279,7 +1277,6 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const logo = within(heading).getByRole('img', { name: 'Azhariv Coffee' });
       expect(logo).toHaveAttribute('src', '/brand/azhariv-logo-kata-espresso.svg');
       expect(heading).not.toHaveTextContent('Azhariv Coffee');
-      expect(within(banner).getByText('Shift open')).toBeInTheDocument();
     });
 
     it('falls back to the outlet name as text when the logo fails to load or is blank', () => {
@@ -1328,10 +1325,24 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         );
       }
 
-      // The search fills the middle up to 560px, never under 200px from md (160px below md).
+      // Below lg the search fills the middle up to 560px, never under 200px from md (160px below
+      // md). From lg it spans the menu column with the menu's 16px inset: the brand block matches
+      // the 208px category column (xl) and the icons block matches the cart width.
       const searchBox = within(banner).getByRole('search');
       expect(searchBox).toContainElement(search);
-      expect(searchBox).toHaveClass('flex-1', 'max-w-[560px]', 'min-w-[160px]', 'md:min-w-[200px]');
+      expect(searchBox).toHaveClass(
+        'flex-1',
+        'max-w-[560px]',
+        'min-w-[160px]',
+        'md:min-w-[200px]',
+        'lg:max-w-none',
+        'lg:mx-0',
+        'lg:px-4',
+      );
+      const brand = within(banner).getByRole('heading', { level: 1 }).parentElement!;
+      expect(brand).toHaveClass('xl:w-[208px]', 'lg:px-4');
+      const icons = within(banner).getByRole('button', { name: 'Profile (Sari Dewi)' }).closest('div.shrink-0')!;
+      expect(icons).toHaveClass('lg:w-[31.5%]', 'lg:min-w-[360px]', 'lg:max-w-[440px]', 'lg:justify-end');
 
       // The bar spans the page above one row holding the catalog and the cart.
       const row = banner.nextElementSibling as HTMLElement;

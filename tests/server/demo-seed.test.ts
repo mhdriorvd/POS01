@@ -168,4 +168,63 @@ describe('seedDemoData', () => {
       seedDemoData(db, { outletId, ownerId, ownerPin: '654321', historyDays: 1, nowMs: NOW_MS }),
     ).toThrow(/sudah memiliki produk/);
   });
+
+  describe('option names', () => {
+    type Row = { group_name: string; group_sort: number; name: string; price_delta: number; is_default: number };
+    const optionsOf = (productName: string) =>
+      all<Row>(
+        `SELECT g.name AS group_name, g.sort_order AS group_sort, v.name, v.price_delta, v.is_default
+           FROM variants v
+           JOIN variant_groups g ON g.id = v.variant_group_id
+           JOIN products p ON p.id = g.product_id
+          WHERE p.outlet_id = ? AND p.name = ?
+          ORDER BY g.sort_order, v.sort_order`,
+        outletId,
+        productName,
+      );
+    const groupsOf = (productName: string) => [...new Set(optionsOf(productName).map((r) => r.group_name))];
+    const namesIn = (productName: string, group: string) =>
+      optionsOf(productName).filter((r) => r.group_name === group).map((r) => r.name);
+    const allRows = () =>
+      all<{ group_name: string; name: string; price_delta: number }>(
+        `SELECT g.name AS group_name, v.name, v.price_delta FROM variants v
+           JOIN variant_groups g ON g.id = v.variant_group_id WHERE v.outlet_id = ?`,
+        outletId,
+      );
+
+    it('names the option groups and options in English', () => {
+      expect(groupsOf('Caffe Latte')).toEqual(['Temperature', 'Size', 'Milk', 'Add-ons']);
+      expect(namesIn('Caffe Latte', 'Temperature')).toEqual(['Iced', 'Hot']);
+      expect(optionsOf('Caffe Latte').find((r) => r.name === 'Iced')?.is_default).toBe(1);
+      expect(namesIn('Caffe Latte', 'Milk')).toEqual(['Dairy milk', 'Oat milk']);
+      expect(namesIn('Caffe Latte', 'Add-ons')).toEqual(['Extra shot']);
+      expect(namesIn('Es Kopi Susu Gula Aren', 'Sweetness')).toEqual(['Normal', 'Less sweet', 'No sugar']);
+      expect(namesIn('Nasi Goreng Kampung', 'Spice level')).toEqual(['Not spicy', 'Medium', 'Spicy']);
+      expect(namesIn('Ayam Geprek', 'Spice level')).toEqual(['Level 1', 'Level 3', 'Level 5']);
+      expect(namesIn('Nasi Goreng Kampung', 'Add-ons')).toEqual(['Fried egg', 'Grated cheese']);
+      expect(namesIn('Kentang Goreng', 'Seasoning')).toEqual(['Original', 'Balado', 'Cheese']);
+      expect(namesIn('Espresso', 'Shot')).toEqual(['Single', 'Double']);
+    });
+
+    it('leaves no Indonesian option names', () => {
+      const old = [
+        'Suhu', 'Dingin', 'Panas', 'Ukuran', 'Tingkat Manis', 'Kurang Manis', 'Tanpa Gula',
+        'Pilihan Susu', 'Susu Sapi', 'Susu Oat', 'Tambahan', 'Level Pedas', 'Tidak Pedas',
+        'Sedang', 'Pedas', 'Telur Ceplok', 'Keju Parut', 'Bumbu', 'Keju',
+      ];
+      const names = new Set(allRows().flatMap((r) => [r.group_name, r.name]));
+      expect(old.filter((name) => names.has(name))).toEqual([]);
+    });
+
+    it('keeps the option prices', () => {
+      const delta = (name: string) => allRows().find((r) => r.name === name)?.price_delta;
+      expect(delta('Large')).toBe(6000);
+      expect(delta('Oat milk')).toBe(8000);
+      expect(delta('Extra shot')).toBe(6000);
+      expect(delta('Level 5')).toBe(2000);
+      expect(delta('Balado')).toBe(2000);
+      expect(delta('Cheese')).toBe(4000);
+      expect(delta('Double')).toBe(6000);
+    });
+  });
 });

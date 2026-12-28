@@ -311,18 +311,18 @@ type Ids = Record<IngKey, string>;
 type GroupBuilder = (ids: Ids) => VariantGroupInput;
 
 const suhu: GroupBuilder = (ids) => ({
-  name: 'Suhu',
+  name: 'Temperature',
   isRequired: true,
   sortOrder: 1,
   variants: [
-    { name: 'Dingin', isDefault: true, sortOrder: 1, rules: [{ ruleType: 'ADD', ingredientId: ids.es, qty: 150 }] },
-    { name: 'Panas', sortOrder: 2 },
+    { name: 'Iced', isDefault: true, sortOrder: 1, rules: [{ ruleType: 'ADD', ingredientId: ids.es, qty: 150 }] },
+    { name: 'Hot', sortOrder: 2 },
   ],
 });
 
 function ukuran(roleTags: string[]): GroupBuilder {
   return () => ({
-    name: 'Ukuran',
+    name: 'Size',
     isRequired: true,
     sortOrder: 2,
     variants: [
@@ -342,24 +342,24 @@ function ukuran(roleTags: string[]): GroupBuilder {
 }
 
 const gulaLevel: GroupBuilder = () => ({
-  name: 'Tingkat Manis',
+  name: 'Sweetness',
   isRequired: true,
   sortOrder: 3,
   variants: [
     { name: 'Normal', isDefault: true, sortOrder: 1 },
-    { name: 'Kurang Manis', sortOrder: 2, rules: [{ ruleType: 'SCALE', targetRoleTag: 'sweet', scaleFactor: 0.5 }] },
-    { name: 'Tanpa Gula', sortOrder: 3, rules: [{ ruleType: 'REMOVE', targetRoleTag: 'sweet' }] },
+    { name: 'Less sweet', sortOrder: 2, rules: [{ ruleType: 'SCALE', targetRoleTag: 'sweet', scaleFactor: 0.5 }] },
+    { name: 'No sugar', sortOrder: 3, rules: [{ ruleType: 'REMOVE', targetRoleTag: 'sweet' }] },
   ],
 });
 
 const pilihanSusu: GroupBuilder = (ids) => ({
-  name: 'Pilihan Susu',
+  name: 'Milk',
   isRequired: true,
   sortOrder: 4,
   variants: [
-    { name: 'Susu Sapi', isDefault: true, sortOrder: 1 },
+    { name: 'Dairy milk', isDefault: true, sortOrder: 1 },
     {
-      name: 'Susu Oat',
+      name: 'Oat milk',
       priceDeltaRp: 8000,
       sortOrder: 2,
       rules: [{ ruleType: 'REPLACE', targetRoleTag: 'milk', replacementIngredientId: ids.oat }],
@@ -369,29 +369,29 @@ const pilihanSusu: GroupBuilder = (ids) => ({
 
 function extraShot(bean: 'arabika' | 'robusta'): GroupBuilder {
   return (ids) => ({
-    name: 'Tambahan',
+    name: 'Add-ons',
     isRequired: false,
     isMultiSelect: true,
     sortOrder: 5,
     variants: [
-      { name: 'Extra Shot', priceDeltaRp: 6000, sortOrder: 1, rules: [{ ruleType: 'ADD', ingredientId: ids[bean], qty: 18 }] },
+      { name: 'Extra shot', priceDeltaRp: 6000, sortOrder: 1, rules: [{ ruleType: 'ADD', ingredientId: ids[bean], qty: 18 }] },
     ],
   });
 }
 
 const levelPedas: GroupBuilder = () => ({
-  name: 'Level Pedas',
+  name: 'Spice level',
   isRequired: true,
   sortOrder: 1,
   variants: [
-    { name: 'Tidak Pedas', sortOrder: 1, rules: [{ ruleType: 'REMOVE', targetRoleTag: 'chili' }] },
-    { name: 'Sedang', isDefault: true, sortOrder: 2 },
-    { name: 'Pedas', sortOrder: 3, rules: [{ ruleType: 'SCALE', targetRoleTag: 'chili', scaleFactor: 2 }] },
+    { name: 'Not spicy', sortOrder: 1, rules: [{ ruleType: 'REMOVE', targetRoleTag: 'chili' }] },
+    { name: 'Medium', isDefault: true, sortOrder: 2 },
+    { name: 'Spicy', sortOrder: 3, rules: [{ ruleType: 'SCALE', targetRoleTag: 'chili', scaleFactor: 2 }] },
   ],
 });
 
 const levelGeprek: GroupBuilder = () => ({
-  name: 'Level Pedas',
+  name: 'Spice level',
   isRequired: true,
   sortOrder: 1,
   variants: [
@@ -403,27 +403,27 @@ const levelGeprek: GroupBuilder = () => ({
 
 function toppingMakanan(withEgg: boolean): GroupBuilder {
   return (ids) => ({
-    name: 'Tambahan',
+    name: 'Add-ons',
     isRequired: false,
     isMultiSelect: true,
     sortOrder: 2,
     variants: [
       ...(withEgg
-        ? [{ name: 'Telur Ceplok', priceDeltaRp: 5000, sortOrder: 1, rules: [{ ruleType: 'ADD' as const, ingredientId: ids.telur, qty: 1 }] }]
+        ? [{ name: 'Fried egg', priceDeltaRp: 5000, sortOrder: 1, rules: [{ ruleType: 'ADD' as const, ingredientId: ids.telur, qty: 1 }] }]
         : []),
-      { name: 'Keju Parut', priceDeltaRp: 6000, sortOrder: 2, rules: [{ ruleType: 'ADD', ingredientId: ids.keju, qty: 25 }] },
+      { name: 'Grated cheese', priceDeltaRp: 6000, sortOrder: 2, rules: [{ ruleType: 'ADD', ingredientId: ids.keju, qty: 25 }] },
     ],
   });
 }
 
 const bumbuKentang: GroupBuilder = (ids) => ({
-  name: 'Bumbu',
+  name: 'Seasoning',
   isRequired: true,
   sortOrder: 1,
   variants: [
     { name: 'Original', isDefault: true, sortOrder: 1 },
     { name: 'Balado', priceDeltaRp: 2000, sortOrder: 2, rules: [{ ruleType: 'ADD', ingredientId: ids.cabai, qty: 5 }] },
-    { name: 'Keju', priceDeltaRp: 4000, sortOrder: 3, rules: [{ ruleType: 'ADD', ingredientId: ids.keju, qty: 20 }] },
+    { name: 'Cheese', priceDeltaRp: 4000, sortOrder: 3, rules: [{ ruleType: 'ADD', ingredientId: ids.keju, qty: 20 }] },
   ],
 });
 

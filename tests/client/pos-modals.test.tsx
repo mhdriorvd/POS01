@@ -22,6 +22,7 @@ import { TablePickerModal } from '../../src/client/features/pos/TablePickerModal
 import { OptionsPanel } from '../../src/client/features/pos/OptionsPanel';
 import { VoidRefundModal } from '../../src/client/features/pos/VoidRefundModal';
 import type { NormalizedPosProduct } from '../../src/client/features/pos/CatalogPanel';
+import type { PosCartItem } from '../../src/client/features/pos/CartPanel';
 import type { AndroidHardwareBridge } from '../../src/client/lib/hardware/androidBridge';
 import {
   ApiError,
@@ -1466,6 +1467,60 @@ describe('OptionsPanel', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('follows a new quantity of the line it edits and keeps the picks made in it', () => {
+    const line: PosCartItem = {
+      lineId: 'line-1',
+      productId: 'p-latte',
+      isCustom: false,
+      name: 'Caffe Latte',
+      sku: 'LAT-01',
+      station: 'BAR',
+      baseUnitPriceRp: 28000,
+      unitPriceRp: 28000,
+      qty: 1,
+      selectedVariants: [
+        {
+          groupId: 'vg-milk',
+          groupName: 'Pilihan Susu',
+          variantId: 'v-fresh',
+          name: 'Fresh Milk',
+          priceDeltaRp: 0,
+        },
+      ],
+      comboSelections: [],
+      variantsDeltaRp: 0,
+      notes: '',
+    };
+    const { panel, rerender, onClose, onSave } = renderPanel({ existingItem: line });
+    const amount = () => within(panel).getByRole('group', { name: 'Amount' });
+
+    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.change(within(panel).getByLabelText('Extra note (optional)'), {
+      target: { value: 'Tanpa sedotan' },
+    });
+
+    rerender(
+      <OptionsPanel
+        product={sampleDrinkProduct}
+        productsById={drinkMap()}
+        orderType="DINE_IN"
+        deliveryChannel={null}
+        channelMarkupPct={0}
+        existingItem={{ ...line, qty: 4 }}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    );
+
+    expect(within(amount()).getByText('4')).toBeInTheDocument();
+    expect(within(panel).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute('aria-checked', 'true');
+    expect(within(panel).getByLabelText('Extra note (optional)')).toHaveValue('Tanpa sedotan');
+    fireEvent.click(within(panel).getByRole('button', { name: /Save changes/i }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ qty: 4, variantsDeltaRp: 4000, notes: 'Tanpa sedotan' }),
+    );
+  });
+
   it('keeps the choices when productsById refreshes while the panel is open', () => {
     const { panel, rerender, onClose, onSave } = renderPanel({
       productsById: new Map([[sampleDrinkProduct.id, sampleDrinkProduct]]),
@@ -2015,6 +2070,80 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       expect(within(row).getByRole('button', { name: 'Change Caffe Latte quantity' })).toHaveTextContent('1');
     }
     expect(document.activeElement).toBe(edit);
+  });
+
+  describe('a quantity changed in the cart while the edit panel is open', () => {
+    const lineQty = () =>
+      within(cartRows()[0]).getByRole('button', { name: 'Change Caffe Latte quantity' });
+    const panelAmount = () => within(optionsPanel()).getByRole('group', { name: 'Amount' });
+    const save = () => within(optionsPanel()).getByRole('button', { name: /Save changes/i });
+
+    it('keeps the cart stepper quantity on Save changes, with the Amount and the picks following', () => {
+      renderCashier([sampleDrinkProduct]);
+      addWithDefaults('Caffe Latte');
+
+      fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
+      fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i }));
+      fireEvent.click(
+        within(cartRows()[0]).getByRole('button', { name: 'Increase Caffe Latte quantity' }),
+      );
+
+      // The panel shows the cart line's quantity, and the Soy Milk pick made in it stays.
+      expect(within(panelAmount()).getByText('2')).toBeInTheDocument();
+      expect(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      expect(save()).toHaveTextContent('Save changes • Rp64.000');
+
+      fireEvent.click(save());
+      expect(queryOptionsPanel()).not.toBeInTheDocument();
+      expect(cartRows()).toHaveLength(1);
+      expect(lineQty()).toHaveTextContent('2');
+      expect(within(cartRows()[0]).getByText('Soy Milk')).toBeInTheDocument();
+    });
+
+    it('keeps a quantity set with the cart numpad on Save changes', () => {
+      renderCashier([sampleDrinkProduct]);
+      addWithDefaults('Caffe Latte');
+
+      fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
+      fireEvent.click(lineQty());
+      const numpad = screen.getByRole('dialog', { name: 'Change quantity: Caffe Latte' });
+      fireEvent.click(within(numpad).getByRole('button', { name: 'Clear' }));
+      fireEvent.click(within(numpad).getByRole('button', { name: '5' }));
+      fireEvent.click(within(numpad).getByRole('button', { name: 'Save quantity' }));
+
+      expect(within(panelAmount()).getByText('5')).toBeInTheDocument();
+      fireEvent.click(save());
+      expect(lineQty()).toHaveTextContent('5');
+    });
+
+    it('lets the Amount changed in the panel win, also after a cart change', () => {
+      renderCashier([sampleDrinkProduct]);
+      addWithDefaults('Caffe Latte');
+
+      // Only the panel changes: its Amount is saved.
+      fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
+      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Increase item quantity' }));
+      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Increase item quantity' }));
+      expect(lineQty()).toHaveTextContent('1');
+      fireEvent.click(save());
+      expect(lineQty()).toHaveTextContent('3');
+
+      // The cart changes first, then the panel: the panel's later value is saved.
+      fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
+      fireEvent.click(
+        within(cartRows()[0]).getByRole('button', { name: 'Increase Caffe Latte quantity' }),
+      );
+      expect(within(panelAmount()).getByText('4')).toBeInTheDocument();
+      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Decrease item quantity' }));
+      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Decrease item quantity' }));
+      expect(within(panelAmount()).getByText('2')).toBeInTheDocument();
+      fireEvent.click(save());
+      expect(cartRows()).toHaveLength(1);
+      expect(lineQty()).toHaveTextContent('2');
+    });
   });
 
   it('closes the edit panel when its line leaves the cart', () => {

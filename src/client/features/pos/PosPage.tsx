@@ -706,6 +706,11 @@ export function PosWorkspace({
       setOptionsPanel(null);
     }
   }, [cartItems, editingLineId]);
+  // The panel gets the live cart line, so its Amount follows a quantity changed in the cart while it
+  // is open. The snapshot stands in only until the effect above closes a panel whose line is gone.
+  const editingLine = editingLineId
+    ? (cartItems.find((item) => item.lineId === editingLineId) ?? null)
+    : null;
 
   const handleSelectProduct = useCallback(
     (product: NormalizedPosProduct, trigger?: HTMLElement) => {
@@ -1462,7 +1467,7 @@ export function PosWorkspace({
                 orderType={orderType}
                 deliveryChannel={deliveryChannel}
                 channelMarkupPct={activeChannelConfig?.defaultMarkupPct ?? 0}
-                existingItem={optionsPanel.existingItem ?? null}
+                existingItem={editingLine ?? optionsPanel.existingItem ?? null}
                 onClose={closeOptionsPanel}
                 onSave={handleSaveVariantCombo}
               />

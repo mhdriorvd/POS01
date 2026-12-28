@@ -203,6 +203,16 @@ export function useVariantComboForm({
   const [notes, setNotes] = useState(initial.notes);
   const [qty, setQty] = useState(initial.qty);
 
+  // In edit mode the Amount follows the cart line: a quantity changed with the cart stepper or the
+  // numpad while the panel is open shows here, so Save changes keeps it. The picks stay as chosen,
+  // and an Amount changed in the panel after that is the one saved.
+  const lineQty = existingItem?.qty ?? null;
+  const [followedLineQty, setFollowedLineQty] = useState(lineQty);
+  if (lineQty !== null && lineQty !== followedLineQty) {
+    setFollowedLineQty(lineQty);
+    setQty(lineQty);
+  }
+
   const sortedComboItems = useMemo(
     () =>
       [...product.comboItems].sort(

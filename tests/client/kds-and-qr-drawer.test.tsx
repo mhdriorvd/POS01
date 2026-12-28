@@ -11,6 +11,7 @@ import {
   ApiError,
   catalogApi,
   kdsApi,
+  ordersApi,
   posQrApi,
   shiftsApi,
   type KdsTicketViewDto,
@@ -1012,6 +1013,273 @@ describe('KdsPage station filtering, SSE reload, chime mute, and KdsGuard RBAC',
     expect(listSpy).toHaveBeenLastCalledWith({ station: 'KITCHEN', status: 'ACTIVE' });
     expect(screen.getByText('#QR-202')).toBeInTheDocument();
     expect(screen.queryByText('#QR-101')).not.toBeInTheDocument();
+  });
+});
+
+const makeDoneTicket = (overrides: Partial<KdsTicketViewDto> = {}): KdsTicketViewDto => ({
+  id: 'kt-done-1',
+  outletId: 'outlet-1',
+  orderId: 'o-done-1',
+  orderNumber: '#055',
+  source: 'POS',
+  orderType: 'TAKEAWAY',
+  deliveryChannel: null,
+  externalOrderRef: null,
+  locationLabel: 'Bungkus - Andi',
+  station: 'BAR',
+  status: 'READY',
+  orderStatus: 'READY',
+  createdAt: '2026-12-23T10:00:00.000Z',
+  startedAt: '2026-12-23T10:02:00.000Z',
+  readyAt: '2026-12-23T10:06:00.000Z',
+  updatedAt: '2026-12-23T10:06:00.000Z',
+  items: [
+    {
+      orderItemId: 'oi-1',
+      name: 'Americano',
+      qty: 1,
+      comboTag: null,
+      variants: [],
+      variantsText: '',
+      note: '',
+    },
+  ],
+  ...overrides,
+});
+
+describe('KdsTicketCard picked up and served', () => {
+  const renderCard = (
+    overrides: Partial<KdsTicketViewDto>,
+    props: { onComplete?: (orderId: string) => void; completing?: boolean } = {},
+  ) =>
+    render(
+      <KdsTicketCard
+        ticket={makeDoneTicket(overrides)}
+        slaWarnMinutes={10}
+        slaCriticalMinutes={15}
+        nowMs={Date.parse('2026-12-23T10:30:00.000Z')}
+        onAdvance={vi.fn()}
+        onUndo={vi.fn()}
+        onComplete={props.onComplete ?? vi.fn()}
+        completing={props.completing}
+      />,
+    );
+
+  it('shows Picked up above Back to queue on a ready takeaway order and sends the order id', () => {
+    const onComplete = vi.fn();
+    const { container } = renderCard({}, { onComplete });
+
+    const complete = screen.getByRole('button', { name: 'Picked up' });
+    const undo = screen.getByRole('button', { name: 'Back to queue' });
+    expect(complete.className).toContain('min-h-[56px]');
+    expect(complete.className).toContain('w-full');
+    expect(complete.className).toContain('bg-[var(--color-ink)]');
+    expect(
+      complete.compareDocumentPosition(undo) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expectNoBorderedControls(container);
+
+    fireEvent.click(complete);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith('o-done-1');
+  });
+
+  it('says Served for dine in and Picked up for delivery', () => {
+    const dineIn = renderCard({ orderType: 'DINE_IN' });
+    expect(screen.getByRole('button', { name: 'Served' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Picked up' })).not.toBeInTheDocument();
+    dineIn.unmount();
+
+    renderCard({ orderType: 'DELIVERY' });
+    expect(screen.getByRole('button', { name: 'Picked up' })).toBeInTheDocument();
+  });
+
+  it('shows the done word instead of any button once the order is completed', () => {
+    const takeaway = renderCard({ orderStatus: 'COMPLETED' });
+    expect(screen.getByText('Picked up')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    takeaway.unmount();
+
+    renderCard({ orderStatus: 'COMPLETED', orderType: 'DINE_IN' });
+    expect(screen.getByText('Served')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('keeps only Back to queue while the order is not ready yet', () => {
+    renderCard({ orderStatus: 'IN_PROGRESS' });
+    expect(screen.getByRole('button', { name: 'Back to queue' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Picked up' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Picked up')).not.toBeInTheDocument();
+  });
+
+  it('disables both buttons while the order is being completed', () => {
+    renderCard({}, { completing: true });
+    expect(screen.getByRole('button', { name: 'Picked up' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Back to queue' })).toBeDisabled();
+  });
+});
+
+describe('KdsPage picked up on the Done tab', () => {
+  /** Tickets the Done tab lists; each test sets what a reload returns. */
+  let doneTickets: KdsTicketViewDto[] = [];
+
+  const mockListTickets = () =>
+    vi.spyOn(kdsApi, 'listTickets').mockImplementation(async (params) => ({
+      tickets: params?.status === 'READY' ? doneTickets : [],
+      slaWarnMinutes: 10,
+      slaCriticalMinutes: 15,
+    }));
+
+  const openDoneTab = async () => {
+    render(
+      <MemoryRouter initialEntries={['/kds']}>
+        <KdsPage currentUser={makeUser('OWNER', 'Rio')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('tab', { name: 'Done' }));
+  };
+
+  const doneListCalls = (spy: ReturnType<typeof mockListTickets>) =>
+    spy.mock.calls.filter(([params]) => params?.status === 'READY').length;
+
+  beforeEach(() => {
+    doneTickets = [makeDoneTicket()];
+  });
+
+  it('completes the order, reloads the Done tab and shows the done word', async () => {
+    const listSpy = mockListTickets();
+    const completeSpy = vi
+      .spyOn(ordersApi, 'complete')
+      .mockImplementation(async () => {
+        doneTickets = [makeDoneTicket({ orderStatus: 'COMPLETED' })];
+        return { order: {} as never };
+      });
+
+    await openDoneTab();
+    const button = await screen.findByRole('button', { name: 'Picked up' });
+    const callsBefore = doneListCalls(listSpy);
+
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(completeSpy).toHaveBeenCalledWith('o-done-1');
+    });
+    await waitFor(() => {
+      expect(doneListCalls(listSpy)).toBeGreaterThan(callsBefore);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Picked up' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Picked up')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Back to queue' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('reloads without an error notice when someone else already completed the order', async () => {
+    const listSpy = mockListTickets();
+    vi.spyOn(ordersApi, 'complete').mockImplementation(async () => {
+      doneTickets = [makeDoneTicket({ orderStatus: 'COMPLETED' })];
+      throw new ApiError(409, 'ORDER_ALREADY_COMPLETED', 'This order was already picked up.');
+    });
+
+    await openDoneTab();
+    const button = await screen.findByRole('button', { name: 'Picked up' });
+    const callsBefore = doneListCalls(listSpy);
+
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(doneListCalls(listSpy)).toBeGreaterThan(callsBefore);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Picked up' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Picked up')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't mark order/)).not.toBeInTheDocument();
+  });
+
+  it('shows the picked up error for another failure and keeps the button', async () => {
+    mockListTickets();
+    vi.spyOn(ordersApi, 'complete').mockRejectedValueOnce(
+      new ApiError(500, 'SERVER_ERROR', 'Boom.'),
+    );
+
+    await openDoneTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'Picked up' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Couldn't mark order #055 as picked up. Try again.");
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Picked up' })).toBeEnabled();
+    });
+  });
+
+  it('words the error as served for a dine in order', async () => {
+    doneTickets = [makeDoneTicket({ orderType: 'DINE_IN', orderNumber: '#QR-042' })];
+    mockListTickets();
+    vi.spyOn(ordersApi, 'complete').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    await openDoneTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'Served' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't mark order #QR-042 as served. Try again.",
+    );
+  });
+
+  it('shows the button on both cards of an order and disables both while it completes', async () => {
+    doneTickets = [
+      makeDoneTicket({ id: 'kt-bar', station: 'BAR' }),
+      makeDoneTicket({ id: 'kt-kit', station: 'KITCHEN' }),
+      makeDoneTicket({
+        id: 'kt-other',
+        orderId: 'o-other',
+        orderNumber: '#056',
+        station: 'KITCHEN',
+      }),
+    ];
+    mockListTickets();
+    let finishComplete!: () => void;
+    const completeSpy = vi.spyOn(ordersApi, 'complete').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishComplete = () => resolve({ order: {} as never });
+        }),
+    );
+
+    await openDoneTab();
+    const buttons = await screen.findAllByRole('button', { name: 'Picked up' });
+    expect(buttons).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: 'Back to queue' })).toHaveLength(3);
+
+    // The first two cards are the two stations of one order.
+    fireEvent.click(buttons[0]);
+    await waitFor(() => {
+      expect(completeSpy).toHaveBeenCalledWith('o-done-1');
+    });
+    expect(buttons[0]).toBeDisabled();
+    expect(buttons[1]).toBeDisabled();
+    expect(buttons[2]).toBeEnabled();
+    const undoButtons = screen.getAllByRole('button', { name: 'Back to queue' });
+    expect(undoButtons[0]).toBeDisabled();
+    expect(undoButtons[1]).toBeDisabled();
+    expect(undoButtons[2]).toBeEnabled();
+
+    // A second tap on the same order does not send a second request.
+    fireEvent.click(buttons[1]);
+    expect(completeSpy).toHaveBeenCalledTimes(1);
+
+    doneTickets = doneTickets.map((t) =>
+      t.orderId === 'o-done-1' ? { ...t, orderStatus: 'COMPLETED' as const } : t,
+    );
+    await act(async () => {
+      finishComplete();
+    });
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Picked up' })).toHaveLength(1);
+    });
+    expect(screen.getAllByText('Picked up')).toHaveLength(3);
   });
 });
 

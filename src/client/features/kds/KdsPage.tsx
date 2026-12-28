@@ -15,7 +15,9 @@ import {
 import { Button } from '../../components/ui/Button';
 import { StateView } from '../../components/ui/StateView';
 import {
+  ApiError,
   kdsApi,
+  ordersApi,
   settingsApi,
   type KdsQueueStatusFilter,
   type KdsStationFilter,
@@ -40,6 +42,7 @@ import {
 } from '../../lib/hardware/printQueue';
 import { kdsTicketViewToPrintData } from '../../lib/hardware/receiptFormat';
 import { useRealtime } from '../../lib/useRealtime';
+import { completeErrorMessage } from '../pos/activeOrders';
 import { KdsTicketCard } from './KdsTicketCard';
 
 type KdsTabId = 'ALL' | 'BAR' | 'KITCHEN' | 'READY';
@@ -101,6 +104,8 @@ export function KdsPage({
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
+  // Completing closes the whole order, so every card of that order waits, not just the one tapped.
+  const [completingOrderId, setCompletingOrderId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const activeBridge = hardwareBridge ?? androidBridge;
@@ -487,6 +492,34 @@ export function KdsPage({
     [busyTicketId],
   );
 
+  const handleComplete = useCallback(
+    async (orderId: string) => {
+      if (busyTicketId !== null || completingOrderId !== null) return;
+      const ticket = tickets.find((t) => t.orderId === orderId);
+      if (!ticket) return;
+      setActionError(null);
+      setCompletingOrderId(orderId);
+      try {
+        try {
+          await ordersApi.complete(orderId);
+        } catch (err) {
+          // 409: the cashier or the other station got there first. The reload shows the result.
+          if (!(err instanceof ApiError && err.status === 409)) throw err;
+        }
+        await loadTicketsRef.current({ silent: true });
+      } catch {
+        if (isMountedRef.current) {
+          setActionError(completeErrorMessage(ticket));
+        }
+      } finally {
+        if (isMountedRef.current) {
+          setCompletingOrderId(null);
+        }
+      }
+    },
+    [busyTicketId, completingOrderId, tickets],
+  );
+
   const canOpenPos = currentUser.role === 'OWNER' || currentUser.role === 'CASHIER';
   const isOwner = currentUser.role === 'OWNER';
 
@@ -693,8 +726,10 @@ export function KdsPage({
                 slaCriticalMinutes={slaCriticalMinutes}
                 nowMs={nowMs}
                 busy={busyTicketId === ticket.id}
+                completing={completingOrderId === ticket.orderId}
                 onAdvance={(id, nextStatus) => void handleAdvance(id, nextStatus)}
                 onUndo={(id) => void handleUndo(id)}
+                onComplete={(orderId) => void handleComplete(orderId)}
               />
             ))}
           </section>

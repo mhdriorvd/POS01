@@ -1,6 +1,7 @@
 import { CheckCircle, Clock, Warning } from '@phosphor-icons/react';
-import type { KdsStatus } from '../../../shared/types';
+import type { KdsStatus, OrderStatus, OrderType } from '../../../shared/types';
 import { Button } from '../../components/ui/Button';
+import { completeActionLabel } from '../pos/activeOrders';
 
 export interface KdsTicketCardItem {
   orderItemId?: string;
@@ -14,6 +15,10 @@ export interface KdsTicketCardItem {
 
 export interface KdsTicketCardData {
   id: string;
+  /** With `orderType` and `orderStatus`, lets a ready ticket close its order (Picked up / Served). */
+  orderId?: string;
+  orderType?: OrderType;
+  orderStatus?: OrderStatus;
   orderNumber: string;
   source: 'POS' | 'QR';
   locationLabel: string;
@@ -31,7 +36,11 @@ export interface KdsTicketCardProps {
   slaCriticalMinutes: number;
   onAdvance: (ticketId: string, nextStatus: 'PREPARING' | 'READY') => void;
   onUndo?: (ticketId: string) => void;
+  /** Mark the whole order picked up or served; sent with the ticket's order id. */
+  onComplete?: (orderId: string) => void;
   busy?: boolean;
+  /** The ticket's order is being completed: both buttons wait, whichever card was tapped. */
+  completing?: boolean;
   nowMs?: number;
 }
 
@@ -56,7 +65,9 @@ export function KdsTicketCard({
   slaCriticalMinutes,
   onAdvance,
   onUndo,
+  onComplete,
   busy = false,
+  completing = false,
   nowMs,
 }: KdsTicketCardProps) {
   const currentNow = nowMs !== undefined ? nowMs : Date.now();
@@ -83,6 +94,11 @@ export function KdsTicketCard({
 
   const stationText = ticket.station === 'BAR' ? 'Bar (drinks)' : 'Kitchen (food)';
   const sourceText = ticket.source === 'QR' ? 'QR' : 'Cashier';
+
+  // The order-level word exists only when the order knows its own type: Picked up or Served.
+  const completeLabel = ticket.orderType ? completeActionLabel(ticket.orderType) : null;
+  const orderReady = ticket.orderStatus === 'READY' && completeLabel !== null;
+  const orderCompleted = ticket.orderStatus === 'COMPLETED' && completeLabel !== null;
 
   return (
     <article
@@ -188,16 +204,36 @@ export function KdsTicketCard({
           >
             {busy ? 'Updating...' : 'Ready to serve'}
           </Button>
+        ) : orderCompleted ? (
+          <p className="flex min-h-[56px] items-center justify-center gap-2 text-[1.125rem] font-bold text-[var(--color-status-online-text)]">
+            <CheckCircle size={20} weight="fill" aria-hidden="true" />
+            <span>{completeLabel}</span>
+          </p>
         ) : (
-          <Button
-            variant="secondary"
-            size="lg"
-            fullWidth
-            disabled={busy || !onUndo}
-            onClick={() => onUndo?.(ticket.id)}
-          >
-            {busy ? 'Sending back...' : 'Back to queue'}
-          </Button>
+          <div className="flex flex-col gap-2">
+            {orderReady ? (
+              <Button
+                variant="primary"
+                size="lg"
+                fullWidth
+                disabled={busy || completing || !onComplete || !ticket.orderId}
+                onClick={() => {
+                  if (ticket.orderId) onComplete?.(ticket.orderId);
+                }}
+              >
+                {completeLabel}
+              </Button>
+            ) : null}
+            <Button
+              variant="secondary"
+              size="lg"
+              fullWidth
+              disabled={busy || completing || !onUndo}
+              onClick={() => onUndo?.(ticket.id)}
+            >
+              {busy ? 'Sending back...' : 'Back to queue'}
+            </Button>
+          </div>
         )}
       </div>
     </article>

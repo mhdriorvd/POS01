@@ -126,8 +126,8 @@ function buildInitialFormState(
 }
 
 /**
- * A tap on a variant: multiple choice toggles it; choose one picks it, and a second tap on the
- * picked option clears an optional group (a required group keeps its pick).
+ * A tap on a variant: multiple choice toggles it; choose one picks it (exclusive), and a second tap
+ * on the picked option clears an optional group (a required group keeps its pick).
  */
 function nextGroupSelection(group: VariantGroupDto, current: string[], variantId: string): string[] {
   if (group.isMultiSelect) {
@@ -302,6 +302,7 @@ export function useVariantComboForm({
         comboSelections.push({
           componentProductId: comp.productId,
           componentName: comp.componentName,
+          qty: comp.qty,
           variantIds: compVariantIds,
           variantLabels: compVariantLabels,
           priceDeltaRp: totalCompDelta,
@@ -399,8 +400,10 @@ interface VariantGroupPillsProps {
 
 /**
  * One variant group: a label row (name, Required or Optional, the choice hint), then its options
- * as pills. Choose one is a radiogroup named after the group (one tab stop, arrow keys move and
- * pick, skipping sold-out options); multiple choice is a group of `aria-pressed` toggles.
+ * as pills. A required choose-one group is a radiogroup named after the group (one tab stop, arrow
+ * keys move and pick, skipping sold-out options). Every other group is a labelled group of
+ * `aria-pressed` toggles: multiple choice, and an optional choose-one, whose picked pill a second
+ * tap clears, which a radio must not do.
  */
 function VariantGroupPills({
   group,
@@ -413,7 +416,7 @@ function VariantGroupPills({
   const hintId = useId();
   const pillRefs = useRef(new Map<string, HTMLButtonElement>());
   const selectedSet = new Set(selectedIds);
-  const isRadio = !group.isMultiSelect;
+  const isRadio = !group.isMultiSelect && group.isRequired;
   const variants = group.variants.filter((v) => v.isActive).sort(bySortOrderThenName);
   const isUnavailable = (variant: (typeof variants)[number]) =>
     !variant.isAvailable || unavailableSet.has(variant.id);

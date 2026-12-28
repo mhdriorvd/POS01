@@ -42,6 +42,8 @@ export interface SelectedCartVariant {
 export interface SelectedComboComponent {
   componentProductId: string;
   componentName: string;
+  /** How many of this component one combo holds; the Bill prefixes `{n}x ` above one. */
+  qty?: number;
   variantIds: string[];
   variantLabels: string[];
   priceDeltaRp: number;
@@ -94,6 +96,11 @@ export interface CartPanelProps {
    * A menu that left the catalog is missing here.
    */
   variantGroupsByProductId: ReadonlyMap<string, readonly VariantGroupDto[]>;
+  /**
+   * The catalog combos' component quantities (combo product id, then component product id), for a
+   * line that stored none. A menu that left the catalog is missing here.
+   */
+  comboComponentQtysByProductId?: ReadonlyMap<string, ReadonlyMap<string, number>>;
   onDecrementQty: (lineId: string) => void;
   onIncrementQty: (lineId: string) => void;
   onOpenQtyNumpad: (item: PosCartItem) => void;
@@ -184,6 +191,7 @@ export function CartPanel({
   onRequestClearCart,
   items,
   variantGroupsByProductId,
+  comboComponentQtysByProductId,
   onDecrementQty,
   onIncrementQty,
   onOpenQtyNumpad,
@@ -543,6 +551,11 @@ export function CartPanel({
                   item={item}
                   variantGroups={
                     item.productId ? (variantGroupsByProductId.get(item.productId) ?? null) : null
+                  }
+                  comboComponentQtys={
+                    item.productId
+                      ? (comboComponentQtysByProductId?.get(item.productId) ?? null)
+                      : null
                   }
                   onDecrementQty={onDecrementQty}
                   onIncrementQty={onIncrementQty}

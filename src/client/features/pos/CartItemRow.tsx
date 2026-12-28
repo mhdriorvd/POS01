@@ -33,14 +33,17 @@ export interface BillLineRow {
 /**
  * The option rows of a Bill line: one per option group (by group id, or by name when the line has
  * no id), several picks of a group joined with `, `, then one per combo component with its picks or
- * `-`. Price deltas stay out: the line total has them. A group is named from the line itself, else
- * from the catalog menu's groups (by group or option id). Returns null when a group cannot be named
- * either way (the menu left the catalog), so the line falls back to the one-line summary. A custom
- * item has no option rows.
+ * `-`. A component held more than once is named `{n}x Name`, as in the options panel: the quantity
+ * comes from the line if it stored one, else from the catalog combo by component id, and a
+ * component with neither keeps its plain name. Price deltas stay out: the line total has them. A
+ * group is named from the line itself, else from the catalog menu's groups (by group or option
+ * id). Returns null when a group cannot be named either way (the menu left the catalog), so the
+ * line falls back to the one-line summary. A custom item has no option rows.
  */
 export function buildBillLineRows(
   item: PosCartItem,
   variantGroups: readonly VariantGroupDto[] | null,
+  comboComponentQtys?: ReadonlyMap<string, number> | null,
 ): BillLineRow[] | null {
   if (item.isCustom) return [];
 
@@ -72,8 +75,10 @@ export function buildBillLineRows(
   }
 
   for (const component of item.comboSelections) {
+    const componentQty =
+      component.qty ?? comboComponentQtys?.get(component.componentProductId) ?? 1;
     rows.push({
-      label: component.componentName,
+      label: componentQty > 1 ? `${componentQty}x ${component.componentName}` : component.componentName,
       value: component.variantLabels.length > 0 ? component.variantLabels.join(', ') : '-',
     });
   }
@@ -87,6 +92,11 @@ export interface CartItemRowProps {
    * or a menu that left the catalog.
    */
   variantGroups: readonly VariantGroupDto[] | null;
+  /**
+   * The catalog combo's component quantities by component product id, for a component the line
+   * stored no quantity of; null for a menu that left the catalog.
+   */
+  comboComponentQtys?: ReadonlyMap<string, number> | null;
   onDecrementQty: (lineId: string) => void;
   onIncrementQty: (lineId: string) => void;
   onOpenQtyNumpad: (item: PosCartItem) => void;
@@ -111,6 +121,7 @@ const ROW_VALUE_CLASS =
 export function CartItemRow({
   item,
   variantGroups,
+  comboComponentQtys,
   onDecrementQty,
   onIncrementQty,
   onOpenQtyNumpad,
@@ -118,7 +129,7 @@ export function CartItemRow({
   onDeleteItem,
 }: CartItemRowProps) {
   const lineTotalRp = calculateLineTotalRp(item.unitPriceRp, item.variantsDeltaRp, item.qty);
-  const optionRows = buildBillLineRows(item, variantGroups);
+  const optionRows = buildBillLineRows(item, variantGroups, comboComponentQtys);
   const summaryText = optionRows === null ? describeCartItemDetail(item) : '';
   const noteText = item.notes.trim();
   const isLastUnit = item.qty <= 1;

@@ -74,9 +74,10 @@ interface ProfileMenuProps {
 
 /**
  * The user name opens a menu button pattern: focus goes to the first item on open (the last with
- * ArrowUp), arrows wrap, Home and End jump, Escape and Tab close it from the name, and a tap
- * outside closes it. Choosing an item puts focus back on the name first, so a dialog the item
- * opens returns focus there when it closes.
+ * ArrowUp), arrows wrap, and Home and End jump. Escape closes it wherever focus is while it is
+ * open, with focus back on the name; Tab from an item closes it and focus moves on from the name;
+ * a tap outside closes it. Choosing an item puts focus back on the name first, so a dialog the
+ * item opens returns focus there when it closes.
  */
 function ProfileMenu({ cashierName, items }: ProfileMenuProps) {
   const menuId = useId();

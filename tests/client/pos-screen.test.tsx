@@ -2624,6 +2624,77 @@ describe('Bill line', () => {
     expect(within(line).getByText('Rp70.000')).toBeInTheDocument();
   });
 
+  describe('a combo component with a quantity above one', () => {
+    const comboLine = (latteQty?: number, rotiQty?: number) =>
+      makeLine({
+        productId: 'p-combo',
+        name: 'Paket Pagi',
+        unitPriceRp: 60000,
+        comboSelections: [
+          {
+            componentProductId: 'p-latte',
+            componentName: 'Caffe Latte',
+            variantIds: [],
+            variantLabels: [],
+            priceDeltaRp: 0,
+            ...(latteQty === undefined ? {} : { qty: latteQty }),
+          },
+          {
+            componentProductId: 'p-roti',
+            componentName: 'Roti Bakar',
+            variantIds: [],
+            variantLabels: [],
+            priceDeltaRp: 0,
+            ...(rotiQty === undefined ? {} : { qty: rotiQty }),
+          },
+        ],
+      });
+    const renderCombo = (
+      item: PosCartItem,
+      comboComponentQtys?: ReadonlyMap<string, number> | null,
+    ) => {
+      render(
+        <ul>
+          <CartItemRow
+            item={item}
+            variantGroups={[]}
+            comboComponentQtys={comboComponentQtys}
+            {...handlers()}
+          />
+        </ul>,
+      );
+      return screen.getByRole('listitem');
+    };
+
+    it('prefixes the quantity stored on the line, and only above one', () => {
+      const line = renderCombo(comboLine(2, 1));
+
+      expect(rowsOf(line)).toEqual(['2x Caffe Latte: -', 'Roti Bakar: -']);
+    });
+
+    it('takes the quantity from the catalog combo by component id when the line stored none', () => {
+      const line = renderCombo(
+        comboLine(),
+        new Map([
+          ['p-latte', 2],
+          ['p-roti', 1],
+        ]),
+      );
+
+      expect(rowsOf(line)).toEqual(['2x Caffe Latte: -', 'Roti Bakar: -']);
+    });
+
+    it('prefers the quantity stored on the line over the catalog', () => {
+      const line = renderCombo(comboLine(3), new Map([['p-latte', 2]]));
+
+      expect(rowsOf(line)).toEqual(['3x Caffe Latte: -', 'Roti Bakar: -']);
+    });
+
+    it('shows the plain name when neither the line nor the catalog knows the quantity', () => {
+      expect(rowsOf(renderCombo(comboLine()))).toEqual(['Caffe Latte: -', 'Roti Bakar: -']);
+    });
+  });
+
   it('adds the note as a Note row after the options, truncated with the full text in its title', () => {
     const note = 'less sugar, extra ice, and pack the straw separately please';
     const line = renderLine(

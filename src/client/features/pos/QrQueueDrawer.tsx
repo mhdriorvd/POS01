@@ -390,7 +390,6 @@ export function QrQueueDrawer({
     <>
       <PosDrawer
         open={open}
-        side="right"
         ariaLabel="Incoming QR queue"
         closeAriaLabel="Close incoming QR panel"
         onClose={handleDrawerClose}

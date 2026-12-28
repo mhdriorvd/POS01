@@ -3,7 +3,6 @@ import { X } from '@phosphor-icons/react';
 
 export interface PosDrawerProps {
   open: boolean;
-  side: 'left' | 'right';
   ariaLabel: string;
   closeAriaLabel: string;
   onClose: () => void;
@@ -32,7 +31,6 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
 
 export function PosDrawer({
   open,
-  side,
   ariaLabel,
   closeAriaLabel,
   onClose,
@@ -124,14 +122,9 @@ export function PosDrawer({
     return null;
   }
 
-  const borderClass =
-    side === 'left'
-      ? 'border-r border-[var(--color-border-divider)]'
-      : 'border-l border-[var(--color-border-divider)]';
-
   return (
     <div
-      className={`fixed inset-0 z-50 flex ${side === 'right' ? 'justify-end' : ''}`}
+      className="fixed inset-0 z-50 flex justify-end"
       role="presentation"
     >
       <div
@@ -145,7 +138,7 @@ export function PosDrawer({
         aria-modal="true"
         aria-label={ariaLabel}
         tabIndex={-1}
-        className={`relative z-10 flex h-full ${widthClass} flex-col ${borderClass} bg-[var(--color-surface)] shadow-[var(--shadow-modal)]`}
+        className={`relative z-10 flex h-full ${widthClass} flex-col border-l border-[var(--color-border-divider)] bg-[var(--color-surface)] shadow-[var(--shadow-modal)]`}
       >
         <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border-divider)] px-4 py-3">
           {headerContent}

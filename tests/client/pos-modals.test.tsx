@@ -1496,6 +1496,84 @@ describe('OptionsPanel', () => {
     expect(shot).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('renders an optional choose-one group as exclusive toggle buttons that clear on a second tap, not radios', () => {
+    const iced: NormalizedPosProduct = {
+      ...sampleDrinkProduct,
+      unavailableVariantIds: [],
+      variantGroups: [
+        ...sampleDrinkProduct.variantGroups,
+        {
+          id: 'vg-ice',
+          name: 'Ice Level',
+          isRequired: false,
+          isMultiSelect: false,
+          sortOrder: 3,
+          variants: [
+            {
+              id: 'v-less-ice',
+              name: 'Less Ice',
+              priceDeltaRp: 0,
+              isDefault: false,
+              sortOrder: 1,
+              isActive: true,
+              isAvailable: true,
+              rules: [],
+            },
+            {
+              id: 'v-no-ice',
+              name: 'No Ice',
+              priceDeltaRp: 0,
+              isDefault: false,
+              sortOrder: 2,
+              isActive: true,
+              isAvailable: true,
+              rules: [],
+            },
+          ],
+        },
+      ],
+    };
+    const { panel, onSave } = renderPanel({
+      product: iced,
+      productsById: new Map([[iced.id, iced]]),
+    });
+
+    // Optional choose one: a labelled group of toggles, no radiogroup and no radios.
+    expect(within(panel).queryByRole('radiogroup', { name: 'Ice Level' })).not.toBeInTheDocument();
+    const ice = within(panel).getByRole('group', { name: 'Ice Level' });
+    expect(within(ice).queryAllByRole('radio')).toHaveLength(0);
+    const less = within(ice).getByRole('button', { name: /Less Ice/i });
+    const none = within(ice).getByRole('button', { name: /No Ice/i });
+    expect(less).toHaveAttribute('aria-pressed', 'false');
+    expect(none).toHaveAttribute('aria-pressed', 'false');
+    expect(less).not.toHaveAttribute('aria-checked');
+    expect(less).not.toHaveAttribute('tabindex');
+
+    // Exclusive: picking another option moves the pick.
+    fireEvent.click(less);
+    expect(less).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(none);
+    expect(none).toHaveAttribute('aria-pressed', 'true');
+    expect(less).toHaveAttribute('aria-pressed', 'false');
+
+    // Tapping the picked option clears the group.
+    fireEvent.click(none);
+    expect(none).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(less);
+    fireEvent.click(less);
+    expect(less).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(none);
+    fireEvent.click(within(panel).getByRole('button', { name: /Add to cart/i }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selectedVariants: expect.arrayContaining([expect.objectContaining({ variantId: 'v-no-ice' })]),
+      }),
+    );
+
+    // The required choose-one group of the same menu stays a radiogroup.
+    expect(within(panel).getByRole('radiogroup', { name: 'Pilihan Susu' })).toBeInTheDocument();
+  });
+
   it('shows the required-group message and blocks Add to cart until the group has a pick', () => {
     const cheese: NormalizedPosProduct = {
       ...sampleSnackProduct,
@@ -1904,12 +1982,18 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(screen.getByRole('button', { name: /Pay • Rp18\.000/i })).toBeInTheDocument();
   });
 
-  function renderCashier(products: NormalizedPosProduct[]) {
-    return render(cashier(products));
+  function renderCashier(
+    products: NormalizedPosProduct[],
+    props: Partial<Parameters<typeof PosWorkspace>[0]> = {},
+  ) {
+    return render(cashier(products, props));
   }
 
   /** The cashier on a catalog of these menus; rerender it to hand over a refreshed catalog. */
-  function cashier(products: NormalizedPosProduct[]) {
+  function cashier(
+    products: NormalizedPosProduct[],
+    props: Partial<Parameters<typeof PosWorkspace>[0]> = {},
+  ) {
     return (
       <MemoryRouter>
         <PosWorkspace
@@ -1930,6 +2014,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
           shiftSummary={sampleShiftSummary}
           isOnlineOverride={false}
           outletName="Kopi Nusantara"
+          {...props}
         />
       </MemoryRouter>
     );
@@ -2276,6 +2361,126 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(queryOptionsPanel()).not.toBeInTheDocument();
   });
 
+  describe('Pay and Save draft while an options panel is open', () => {
+    const payButton = () => screen.getByRole('button', { name: /Pay •/i });
+    const saveButton = () =>
+      within(screen.getByLabelText('Order cart')).getByRole('button', { name: 'Save' });
+    const paymentDialog = () => screen.queryByRole('dialog', { name: 'Order payment' });
+    const ADD_NOTICE = '"Caffe Latte" is not in the order yet. Add it or close its options.';
+    const EDIT_NOTICE = 'Changes to "Caffe Latte" are not saved yet. Save or close its options.';
+    const soy = () => within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i });
+
+    it('keeps Pay from proceeding in add mode: notice, panel and picks stay, and Pay works once it is closed', () => {
+      renderCashier([sampleDrinkProduct, sampleSnackProduct]);
+      fireEvent.click(menuCard('Roti Bakar'));
+      fireEvent.click(menuCard('Caffe Latte'));
+      fireEvent.click(soy());
+
+      // Not disabled: the tap answers instead.
+      expect(payButton()).toBeEnabled();
+      fireEvent.click(payButton());
+
+      expect(paymentDialog()).not.toBeInTheDocument();
+      expect(screen.getByText(ADD_NOTICE)).toBeInTheDocument();
+      expect(optionsPanel()).toHaveAccessibleName('Options for Caffe Latte');
+      expect(soy()).toHaveAttribute('aria-checked', 'true');
+      expect(cartRows()).toHaveLength(1);
+
+      fireEvent.click(within(optionsPanel()).getByRole('button', { name: 'Close options' }));
+      fireEvent.click(payButton());
+      expect(paymentDialog()).toBeInTheDocument();
+    });
+
+    it('keeps Pay from proceeding in edit mode with its own notice, and Pay works after Save changes', () => {
+      renderCashier([sampleDrinkProduct]);
+      addWithDefaults('Caffe Latte');
+      fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
+      fireEvent.click(soy());
+
+      fireEvent.click(payButton());
+
+      expect(paymentDialog()).not.toBeInTheDocument();
+      expect(screen.getByText(EDIT_NOTICE)).toBeInTheDocument();
+      expect(screen.queryByText(ADD_NOTICE)).not.toBeInTheDocument();
+      expect(optionsPanel()).toHaveAccessibleName('Options for Caffe Latte');
+      expect(soy()).toHaveAttribute('aria-checked', 'true');
+
+      fireEvent.click(within(optionsPanel()).getByRole('button', { name: /Save changes/i }));
+      expect(within(cartRows()[0]).getByText('Soy Milk')).toBeInTheDocument();
+      fireEvent.click(payButton());
+      expect(paymentDialog()).toBeInTheDocument();
+    });
+
+    it('keeps Save draft from saving in add mode, and saves once the panel is closed', async () => {
+      const onSaveDraft = vi.fn();
+      renderCashier([sampleDrinkProduct, sampleSnackProduct], {
+        isOnlineOverride: true,
+        onSaveDraft,
+      });
+      fireEvent.click(menuCard('Roti Bakar'));
+      fireEvent.click(menuCard('Caffe Latte'));
+      fireEvent.click(soy());
+
+      expect(saveButton()).toBeEnabled();
+      fireEvent.click(saveButton());
+
+      expect(onSaveDraft).not.toHaveBeenCalled();
+      expect(screen.getByText(ADD_NOTICE)).toBeInTheDocument();
+      expect(optionsPanel()).toHaveAccessibleName('Options for Caffe Latte');
+      expect(soy()).toHaveAttribute('aria-checked', 'true');
+
+      fireEvent.click(within(optionsPanel()).getByRole('button', { name: 'Close options' }));
+      fireEvent.click(saveButton());
+      await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(saveButton()).toBeEnabled());
+    });
+
+    it('keeps Save draft from saving in edit mode with the edit notice', async () => {
+      const onSaveDraft = vi.fn();
+      renderCashier([sampleDrinkProduct], { isOnlineOverride: true, onSaveDraft });
+      addWithDefaults('Caffe Latte');
+      fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
+      fireEvent.click(soy());
+
+      fireEvent.click(saveButton());
+
+      expect(onSaveDraft).not.toHaveBeenCalled();
+      expect(screen.getByText(EDIT_NOTICE)).toBeInTheDocument();
+      expect(optionsPanel()).toHaveAccessibleName('Options for Caffe Latte');
+
+      fireEvent.click(within(optionsPanel()).getByRole('button', { name: /Save changes/i }));
+      fireEvent.click(saveButton());
+      await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(saveButton()).toBeEnabled());
+    });
+  });
+
+  it('opens the note editor for an option line whose menu sold out, says why, and keeps its options and quantity', () => {
+    const { rerender } = renderCashier([sampleDrinkProduct, sampleSnackProduct]);
+    addWithDefaults('Caffe Latte');
+    fireEvent.click(
+      within(cartRows()[0]).getByRole('button', { name: 'Increase Caffe Latte quantity' }),
+    );
+    rerender(cashier([{ ...sampleDrinkProduct, isAvailable: false }, sampleSnackProduct]));
+
+    fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
+
+    // No options panel for a sold-out menu: the plain note editor, with the reason.
+    expect(queryOptionsPanel()).not.toBeInTheDocument();
+    expect(
+      screen.getByText('"Caffe Latte" is sold out, so only its note can be changed.'),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Item note'), { target: { value: 'less sugar' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
+
+    const rows = cartRows();
+    expect(rows).toHaveLength(1);
+    expect(lineRows(rows[0])).toEqual(['Pilihan Susu: Fresh Milk', 'Note: less sugar']);
+    expect(
+      within(rows[0]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
+    ).toHaveTextContent('2');
+  });
+
   it('adds a plain menu on tap without opening options and merges the next tap into the line', () => {
     renderCashier([sampleDrinkProduct, sampleSnackProduct]);
 
@@ -2371,10 +2576,13 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       expect(queryOptionsPanel()).not.toBeInTheDocument();
       expect(screen.getByText('"Caffe Latte" just sold out, so its options were closed.')).toBeInTheDocument();
       expect(cartRows()).toHaveLength(1);
-      // Edit on a sold-out menu says so instead of opening the panel.
+      // Edit on a sold-out menu opens the note editor with the reason, not the panel.
       fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
       expect(queryOptionsPanel()).not.toBeInTheDocument();
-      expect(screen.getByText('"Caffe Latte" is sold out.')).toBeInTheDocument();
+      expect(
+        screen.getByText('"Caffe Latte" is sold out, so only its note can be changed.'),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText('Item note')).toBeInTheDocument();
     });
   });
 
@@ -2412,15 +2620,15 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
       addWithDefaults('Paket Pagi');
       expect(cartRows()).toHaveLength(1);
-      expect(lineRows(cartRows()[0])).toEqual(['Caffe Latte: -', 'Roti Bakar: -']);
+      expect(lineRows(cartRows()[0])).toEqual(['2x Caffe Latte: -', 'Roti Bakar: -']);
 
       addComboWithShot();
       const rows = cartRows();
       expect(rows).toHaveLength(2);
       expect(qtyOf(rows[0])).toHaveTextContent('1');
-      expect(lineRows(rows[0])).toEqual(['Caffe Latte: -', 'Roti Bakar: -']);
+      expect(lineRows(rows[0])).toEqual(['2x Caffe Latte: -', 'Roti Bakar: -']);
       expect(qtyOf(rows[1])).toHaveTextContent('1');
-      expect(lineRows(rows[1])).toEqual(['Caffe Latte: Extra Shot', 'Roti Bakar: -']);
+      expect(lineRows(rows[1])).toEqual(['2x Caffe Latte: Extra Shot', 'Roti Bakar: -']);
     });
 
     it('does not merge the same pick added twice either: a combo with component picks is always a new line', () => {
@@ -2432,7 +2640,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       expect(rows).toHaveLength(2);
       for (const row of rows) {
         expect(qtyOf(row)).toHaveTextContent('1');
-        expect(lineRows(row)).toEqual(['Caffe Latte: Extra Shot', 'Roti Bakar: -']);
+        expect(lineRows(row)).toEqual(['2x Caffe Latte: Extra Shot', 'Roti Bakar: -']);
       }
     });
   });
@@ -2450,7 +2658,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     addWithDefaults('Paket Pagi');
     expect(queryOptionsPanel()).not.toBeInTheDocument();
     expect(cartRows()).toHaveLength(1);
-    expect(lineRows(cartRows()[0])).toEqual(['Caffe Latte: -', 'Roti Bakar: -']);
+    expect(lineRows(cartRows()[0])).toEqual(['2x Caffe Latte: -', 'Roti Bakar: -']);
 
     addWithDefaults('Paket Pagi');
     expect(cartRows()).toHaveLength(1);

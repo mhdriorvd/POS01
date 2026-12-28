@@ -226,7 +226,6 @@ export interface PosWorkspaceProps {
   onDraftsCounted?: (count: number) => void;
   /** A draft was saved, deleted or paid: the parent recounts the saved drafts. */
   onDraftsChanged?: () => void;
-  onOpenVariantCombo?: (product: NormalizedPosProduct, existingItem?: PosCartItem) => void;
   onOpenTablePicker?: (currentTable: TableDto | null) => void;
   onOpenCheckout?: (context: {
     items: PosCartItem[];
@@ -340,7 +339,6 @@ export function PosWorkspace({
   draftCount = 0,
   onDraftsCounted,
   onDraftsChanged,
-  onOpenVariantCombo,
   onOpenTablePicker,
   onOpenCheckout,
   onOpenShift,
@@ -400,6 +398,16 @@ export function PosWorkspace({
     const map = new Map<string, NormalizedPosProduct['variantGroups']>();
     for (const [id, product] of productsById) {
       map.set(id, product.variantGroups);
+    }
+    return map;
+  }, [productsById]);
+
+  // Bill lines show a combo component's quantity from the catalog combo when the line stored none.
+  const comboComponentQtysByProductId = useMemo(() => {
+    const map = new Map<string, ReadonlyMap<string, number>>();
+    for (const [id, product] of productsById) {
+      if (product.comboItems.length === 0) continue;
+      map.set(id, new Map(product.comboItems.map((comp) => [comp.productId, comp.qty])));
     }
     return map;
   }, [productsById]);
@@ -664,10 +672,6 @@ export function PosWorkspace({
    */
   const openOptionsPanel = useCallback(
     (product: NormalizedPosProduct, existingItem?: PosCartItem, trigger?: HTMLElement) => {
-      if (onOpenVariantCombo) {
-        onOpenVariantCombo(product, existingItem);
-        return;
-      }
       let returnFocusTo: HTMLElement | null = trigger ?? null;
       if (!returnFocusTo) {
         const active = document.activeElement;
@@ -687,7 +691,7 @@ export function PosWorkspace({
         returnFocusTo,
       });
     },
-    [onOpenVariantCombo],
+    [],
   );
 
   const closeOptionsPanel = useCallback(() => {
@@ -702,6 +706,23 @@ export function PosWorkspace({
       document.getElementById('main-content')?.focus();
     }
   }, []);
+
+  /**
+   * The panel is not a dialog, so Pay and Save draft stay tappable under it, and what the cashier
+   * picked in it is not in the order until Add to cart or Save changes. While it is open they do not
+   * proceed: the notice says what is pending and the panel stays as it is. True when blocked.
+   */
+  const blockedByOpenOptionsPanel = useCallback((): boolean => {
+    const panel = optionsPanelRef.current;
+    if (!panel) return false;
+    const name = panel.product.name;
+    showNotice(
+      panel.existingItem
+        ? `Changes to "${name}" are not saved yet. Save or close its options.`
+        : `"${name}" is not in the order yet. Add it or close its options.`,
+    );
+    return true;
+  }, [showNotice]);
 
   // The line being edited left the cart (removed, cleared, paid, another draft resumed): there is
   // nothing left to save, so the panel closes.
@@ -1055,6 +1076,7 @@ export function PosWorkspace({
 
   const handleSaveDraftClick = useCallback(async () => {
     if (cartItems.length === 0 || savingDraft) return;
+    if (blockedByOpenOptionsPanel()) return;
     const payload: PosSaveDraftPayload = {
       draftId: activeDraftId,
       orderType,
@@ -1109,6 +1131,7 @@ export function PosWorkspace({
     }
   }, [
     activeDraftId,
+    blockedByOpenOptionsPanel,
     cartItems,
     customerName,
     deliveryChannel,
@@ -1548,6 +1571,7 @@ export function PosWorkspace({
           onRequestClearCart={() => setClearConfirmOpen(true)}
           items={cartItems}
           variantGroupsByProductId={variantGroupsByProductId}
+          comboComponentQtysByProductId={comboComponentQtysByProductId}
           onDecrementQty={handleDecrementQty}
           onIncrementQty={handleIncrementQty}
           onOpenQtyNumpad={(item) => {
@@ -1562,13 +1586,13 @@ export function PosWorkspace({
             if (item.productId) {
               const product = productsById.get(item.productId);
               if (product && hasVariantChoices(product)) {
-                // The panel never shows a sold-out menu (it would close at once); say so instead.
-                if (!product.isAvailable) {
-                  showNotice(`"${product.name}" is sold out.`);
+                if (product.isAvailable) {
+                  openOptionsPanel(product, item, editButton);
                   return;
                 }
-                openOptionsPanel(product, item, editButton);
-                return;
+                // The panel never shows a sold-out menu (it would close at once), so the line gets
+                // the note editor a plain line has, and the notice says why that is all it offers.
+                showNotice(`"${product.name}" is sold out, so only its note can be changed.`);
               }
             }
             setEditItemTarget(item);
@@ -1598,6 +1622,7 @@ export function PosWorkspace({
           onOpenQrTable={() => setQrTableModalOpen(true)}
           onOpenCheckout={() => {
             if (cartItems.length === 0) return;
+            if (blockedByOpenOptionsPanel()) return;
             if (tableRequired) {
               if (onOpenTablePicker) {
                 onOpenTablePicker(selectedTable);

@@ -12,10 +12,11 @@ import {
   HIGHLIGHT_CHIPS,
   hasVariantChoices,
   normalizeCatalog,
+  orderRecordToCartItems,
   resolveTemperatureTag,
   type PosFixtureProduct,
 } from '../../src/client/features/pos/posCatalog';
-import type { VariantDto, VariantGroupDto } from '../../src/client/lib/api';
+import type { OrderItemDto, OrderRecordDto, VariantDto, VariantGroupDto } from '../../src/client/lib/api';
 
 function makeProduct(overrides: Partial<NormalizedPosProduct> = {}): NormalizedPosProduct {
   return {
@@ -413,5 +414,54 @@ describe('buildCategoryColumn', () => {
       imageUrl: null,
       group: 'Food',
     });
+  });
+});
+
+describe('orderRecordToCartItems', () => {
+  const orderItem = (overrides: Partial<OrderItemDto>): OrderItemDto => ({
+    id: 'oi',
+    orderId: 'draft-1',
+    productId: null,
+    comboParentItemId: null,
+    isCustom: false,
+    productName: '',
+    station: 'NONE',
+    qty: 1,
+    unitPriceRp: 0,
+    variantTotalDeltaRp: 0,
+    lineTotalRp: 0,
+    notes: '',
+    variants: [],
+    ...overrides,
+  });
+
+  it('keeps how many of each combo component one combo holds on the restored line', () => {
+    // Two combos of a pack with 2 Latte and 1 Roti: the stored children carry the totals (4 and 2).
+    const draft = {
+      items: [
+        orderItem({ id: 'parent', productId: 'p-combo', productName: 'Paket Pagi', qty: 2 }),
+        orderItem({
+          id: 'child-1',
+          comboParentItemId: 'parent',
+          productId: 'p-latte',
+          productName: 'Caffe Latte',
+          qty: 4,
+        }),
+        orderItem({
+          id: 'child-2',
+          comboParentItemId: 'parent',
+          productId: 'p-roti',
+          productName: 'Roti Bakar',
+          qty: 2,
+        }),
+      ],
+    } as unknown as OrderRecordDto;
+
+    const [line] = orderRecordToCartItems(draft, new Map());
+
+    expect(line.comboSelections.map((comp) => [comp.componentName, comp.qty])).toEqual([
+      ['Caffe Latte', 2],
+      ['Roti Bakar', 1],
+    ]);
   });
 });

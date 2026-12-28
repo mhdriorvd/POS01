@@ -513,6 +513,7 @@ export function orderRecordToCartItems(
       return {
         componentProductId: child.productId ?? '',
         componentName: child.productName,
+        qty: compQtyPerParent,
         variantIds: child.variants
           .map((v) => v.variantId)
           .filter((id): id is string => Boolean(id)),

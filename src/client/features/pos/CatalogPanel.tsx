@@ -19,7 +19,8 @@ import {
 
 // Columns follow the panel width (auto-fill), not the viewport. The photo minimum is 176px
 // (spec allows 160-180): wide enough for price + Iced tag + the + on one line. At 1280 the
-// 208px category column and the cart leave room for 3 columns, at 1920 for 6.
+// 208px category column and the cart leave room for 3 columns, at 1920 for 6; at 1024 (chip
+// row, no column) for 3.
 const GRID_CLASS = 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(176px,1fr))]';
 
 const CHIP_CLASS =
@@ -67,7 +68,7 @@ export interface CatalogPanelProps {
   onSelectCategory: (categoryId: string | null) => void;
   /** The label chips to show before the categories: only those with at least one menu. */
   highlightChips: readonly HighlightChip[];
-  /** The lg+ category column: the same labels and categories as tiles, grouped. */
+  /** The xl+ category column: the same labels and categories as tiles, grouped. */
   categoryColumn: CategoryColumnModel;
   /** The top bar's search query, already applied to `products`; the empty state names it. */
   searchQuery: string;
@@ -112,9 +113,9 @@ export function CatalogPanel({
       id="main-content"
       tabIndex={-1}
       aria-label="Menus"
-      className="flex min-h-0 min-w-0 flex-1 flex-col focus:outline-none lg:flex-row"
+      className="flex min-h-0 min-w-0 flex-1 flex-col focus:outline-none xl:flex-row"
     >
-      {/* lg and wider: the category column left of the grid. */}
+      {/* xl and wider: the category column left of the grid. */}
       <CategoryColumn
         model={categoryColumn}
         selectedId={selectedCategoryId}
@@ -122,11 +123,11 @@ export function CatalogPanel({
       />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-4 pb-5 pt-3">
-        {/* Below lg the chip row stands in for the column, on the same selection: label chips first,
+        {/* Below xl the chip row stands in for the column, on the same selection: label chips first,
             then the categories, at their natural width, swiping sideways under a right fade when
             they overflow (zero < > arrows, AUD-10). The search lives in the top bar. With nothing
             selected every menu shows; tapping the active chip again clears the selection. */}
-        <div className="relative min-w-0 lg:hidden">
+        <div className="relative min-w-0 xl:hidden">
           <div
             role="group"
             aria-label="Menu categories"

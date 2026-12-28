@@ -893,7 +893,7 @@ export function PosWorkspace({
     const used = new Set(normalizedCatalog.products.map((product) => product.highlight));
     return HIGHLIGHT_CHIPS.filter((chip) => used.has(chip.highlight));
   }, [normalizedCatalog.products]);
-  // The lg+ category column: the same labels and categories as photo tiles, grouped.
+  // The xl+ category column: the same labels and categories as photo tiles, grouped.
   const categoryColumn = useMemo(
     () => buildCategoryColumn(normalizedCatalog.categories, normalizedCatalog.products, highlightChips),
     [normalizedCatalog.categories, normalizedCatalog.products, highlightChips],

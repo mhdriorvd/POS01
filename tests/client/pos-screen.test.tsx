@@ -37,19 +37,19 @@ const addWithDefaults = (menu: RegExp) => {
 };
 
 /**
- * jsdom applies no CSS, so both category controls are in the DOM: the category column (lg and
- * wider) and the chip row that takes its place below lg (inside an `lg:hidden` box). A browser
+ * jsdom applies no CSS, so both category controls are in the DOM: the category column (xl and
+ * wider) and the chip row that takes its place below xl (inside an `xl:hidden` box). A browser
  * shows only one at a time, so both carry the same group name.
  */
 const categoryControls = () => screen.getAllByRole('group', { name: 'Menu categories' });
-const pickControl = (belowLg: boolean) => {
-  const found = categoryControls().filter((group) => (group.closest('.lg\\:hidden') !== null) === belowLg);
+const pickControl = (belowXl: boolean) => {
+  const found = categoryControls().filter((group) => (group.closest('.xl\\:hidden') !== null) === belowXl);
   expect(found).toHaveLength(1);
   return found[0];
 };
-/** The lg+ category column: photo tiles grouped under Drinks, Food and Bundles. */
+/** The xl+ category column: photo tiles grouped under Drinks, Food and Bundles. */
 const categoryColumn = () => pickControl(false);
-/** The chip row that stands in for the column below lg. */
+/** The chip row that stands in for the column below xl. */
 const chipRow = () => pickControl(true);
 
 const sampleCatalog = {
@@ -611,7 +611,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(within(categoryColumn()).getByRole('button', { name: 'Makanan' }).className).not.toContain(
       'bg-[var(--color-accent)]',
     );
-    // The chip row below lg shares the selection.
+    // The chip row below xl shares the selection.
     const active = within(chipRow()).getByRole('button', { name: 'Kopi' });
     const inactive = within(chipRow()).getByRole('button', { name: 'Makanan' });
     expect(active.className).toContain('bg-[var(--color-accent)]');
@@ -848,7 +848,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.getByRole('button', { name: /Croissant Butter/i })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Es Kopi Susu/i })).not.toBeInTheDocument();
 
-      // The chip row (below lg) follows the same rule on the same selection.
+      // The chip row (below xl) follows the same rule on the same selection.
       fireEvent.click(chip('Makanan'));
       expect(tile('Makanan')).toHaveAttribute('aria-pressed', 'false');
       expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
@@ -857,7 +857,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('button', { name: /Croissant Butter/i })).not.toBeInTheDocument();
     });
 
-    it('keeps the chip row below lg only: one swipeable row under a right fade, above the grid', () => {
+    it('keeps the chip row below xl only: one swipeable row under a right fade, above the grid', () => {
       renderCatalog();
 
       const main = screen.getByRole('main');
@@ -868,10 +868,12 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         expect(chip.className).toContain('shrink-0');
         expect(chip.className).toContain('whitespace-nowrap');
       }
-      // The chip row box hides from lg up, where the column takes over, and sits in the catalog
+      // The chip row box hides from xl up, where the column takes over, and sits in the catalog
       // above the grid scroller.
       const stripBox = strip.parentElement as HTMLElement;
-      expect(stripBox.className).toContain('lg:hidden');
+      expect(stripBox.className).toContain('xl:hidden');
+      // 1024-1279 (lg) keeps the chip row: the column would cut the grid to two columns there.
+      expect(stripBox.className).not.toContain('lg:hidden');
       expect(stripBox.className).toContain('min-w-0');
       expect(main).toContainElement(stripBox);
       const scroller = screen.getByRole('button', { name: /Es Kopi Susu/i }).closest('.overflow-y-auto') as HTMLElement;
@@ -2206,7 +2208,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
   });
 });
 
-describe('category column (lg and wider)', () => {
+describe('category column (xl and wider)', () => {
   const product = (
     id: string,
     categoryId: string,
@@ -2250,19 +2252,21 @@ describe('category column (lg and wider)', () => {
     );
   const tile = (name: string) => within(categoryColumn()).getByRole('button', { name });
 
-  it('sits left of the grid as a 208px white column with its own scroll, shown from lg up', () => {
+  it('sits left of the grid as a 208px white column with its own scroll, shown from xl up', () => {
     renderColumn();
 
     const main = screen.getByRole('main', { name: 'Menus' });
-    expect(main.className).toContain('lg:flex-row');
+    expect(main.className).toContain('xl:flex-row');
+    expect(main.className).not.toContain('lg:flex-row');
     const box = categoryColumn().parentElement as HTMLElement;
     expect(box.parentElement).toBe(main);
     expect(main.firstElementChild).toBe(box);
-    for (const cls of ['hidden', 'lg:block', 'w-[208px]', 'shrink-0', 'overflow-y-auto', 'bg-[var(--color-surface)]']) {
+    for (const cls of ['hidden', 'xl:block', 'w-[208px]', 'shrink-0', 'overflow-y-auto', 'bg-[var(--color-surface)]']) {
       expect(box.className.split(' ')).toContain(cls);
     }
-    // The chip row is the category control only below lg.
-    expect((chipRow().parentElement as HTMLElement).className.split(' ')).toContain('lg:hidden');
+    expect(box.className).not.toContain('lg:block');
+    // The chip row is the category control only below xl, including 1024-1279.
+    expect((chipRow().parentElement as HTMLElement).className.split(' ')).toContain('xl:hidden');
     expectNoBorderedControls(categoryColumn());
   });
 
@@ -2443,7 +2447,7 @@ describe('menu labels Best Seller and New Menu', () => {
   /** The menu card button: its name is its photo alt, an optional "N in cart" badge, the name and the price. */
   const cardOf = (name: string) =>
     screen.getByRole('button', { name: new RegExp(`^(\\d+ in cart )?${name}.*Rp\\d`) });
-  /** The category column (lg+), where the label tiles lead; the chip row shares its selection. */
+  /** The category column (xl+), where the label tiles lead; the chip row shares its selection. */
   const strip = () => categoryColumn();
   const chips = () => within(strip()).getAllByRole('button').map((chip) => chip.textContent);
   const rowChips = () => within(chipRow()).getAllByRole('button').map((chip) => chip.textContent);

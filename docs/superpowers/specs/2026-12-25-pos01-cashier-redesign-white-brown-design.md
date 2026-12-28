@@ -52,7 +52,10 @@ Jawaban pemilik:
    berfoto di kategori itu, dengan lapisan gelap dan nama putih. Tile aktif coklat solid tanpa foto.
    Best Seller dan New Menu di paling atas. Grup Drinks, Food, Bundles diturunkan dari stasiun KDS
    menu (keputusan pengembang: data kategori belum punya grup). Tidak ada pilihan = semua menu;
-   ketuk tile aktif untuk melepas. Di bawah `lg` kolom ini kembali menjadi deretan chip mendatar.
+   ketuk tile aktif untuk melepas. Kolom ini tampil dari `xl` (`1280px`); di bawahnya, termasuk
+   `1024` sampai `1279`, kolom ini kembali menjadi deretan chip mendatar (keputusan pengendali
+   2026-12-28: di `1024` kolom `208px` menyisakan dua kolom menu dan empat kartu, deretan chip memberi
+   tiga kolom dan enam kartu).
 4. **Daftar menu tengah.** Kartu foto ringkas (minimal 176px), 3 kolom di 1280. Ketuk menu tanpa
    pilihan: langsung masuk Bill. Ketuk menu dengan pilihan: panel pilihan.
 5. **Panel pilihan** menggantikan modal pilihan di kasir: muncul di atas daftar menu di kolom tengah,

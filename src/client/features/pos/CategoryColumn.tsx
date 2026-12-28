@@ -108,13 +108,14 @@ function TileGroup({
 }
 
 /**
- * The category column at lg and wider: label tiles first, then the categories under the Drinks,
- * Food and Bundles headings. Below lg it is hidden and the chip row in the catalog takes its place
- * on the same selection. Tapping the active tile clears the selection (every menu shows).
+ * The category column at xl (1280px) and wider: label tiles first, then the categories under the
+ * Drinks, Food and Bundles headings. Below xl it is hidden and the chip row in the catalog takes its
+ * place on the same selection (at 1024-1279 the 208px column would leave the grid only two
+ * columns). Tapping the active tile clears the selection (every menu shows).
  */
 export function CategoryColumn({ model, selectedId, onSelect }: CategoryColumnProps) {
   return (
-    <div className="hidden w-[208px] shrink-0 overflow-y-auto border-r border-[var(--color-border-divider)] bg-[var(--color-surface)] lg:block">
+    <div className="hidden w-[208px] shrink-0 overflow-y-auto border-r border-[var(--color-border-divider)] bg-[var(--color-surface)] xl:block">
       <div role="group" aria-label="Menu categories" className="flex flex-col gap-4 p-3">
         {model.labelTiles.length > 0 ? (
           <div className="flex flex-col gap-2">

@@ -100,11 +100,43 @@ export function listPaymentMethods(
 
 /**
  * The second split-payment leg's starting method: Card where the order offers it (as before), else
- * the first offered method other than the first leg's.
+ * the first offered method other than the first leg's. Offline it skips the methods that need a
+ * connection, falling back to the first leg's method (Cash and Cash on a cafe courier order) rather
+ * than opening on an error.
  */
-function resolveSecondLegMethod(methods: PaymentMethod[], firstLeg: PaymentMethod): PaymentMethod {
-  if (methods.includes('CARD')) return 'CARD';
-  return methods.find((method) => method !== firstLeg) ?? firstLeg;
+function resolveSecondLegMethod(
+  methods: PaymentMethod[],
+  firstLeg: PaymentMethod,
+  isOnline: boolean,
+): PaymentMethod {
+  const usable = isOnline ? methods : methods.filter((method) => !OFFLINE_BLOCKED_METHODS.has(method));
+  if (usable.includes('CARD')) return 'CARD';
+  return usable.find((method) => method !== firstLeg) ?? firstLeg;
+}
+
+/** How the offline notice names a method the order still takes: lower case inside the sentence. */
+function offlineMethodName(method: PaymentMethod): string {
+  if (method === 'CASH') return 'cash';
+  if (method === 'CARD') return 'card/EDC';
+  return PAYMENT_METHOD_LABELS[method];
+}
+
+/**
+ * The offline notice, naming only what this order takes without a connection: cash and card/EDC at
+ * the counter, the app settlement and cash on a delivery-app order, cash alone on any other delivery.
+ */
+export function describeOfflineMethods(methods: PaymentMethod[]): string {
+  const names = methods
+    .filter((method) => !OFFLINE_BLOCKED_METHODS.has(method))
+    .map(offlineMethodName);
+  const list =
+    names.length <= 1
+      ? (names[0] ?? 'cash')
+      : names.length === 2
+        ? `${names[0]} and ${names[1]}`
+        : `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+  const verb = names.length <= 1 ? 'is' : 'are';
+  return `Offline mode is on. Only ${list} ${verb} available. The order is saved to the local queue.`;
 }
 
 /** The method preselected for an order: the channel's settlement on a delivery-app order, else Cash. */
@@ -182,6 +214,10 @@ export function CheckoutModal({
   // dropping) must not wipe what the cashier has typed since.
   const initialMethodRef = useRef(initialMethod);
   initialMethodRef.current = initialMethod;
+  // Read when the modal opens too: the split legs start on methods that work at that moment, and a
+  // dropped connection later must not reset them.
+  const isOnlineRef = useRef(isOnline);
+  isOnlineRef.current = isOnline;
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>('CASH');
   const [cashTenderStr, setCashTenderStr] = useState('');
   const [referenceNo, setReferenceNo] = useState('');
@@ -221,7 +257,11 @@ export function CheckoutModal({
       referenceNo: '',
     });
     setLeg2({
-      method: resolveSecondLegMethod(listPaymentMethods(orderType, deliveryChannel), defaultMethod),
+      method: resolveSecondLegMethod(
+        listPaymentMethods(orderType, deliveryChannel),
+        defaultMethod,
+        isOnlineRef.current,
+      ),
       amountStr: String(totalRp - half),
       tenderStr: '',
       referenceNo: '',
@@ -460,9 +500,7 @@ export function CheckoutModal({
             className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
-            <span>
-              Offline mode is on. Only cash, card/EDC, and delivery app settlements are available. The order is saved to the local queue.
-            </span>
+            <span>{describeOfflineMethods(availableMethods)}</span>
           </div>
         ) : null}
 

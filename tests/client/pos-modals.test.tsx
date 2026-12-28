@@ -618,6 +618,101 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     expect(screen.getByLabelText('Payment method 2')).toHaveValue('QRIS_POS');
   });
 
+  it('names in the offline notice only the methods the order still takes offline', () => {
+    const notice = (orderType: 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY', deliveryChannel: 'GOFOOD' | 'CAFE_COURIER' | null) => {
+      const { unmount } = render(
+        <CheckoutModal
+          open
+          totalRp={50000}
+          orderType={orderType}
+          deliveryChannel={deliveryChannel}
+          isOnline={false}
+          onClose={vi.fn()}
+          onConfirm={vi.fn()}
+        />,
+      );
+      const text = screen.getByText(/Offline mode is on/i).textContent;
+      unmount();
+      return text;
+    };
+
+    expect(notice('DINE_IN', null)).toBe(
+      'Offline mode is on. Only cash and card/EDC are available. The order is saved to the local queue.',
+    );
+    expect(notice('TAKEAWAY', null)).toBe(
+      'Offline mode is on. Only cash and card/EDC are available. The order is saved to the local queue.',
+    );
+    // A delivery order takes no card: the app settlement and cash, or cash alone.
+    expect(notice('DELIVERY', 'GOFOOD')).toBe(
+      'Offline mode is on. Only GoFood settlement and cash are available. The order is saved to the local queue.',
+    );
+    expect(notice('DELIVERY', 'CAFE_COURIER')).toBe(
+      'Offline mode is on. Only cash is available. The order is saved to the local queue.',
+    );
+    expect(notice('DELIVERY', null)).toBe(
+      'Offline mode is on. Only cash is available. The order is saved to the local queue.',
+    );
+  });
+
+  it('starts split leg 2 offline on a method that works offline, so no error shows before the cashier types', () => {
+    for (const deliveryChannel of ['CAFE_COURIER', null] as const) {
+      const { unmount } = render(
+        <CheckoutModal
+          open
+          totalRp={60000}
+          orderType="DELIVERY"
+          deliveryChannel={deliveryChannel}
+          isOnline={false}
+          onClose={vi.fn()}
+          onConfirm={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Split payment/i }));
+      // QRIS is the only other method and it needs a connection, so leg 2 starts on Cash too.
+      expect(screen.getByLabelText('Payment method 1'), String(deliveryChannel)).toHaveValue('CASH');
+      expect(screen.getByLabelText('Payment method 2'), String(deliveryChannel)).toHaveValue('CASH');
+      expect(screen.queryByText("QRIS isn't available offline.")).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Complete payment/i })).toBeEnabled();
+      unmount();
+    }
+
+    // GoFood offline: the settlement, then Cash.
+    render(
+      <CheckoutModal
+        open
+        totalRp={60000}
+        orderType="DELIVERY"
+        deliveryChannel="GOFOOD"
+        isOnline={false}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Split payment/i }));
+    expect(screen.getByLabelText('Payment method 1')).toHaveValue('GOFOOD_SETTLEMENT');
+    expect(screen.getByLabelText('Payment method 2')).toHaveValue('CASH');
+  });
+
+  it('keeps the split legs when the connection drops while the modal is open', () => {
+    const props = {
+      open: true,
+      totalRp: 60000,
+      orderType: 'DELIVERY' as const,
+      deliveryChannel: 'CAFE_COURIER' as const,
+      onClose: vi.fn(),
+      onConfirm: vi.fn(),
+    };
+    const { rerender } = render(<CheckoutModal {...props} isOnline />);
+    fireEvent.click(screen.getByRole('button', { name: /Split payment/i }));
+    fireEvent.change(screen.getByLabelText('Method 1 amount (Rp)'), { target: { value: '40000' } });
+    expect(screen.getByLabelText('Payment method 2')).toHaveValue('QRIS_POS');
+
+    // The connection is read when the modal opens, not tracked: what the cashier typed stays.
+    rerender(<CheckoutModal {...props} isOnline={false} />);
+    expect(screen.getByLabelText('Method 1 amount (Rp)')).toHaveValue('40000');
+    expect(screen.getByLabelText('Payment method 2')).toHaveValue('QRIS_POS');
+  });
+
   it('blocks offline exactly the methods the offline queue refuses, Transfer included', () => {
     for (const method of Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]) {
       expect(OFFLINE_BLOCKED_METHODS.has(method), method).toBe(

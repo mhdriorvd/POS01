@@ -38,6 +38,8 @@ Jawaban pemilik:
 └───────────────┴──────────────────────────────────────────────┴──────────────────┘
 ```
 
+Tile pembayaran di sketsa ini untuk Dine in; Delivery memakai `In app`, `Cash`, `QRIS` (keputusan 6).
+
 ## Keputusan
 
 1. **Palet Putih & Coklat (seluruh aplikasi).** Kanvas `#F5F5F4`, panel `#FFFFFF`, semua tombol
@@ -66,7 +68,9 @@ Jawaban pemilik:
    draft), History dan ⋯; tipe
    pesanan; isian nama/meja atau kanal/nomor order; baris pesanan menampilkan nama dan harga, lalu
    tiap pilihan sebagai baris `Grup  Nilai`, catatan, stepper dan ✎ (tanpa foto kecil); kupon; tile
-   pembayaran (Cash, QRIS, Card, plus `In app` untuk Delivery); ringkasan; tombol `Pay` coklat.
+   pembayaran menurut tipe pesanan (permintaan pemilik 2026-12-25): Dine in dan Takeaway `Cash`,
+   `QRIS`, `Card`; Delivery `In app`, `Cash`, `QRIS`; Delivery tanpa penyelesaian aplikasi `Cash`,
+   `QRIS`; ringkasan; tombol `Pay` coklat.
 
 ## Bukan tujuan
 

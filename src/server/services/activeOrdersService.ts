@@ -5,10 +5,13 @@ import type {
   OrderStatus,
   OrderType,
 } from '../../shared/types';
+import { afterCommit, withTransaction } from '../db/client';
+import { getRealtimeHub, type RealtimeHub } from '../realtime/hub';
 import {
   formatOrderLocationLabel,
   normalizeSqliteUtcToIso,
 } from './kdsService';
+import { OrderError } from './orderService';
 import { parseUtcTimestampMs } from './paymentProvider';
 import { resolveReportDateRange } from './reportService';
 
@@ -232,4 +235,110 @@ export function getActiveOrderSummary(
 ): ActiveOrderSummary | null {
   const [group] = loadOrderGroups(db, outletId, 'o.id = ?', [orderId]);
   return group ? toSummary(group) : null;
+}
+
+interface CompletableOrderRow {
+  order_number: string;
+  status: OrderStatus;
+  table_id: string | null;
+  queue_number: string | null;
+  updated_at: string;
+}
+
+const COMPLETE_ORDER_SQL = `
+  SELECT order_number, status, table_id, queue_number, updated_at
+  FROM orders
+  WHERE id = ? AND outlet_id = ?
+`;
+
+function orderNotFound(): OrderError {
+  return new OrderError(404, 'ORDER_NOT_FOUND', 'Order not found.');
+}
+
+function notCompletableError(status: OrderStatus): OrderError {
+  switch (status) {
+    case 'COMPLETED':
+      return new OrderError(
+        409,
+        'ORDER_ALREADY_COMPLETED',
+        'This order was already picked up.',
+      );
+    case 'PAID':
+    case 'IN_PROGRESS':
+    case 'AWAITING_PAYMENT':
+    case 'AWAITING_VERIFICATION':
+    case 'DRAFT':
+      return new OrderError(
+        409,
+        'ORDER_NOT_READY',
+        "This order isn't ready yet.",
+      );
+    default:
+      return new OrderError(
+        409,
+        'ORDER_NOT_COMPLETABLE',
+        "This order can't be completed.",
+      );
+  }
+}
+
+/**
+ * Marks a READY order as picked up (READY -> COMPLETED) and tells the POS and
+ * KDS screens. Only READY orders can be completed; the order status itself
+ * comes from the KDS tickets, so this never touches them.
+ */
+export function completeReadyOrder(
+  db: DatabaseSync,
+  hub: RealtimeHub | null | undefined,
+  outletId: string,
+  orderId: string,
+): ActiveOrderSummary {
+  return withTransaction(db, () => {
+    const existing = db
+      .prepare(COMPLETE_ORDER_SQL)
+      .get(orderId, outletId) as unknown as CompletableOrderRow | undefined;
+    if (!existing) {
+      throw orderNotFound();
+    }
+    if (existing.status !== 'READY') {
+      throw notCompletableError(existing.status);
+    }
+
+    db.prepare(
+      `UPDATE orders
+       SET status = 'COMPLETED',
+           completed_at = datetime('now'),
+           updated_at = datetime('now')
+       WHERE id = ? AND outlet_id = ? AND status = 'READY'`,
+    ).run(orderId, outletId);
+
+    // READY comes from KDS tickets, so a READY order always has them; if the
+    // summary is missing anyway, rolling back is safer than a half-known order.
+    const summary = getActiveOrderSummary(db, outletId, orderId);
+    const updated = db
+      .prepare(COMPLETE_ORDER_SQL)
+      .get(orderId, outletId) as unknown as CompletableOrderRow | undefined;
+    if (!summary || !updated) {
+      throw orderNotFound();
+    }
+
+    afterCommit(db, () => {
+      const targetHub = hub ?? getRealtimeHub(db);
+      if (!targetHub) {
+        return;
+      }
+      const payload = {
+        orderId,
+        orderNumber: updated.order_number,
+        status: 'COMPLETED',
+        tableId: updated.table_id,
+        queueNumber: updated.queue_number,
+        updatedAt: normalizeSqliteUtcToIso(updated.updated_at),
+      };
+      targetHub.publish(outletId, 'pos', 'order.updated', payload);
+      targetHub.publish(outletId, 'kds', 'order.updated', payload);
+      targetHub.publish(outletId, `order:${orderId}`, 'order.updated', payload);
+    });
+    return summary;
+  });
 }

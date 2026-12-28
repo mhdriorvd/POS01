@@ -1,11 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../../src/server/app';
-import { openDb } from '../../src/server/db/client';
+import { openDb, withTransaction } from '../../src/server/db/client';
 import { runMigrations } from '../../src/server/db/migrate';
 import { seedDefaultOutlet } from '../../src/server/db/seed';
 import { hashSecret } from '../../src/server/lib/crypto';
 import {
+  createRealtimeHub,
+  type RealtimeEvent,
+} from '../../src/server/realtime/hub';
+import {
+  completeReadyOrder,
   getActiveOrderSummary,
   listActiveOrders,
   type ActiveOrderSummary,
@@ -22,9 +27,15 @@ import {
   undoKdsTicket,
 } from '../../src/server/services/kdsService';
 import {
+  OrderError,
   checkoutPosOrder,
+  voidAndRefundOrder,
   type PaidOrderResult,
 } from '../../src/server/services/orderService';
+import {
+  getFinancialSummary,
+  getProductPerformance,
+} from '../../src/server/services/reportService';
 import { openShift } from '../../src/server/services/shiftService';
 
 const NOW_MS = Date.parse('2026-12-28T10:00:00.000+07:00');
@@ -560,6 +571,381 @@ describe('GET /api/orders/active', () => {
         );
       }
     }
+
+    env.db.close();
+  });
+});
+
+function expectOrderError(
+  fn: () => unknown,
+  status: number,
+  code: string,
+  message: string,
+): void {
+  let caught: unknown;
+  try {
+    fn();
+  } catch (err) {
+    caught = err;
+  }
+  expect(caught).toBeInstanceOf(OrderError);
+  const err = caught as OrderError;
+  expect(err.status).toBe(status);
+  expect(err.code).toBe(code);
+  expect(err.userMessage).toBe(message);
+}
+
+describe('completeReadyOrder', () => {
+  it('completes a READY order and takes it off the list', () => {
+    const env = setupEnv();
+    const order = placeComboOrder(env);
+    markReady(env, order);
+
+    const summary = completeReadyOrder(
+      env.db,
+      null,
+      env.outletId,
+      order.order.id,
+    );
+
+    expect(summary.id).toBe(order.order.id);
+    expect(summary.status).toBe('COMPLETED');
+    expect(summary.readyAt).toMatch(/Z$/);
+    const row = env.db
+      .prepare('SELECT status, completed_at, updated_at FROM orders WHERE id = ?')
+      .get(order.order.id) as {
+      status: string;
+      completed_at: string | null;
+      updated_at: string | null;
+    };
+    expect(row.status).toBe('COMPLETED');
+    expect(row.completed_at).toBeTruthy();
+    expect(row.updated_at).toBeTruthy();
+
+    const result = listActiveOrders(env.db, env.outletId, NOW_MS);
+    expect(result.ready).toEqual([]);
+    expect(result.inKitchen).toEqual([]);
+
+    env.db.close();
+  });
+
+  it('rejects other statuses with 409', () => {
+    const env = setupEnv();
+
+    const inProgress = placeComboOrder(env);
+    advanceKdsTicket(
+      env.db,
+      null,
+      env.outletId,
+      ticketIdOf(inProgress, 'BAR'),
+      'READY',
+    );
+    expectOrderError(
+      () => completeReadyOrder(env.db, null, env.outletId, inProgress.order.id),
+      409,
+      'ORDER_NOT_READY',
+      "This order isn't ready yet.",
+    );
+
+    const paid = placeBarOrder(env);
+    expectOrderError(
+      () => completeReadyOrder(env.db, null, env.outletId, paid.order.id),
+      409,
+      'ORDER_NOT_READY',
+      "This order isn't ready yet.",
+    );
+
+    const done = placeBarOrder(env);
+    markReady(env, done);
+    completeReadyOrder(env.db, null, env.outletId, done.order.id);
+    expectOrderError(
+      () => completeReadyOrder(env.db, null, env.outletId, done.order.id),
+      409,
+      'ORDER_ALREADY_COMPLETED',
+      'This order was already picked up.',
+    );
+
+    const voided = placeBarOrder(env);
+    markReady(env, voided);
+    voidAndRefundOrder(env.db, env.outletId, env.ownerId, voided.order.id, {
+      ownerPin: '1234',
+      reason: 'Wrong order',
+      restockDecision: 'WASTE',
+      refundMethod: 'CASH',
+    });
+    expectOrderError(
+      () => completeReadyOrder(env.db, null, env.outletId, voided.order.id),
+      409,
+      'ORDER_NOT_COMPLETABLE',
+      "This order can't be completed.",
+    );
+
+    for (const status of ['CANCELLED', 'REFUNDED']) {
+      const other = placeBarOrder(env);
+      setStatus(env, other.order.id, status);
+      expectOrderError(
+        () => completeReadyOrder(env.db, null, env.outletId, other.order.id),
+        409,
+        'ORDER_NOT_COMPLETABLE',
+        "This order can't be completed.",
+      );
+    }
+
+    for (const status of ['DRAFT', 'AWAITING_PAYMENT', 'AWAITING_VERIFICATION']) {
+      const other = placeBarOrder(env);
+      setStatus(env, other.order.id, status);
+      expectOrderError(
+        () => completeReadyOrder(env.db, null, env.outletId, other.order.id),
+        409,
+        'ORDER_NOT_READY',
+        "This order isn't ready yet.",
+      );
+    }
+
+    env.db.close();
+  });
+
+  it('rejects an unknown order and an order of another outlet with 404', () => {
+    const env = setupEnv();
+    const order = placeBarOrder(env);
+    markReady(env, order);
+    env.db
+      .prepare(
+        `INSERT INTO outlets (id, name, address, phone, language)
+         VALUES ('outlet-2', 'Cabang Dua', 'Jl. Teh 99', '08111111111', 'id')`,
+      )
+      .run();
+
+    expectOrderError(
+      () => completeReadyOrder(env.db, null, 'outlet-2', order.order.id),
+      404,
+      'ORDER_NOT_FOUND',
+      'Order not found.',
+    );
+    expectOrderError(
+      () => completeReadyOrder(env.db, null, env.outletId, 'missing'),
+      404,
+      'ORDER_NOT_FOUND',
+      'Order not found.',
+    );
+    const row = env.db
+      .prepare('SELECT status FROM orders WHERE id = ?')
+      .get(order.order.id) as { status: string };
+    expect(row.status).toBe('READY');
+
+    // A READY order without tickets should not exist; if it does, nothing changes.
+    env.db
+      .prepare('DELETE FROM kds_tickets WHERE order_id = ?')
+      .run(order.order.id);
+    expectOrderError(
+      () => completeReadyOrder(env.db, null, env.outletId, order.order.id),
+      404,
+      'ORDER_NOT_FOUND',
+      'Order not found.',
+    );
+    const after = env.db
+      .prepare('SELECT status, completed_at FROM orders WHERE id = ?')
+      .get(order.order.id) as { status: string; completed_at: string | null };
+    expect(after.status).toBe('READY');
+    expect(after.completed_at).toBeNull();
+
+    env.db.close();
+  });
+
+  it('publishes order.updated to pos, kds and order:<id> after commit', () => {
+    const env = setupEnv();
+    const hub = createRealtimeHub();
+    const table = createTable(env.db, env.outletId, {
+      area: 'Indoor',
+      code: 'T07',
+      label: 'Meja 07',
+      capacity: 4,
+    });
+    const order = checkoutPinned(env, {
+      orderType: 'DINE_IN',
+      tableId: table.id,
+      items: [{ productId: env.bar.id, qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 23_100 }],
+    });
+    env.db
+      .prepare("UPDATE orders SET queue_number = '7' WHERE id = ?")
+      .run(order.order.id);
+    markReady(env, order);
+
+    const posEvents: RealtimeEvent[] = [];
+    const kdsEvents: RealtimeEvent[] = [];
+    const orderEvents: RealtimeEvent[] = [];
+    hub.subscribe(env.outletId, 'pos', (e) => posEvents.push(e));
+    hub.subscribe(env.outletId, 'kds', (e) => kdsEvents.push(e));
+    hub.subscribe(env.outletId, `order:${order.order.id}`, (e) =>
+      orderEvents.push(e),
+    );
+
+    expect(() =>
+      withTransaction(env.db, () => {
+        completeReadyOrder(env.db, hub, env.outletId, order.order.id);
+        throw new Error('force rollback');
+      }),
+    ).toThrow('force rollback');
+    expect(posEvents).toHaveLength(0);
+    expect(kdsEvents).toHaveLength(0);
+    expect(orderEvents).toHaveLength(0);
+
+    completeReadyOrder(env.db, hub, env.outletId, order.order.id);
+
+    const updatedAt = (
+      env.db
+        .prepare('SELECT updated_at FROM orders WHERE id = ?')
+        .get(order.order.id) as { updated_at: string }
+    ).updated_at;
+    const expected = {
+      orderId: order.order.id,
+      orderNumber: order.order.orderNumber,
+      status: 'COMPLETED',
+      tableId: table.id,
+      queueNumber: '7',
+      updatedAt: new Date(`${updatedAt.replace(' ', 'T')}Z`).toISOString(),
+    };
+    for (const events of [posEvents, kdsEvents, orderEvents]) {
+      expect(events.map((e) => e.event)).toEqual(['order.updated']);
+      expect(events[0]!.data).toEqual(expected);
+    }
+
+    env.db.close();
+  });
+
+  it('refuses a KDS undo once the order is completed', () => {
+    const env = setupEnv();
+    const order = placeBarOrder(env);
+    markReady(env, order);
+    completeReadyOrder(env.db, null, env.outletId, order.order.id);
+
+    let caught: unknown;
+    try {
+      undoKdsTicket(env.db, null, env.outletId, ticketIdOf(order, 'BAR'));
+    } catch (err) {
+      caught = err;
+    }
+    expect((caught as { code?: string }).code).toBe('INVALID_ORDER_STATUS');
+    const row = env.db
+      .prepare('SELECT status FROM orders WHERE id = ?')
+      .get(order.order.id) as { status: string };
+    expect(row.status).toBe('COMPLETED');
+
+    env.db.close();
+  });
+
+  it('does not change the report numbers', () => {
+    const env = setupEnv();
+    const first = placeBarOrder(env);
+    const second = placeComboOrder(env);
+    markReady(env, first);
+    markReady(env, second);
+    const range = {
+      fromIso: '2020-01-01T00:00:00.000Z',
+      toIso: '2100-01-01T00:00:00.000Z',
+    };
+
+    const financialBefore = getFinancialSummary(env.db, env.outletId, range);
+    const productsBefore = getProductPerformance(env.db, env.outletId, range);
+    expect(financialBefore.orderCount).toBe(2);
+
+    completeReadyOrder(env.db, null, env.outletId, first.order.id);
+    completeReadyOrder(env.db, null, env.outletId, second.order.id);
+
+    expect(getFinancialSummary(env.db, env.outletId, range)).toEqual(
+      financialBefore,
+    );
+    expect(getProductPerformance(env.db, env.outletId, range)).toEqual(
+      productsBefore,
+    );
+
+    env.db.close();
+  });
+});
+
+describe('POST /api/orders/:id/complete', () => {
+  it('lets owner, cashier, barista and kitchen complete a ready order and answers 409 the second time', async () => {
+    const env = setupEnv();
+    const app = createApp(env.db);
+    const tokens = [
+      env.ownerToken,
+      env.cashierToken,
+      env.baristaToken,
+      env.kitchenToken,
+    ];
+
+    for (const token of tokens) {
+      const order = placeBarOrder(env);
+      markReady(env, order);
+
+      const res = await app.request(`/api/orders/${order.order.id}/complete`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { order: ActiveOrderSummary };
+      expect(body.order.id).toBe(order.order.id);
+      expect(body.order.status).toBe('COMPLETED');
+      expect(body.order.readyAt).toMatch(/Z$/);
+
+      const again = await app.request(`/api/orders/${order.order.id}/complete`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(again.status).toBe(409);
+      expect(await again.json()).toEqual({
+        error: 'This order was already picked up.',
+        code: 'ORDER_ALREADY_COMPLETED',
+      });
+    }
+
+    env.db.close();
+  });
+
+  it('answers 401 without a token and 404 for an unknown order', async () => {
+    const env = setupEnv();
+    const app = createApp(env.db);
+    const order = placeBarOrder(env);
+    markReady(env, order);
+
+    const unauth = await app.request(`/api/orders/${order.order.id}/complete`, {
+      method: 'POST',
+    });
+    expect(unauth.status).toBe(401);
+
+    const missing = await app.request('/api/orders/missing/complete', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.cashierToken}` },
+    });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({
+      error: 'Order not found.',
+      code: 'ORDER_NOT_FOUND',
+    });
+
+    const row = env.db
+      .prepare('SELECT status FROM orders WHERE id = ?')
+      .get(order.order.id) as { status: string };
+    expect(row.status).toBe('READY');
+
+    env.db.close();
+  });
+
+  it('answers 409 ORDER_NOT_READY for an order still in the kitchen', async () => {
+    const env = setupEnv();
+    const app = createApp(env.db);
+    const order = placeComboOrder(env);
+
+    const res = await app.request(`/api/orders/${order.order.id}/complete`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.baristaToken}` },
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: "This order isn't ready yet.",
+      code: 'ORDER_NOT_READY',
+    });
 
     env.db.close();
   });

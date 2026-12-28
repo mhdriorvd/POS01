@@ -7,7 +7,10 @@ import {
   type FailedAttemptLimiter,
 } from '../lib/rateLimit';
 import { requireAuth, type AppEnv } from '../middleware/auth';
-import { listActiveOrders } from '../services/activeOrdersService';
+import {
+  completeReadyOrder,
+  listActiveOrders,
+} from '../services/activeOrdersService';
 import {
   OrderError,
   checkoutPosOrder,
@@ -373,6 +376,25 @@ export function createOrderRoutes(
     const user = c.get('user');
     return c.json(listActiveOrders(c.get('db'), user.outletId), 200);
   });
+
+  router.post(
+    '/:id/complete',
+    requireAuth(['OWNER', 'CASHIER', 'BARISTA', 'KITCHEN']),
+    (c) => {
+      try {
+        const user = c.get('user');
+        const order = completeReadyOrder(
+          c.get('db'),
+          c.get('realtimeHub'),
+          user.outletId,
+          c.req.param('id').trim(),
+        );
+        return c.json({ order }, 200);
+      } catch (err) {
+        return handleOrderError(c, err);
+      }
+    },
+  );
 
   router.get('/', requireAuth(['OWNER', 'CASHIER']), (c) => {
     const statusParam = c.req.query('status');

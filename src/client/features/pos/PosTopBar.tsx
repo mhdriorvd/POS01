@@ -26,6 +26,8 @@ import { COUNT_BADGE_BASE_CLASS } from './countBadge';
 
 export interface PosTopBarProps {
   outletName: string;
+  /** The outlet logo from the settings; the name shows as text when it is missing or fails. */
+  outletLogoUrl?: string | null;
   cashierName: string;
   shiftOpen: boolean;
   /** The menu search: it filters within the selected category or label chip. */
@@ -240,8 +242,29 @@ function ProfileMenu({ cashierName, items }: ProfileMenuProps) {
   );
 }
 
+/** The outlet logo, or the outlet name as text when there is no logo or it fails to load. */
+function OutletBrand({ name, logoUrl }: { name: string; logoUrl: string | null }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [logoUrl]);
+
+  if (logoUrl && !failed) {
+    return (
+      <img
+        src={logoUrl}
+        alt={name}
+        onError={() => setFailed(true)}
+        className="mb-0.5 block h-6 w-auto max-w-[11rem] object-contain object-left"
+      />
+    );
+  }
+  return <>{name}</>;
+}
+
 export function PosTopBar({
   outletName,
+  outletLogoUrl = null,
   cashierName,
   shiftOpen,
   searchQuery,
@@ -303,7 +326,7 @@ export function PosTopBar({
           title={outletName}
           className="truncate text-[1.0625rem] font-bold leading-tight text-[var(--color-text-primary)]"
         >
-          {outletName}
+          <OutletBrand name={outletName} logoUrl={outletLogoUrl?.trim() || null} />
         </h1>
         <p
           className={`truncate whitespace-nowrap text-[0.8125rem] leading-tight ${

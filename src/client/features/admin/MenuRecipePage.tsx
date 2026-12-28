@@ -29,6 +29,7 @@ import type {
   RecipeRuleType,
   Station,
 } from '../../../shared/types';
+import { pageTitle } from '../../../shared/brand';
 
 type MenuTab = 'products' | 'categories';
 
@@ -264,7 +265,7 @@ export function MenuRecipePage() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = 'Menu & recipes | POS01';
+    document.title = pageTitle('Menu & recipes');
   }, []);
 
   const loadAll = useCallback(async () => {

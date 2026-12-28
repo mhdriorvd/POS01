@@ -44,6 +44,7 @@ import { kdsTicketViewToPrintData } from '../../lib/hardware/receiptFormat';
 import { useRealtime } from '../../lib/useRealtime';
 import { completeErrorMessage } from '../pos/activeOrders';
 import { KdsTicketCard } from './KdsTicketCard';
+import { pageTitle } from '../../../shared/brand';
 
 type KdsTabId = 'ALL' | 'BAR' | 'KITCHEN' | 'READY';
 
@@ -275,7 +276,7 @@ export function KdsPage({
 
   useEffect(() => {
     isMountedRef.current = true;
-    document.title = 'Kitchen & bar screen | POS01';
+    document.title = pageTitle('Kitchen & bar screen');
     let active = true;
     if (!printerConfig) {
       printerConfigLoadedRef.current = false;

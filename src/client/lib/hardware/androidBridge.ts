@@ -7,6 +7,7 @@ import {
   type PaperWidthMm,
   type ReceiptPrintData,
 } from '../../../shared/escpos';
+import { APP_NAME } from '../../../shared/brand';
 
 export interface PairedBluetoothPrinter {
   name: string;
@@ -90,7 +91,7 @@ function formatReceiptPlainText(data: ReceiptPrintData, paperWidth: PaperWidthMm
   const divider = '-'.repeat(cols);
   const lines: string[] = [];
 
-  lines.push(...wrapText(data.outletName || 'POS01', cols));
+  lines.push(...wrapText(data.outletName || APP_NAME, cols));
   if (data.outletAddress) lines.push(...wrapText(data.outletAddress, cols));
   if (data.outletPhone) lines.push(...wrapText(data.outletPhone, cols));
   lines.push(divider);

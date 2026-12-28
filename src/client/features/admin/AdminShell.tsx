@@ -13,6 +13,7 @@ import {
   SquaresFour,
   X,
 } from '@phosphor-icons/react';
+import { APP_NAME } from '../../../shared/brand';
 
 interface NavItem {
   to: string;
@@ -92,7 +93,7 @@ export function AdminShell({
   const mobileDrawerRef = useRef<HTMLDivElement>(null);
   const wasMobileOpenRef = useRef(false);
 
-  const displayOutlet = outletName && outletName.trim().length > 0 ? outletName.trim() : 'POS01';
+  const displayOutlet = outletName && outletName.trim().length > 0 ? outletName.trim() : APP_NAME;
   const displayUser = userName && userName.trim().length > 0 ? userName.trim() : 'Owner';
 
   useEffect(() => {
@@ -234,7 +235,7 @@ export function AdminShell({
                 {displayOutlet}
               </p>
               <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                POS01 admin panel
+                Admin panel
               </p>
             </div>
           ) : null}

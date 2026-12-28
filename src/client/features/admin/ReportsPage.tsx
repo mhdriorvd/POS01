@@ -33,6 +33,7 @@ import {
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 import { HourlyOrdersChart } from './DailyDecisionDashboard';
 import type { OrderType, PaymentMethod } from '../../../shared/types';
+import { pageTitle } from '../../../shared/brand';
 
 type ReportTab = 'financial' | 'products' | 'inventory' | 'shifts';
 
@@ -196,7 +197,7 @@ export function ReportsPage() {
   const reqSeqRef = useRef(0);
 
   useEffect(() => {
-    document.title = 'Reports | POS01';
+    document.title = pageTitle('Reports');
   }, []);
 
   const loadReports = useCallback(async (range: { from: string; to: string }) => {

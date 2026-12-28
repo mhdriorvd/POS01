@@ -19,6 +19,7 @@ import type {
   PrintQueue,
   StationRelayMode,
 } from './printQueue';
+import { APP_NAME } from '../../../shared/brand';
 
 /**
  * `full`: cashier tablet (receipt + Bar + Dapur). `stations`: dedicated KDS relay tablet, only the
@@ -142,7 +143,7 @@ export function PrinterModal({
     }
     const bytes = buildCustomerReceiptEscPos(
       {
-        outletName: outletName || 'POS01',
+        outletName: outletName || APP_NAME,
         orderNumber: 'TEST-PRINT',
         timestampLabel: new Date().toLocaleString('id-ID'),
         items: [{ name: 'Thermal printer test', qty: 1, lineTotalRp: 0 }],
@@ -448,7 +449,7 @@ export function PrinterModal({
             </h3>
           </div>
           <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-            Locks the screen to POS01 and hides the Android navigation bar.
+            Locks the screen to {APP_NAME} and hides the Android navigation bar.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button

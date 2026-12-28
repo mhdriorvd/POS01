@@ -103,6 +103,7 @@ import { TablePickerModal } from './TablePickerModal';
 import { useBarcodeScanner } from './useBarcodeScanner';
 import type { VariantComboSelectionResult } from './VariantComboForm';
 import { VoidRefundModal, type VoidRefundSubmission } from './VoidRefundModal';
+import { APP_NAME, pageTitle } from '../../../shared/brand';
 
 export {
   normalizeCatalog,
@@ -196,6 +197,8 @@ export interface PosWorkspaceProps {
   cashMovements?: CashMovementDto[];
   currentUser?: PublicUserDto | null;
   outletName?: string;
+  /** Outlet logo URL from the settings, shown in the top bar. */
+  outletLogoUrl?: string | null;
   outletAddress?: string;
   outletPhone?: string;
   hardwareBridge?: AndroidHardwareBridge;
@@ -344,6 +347,7 @@ export function PosWorkspace({
   cashMovements = [],
   currentUser = null,
   outletName = '',
+  outletLogoUrl = null,
   outletAddress = '',
   outletPhone = '',
   hardwareBridge,
@@ -405,7 +409,7 @@ export function PosWorkspace({
   }, [pendingOfflineCount]);
 
   useEffect(() => {
-    document.title = 'Cashier screen | POS01';
+    document.title = pageTitle('Cashier screen');
   }, []);
 
   useEffect(() => {
@@ -1557,7 +1561,7 @@ export function PosWorkspace({
     [onCatalogRefreshNeeded, onShiftChanged, showNotice, voidRefundOrder, voidSubmitting],
   );
 
-  const displayOutlet = outletName.trim().length > 0 ? outletName.trim() : 'POS01';
+  const displayOutlet = outletName.trim().length > 0 ? outletName.trim() : APP_NAME;
   const displayCashier = currentUser?.name ?? 'Cashier';
   const isOwner = currentUser?.role === 'OWNER';
 
@@ -1604,6 +1608,7 @@ export function PosWorkspace({
       {/* The top bar spans the page; below it one row holds the catalog and the cart. */}
       <PosTopBar
         outletName={displayOutlet}
+        outletLogoUrl={outletLogoUrl}
         cashierName={displayCashier}
         shiftOpen={Boolean(activeShift)}
         searchQuery={searchQuery}
@@ -2212,6 +2217,7 @@ export function PosPage({
   const [tables, setTables] = useState<TableDto[]>([]);
   const [coupons, setCoupons] = useState<CouponDto[]>([]);
   const [outletAddress, setOutletAddress] = useState('');
+  const [outletLogoUrl, setOutletLogoUrl] = useState<string | null>(null);
   const [outletPhone, setOutletPhone] = useState('');
   const [printerConfig, setPrinterConfig] = useState<PrinterConfig>(() =>
     loadDevicePrinterConfig(),
@@ -2485,6 +2491,7 @@ export function PosPage({
       .then((res) => {
         if (!isMountedRef.current) return;
         setOutletAddress(res.outlet.address ?? '');
+        setOutletLogoUrl(res.outlet.logoUrl ?? null);
         setOutletPhone(res.outlet.phone ?? '');
         setPrinterConfig(loadDevicePrinterConfig(res.outlet.printerConfig));
       })
@@ -2582,6 +2589,7 @@ export function PosPage({
       cashMovements={cashMovements}
       currentUser={currentUser}
       outletName={outletName}
+      outletLogoUrl={outletLogoUrl}
       outletAddress={outletAddress}
       outletPhone={outletPhone}
       printerConfig={printerConfig}

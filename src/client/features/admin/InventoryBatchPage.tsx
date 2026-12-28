@@ -23,6 +23,7 @@ import {
 } from '../../lib/api';
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 import type { IngredientType } from '../../../shared/types';
+import { pageTitle } from '../../../shared/brand';
 
 type InventoryTab = 'ingredients' | 'stock-in' | 'sub-recipes' | 'opname-waste' | 'ledger';
 
@@ -182,7 +183,7 @@ export function InventoryBatchPage() {
   const [ledgerTypeFilter, setLedgerTypeFilter] = useState<'' | StockMovementType>('');
 
   useEffect(() => {
-    document.title = 'Stock & ingredients | POS01';
+    document.title = pageTitle('Stock & ingredients');
   }, []);
 
   const loadIngredients = useCallback(async () => {

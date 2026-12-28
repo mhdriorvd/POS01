@@ -130,7 +130,7 @@ describe('AdminShell navigation accessibility', () => {
     expectNoBorderedControls(document.body);
   });
 
-  it('uses the POS01 product name as fallback when outlet name is empty', () => {
+  it('uses the app name as fallback when outlet name is empty', () => {
     render(
       <MemoryRouter initialEntries={['/admin/menu']}>
         <AdminShell outletName="   " userName="Owner" onLogout={vi.fn()}>
@@ -139,7 +139,7 @@ describe('AdminShell navigation accessibility', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getAllByText('POS01').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Azhariv Coffee').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('[LOGO KAFE]')).not.toBeInTheDocument();
   });
 
@@ -330,11 +330,11 @@ describe('LoginPage outlet branding', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('Rindang Kopi & Dapur')).toBeInTheDocument();
-    expect(screen.getByAltText('Rindang Kopi & Dapur logo')).toHaveAttribute(
-      'src',
-      '/demo/logo-rindang.svg',
-    );
+    // The logo stands in for the name and carries it as its accessible name.
+    const logo = await screen.findByRole('img', { name: 'Rindang Kopi & Dapur' });
+    expect(logo).toHaveAttribute('src', '/demo/logo-rindang.svg');
+    expect(screen.queryByText('Rindang Kopi & Dapur')).not.toBeInTheDocument();
+    expect(screen.queryByText('Point of sale')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Sign in to your account' })).toBeInTheDocument();
     expect(screen.queryByText('[LOGO KAFE]')).not.toBeInTheDocument();
     expect(screen.queryByText(/owner account/i)).not.toBeInTheDocument();
@@ -344,7 +344,24 @@ describe('LoginPage outlet branding', () => {
     });
   });
 
-  it('keeps the cached outlet name while offline and falls back to POS01 without one', async () => {
+  it('falls back to the shop icon and the outlet name when the logo fails to load', async () => {
+    globalThis.fetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(jsonResponse({ branding: { name: 'Rindang Kopi & Dapur', logoUrl: '/missing.svg' } })),
+    );
+
+    render(
+      <MemoryRouter>
+        <LoginPage onLoginSuccess={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.error(await screen.findByRole('img', { name: 'Rindang Kopi & Dapur' }));
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.getByText('Rindang Kopi & Dapur')).toBeInTheDocument();
+    expect(screen.getByText('Point of sale')).toBeInTheDocument();
+  });
+
+  it('keeps the cached outlet name while offline and falls back to the app name without one', async () => {
     window.localStorage.setItem(
       LOGIN_BRANDING_STORAGE_KEY,
       JSON.stringify({ name: 'Kafe Tersimpan', logoUrl: null }),
@@ -367,7 +384,7 @@ describe('LoginPage outlet branding', () => {
         <LoginPage onLoginSuccess={vi.fn()} />
       </MemoryRouter>,
     );
-    expect(screen.getByText('POS01')).toBeInTheDocument();
+    expect(screen.getByText('Azhariv Coffee')).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 });

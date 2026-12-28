@@ -1,5 +1,5 @@
 /**
- * Demo data for POS01: a fictional cafe ("Azhariv Cafe") with a full menu,
+ * Demo data for POS01: a fictional cafe ("Azhariv Coffee") with a full menu,
  * recipes, staff, tables, coupons and about two weeks of trading history.
  *
  * Everything goes through the real services (stock-in, batch production, checkout,
@@ -9,6 +9,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 import type { DeliveryChannelCode, OrderType, PaymentMethod, ProductHighlight } from '../../shared/types';
+import { APP_NAME, BRAND_LOGO } from '../../shared/brand';
 import { createStaffUser } from '../services/authService';
 import {
   createCategory,
@@ -210,10 +211,10 @@ function pickWeighted<T>(rng: Rng, entries: ReadonlyArray<readonly [T, number]>)
 // ---------------------------------------------------------------------------
 
 export const DEMO_OUTLET_PROFILE = {
-  name: 'Azhariv Cafe',
+  name: APP_NAME,
   address: 'Jl. Teras Rindang No. 12, Coblong, Bandung 40132',
   phone: '022-2000-1212',
-  logoUrl: '/demo/logo-rindang.svg',
+  logoUrl: BRAND_LOGO,
 } as const;
 
 const DEMO_STAFF = [

@@ -1297,9 +1297,9 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     });
 
     it('shows the pale shift line under the outlet name without the cashier name, and Shift closed in the warning color', () => {
-      const { unmount } = renderCashier({ outletName: 'Azhariv Cafe' });
+      const { unmount } = renderCashier({ outletName: 'Azhariv Coffee' });
       let banner = screen.getByRole('banner');
-      expect(within(banner).getByRole('heading', { level: 1, name: 'Azhariv Cafe' })).toBeInTheDocument();
+      expect(within(banner).getByRole('heading', { level: 1, name: 'Azhariv Coffee' })).toBeInTheDocument();
       const line = within(banner).getByText('Shift open');
       expect(line.textContent).toBe('Shift open');
       expect(line.className).toContain('text-[var(--color-text-muted)]');
@@ -1315,16 +1315,41 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(closed.className).not.toContain('text-muted');
     });
 
+    it('shows the outlet logo in place of the name and keeps the name as its accessible name', () => {
+      renderCashier({ outletName: 'Azhariv Coffee', outletLogoUrl: '/brand/azhariv-logo-kata-espresso.svg' });
+
+      const banner = screen.getByRole('banner');
+      const heading = within(banner).getByRole('heading', { level: 1, name: 'Azhariv Coffee' });
+      const logo = within(heading).getByRole('img', { name: 'Azhariv Coffee' });
+      expect(logo).toHaveAttribute('src', '/brand/azhariv-logo-kata-espresso.svg');
+      expect(heading).not.toHaveTextContent('Azhariv Coffee');
+      expect(within(banner).getByText('Shift open')).toBeInTheDocument();
+    });
+
+    it('falls back to the outlet name as text when the logo fails to load or is blank', () => {
+      const { unmount } = renderCashier({ outletName: 'Azhariv Coffee', outletLogoUrl: '/missing.svg' });
+      let heading = within(screen.getByRole('banner')).getByRole('heading', { level: 1 });
+      fireEvent.error(within(heading).getByRole('img'));
+      expect(within(heading).queryByRole('img')).not.toBeInTheDocument();
+      expect(heading).toHaveTextContent('Azhariv Coffee');
+      unmount();
+
+      renderCashier({ outletName: 'Azhariv Coffee', outletLogoUrl: '   ' });
+      heading = within(screen.getByRole('banner')).getByRole('heading', { level: 1 });
+      expect(within(heading).queryByRole('img')).not.toBeInTheDocument();
+      expect(heading).toHaveTextContent('Azhariv Coffee');
+    });
+
     it('keeps the top bar on one row at lg: outlet, search, connection icon, QR icon, ready orders icon, profile', () => {
-      renderCashier({ isOnlineOverride: true, qrQueueCount: 2, outletName: 'Azhariv Cafe' });
+      renderCashier({ isOnlineOverride: true, qrQueueCount: 2, outletName: 'Azhariv Coffee' });
 
       const banner = screen.getByRole('banner');
       expect(banner).toHaveClass('lg:h-14', 'lg:flex-nowrap');
 
-      const outlet = within(banner).getByRole('heading', { level: 1, name: 'Azhariv Cafe' });
+      const outlet = within(banner).getByRole('heading', { level: 1, name: 'Azhariv Coffee' });
       // A long outlet name truncates with its full text in the title, never clipped bare.
       expect(outlet.className).toContain('truncate');
-      expect(outlet).toHaveAttribute('title', 'Azhariv Cafe');
+      expect(outlet).toHaveAttribute('title', 'Azhariv Coffee');
 
       const search = within(banner).getByRole('searchbox', { name: 'Search menu or scan a barcode' });
       const sequence = [

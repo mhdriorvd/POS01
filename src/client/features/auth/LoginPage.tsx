@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { LabeledInput } from '../../components/ui/LabeledInput';
 import { ApiError, authApi, type LoginBrandingDto, type PublicUserDto } from '../../lib/api';
 import { useLoginBranding } from './loginBranding';
+import { APP_NAME, pageTitle } from '../../../shared/brand';
 
 export interface LoginPageProps {
   onLoginSuccess: (user: PublicUserDto) => void;
@@ -12,9 +13,14 @@ export interface LoginPageProps {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function OutletMark({ branding }: { branding: LoginBrandingDto | null }) {
+/**
+ * The outlet logo, centred at the top of the card. Without a logo, or when it fails to
+ * load, a shop icon with the outlet name stands in.
+ */
+function OutletHeader({ branding }: { branding: LoginBrandingDto | null }) {
   const [logoFailed, setLogoFailed] = useState(false);
   const logoUrl = branding?.logoUrl ?? null;
+  const name = branding?.name ?? APP_NAME;
 
   useEffect(() => {
     setLogoFailed(false);
@@ -24,21 +30,27 @@ function OutletMark({ branding }: { branding: LoginBrandingDto | null }) {
     return (
       <img
         src={logoUrl}
-        alt={`${branding?.name ?? 'Outlet'} logo`}
-        width={56}
-        height={56}
+        alt={name}
         onError={() => setLogoFailed(true)}
-        className="h-14 w-14 shrink-0 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] object-contain p-1"
+        className="mx-auto block h-14 w-auto max-w-full object-contain"
       />
     );
   }
   return (
-    <span
-      aria-hidden="true"
-      className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]"
-    >
-      <Storefront size={28} weight="regular" />
-    </span>
+    <div className="flex items-center gap-3">
+      <span
+        aria-hidden="true"
+        className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]"
+      >
+        <Storefront size={28} weight="regular" />
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-[1.0625rem] font-bold leading-snug text-[var(--color-text-primary)]">
+          {name}
+        </p>
+        <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">Point of sale</p>
+      </div>
+    </div>
   );
 }
 
@@ -54,7 +66,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const branding = useLoginBranding();
 
   useEffect(() => {
-    document.title = 'Sign in | POS01';
+    document.title = pageTitle('Sign in');
   }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -117,17 +129,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         className="w-full max-w-md rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)] md:p-8"
       >
         <div className="mb-6 border-b border-[var(--color-border-divider)] pb-5">
-          <div className="flex items-center gap-3">
-            <OutletMark branding={branding} />
-            <div className="min-w-0">
-              <p className="truncate text-[1.0625rem] font-bold leading-snug text-[var(--color-text-primary)]">
-                {branding?.name ?? 'POS01'}
-              </p>
-              <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                {branding ? 'POS01 point of sale' : 'Point of sale'}
-              </p>
-            </div>
-          </div>
+          <OutletHeader branding={branding} />
           <h1 className="mt-5 text-[1.375rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
             Sign in to your account
           </h1>

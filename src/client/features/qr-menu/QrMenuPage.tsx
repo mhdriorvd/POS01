@@ -39,6 +39,7 @@ import {
 } from './QrCartSheet';
 import { QrOrderTracker } from './QrOrderTracker';
 import { QrPaymentView } from './QrPaymentView';
+import { APP_NAME, pageTitle } from '../../../shared/brand';
 
 const PRESET_NOTES = ['Less sugar', 'Less ice', 'Extra hot'] as const;
 
@@ -461,7 +462,7 @@ export function QrMenuPage() {
 
   useEffect(() => {
     const label = menu?.table.label || tracking?.order.tableLabel;
-    document.title = label ? `${label} | POS01` : 'Table menu | POS01';
+    document.title = pageTitle(label || 'Table menu');
   }, [menu?.table.label, tracking?.order.tableLabel]);
 
   useEffect(() => {
@@ -1002,7 +1003,7 @@ export function QrMenuPage() {
                 Order status
               </h1>
               <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                {receipt.outletName || menu?.outlet.name || 'POS01'}
+                {receipt.outletName || menu?.outlet.name || APP_NAME}
               </p>
             </div>
             {tracking.order.tableLabel ? (
@@ -1495,7 +1496,7 @@ export function QrMenuPage() {
       </main>
 
       <footer className="border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-3 text-center text-[0.8125rem] text-[var(--color-text-secondary)]">
-        {menu?.outlet.address ? menu.outlet.address : 'Order straight from your table with POS01'}
+        {menu?.outlet.address ? menu.outlet.address : `Order straight from your table with ${APP_NAME}`}
       </footer>
 
       {menu && menu.isOpen && totalCartCount > 0 ? (

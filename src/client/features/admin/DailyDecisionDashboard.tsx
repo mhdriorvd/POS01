@@ -23,6 +23,7 @@ import {
   type ShiftSummaryDto,
 } from '../../lib/api';
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
+import { pageTitle } from '../../../shared/brand';
 
 export interface DailyDecisionDashboardSummary {
   grossSalesRp: number;
@@ -705,7 +706,7 @@ export function DailyDecisionDashboard() {
   const reqSeqRef = useRef(0);
 
   useEffect(() => {
-    document.title = 'Daily summary | POS01';
+    document.title = pageTitle('Daily summary');
   }, []);
 
   const loadDashboard = useCallback(async () => {

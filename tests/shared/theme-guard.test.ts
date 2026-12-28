@@ -110,10 +110,10 @@ describe('theme guard', () => {
     expect(filesMatching(oldPalette)).toEqual([]);
   });
 
-  it('paints the demo logo in the brown accent instead of terracotta or green', () => {
-    const svg = readFileSync(resolve(root, 'public/demo/logo-rindang.svg'), 'utf8');
-    expect(svg).toContain('#6F4A33');
+  it('ships the Azhariv wordmark in espresso, named for screen readers', () => {
+    const svg = readFileSync(resolve(root, 'public/brand/azhariv-logo-kata-espresso.svg'), 'utf8');
+    expect(svg).toContain('<title>Azhariv Coffee</title>');
+    expect(svg).toContain('#2A1A14');
     expect(svg).not.toContain('#A94A28');
-    expect(svg).not.toContain('#065F46');
   });
 });

@@ -58,7 +58,7 @@ describe('seedDemoData', () => {
       'SELECT name, logo_url FROM outlets WHERE id = ?',
       outletId,
     );
-    expect(outlet.name).toBe('Azhariv Cafe');
+    expect(outlet.name).toBe('Azhariv Coffee');
     expect(existsSync(join('public', outlet.logo_url))).toBe(true);
   });
 

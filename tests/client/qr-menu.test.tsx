@@ -514,7 +514,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
       await screen.findByText(/The cafe isn't open yet\. You can still browse the menu below\./i),
     ).toBeInTheDocument();
     await waitFor(() => {
-      expect(document.title).toBe('Meja 04 | POS01');
+      expect(document.title).toBe('Meja 04 | Azhariv Coffee');
     });
     expect(screen.getByRole('heading', { level: 1, name: /Kopi Senja Kemang/i })).toBeInTheDocument();
     expect(screen.getByText('Meja 04')).toBeInTheDocument();

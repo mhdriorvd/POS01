@@ -16,6 +16,7 @@ import { StateView } from '../../components/ui/StateView';
 import { ApiError, catalogApi, type TableDto } from '../../lib/api';
 import type { TableStatus } from '../../../shared/types';
 import { countLabel } from '../../lib/format';
+import { pageTitle } from '../../../shared/brand';
 
 interface TableFormState {
   id: string | null;
@@ -87,7 +88,7 @@ export function TableQrPage() {
   }, [regenConfirmOpen, regeneratedTable]);
 
   useEffect(() => {
-    document.title = 'Tables & QR | POS01';
+    document.title = pageTitle('Tables & QR');
   }, []);
 
   const loadTables = useCallback(async () => {

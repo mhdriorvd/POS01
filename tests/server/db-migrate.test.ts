@@ -120,7 +120,7 @@ describe('Database migrations and seed', () => {
       db.exec(readFileSync(join(migrationsDir, filename), 'utf8'));
       db.prepare('INSERT INTO _migrations (filename) VALUES (?)').run(filename);
     }
-    db.prepare("INSERT INTO outlets (id, name) VALUES ('o1', 'Azhariv Cafe')").run();
+    db.prepare("INSERT INTO outlets (id, name) VALUES ('o1', 'Azhariv Coffee')").run();
     db.prepare(
       "INSERT INTO products (id, outlet_id, sku, name, base_price) VALUES ('p1', 'o1', 'SKU-1', 'Latte', 30000)",
     ).run();

@@ -26,6 +26,7 @@ import {
 } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
 import type { DeliveryChannelCode, OrderType, Role } from '../../../shared/types';
+import { pageTitle } from '../../../shared/brand';
 
 type SettingsTab = 'coupons' | 'outlet' | 'tax' | 'channels' | 'staff';
 
@@ -247,7 +248,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
   const [savingStaff, setSavingStaff] = useState(false);
 
   useEffect(() => {
-    document.title = 'Coupons & settings | POS01';
+    document.title = pageTitle('Coupons & settings');
   }, []);
 
   const loadCoupons = useCallback(async () => {

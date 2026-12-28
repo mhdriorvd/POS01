@@ -7,6 +7,7 @@ import type {
 import type { OrderType, PaymentMethod, Station } from '../../../shared/types';
 import type { KdsTicketDto, KdsTicketViewDto, OrderRecordDto } from '../api';
 import { formatDateTimeWib } from '../format';
+import { APP_NAME } from '../../../shared/brand';
 
 const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   CASH: 'Cash',
@@ -165,7 +166,7 @@ export function buildReceiptPrintDataFromOrder(
   const changeRp = order.payments.reduce((sum, p) => sum + (p.cashChangeRp ?? 0), 0);
 
   return {
-    outletName: outlet.name.trim() || 'POS01',
+    outletName: outlet.name.trim() || APP_NAME,
     outletAddress: outlet.address?.trim() || undefined,
     outletPhone: outlet.phone?.trim() || undefined,
     orderNumber: order.orderNumber,
@@ -241,7 +242,7 @@ export function buildReceiptPrintDataFromOffline(params: {
   }));
 
   return {
-    outletName: params.outlet.name.trim() || 'POS01',
+    outletName: params.outlet.name.trim() || APP_NAME,
     outletAddress: params.outlet.address?.trim() || undefined,
     outletPhone: params.outlet.phone?.trim() || undefined,
     orderNumber: params.orderNumber,

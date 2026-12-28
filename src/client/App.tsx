@@ -28,6 +28,7 @@ import {
   settingsApi,
   type PublicUserDto,
 } from './lib/api';
+import { APP_NAME, pageTitle } from '../shared/brand';
 
 function RoutePlaceholder({
   docTitle,
@@ -51,7 +52,7 @@ function RoutePlaceholder({
           {title}
         </h1>
         <p className="mt-1 text-[0.875rem] text-[var(--color-text-secondary)]">
-          POS01 coffee shop point of sale
+          {APP_NAME} point of sale
         </p>
       </header>
       <main id="main-content" tabIndex={-1} className="flex-1 space-y-4">
@@ -92,11 +93,11 @@ export function PosGuard({
 
   useEffect(() => {
     if (checking) {
-      document.title = 'Checking session | POS01';
+      document.title = pageTitle('Checking session');
     } else if (authError) {
-      document.title = 'Session check failed | POS01';
+      document.title = pageTitle('Session check failed');
     } else if (user && user.role !== 'OWNER' && user.role !== 'CASHIER') {
-      document.title = 'Access denied | POS01';
+      document.title = pageTitle('Access denied');
     }
   }, [checking, authError, user]);
 
@@ -187,9 +188,9 @@ export function KdsGuard({
 
   useEffect(() => {
     if (checking) {
-      document.title = 'Checking session | POS01';
+      document.title = pageTitle('Checking session');
     } else if (authError) {
-      document.title = 'Session check failed | POS01';
+      document.title = pageTitle('Session check failed');
     } else if (
       user &&
       user.role !== 'OWNER' &&
@@ -197,7 +198,7 @@ export function KdsGuard({
       user.role !== 'BARISTA' &&
       user.role !== 'KITCHEN'
     ) {
-      document.title = 'Access denied | POS01';
+      document.title = pageTitle('Access denied');
     }
   }, [checking, authError, user]);
 
@@ -286,11 +287,11 @@ function AdminGuard({
 
   useEffect(() => {
     if (checking) {
-      document.title = 'Checking session | POS01';
+      document.title = pageTitle('Checking session');
     } else if (authError) {
-      document.title = 'Session check failed | POS01';
+      document.title = pageTitle('Session check failed');
     } else if (user && user.role !== 'OWNER') {
-      document.title = 'Access denied | POS01';
+      document.title = pageTitle('Access denied');
     }
   }, [checking, authError, user]);
 
@@ -505,7 +506,7 @@ export function AppRoutes() {
         path="*"
         element={
           <RoutePlaceholder
-            docTitle="Page not found | POS01"
+            docTitle={pageTitle('Page not found')}
             title="Page not found"
             description="Check the address you opened."
             showLoginLink

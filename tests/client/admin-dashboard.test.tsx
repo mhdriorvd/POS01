@@ -482,7 +482,7 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
     });
     expect(screen.getByText('Citra')).toBeInTheDocument();
     expect(screen.getByText(/Over Rp5\.000/i)).toBeInTheDocument();
-    expect(document.title).toBe('Daily summary | POS01');
+    expect(document.title).toBe('Daily summary | Azhariv Coffee');
   });
 });
 
@@ -532,7 +532,7 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
     await waitFor(() => {
       expect(screen.getByText('Rp370.000')).toBeInTheDocument();
     });
-    expect(document.title).toBe('Reports | POS01');
+    expect(document.title).toBe('Reports | Azhariv Coffee');
 
     // Verify all 8 payment methods are separated cleanly
     expect(screen.getByText('Cash')).toBeInTheDocument();

@@ -1315,7 +1315,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(closed.className).not.toContain('text-muted');
     });
 
-    it('keeps the top bar on one row at lg: outlet, search, connection icon, QR icon, profile', () => {
+    it('keeps the top bar on one row at lg: outlet, search, connection icon, QR icon, ready orders icon, profile', () => {
       renderCashier({ isOnlineOverride: true, qrQueueCount: 2, outletName: 'Azhariv Cafe' });
 
       const banner = screen.getByRole('banner');
@@ -1332,6 +1332,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         search,
         within(banner).getByRole('button', { name: 'Online. View offline queue' }),
         within(banner).getByRole('button', { name: 'Incoming QR orders (2)' }),
+        within(banner).getByRole('button', { name: 'Ready orders' }),
         within(banner).getByRole('button', { name: 'Profile (Sari Dewi)' }),
       ];
       for (let i = 1; i < sequence.length; i += 1) {

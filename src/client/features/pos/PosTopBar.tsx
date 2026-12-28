@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   ArrowsClockwise,
+  BellRinging,
   CaretDown,
   MagnifyingGlass,
   Printer,
@@ -34,6 +35,10 @@ export interface PosTopBarProps {
   qrDrawerOpen: boolean;
   qrTriggerRef: RefObject<HTMLButtonElement | null>;
   onOpenQrQueue: () => void;
+  readyOrdersCount: number;
+  readyDrawerOpen: boolean;
+  readyTriggerRef: RefObject<HTMLButtonElement | null>;
+  onOpenReadyOrders: () => void;
   isOnline: boolean;
   pendingOfflineCount: number;
   syncingOutbox: boolean;
@@ -245,6 +250,10 @@ export function PosTopBar({
   qrDrawerOpen,
   qrTriggerRef,
   onOpenQrQueue,
+  readyOrdersCount,
+  readyDrawerOpen,
+  readyTriggerRef,
+  onOpenReadyOrders,
   isOnline,
   pendingOfflineCount,
   syncingOutbox,
@@ -257,6 +266,8 @@ export function PosTopBar({
   const allSynced = isOnline && pendingOfflineCount === 0;
   const qrLabel =
     qrQueueCount > 0 ? `Incoming QR orders (${qrQueueCount})` : 'Incoming QR orders';
+  const readyLabel =
+    readyOrdersCount > 0 ? `Ready orders (${readyOrdersCount})` : 'Ready orders';
   const connectionName = connectionLabel(isOnline, pendingOfflineCount, syncingOutbox);
 
   const profileItems: ProfileMenuItem[] = [
@@ -386,6 +397,23 @@ export function PosTopBar({
           {qrQueueCount > 0 ? (
             <span aria-hidden="true" className={COUNT_BADGE_CLASS}>
               {qrQueueCount}
+            </span>
+          ) : null}
+        </button>
+
+        <button
+          ref={readyTriggerRef}
+          type="button"
+          aria-label={readyLabel}
+          aria-expanded={readyDrawerOpen}
+          title={readyLabel}
+          onClick={onOpenReadyOrders}
+          className={`${ICON_BUTTON_CLASS} bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]`}
+        >
+          <BellRinging size={24} weight="regular" aria-hidden="true" />
+          {readyOrdersCount > 0 ? (
+            <span aria-hidden="true" className={COUNT_BADGE_CLASS}>
+              {readyOrdersCount}
             </span>
           ) : null}
         </button>

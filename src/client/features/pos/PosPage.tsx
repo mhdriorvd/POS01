@@ -9,6 +9,8 @@ import {
   posQrApi,
   settingsApi,
   shiftsApi,
+  type ActiveOrderSummaryDto,
+  type ActiveOrdersDto,
   type CashMovementDto,
   type CashMovementType,
   type CatalogResponseDto,
@@ -75,6 +77,7 @@ import { OptionsPanel } from './OptionsPanel';
 import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
 import { PosTopBar } from './PosTopBar';
 import { QrQueueDrawer } from './QrQueueDrawer';
+import { readyToastMessage } from './activeOrders';
 import {
   buildCategoryColumn,
   createLineId,
@@ -93,6 +96,7 @@ import {
   type PosFixtureDeliveryChannel,
   type PosFixtureProduct,
 } from './posCatalog';
+import { ReadyOrdersDrawer } from './ReadyOrdersDrawer';
 import { ShiftModal } from './ShiftModal';
 import { SwitchPinModal } from './SwitchPinModal';
 import { TablePickerModal } from './TablePickerModal';
@@ -111,6 +115,8 @@ export {
 };
 
 export const OFFLINE_SYNC_BATCH_LIMIT = 100;
+
+const ACTIVE_ORDERS_DEBOUNCE_MS = 300;
 
 /**
  * Flushes pending offline orders in FIFO order, chunking requests to at most
@@ -212,6 +218,14 @@ export interface PosWorkspaceProps {
   ) => Promise<PaidOrderResultDto | void>;
   onRejectQrOrder?: (orderId: string, reason: string) => Promise<void>;
   onReleaseTable?: (tableId: string) => Promise<void>;
+  /** Today's ready and in-kitchen orders; null until the first load. */
+  activeOrders?: ActiveOrdersDto | null;
+  /** True while the device is offline: `activeOrders` is the last update and nothing can complete. */
+  activeOrdersOffline?: boolean;
+  /** Marks an order picked up or served. Rejects with an `ApiError`. */
+  onCompleteOrder?: (orderId: string) => Promise<void>;
+  /** The workspace saw the list is out of date: the parent loads it again. */
+  onActiveOrdersChanged?: () => void;
   syncingOutbox?: boolean;
   initialTables?: TableDto[];
   initialCoupons?: CouponDto[];
@@ -264,6 +278,24 @@ export interface PosWorkspaceProps {
 interface UndoToastState {
   item: PosCartItem;
   index: number;
+}
+
+interface NoticeAction {
+  label: string;
+  onClick: () => void;
+}
+
+interface NoticeState {
+  message: string;
+  action?: NoticeAction;
+}
+
+const NO_ORDERS: ActiveOrderSummaryDto[] = [];
+
+/** The same set when it keeps every id, so a state update that changes nothing re-renders nothing. */
+function keepIds(prev: ReadonlySet<string>, keep: ReadonlySet<string>): ReadonlySet<string> {
+  const next = new Set([...prev].filter((id) => keep.has(id)));
+  return next.size === prev.size ? prev : next;
 }
 
 function buildPaymentInputs(payments: CheckoutPaymentSubmission[]): OrderPaymentInputDto[] {
@@ -331,6 +363,10 @@ export function PosWorkspace({
   onConfirmQrOrder,
   onRejectQrOrder,
   onReleaseTable,
+  activeOrders = null,
+  activeOrdersOffline = false,
+  onCompleteOrder,
+  onActiveOrdersChanged,
   syncingOutbox = false,
   initialTables = [],
   initialCoupons = [],
@@ -457,10 +493,22 @@ export function PosWorkspace({
 
   const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
   const undoTimerRef = useRef<number | null>(null);
-  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<NoticeState | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
 
   const [qrDrawerOpen, setQrDrawerOpen] = useState(false);
+  const [readyDrawerOpen, setReadyDrawerOpen] = useState(false);
+  const readyDrawerOpenRef = useRef(readyDrawerOpen);
+  readyDrawerOpenRef.current = readyDrawerOpen;
+  // Ids of the orders the user is completing, the orders the server said are already done, and the
+  // error text of a completion that failed.
+  const [completingIds, setCompletingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [hiddenReadyIds, setHiddenReadyIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [completeErrorById, setCompleteErrorById] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  // The ready ids of the last list: null until the first one, which never toasts.
+  const readyBaselineRef = useRef<ReadonlySet<string> | null>(null);
   const [qtyEditItem, setQtyEditItem] = useState<PosCartItem | null>(null);
   const [qtyInputValue, setQtyInputValue] = useState('');
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
@@ -538,15 +586,24 @@ export function PosWorkspace({
   );
 
   const qrTriggerRef = useRef<HTMLButtonElement>(null);
+  const readyTriggerRef = useRef<HTMLButtonElement>(null);
   const reopenHistoryAfterVoidRef = useRef(false);
 
-  const showNotice = useCallback((message: string) => {
-    setNoticeMessage(message);
+  const dismissNotice = useCallback(() => {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+    setNotice(null);
+  }, []);
+
+  const showNotice = useCallback((message: string, action?: NoticeAction) => {
+    setNotice({ message, action });
     if (noticeTimerRef.current !== null) {
       window.clearTimeout(noticeTimerRef.current);
     }
     noticeTimerRef.current = window.setTimeout(() => {
-      setNoticeMessage(null);
+      setNotice(null);
       noticeTimerRef.current = null;
     }, 4500);
   }, []);
@@ -563,6 +620,75 @@ export function PosWorkspace({
       if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
     };
   }, []);
+
+  // A hidden order is one the server said is already done: it leaves the Ready list at once and
+  // stays hidden until a list arrives that no longer has it.
+  const readyOrders = useMemo(
+    () => (activeOrders ? activeOrders.ready.filter((order) => !hiddenReadyIds.has(order.id)) : []),
+    [activeOrders, hiddenReadyIds],
+  );
+  const inKitchenOrders = activeOrders?.inKitchen ?? NO_ORDERS;
+
+  // Each new list: drop what belongs to orders that left Ready, and toast the orders that turned
+  // ready since the list before. The first list only sets the baseline. The baseline moves on
+  // while the drawer is open too, so an order that turned ready under the open drawer is not
+  // toasted after it closes.
+  useEffect(() => {
+    if (!activeOrders) return;
+    const readyIds = new Set(activeOrders.ready.map((order) => order.id));
+    setCompletingIds((prev) => keepIds(prev, readyIds));
+    setHiddenReadyIds((prev) => keepIds(prev, readyIds));
+    setCompleteErrorById((prev) => {
+      const next = new Map([...prev].filter(([id]) => readyIds.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+
+    const previous = readyBaselineRef.current;
+    readyBaselineRef.current = readyIds;
+    if (previous === null || readyDrawerOpenRef.current) return;
+    const fresh = activeOrders.ready.filter((order) => !previous.has(order.id));
+    if (fresh.length === 0) return;
+    showNotice(readyToastMessage(fresh), {
+      label: 'View',
+      onClick: () => setReadyDrawerOpen(true),
+    });
+  }, [activeOrders, showNotice]);
+
+  const handleCompleteReadyOrder = useCallback(
+    async (order: ActiveOrderSummaryDto) => {
+      if (!onCompleteOrder) return;
+      setCompleteErrorById((prev) => {
+        if (!prev.has(order.id)) return prev;
+        const next = new Map(prev);
+        next.delete(order.id);
+        return next;
+      });
+      setCompletingIds((prev) => new Set(prev).add(order.id));
+      try {
+        await onCompleteOrder(order.id);
+        // The order stays marked as being completed until a list arrives without it.
+      } catch (err) {
+        setCompletingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(order.id);
+          return next;
+        });
+        if (err instanceof ApiError && err.status === 409) {
+          // Someone else already did it (or the order is not ready any more): nothing to report.
+          setHiddenReadyIds((prev) => new Set(prev).add(order.id));
+          onActiveOrdersChanged?.();
+          return;
+        }
+        setCompleteErrorById((prev) =>
+          new Map(prev).set(
+            order.id,
+            `Couldn't mark order ${order.orderNumber} as picked up. Try again.`,
+          ),
+        );
+      }
+    },
+    [onActiveOrdersChanged, onCompleteOrder],
+  );
 
   const resetCartState = useCallback(() => {
     setCartItems([]);
@@ -1467,6 +1593,12 @@ export function PosWorkspace({
     setOfflineQueueModalOpen(true);
   };
   const openPrinter = () => setPrinterModalOpen(true);
+  // The toast's button does its job and takes the toast away.
+  const handleNoticeAction = () => {
+    const action = notice?.action;
+    dismissNotice();
+    action?.onClick();
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-canvas)] lg:h-screen lg:overflow-hidden">
@@ -1485,6 +1617,10 @@ export function PosWorkspace({
         qrDrawerOpen={qrDrawerOpen}
         qrTriggerRef={qrTriggerRef}
         onOpenQrQueue={() => setQrDrawerOpen(true)}
+        readyOrdersCount={readyOrders.length}
+        readyDrawerOpen={readyDrawerOpen}
+        readyTriggerRef={readyTriggerRef}
+        onOpenReadyOrders={() => setReadyDrawerOpen(true)}
         isOnline={isOnline}
         pendingOfflineCount={displayPendingCount}
         syncingOutbox={syncingOutbox}
@@ -1659,15 +1795,42 @@ export function PosWorkspace({
             Undo
           </button>
         </div>
-      ) : noticeMessage ? (
+      ) : notice ? (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 max-w-md rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
+          className={`fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 max-w-md rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 text-[0.875rem] font-medium text-[var(--color-on-ink)] shadow-[var(--shadow-modal)] ${
+            notice.action ? 'flex items-center gap-3 py-2.5' : 'py-3'
+          }`}
         >
-          {noticeMessage}
+          {notice.action ? (
+            <>
+              <span>{notice.message}</span>
+              <button
+                type="button"
+                onClick={handleNoticeAction}
+                className="pressable inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-ink-hover)] px-3 font-bold text-[var(--color-on-ink)] focus-visible:outline-[var(--color-on-ink)]"
+              >
+                {notice.action.label}
+              </button>
+            </>
+          ) : (
+            notice.message
+          )}
         </div>
       ) : null}
+
+      <ReadyOrdersDrawer
+        open={readyDrawerOpen}
+        onClose={() => setReadyDrawerOpen(false)}
+        triggerRef={readyTriggerRef}
+        ready={readyOrders}
+        inKitchen={inKitchenOrders}
+        offline={activeOrdersOffline}
+        completingIds={completingIds}
+        errorById={completeErrorById}
+        onComplete={(order) => void handleCompleteReadyOrder(order)}
+      />
 
       <QrQueueDrawer
         open={qrDrawerOpen}
@@ -2068,6 +2231,8 @@ export function PosPage({
   const [qrOccupiedTables, setQrOccupiedTables] = useState<OccupiedTableSummaryDto[]>([]);
   const [qrQueueLoading, setQrQueueLoading] = useState(false);
   const [qrQueueError, setQrQueueError] = useState<string | null>(null);
+  // Null until the first load; a failed load keeps the last list.
+  const [activeOrders, setActiveOrders] = useState<ActiveOrdersDto | null>(null);
   const [externalNotice, setExternalNotice] = useState<{ id: number; message: string } | null>(
     null,
   );
@@ -2078,6 +2243,8 @@ export function PosPage({
   const isMountedRef = useRef(true);
   const loadSeqRef = useRef(0);
   const qrLoadSeqRef = useRef(0);
+  const activeOrdersSeqRef = useRef(0);
+  const activeOrdersTimerRef = useRef<number | null>(null);
   const hasLoadedRef = useRef(false);
   const prevSseConnectedRef = useRef(false);
 
@@ -2085,6 +2252,10 @@ export function PosPage({
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      if (activeOrdersTimerRef.current !== null) {
+        window.clearTimeout(activeOrdersTimerRef.current);
+        activeOrdersTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -2155,6 +2326,30 @@ export function PosPage({
       }
     }
   }, []);
+
+  // A failed load (offline, server down) keeps the last list; only the newest request lands.
+  const refreshActiveOrders = useCallback(async () => {
+    const seq = ++activeOrdersSeqRef.current;
+    try {
+      const res = await ordersApi.listActive();
+      if (!isMountedRef.current || seq !== activeOrdersSeqRef.current) return;
+      setActiveOrders(res);
+    } catch {
+      // Keep the last list.
+    }
+  }, []);
+
+  // Every kitchen ticket change and every order change asks for the list again, and a busy
+  // kitchen sends several in a row: one load runs 300 ms after the last of them.
+  const scheduleActiveOrdersRefresh = useCallback(() => {
+    if (activeOrdersTimerRef.current !== null) {
+      window.clearTimeout(activeOrdersTimerRef.current);
+    }
+    activeOrdersTimerRef.current = window.setTimeout(() => {
+      activeOrdersTimerRef.current = null;
+      void refreshActiveOrders();
+    }, ACTIVE_ORDERS_DEBOUNCE_MS);
+  }, [refreshActiveOrders]);
 
   const loadPosData = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -2288,6 +2483,7 @@ export function PosPage({
   useEffect(() => {
     void loadPosData();
     void refreshQrQueue();
+    void refreshActiveOrders();
     void refreshDraftCount();
     void settingsApi
       .getSettings()
@@ -2298,7 +2494,7 @@ export function PosPage({
         setPrinterConfig(loadDevicePrinterConfig(res.outlet.printerConfig));
       })
       .catch(() => undefined);
-  }, [loadPosData, refreshDraftCount, refreshQrQueue]);
+  }, [loadPosData, refreshActiveOrders, refreshDraftCount, refreshQrQueue]);
 
   const { connected: sseConnected } = useRealtime(
     isOnline ? '/api/events?channels=pos,catalog' : null,
@@ -2320,12 +2516,14 @@ export function PosPage({
       },
       'order.updated': () => {
         void refreshQrQueue({ silent: true });
+        scheduleActiveOrdersRefresh();
       },
       'table.updated': () => {
         void refreshQrQueue({ silent: true });
       },
       'kds.ticket.updated': () => {
         void refreshQrQueue({ silent: true });
+        scheduleActiveOrdersRefresh();
       },
       'catalog.availability.updated': () => {
         void loadPosData({ silent: true });
@@ -2336,14 +2534,16 @@ export function PosPage({
   useEffect(() => {
     if (sseConnected && !prevSseConnectedRef.current) {
       void refreshQrQueue({ silent: true });
+      void refreshActiveOrders();
     }
     prevSseConnectedRef.current = sseConnected;
-  }, [sseConnected, refreshQrQueue]);
+  }, [sseConnected, refreshQrQueue, refreshActiveOrders]);
 
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
       void refreshQrQueue({ silent: true });
+      void refreshActiveOrders();
       void refreshDraftCount();
       void refreshPendingCount().then(async (count) => {
         if (!isMountedRef.current) return;
@@ -2367,7 +2567,14 @@ export function PosPage({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [handleSyncOutbox, loadPosData, refreshDraftCount, refreshPendingCount, refreshQrQueue]);
+  }, [
+    handleSyncOutbox,
+    loadPosData,
+    refreshActiveOrders,
+    refreshDraftCount,
+    refreshPendingCount,
+    refreshQrQueue,
+  ]);
 
   return (
     <PosWorkspace
@@ -2427,6 +2634,14 @@ export function PosPage({
         await refreshQrQueue({ silent: true });
         emitNotice(`${res.table.label} dikosongkan.`);
       }}
+      activeOrders={activeOrders}
+      activeOrdersOffline={!isOnline}
+      onCompleteOrder={async (orderId) => {
+        await ordersApi.complete(orderId);
+        // The order is done: load the list now rather than wait for the event to come back.
+        await refreshActiveOrders();
+      }}
+      onActiveOrdersChanged={() => void refreshActiveOrders()}
       syncingOutbox={syncingOutbox}
       initialTables={tables}
       initialCoupons={coupons}

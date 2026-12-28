@@ -31,11 +31,12 @@ export interface BillLineRow {
 }
 
 /**
- * The option rows of a Bill line: one per option group, several picks of a group joined with `, `,
- * then one per combo component with its picks or `-`. Price deltas stay out: the line total has
- * them. A group is named from the line itself, else from the catalog menu's groups (by group or
- * option id). Returns null when a group cannot be named either way (the menu left the catalog), so
- * the line falls back to the one-line summary. A custom item has no option rows.
+ * The option rows of a Bill line: one per option group (by group id, or by name when the line has
+ * no id), several picks of a group joined with `, `, then one per combo component with its picks or
+ * `-`. Price deltas stay out: the line total has them. A group is named from the line itself, else
+ * from the catalog menu's groups (by group or option id). Returns null when a group cannot be named
+ * either way (the menu left the catalog), so the line falls back to the one-line summary. A custom
+ * item has no option rows.
  */
 export function buildBillLineRows(
   item: PosCartItem,
@@ -44,7 +45,7 @@ export function buildBillLineRows(
   if (item.isCustom) return [];
 
   const rows: BillLineRow[] = [];
-  const rowByGroupName = new Map<string, BillLineRow>();
+  const rowByGroup = new Map<string, BillLineRow>();
   for (const variant of item.selectedVariants) {
     const groupName =
       variant.groupName.trim() ||
@@ -58,12 +59,14 @@ export function buildBillLineRows(
       '';
     if (!groupName) return null;
 
-    const groupRow = rowByGroupName.get(groupName);
+    // Two groups may share a name in one menu, so the id keeps them apart when the line has it.
+    const groupKey = variant.groupId !== '' ? `id:${variant.groupId}` : `name:${groupName}`;
+    const groupRow = rowByGroup.get(groupKey);
     if (groupRow) {
       groupRow.value = `${groupRow.value}, ${variant.name}`;
     } else {
       const row = { label: groupName, value: variant.name };
-      rowByGroupName.set(groupName, row);
+      rowByGroup.set(groupKey, row);
       rows.push(row);
     }
   }
@@ -163,7 +166,7 @@ export function CartItemRow({
         </dl>
       ) : null}
 
-      <div className="mt-1.5 flex items-center justify-between gap-2">
+      <div className="mt-1 flex items-center justify-between gap-2">
         <div className="flex items-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-0.5">
           {isLastUnit ? (
             <button

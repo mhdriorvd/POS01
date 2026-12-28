@@ -343,6 +343,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     // The menu photo stays on the card: a Bill line has no thumbnail (the option rows take the room).
     expect(within(cart).getAllByRole('listitem')).toHaveLength(1);
     expect(cart.querySelectorAll('img')).toHaveLength(0);
+    fireEvent.click(within(cart).getByRole('button', { name: 'Show price details' }));
     expect(within(cart).getByText(/Service \(5%\)/i)).toBeInTheDocument();
     expect(within(cart).getByText(/PB1 tax \(10%\)/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Pay • Rp23\.100/i })).toBeInTheDocument();
@@ -2030,8 +2031,118 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
       const list = within(cart).getByRole('list');
-      expect(list.closest('.overflow-y-auto')).not.toBeNull();
+      const scroller = list.closest<HTMLElement>('.overflow-y-auto');
+      expect(scroller).not.toBeNull();
       expect(within(cart).getByText('Scroll to see more items')).toBeInTheDocument();
+
+      // The hint lies over the bottom of the list instead of taking a row of its own, lets taps
+      // through to the line under it, and stays hidden from screen readers as before.
+      const hint = within(cart).getByText('Scroll to see more items').closest<HTMLElement>('[aria-hidden="true"]')!;
+      expect(hint).not.toBeNull();
+      const hintClasses = hint.className.split(/\s+/);
+      for (const cls of ['absolute', 'inset-x-0', 'bottom-0', 'pointer-events-none']) {
+        expect(hintClasses, cls).toContain(cls);
+      }
+      expect(scroller!.parentElement!.className.split(/\s+/)).toContain('relative');
+      expect(scroller!.parentElement).toContainElement(hint);
+
+      // Scrolled to the end, it goes away so it never covers the last line's controls.
+      vi.spyOn(Element.prototype, 'scrollTop', 'get').mockReturnValue(600);
+      fireEvent.scroll(scroller!);
+      expect(within(cart).queryByText('Scroll to see more items')).not.toBeInTheDocument();
+    });
+
+    it('rechecks the overflow when the lines grow while the list box keeps its size', () => {
+      // jsdom has no ResizeObserver: record what the cart observes and resize only those boxes.
+      const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
+      class RecordingResizeObserver {
+        private entry: { callback: ResizeObserverCallback; targets: Element[] };
+        constructor(callback: ResizeObserverCallback) {
+          this.entry = { callback, targets: [] };
+          observers.push(this.entry);
+        }
+        observe(target: Element) {
+          this.entry.targets.push(target);
+        }
+        unobserve() {}
+        disconnect() {
+          this.entry.targets = [];
+        }
+      }
+      vi.stubGlobal('ResizeObserver', RecordingResizeObserver);
+      let contentHeight = 300;
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => contentHeight);
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+      try {
+        renderCart();
+        fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+        const cart = screen.getByLabelText('Order cart');
+        expect(within(cart).queryByText('Scroll to see more items')).not.toBeInTheDocument();
+
+        // A note or a longer name makes the line taller: same items, same list box, more content.
+        const list = within(cart).getByRole('list');
+        contentHeight = 900;
+        act(() => {
+          for (const observer of observers) {
+            if (observer.targets.includes(list)) {
+              observer.callback([], observer as unknown as ResizeObserver);
+            }
+          }
+        });
+        expect(within(cart).getByText('Scroll to see more items')).toBeInTheDocument();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('folds Subtotal, Service and Tax behind a price details toggle on the Total row', () => {
+      renderCart();
+      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      const cart = screen.getByLabelText('Order cart');
+
+      // Collapsed to start: only the Total row, and Pay is unchanged.
+      const toggle = within(cart).getByRole('button', { name: 'Show price details' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      const detailsId = toggle.getAttribute('aria-controls')!;
+      expect(detailsId).toBeTruthy();
+      const details = document.getElementById(detailsId)!;
+      expect(cart).toContainElement(details);
+      expect(toggle.className).toContain('min-h-[48px]');
+      expect(toggle.className).toContain('min-w-[48px]');
+      for (const label of ['Subtotal', /^Service/, /^PB1 tax/]) {
+        expect(within(cart).queryByText(label)).not.toBeInTheDocument();
+      }
+      const totalLabel = within(cart).getByText('Total');
+      const totalAmount = within(cart).getByText('Rp23.100');
+      expect(commonAncestor(totalLabel, totalAmount)).toContainElement(toggle);
+      expect(screen.getByRole('button', { name: /Pay • Rp23\.100/i })).toBeInTheDocument();
+      const caret = toggle.querySelector('svg')!;
+      expect(caret.getAttribute('class') ?? '').not.toContain('rotate-180');
+
+      // Open: the breakdown appears inside the controlled element, the caret turns.
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(toggle).toHaveAccessibleName('Hide price details');
+      expect(within(details).getByText('Subtotal')).toBeInTheDocument();
+      expect(within(details).getByText('Rp20.000')).toBeInTheDocument();
+      expect(within(details).getByText('Service (5%)')).toBeInTheDocument();
+      expect(within(details).getByText('PB1 tax (10%)')).toBeInTheDocument();
+      expect(within(details).getByText('Subtotal').className).toContain('text-[var(--color-text-secondary)]');
+      expect(toggle.querySelector('svg')!.getAttribute('class') ?? '').toContain('rotate-180');
+
+      // A cart change keeps the choice made: still open after another add.
+      fireEvent.click(within(cart).getByRole('button', { name: 'Increase Es Kopi Susu quantity' }));
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(within(details).getByText('Rp40.000')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Pay • Rp46\.200/i })).toBeInTheDocument();
+
+      // Closed, it stays closed through the next change too.
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAccessibleName('Show price details');
+      expect(within(cart).queryByText('Subtotal')).not.toBeInTheDocument();
+      fireEvent.click(within(cart).getByRole('button', { name: 'Increase Es Kopi Susu quantity' }));
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(within(cart).queryByText('Subtotal')).not.toBeInTheDocument();
     });
 
     it('applies and removes a coupon from the coupon field', () => {
@@ -2053,7 +2164,11 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const chip = within(applied).getByText('HEMAT');
       expect(chip.className).toContain('rounded-[var(--radius-pill)]');
       expect(chip.className).toContain('text-[var(--color-text-primary)]');
+      // The price details start folded, but the discount stays in view so the coupon visibly took effect.
+      expect(screen.getByRole('button', { name: 'Show price details' })).toHaveAttribute('aria-expanded', 'false');
       expect(screen.getByText('Discount (HEMAT)')).toBeInTheDocument();
+      expect(screen.getByText('-Rp5.000')).toBeInTheDocument();
+      expect(screen.queryByText('Subtotal')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Coupon code' })).not.toBeInTheDocument();
 
       // Taking a coupon off deletes no data, so the button is a plain ghost, not a danger one.
@@ -2398,6 +2513,21 @@ describe('Bill line', () => {
     expect(total.className).toContain('font-bold');
     expect(total.className).toContain('tabular-nums');
     expect(total.className).toContain('text-[var(--color-text-primary)]');
+  });
+
+  it('keeps two groups with the same name on their own rows, keyed by group id', () => {
+    const line = renderLine(
+      makeLine({
+        selectedVariants: [
+          picked('vg-top-a', 'Tambahan', 'v-keju', 'Keju'),
+          picked('vg-top-b', 'Tambahan', 'v-telur', 'Telur'),
+          picked('vg-top-b', 'Tambahan', 'v-sosis', 'Sosis'),
+        ],
+      }),
+      [],
+    );
+
+    expect(rowsOf(line)).toEqual(['Tambahan: Keju', 'Tambahan: Telur, Sosis']);
   });
 
   it('names an option group from the catalog when the line stored no group name', () => {

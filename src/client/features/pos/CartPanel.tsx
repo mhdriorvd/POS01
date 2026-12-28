@@ -210,6 +210,8 @@ export function CartPanel({
 }: CartPanelProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [hasMoreBelow, setHasMoreBelow] = useState(false);
+  // Folded to start; the cashier's choice then holds through cart changes (state, not derived).
+  const [priceDetailsOpen, setPriceDetailsOpen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
 
@@ -237,6 +239,10 @@ export function CartPanel({
       updateScrollCue();
     });
     observer.observe(el);
+    // The lines can grow (a note, a longer name) while the items and the list box stay the same.
+    if (el.firstElementChild) {
+      observer.observe(el.firstElementChild);
+    }
     return () => observer.disconnect();
   }, [items, updateScrollCue]);
 
@@ -549,13 +555,17 @@ export function CartPanel({
           )}
         </div>
 
+        {/* Lies over the bottom of the list (no row of its own) and lets taps through; it goes away
+            at the end of the list, so it never covers the last line's controls. */}
         {showScrollHint ? (
           <div
             aria-hidden="true"
-            className="flex items-center justify-center gap-1 border-t border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] py-1.5 text-[0.8125rem] font-medium text-[var(--color-text-secondary)]"
+            className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-[var(--color-surface)] to-transparent pb-2 pt-5"
           >
-            <CaretDown size={14} weight="bold" />
-            <span>Scroll to see more items</span>
+            <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-3 py-1 text-[0.8125rem] font-medium text-[var(--color-text-secondary)] shadow-[var(--shadow-raised)]">
+              <CaretDown size={14} weight="bold" />
+              <span>Scroll to see more items</span>
+            </span>
           </div>
         ) : null}
       </div>
@@ -622,56 +632,88 @@ export function CartPanel({
           />
         </div>
 
-        <dl className="space-y-1 text-[0.8125rem]">
-          <div className="flex items-center justify-between gap-2">
-            <dt className="text-[var(--color-text-secondary)]">Subtotal</dt>
-            <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
-              {formatRupiah(totals.subtotalRp)}
-            </dd>
-          </div>
+        {/* The breakdown folds behind the Total row's toggle so the lines get the room; a discount
+            stays in view while folded, so the cashier sees a coupon took effect. */}
+        <div>
+          <dl id="pos-price-details" className="space-y-1 text-[0.8125rem]">
+            {priceDetailsOpen ? (
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--color-text-secondary)]">Subtotal</dt>
+                <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
+                  {formatRupiah(totals.subtotalRp)}
+                </dd>
+              </div>
+            ) : null}
 
-          {totals.discountRp > 0 ? (
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-[var(--color-text-secondary)]">
-                Discount{appliedCouponCode ? ` (${appliedCouponCode})` : ''}
-              </dt>
-              <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
-                -{formatRupiah(totals.discountRp)}
-              </dd>
-            </div>
+            {totals.discountRp > 0 ? (
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--color-text-secondary)]">
+                  Discount{appliedCouponCode ? ` (${appliedCouponCode})` : ''}
+                </dt>
+                <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
+                  -{formatRupiah(totals.discountRp)}
+                </dd>
+              </div>
+            ) : null}
+
+            {priceDetailsOpen && totals.serviceChargeRp > 0 ? (
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--color-text-secondary)]">
+                  Service ({formatPct(taxRule.serviceChargePct)})
+                </dt>
+                <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
+                  {formatRupiah(totals.serviceChargeRp)}
+                </dd>
+              </div>
+            ) : null}
+
+            {priceDetailsOpen && totals.taxRp > 0 ? (
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--color-text-secondary)]">
+                  PB1 tax ({formatPct(taxRule.taxPct)})
+                </dt>
+                <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
+                  {formatRupiah(totals.taxRp)}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+
+          {priceDetailsOpen || totals.discountRp > 0 ? (
+            <div aria-hidden="true" className="my-1.5 border-t border-[var(--color-border-divider)]" />
           ) : null}
 
-          {totals.serviceChargeRp > 0 ? (
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-[var(--color-text-secondary)]">
-                Service ({formatPct(taxRule.serviceChargePct)})
-              </dt>
-              <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
-                {formatRupiah(totals.serviceChargeRp)}
-              </dd>
+          {/* The row is 32px; the 48x48 toggle reaches 10px into the gap above and 6px into the gap
+              below (2px clear of the tiles and of Pay), so the target stays 48px without a 48px row. */}
+          <div className="flex min-h-[32px] items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center">
+              <span className="text-[1.25rem] font-bold leading-tight text-[var(--color-text-primary)]">
+                Total
+              </span>
+              <button
+                type="button"
+                aria-expanded={priceDetailsOpen}
+                aria-controls="pos-price-details"
+                aria-label={priceDetailsOpen ? 'Hide price details' : 'Show price details'}
+                title={priceDetailsOpen ? 'Hide price details' : 'Show price details'}
+                onClick={() => setPriceDetailsOpen((prev) => !prev)}
+                className="pressable -mb-1.5 -mt-2.5 inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
+              >
+                <CaretDown
+                  size={18}
+                  weight="bold"
+                  aria-hidden="true"
+                  className={`transition-transform duration-150 motion-reduce:transition-none ${
+                    priceDetailsOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
             </div>
-          ) : null}
-
-          {totals.taxRp > 0 ? (
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-[var(--color-text-secondary)]">
-                PB1 tax ({formatPct(taxRule.taxPct)})
-              </dt>
-              <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
-                {formatRupiah(totals.taxRp)}
-              </dd>
-            </div>
-          ) : null}
-
-          <div aria-hidden="true" className="my-1.5 border-t border-[var(--color-border-divider)]" />
-
-          <div className="flex items-baseline justify-between gap-2">
-            <dt className="text-[1.25rem] font-bold leading-tight text-[var(--color-text-primary)]">Total</dt>
-            <dd className="text-[1.25rem] font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
+            <span className="text-[1.25rem] font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(totals.totalRp)}
-            </dd>
+            </span>
           </div>
-        </dl>
+        </div>
 
         {showTableWarning ? (
           <p id="pos-table-required-hint" className="sr-only">

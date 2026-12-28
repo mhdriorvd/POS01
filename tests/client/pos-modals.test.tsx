@@ -2342,6 +2342,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       startTakeaway();
       const cart = screen.getByLabelText('Order cart');
       const coupon = within(cart).getByRole('button', { name: 'Coupon code' });
+      fireEvent.click(within(cart).getByRole('button', { name: 'Show price details' }));
       const subtotal = within(cart).getByText('Subtotal');
       const pay = within(cart).getByRole('button', { name: /Pay •/i });
       const follows = (a: Node, b: Node) =>

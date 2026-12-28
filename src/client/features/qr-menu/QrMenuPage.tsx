@@ -343,6 +343,12 @@ export function QrMenuPage() {
   const itemNotesId = useId();
 
   const [menu, setMenu] = useState<PublicQrMenuDto | null>(null);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const menuLogoUrl = menu?.outlet.logoUrl?.trim() || null;
+  const showLogo = Boolean(menuLogoUrl) && !logoFailed;
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [menuLogoUrl]);
   const [loadingMenu, setLoadingMenu] = useState(true);
   const [menuError, setMenuError] = useState('');
 
@@ -1195,16 +1201,7 @@ export function QrMenuPage() {
       <header className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-3">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            {menu?.outlet.logoUrl ? (
-              <img
-                src={menu.outlet.logoUrl}
-                alt={`${menu.outlet.name} logo`}
-                width={44}
-                height={44}
-                fetchPriority="high"
-                className="h-11 w-11 shrink-0 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] object-cover"
-              />
-            ) : (
+            {showLogo ? null : (
               <div
                 aria-hidden="true"
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-ink)] text-[var(--color-on-ink)]"
@@ -1214,7 +1211,18 @@ export function QrMenuPage() {
             )}
             <div className="min-w-0">
               <h1 className="text-[1.125rem] font-extrabold leading-tight tracking-tight text-[var(--color-text-primary)]">
-                {menu?.outlet.name ?? 'Table menu'}
+                {showLogo && menu ? (
+                  // The wordmark stands in for the outlet name and carries it as its alt text.
+                  <img
+                    src={menuLogoUrl ?? undefined}
+                    alt={menu.outlet.name}
+                    fetchPriority="high"
+                    onError={() => setLogoFailed(true)}
+                    className="mb-1 block h-7 w-auto max-w-[11rem] object-contain object-left"
+                  />
+                ) : (
+                  menu?.outlet.name ?? 'Table menu'
+                )}
               </h1>
               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[0.8125rem]">
                 {menu?.table.label ? (

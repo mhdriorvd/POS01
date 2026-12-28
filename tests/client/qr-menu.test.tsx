@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QrOrderTracker } from '../../src/client/features/qr-menu/QrOrderTracker';
@@ -495,6 +495,31 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     expect(minTouchTargetPx(plus)).toBeGreaterThanOrEqual(44);
     expect(plus.parentElement?.className).toContain('bg-[var(--color-surface-subtle)]');
     expectNoBorderedControls(document.body);
+  });
+
+  it('shows the outlet wordmark in the heading, uncropped, and the name when it fails', async () => {
+    const menu = makeSampleMenu();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({ ...menu, outlet: { ...menu.outlet, logoUrl: '/brand/azhariv-logo-kata-espresso.svg' } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    );
+
+    renderQrRoute();
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Kopi Senja Kemang' });
+    const logo = within(heading).getByRole('img', { name: 'Kopi Senja Kemang' });
+    expect(logo).toHaveAttribute('src', '/brand/azhariv-logo-kata-espresso.svg');
+    expect(logo.className).toContain('object-contain');
+    expect(logo.className).not.toContain('object-cover');
+
+    fireEvent.error(logo);
+    expect(within(heading).queryByRole('img')).not.toBeInTheDocument();
+    expect(heading).toHaveTextContent('Kopi Senja Kemang');
   });
 
   it('shows read-only banner when cafe is closed and disables ordering', async () => {

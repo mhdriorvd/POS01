@@ -452,6 +452,13 @@ export function PosWorkspace({
     return map;
   }, [productsById]);
 
+  // Bill lines show the menu photo small at the start of the line.
+  const productImageById = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const [id, product] of productsById) map.set(id, product.imageUrl ?? null);
+    return map;
+  }, [productsById]);
+
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -1694,6 +1701,7 @@ export function PosWorkspace({
           items={cartItems}
           variantGroupsByProductId={variantGroupsByProductId}
           comboComponentQtysByProductId={comboComponentQtysByProductId}
+          productImageById={productImageById}
           onDecrementQty={handleDecrementQty}
           onIncrementQty={handleIncrementQty}
           onOpenQtyNumpad={(item) => {

@@ -3,6 +3,7 @@ import { calculateLineTotalRp } from '../../../shared/pricing';
 import type { VariantGroupDto } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
 import type { PosCartItem } from './CartPanel';
+import { StationPlaceholderIcon } from './ProductCard';
 
 /** One compact line of options for a cart row: variants, then combo contents. */
 export function describeCartItemDetail(item: PosCartItem): string {
@@ -97,6 +98,8 @@ export interface CartItemRowProps {
    * stored no quantity of; null for a menu that left the catalog.
    */
   comboComponentQtys?: ReadonlyMap<string, number> | null;
+  /** The menu's photo, shown small at the start of the line; without one the station icon shows. */
+  imageUrl?: string | null;
   onDecrementQty: (lineId: string) => void;
   onIncrementQty: (lineId: string) => void;
   onOpenQtyNumpad: (item: PosCartItem) => void;
@@ -122,6 +125,7 @@ export function CartItemRow({
   item,
   variantGroups,
   comboComponentQtys,
+  imageUrl,
   onDecrementQty,
   onIncrementQty,
   onOpenQtyNumpad,
@@ -136,96 +140,119 @@ export function CartItemRow({
   const hasRows = (optionRows !== null && optionRows.length > 0) || noteText.length > 0;
 
   return (
-    <li className="py-3">
-      <div className="flex items-start justify-between gap-3">
-        <p
-          title={item.name}
-          className="line-clamp-2 min-w-0 flex-1 break-words text-[0.9375rem] font-semibold leading-snug text-[var(--color-text-primary)]"
+    <li className="flex items-start gap-3 py-3">
+      {imageUrl ? (
+        <img
+          src={imageUrl}
+          alt=""
+          width={48}
+          height={48}
+          loading="lazy"
+          className="h-12 w-12 shrink-0 rounded-[var(--radius-sm)] bg-[var(--color-surface-subtle)] object-cover"
+        />
+      ) : (
+        <div
+          data-cart-photo=""
+          aria-hidden="true"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-surface-subtle)]"
         >
-          {item.name}
-        </p>
-        <span className="shrink-0 text-right text-[0.9375rem] font-bold leading-snug tabular-nums text-[var(--color-text-primary)]">
-          {formatRupiah(lineTotalRp)}
-        </span>
-      </div>
-
-      {summaryText ? (
-        <p
-          title={summaryText}
-          className="mt-1 line-clamp-2 break-words text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]"
-        >
-          {summaryText}
-        </p>
-      ) : null}
-
-      {hasRows ? (
-        <dl className="mt-1 space-y-0.5">
-          {(optionRows ?? []).map((row, index) => (
-            <div key={`${index}-${row.label}`} className={ROW_CLASS}>
-              <dt className={ROW_LABEL_CLASS}>{row.label}</dt>
-              <dd className={`${ROW_VALUE_CLASS} break-words`}>{row.value}</dd>
-            </div>
-          ))}
-          {noteText.length > 0 ? (
-            <div className={ROW_CLASS}>
-              <dt className={ROW_LABEL_CLASS}>Note</dt>
-              <dd title={noteText} className={`${ROW_VALUE_CLASS} truncate`}>
-                {noteText}
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-      ) : null}
-
-      <div className="mt-1 flex items-center justify-between gap-2">
-        <div className="flex items-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-0.5">
-          {isLastUnit ? (
-            <button
-              type="button"
-              aria-label={`Remove ${item.name}`}
-              onClick={() => onDeleteItem(item.lineId)}
-              className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]"
-            >
-              <Trash size={18} weight="regular" aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              aria-label={`Decrease ${item.name} quantity`}
-              onClick={() => onDecrementQty(item.lineId)}
-              className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
-            >
-              <Minus size={18} weight="bold" aria-hidden="true" />
-            </button>
-          )}
-
-          <button
-            type="button"
-            aria-label={`Change ${item.name} quantity`}
-            onClick={() => onOpenQtyNumpad(item)}
-            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-pill)] bg-transparent px-1.5 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+          <StationPlaceholderIcon
+            station={item.station}
+            isCombo={item.comboSelections.length > 0}
+          />
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-3">
+          <p
+            title={item.name}
+            className="line-clamp-2 min-w-0 flex-1 break-words text-[0.9375rem] font-semibold leading-snug text-[var(--color-text-primary)]"
           >
-            {item.qty}
-          </button>
-
-          <button
-            type="button"
-            aria-label={`Increase ${item.name} quantity`}
-            onClick={() => onIncrementQty(item.lineId)}
-            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
-          >
-            <Plus size={18} weight="bold" aria-hidden="true" />
-          </button>
+            {item.name}
+          </p>
+          <span className="shrink-0 text-right text-[0.9375rem] font-bold leading-snug tabular-nums text-[var(--color-text-primary)]">
+            {formatRupiah(lineTotalRp)}
+          </span>
         </div>
 
-        <button
-          type="button"
-          aria-label={`Edit ${item.name}`}
-          onClick={(event) => onEditItem(item, event.currentTarget)}
-          className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
-        >
-          <PencilSimple size={20} weight="regular" aria-hidden="true" />
-        </button>
+        {summaryText ? (
+          <p
+            title={summaryText}
+            className="mt-1 line-clamp-2 break-words text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]"
+          >
+            {summaryText}
+          </p>
+        ) : null}
+
+        {hasRows ? (
+          <dl className="mt-1 space-y-0.5">
+            {(optionRows ?? []).map((row, index) => (
+              <div key={`${index}-${row.label}`} className={ROW_CLASS}>
+                <dt className={ROW_LABEL_CLASS}>{row.label}</dt>
+                <dd className={`${ROW_VALUE_CLASS} break-words`}>{row.value}</dd>
+              </div>
+            ))}
+            {noteText.length > 0 ? (
+              <div className={ROW_CLASS}>
+                <dt className={ROW_LABEL_CLASS}>Note</dt>
+                <dd title={noteText} className={`${ROW_VALUE_CLASS} truncate`}>
+                  {noteText}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+        ) : null}
+
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <div className="flex items-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-0.5">
+            {isLastUnit ? (
+              <button
+                type="button"
+                aria-label={`Remove ${item.name}`}
+                onClick={() => onDeleteItem(item.lineId)}
+                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]"
+              >
+                <Trash size={18} weight="regular" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label={`Decrease ${item.name} quantity`}
+                onClick={() => onDecrementQty(item.lineId)}
+                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
+              >
+                <Minus size={18} weight="bold" aria-hidden="true" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              aria-label={`Change ${item.name} quantity`}
+              onClick={() => onOpenQtyNumpad(item)}
+              className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-pill)] bg-transparent px-1.5 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+            >
+              {item.qty}
+            </button>
+
+            <button
+              type="button"
+              aria-label={`Increase ${item.name} quantity`}
+              onClick={() => onIncrementQty(item.lineId)}
+              className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
+            >
+              <Plus size={18} weight="bold" aria-hidden="true" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            aria-label={`Edit ${item.name}`}
+            onClick={(event) => onEditItem(item, event.currentTarget)}
+            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
+          >
+            <PencilSimple size={20} weight="regular" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </li>
   );

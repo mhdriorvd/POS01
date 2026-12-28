@@ -100,6 +100,8 @@ export interface CartPanelProps {
    * line that stored none. A menu that left the catalog is missing here.
    */
   comboComponentQtysByProductId?: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /** The catalog menus' photos by product id, shown small on each Bill line. */
+  productImageById?: ReadonlyMap<string, string | null>;
   onDecrementQty: (lineId: string) => void;
   onIncrementQty: (lineId: string) => void;
   onOpenQtyNumpad: (item: PosCartItem) => void;
@@ -189,6 +191,7 @@ export function CartPanel({
   items,
   variantGroupsByProductId,
   comboComponentQtysByProductId,
+  productImageById,
   onDecrementQty,
   onIncrementQty,
   onOpenQtyNumpad,
@@ -543,6 +546,7 @@ export function CartPanel({
                       ? (comboComponentQtysByProductId?.get(item.productId) ?? null)
                       : null
                   }
+                  imageUrl={item.productId ? (productImageById?.get(item.productId) ?? null) : null}
                   onDecrementQty={onDecrementQty}
                   onIncrementQty={onIncrementQty}
                   onOpenQtyNumpad={onOpenQtyNumpad}

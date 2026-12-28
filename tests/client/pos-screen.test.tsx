@@ -329,7 +329,7 @@ afterEach(() => {
 });
 
 describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
-  it('adds an item to the Bill without a thumbnail, shows active qty badge on card, and switches price + drops Service Charge on GoFood', () => {
+  it('adds an item to the Bill with a small photo, shows active qty badge on card, and switches price + drops Service Charge on GoFood', () => {
     render(
       <MemoryRouter>
         <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
@@ -340,9 +340,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.click(productBtn);
 
     const cart = screen.getByLabelText('Order cart');
-    // The menu photo stays on the card: a Bill line has no thumbnail (the option rows take the room).
+    // The Bill line repeats the menu photo small at its start.
     expect(within(cart).getAllByRole('listitem')).toHaveLength(1);
-    expect(cart.querySelectorAll('img')).toHaveLength(0);
+    expect(cart.querySelectorAll('img')).toHaveLength(1);
+    expect(cart.querySelector('img')!.className).toContain('h-12');
     fireEvent.click(within(cart).getByRole('button', { name: 'Show price details' }));
     expect(within(cart).getByText(/Service \(5%\)/i)).toBeInTheDocument();
     expect(within(cart).getByText(/PB1 tax \(10%\)/i)).toBeInTheDocument();
@@ -1928,7 +1929,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('button', { name: 'Choose table' })).not.toBeInTheDocument();
     });
 
-    it('draws no thumbnail in any line and lists the options as group and value rows', async () => {
+    it('draws a small photo or the station icon on each line and lists the options as group and value rows', async () => {
       renderCart();
 
       await resumeDraftWithCustomLine();
@@ -1940,9 +1941,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(rows).toHaveLength(3);
       const [customRow, photoRow, variantRow] = rows;
 
-      // The menu photo stays on the card: no line draws a photo or a placeholder tile, with or
-      // without a photo in the catalog, custom items included.
-      expect(cart.querySelectorAll('img')).toHaveLength(0);
+      // A menu with a photo shows it small; a custom item shows the station icon instead.
+      expect(customRow.querySelector('img')).toBeNull();
+      expect(customRow.querySelector('[data-cart-photo]')).not.toBeNull();
+      expect(photoRow.querySelector('img')).not.toBeNull();
       expect(cart.querySelector('[class*="radius-thumb"]')).toBeNull();
 
       // The option row: the group name in secondary text, the value in ink, never the pale token.
@@ -2514,6 +2516,34 @@ describe('Bill line', () => {
       (label) => `${label.textContent}: ${label.nextElementSibling?.textContent ?? ''}`,
     );
 
+  it('shows a small product photo at the start of the line', () => {
+    render(
+      <ul>
+        <CartItemRow item={makeLine()} variantGroups={drinkGroups} imageUrl="/latte.webp" {...handlers()} />
+      </ul>,
+    );
+    const line = screen.getByRole('listitem');
+    const photo = line.querySelector('img')!;
+    expect(photo).toHaveAttribute('src', '/latte.webp');
+    expect(photo).toHaveAttribute('alt', '');
+    for (const cls of ['h-12', 'w-12', 'object-cover', 'rounded-[var(--radius-sm)]']) {
+      expect(photo.className).toContain(cls);
+    }
+    // The photo comes before the name in reading order.
+    const name = within(line).getByText(makeLine().name);
+    expect(photo.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows the station icon in the photo spot when the menu has no photo', () => {
+    const line = renderLine(makeLine());
+    expect(line.querySelector('img')).toBeNull();
+    const box = line.querySelector('[data-cart-photo]') as HTMLElement;
+    expect(box).not.toBeNull();
+    expect(box.className).toContain('h-12');
+    expect(box.className).toContain('bg-[var(--color-surface-subtle)]');
+    expect(box.querySelector('svg')).not.toBeNull();
+  });
+
   it('lists each option of a drink as its own group and value row, joining several picks, without prices', () => {
     const line = renderLine(
       makeLine({
@@ -2747,7 +2777,7 @@ describe('Bill line', () => {
     expect(within(line).getByRole('button', { name: 'Edit Sirup Ekstra' })).toBeInTheDocument();
   });
 
-  it('draws no thumbnail, pads the line 12px, and puts the 48px stepper and Edit in one row with Edit last', () => {
+  it('without a photo draws no img, pads the line 12px, and puts the 48px stepper and Edit in one row with Edit last', () => {
     const callbacks = handlers();
     const line = renderLine(
       makeLine({ qty: 2, selectedVariants: [picked('vg-suhu', 'Suhu', 'v-dingin', 'Dingin')] }),

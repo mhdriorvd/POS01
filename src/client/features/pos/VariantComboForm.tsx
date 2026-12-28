@@ -552,15 +552,21 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
         </div>
       </div>
 
-      {[...product.variantGroups].sort(bySortOrderThenName).map((group) => (
-        <VariantGroupPills
-          key={group.id}
-          group={group}
-          unavailableSet={parentUnavailable}
-          selectedIds={form.parentSelections[group.id] ?? []}
-          onToggleVariant={form.toggleParentVariant}
-        />
-      ))}
+      {/* From 36rem of popup width the groups sit side by side in two columns instead of one tall
+          column that scrolls (the 672px popup gives two). */}
+      {product.variantGroups.length > 0 ? (
+        <div className="grid gap-5 @xl:grid-cols-2">
+          {[...product.variantGroups].sort(bySortOrderThenName).map((group) => (
+            <VariantGroupPills
+              key={group.id}
+              group={group}
+              unavailableSet={parentUnavailable}
+              selectedIds={form.parentSelections[group.id] ?? []}
+              onToggleVariant={form.toggleParentVariant}
+            />
+          ))}
+        </div>
+      ) : null}
 
       {product.productType === 'COMBO' ? (
         <div className="space-y-3">
@@ -569,48 +575,50 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
             <span>Combo components</span>
           </div>
 
-          {form.sortedComboItems.map((comp) => {
-            const compProduct = productsById.get(comp.productId);
-            const compGroups =
-              comp.allowVariantSelection && compProduct
-                ? [...compProduct.variantGroups].sort(bySortOrderThenName)
-                : [];
-            const compUnavailable = new Set(compProduct?.unavailableVariantIds ?? []);
+          <div className="grid items-start gap-3 @xl:grid-cols-2">
+            {form.sortedComboItems.map((comp) => {
+              const compProduct = productsById.get(comp.productId);
+              const compGroups =
+                comp.allowVariantSelection && compProduct
+                  ? [...compProduct.variantGroups].sort(bySortOrderThenName)
+                  : [];
+              const compUnavailable = new Set(compProduct?.unavailableVariantIds ?? []);
 
-            return (
-              <div
-                key={comp.productId}
-                className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
-                    {comp.qty}x {comp.componentName}
-                  </p>
-                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
-                    {STATION_LABELS[comp.componentStation]}
-                  </span>
-                </div>
-
-                {compGroups.length > 0 ? (
-                  <div className="space-y-3">
-                    {compGroups.map((group) => (
-                      <VariantGroupPills
-                        key={`${comp.productId}-${group.id}`}
-                        group={group}
-                        unavailableSet={compUnavailable}
-                        selectedIds={form.comboVariantSelections[comp.productId]?.[group.id] ?? []}
-                        onToggleVariant={(g, vId) => form.toggleComboVariant(comp.productId, g, vId)}
-                      />
-                    ))}
+              return (
+                <div
+                  key={comp.productId}
+                  className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
+                      {comp.qty}x {comp.componentName}
+                    </p>
+                    <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                      {STATION_LABELS[comp.componentStation]}
+                    </span>
                   </div>
-                ) : !comp.allowVariantSelection ? (
-                  <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                    Component variants follow the combo default.
-                  </p>
-                ) : null}
-              </div>
-            );
-          })}
+
+                  {compGroups.length > 0 ? (
+                    <div className="space-y-3">
+                      {compGroups.map((group) => (
+                        <VariantGroupPills
+                          key={`${comp.productId}-${group.id}`}
+                          group={group}
+                          unavailableSet={compUnavailable}
+                          selectedIds={form.comboVariantSelections[comp.productId]?.[group.id] ?? []}
+                          onToggleVariant={(g, vId) => form.toggleComboVariant(comp.productId, g, vId)}
+                        />
+                      ))}
+                    </div>
+                  ) : !comp.allowVariantSelection ? (
+                    <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                      Component variants follow the combo default.
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : null}
 

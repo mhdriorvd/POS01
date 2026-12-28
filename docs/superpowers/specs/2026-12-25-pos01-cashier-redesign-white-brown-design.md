@@ -19,26 +19,26 @@ Jawaban pemilik:
 ## Tata letak (1280×800, landscape tablet)
 
 ```
-┌───────────────────────────────────────────────────────────────────────────────┐
+┌─────────────────────────────────────────────────────────────────────────────────┐
 │ Azhariv Cafe           [ Search menu or scan…            ]    wifi  QR2  Sari ▾ │
-├───────────────┬───────────────────────────────────────────┬──────────────────┤
-│ Best Seller   │ ┌ Panel pilihan (muncul saat menu diketuk) ┐ │ New order        │
-│ New Menu      │ │ [foto] Caffe Latte  Rp30.000          ✕  │ │ Save Drafts Hist⋯│
-│ Drinks        │ │ Amount (−) 1 (+)                         │ │ Dine in|Take|Del │
-│ ▓ Kopi ▓▓▓▓▓▓ │ │ Suhu (●Dingin)( Panas)                   │ │ Name  │ Table    │
-│ [ft] Non-Kopi │ │ Ukuran (●Regular)( Large +Rp6.000)       │ ├──────────────────┤
-│ Food          │ │ Tambahan [Extra Shot +Rp6.000]           │ │ Caffe Latte 30k  │
-│ [ft] Makanan  │ │                  [ Add to cart • 30k ]   │ │  Suhu    Dingin  │
-│ [ft] Camilan  │ └──────────────────────────────────────────┘ │  Ukuran Regular  │
-│ [ft] Pastry   │  [kartu][kartu][kartu]                       │  (−) 1 (+)    ✎  │
-│ Bundles       │  [kartu][kartu][kartu]                       │ Subtotal, Tax    │
-│ [ft] Paket    │                                              │ Total            │
-│               │                                              │ (Cash)(QRIS)(Card)│
-│               │                                              │ [ Pay • Rp30.000 ]│
+├───────────────┬──────────────────────────────────────────────┬──────────────────┤
+│ Best Seller   │  [kartu][kartu][kartu]                       │ New order        │
+│ New Menu      │  [kartu][kartu][kartu]                       │ Save Drafts Hist⋯│
+│ Drinks      ┌───────── Pop up pilihan (di tengah layar) ─────────┐e in|Take|Del │
+│ ▓ Kopi ▓▓▓▓▓│ [foto] Caffe Latte  Rp30.000                     ✕ │e  │ Table    │
+│ [ft] Non-Kop│ Amount (−) 1 (+)                                   │──────────────│
+│ Food        │ Suhu (●Dingin)( Panas)  Ukuran (●Regular)          │fe Latte 30k  │
+│ [ft] Makanan│ Pilihan Susu (●Susu Sapi)  Tambahan [Extra Shot]   │hu    Dingin  │
+│ [ft] Camilan│ Quick notes …  Extra note (optional) [     ]       │uran Regular  │
+│ [ft] Pastry │                                                    │) 1 (+)    ✎  │
+│ Bundles     │                         [ Add to cart • Rp30.000 ] │total, Tax    │
+│ [ft] Paket  └────────────────────────────────────────────────────┘al            │
+│               │                                              │(Cash)(QRIS)(Card)│
+│               │                                              │[ Pay • Rp30.000 ]│
 └───────────────┴──────────────────────────────────────────────┴──────────────────┘
 ```
 
-Tile pembayaran di sketsa ini untuk Dine in; Delivery memakai `In app`, `Cash`, `QRIS` (keputusan 6).
+Sketsa ini menunjukkan panel pilihan yang terbuka sebagai pop up (permintaan pemilik 2026-12-28): kategori, daftar menu, dan Bill tetap di tempatnya, redup di bawah scrim. Tile pembayaran di sketsa ini untuk Dine in; Delivery memakai `In app`, `Cash`, `QRIS` (keputusan 6).
 
 ## Keputusan
 
@@ -60,8 +60,9 @@ Tile pembayaran di sketsa ini untuk Dine in; Delivery memakai `In app`, `Cash`, 
    tiga kolom dan enam kartu).
 4. **Daftar menu tengah.** Kartu foto ringkas (minimal 176px), 3 kolom di 1280. Ketuk menu tanpa
    pilihan: langsung masuk Bill. Ketuk menu dengan pilihan: panel pilihan.
-5. **Panel pilihan** menggantikan modal pilihan di kasir: muncul di atas daftar menu di kolom tengah,
-   bukan dialog; foto, nama, harga, tombol tutup; Amount; tiap grup varian sebagai tombol pil
+5. **Panel pilihan** menggantikan modal pilihan lama di kasir: pop up di tengah layar di atas
+   halaman yang diredupkan (dialog modal; permintaan pemilik 2026-12-28, menggantikan panel di atas
+   daftar menu), grup pilihan berdampingan dua kolom; foto, nama, harga, tombol tutup; Amount; tiap grup varian sebagai tombol pil
    (wajib/opsional, satu/banyak, selisih harga); pilihan komponen combo; tombol `Add to cart • Rp…`.
    ✎ di Bill membuka panel yang sama dalam mode edit (`Save changes`).
 6. **Bill kanan.** Header `New order` dengan jumlah item di bawahnya, tombol Save, Drafts (angka

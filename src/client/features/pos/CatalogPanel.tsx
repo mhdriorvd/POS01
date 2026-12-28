@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { resolveUnitPriceRp } from '../../../shared/pricing';
 import type {
   DeliveryChannelCode,
@@ -83,10 +82,8 @@ export interface CatalogPanelProps {
   onRetry: () => void;
   isOwner: boolean;
   onOpenAdmin: () => void;
-  /** A card tap, with the card so a panel it opens can hand focus back to it. */
+  /** A card tap, with the card so the options popup it opens can hand focus back to it. */
   onSelectProduct: (product: NormalizedPosProduct, card: HTMLButtonElement) => void;
-  /** The options panel, when open: first in the grid column, above the chip row and the grid. */
-  optionsPanel?: ReactNode;
 }
 
 export function CatalogPanel({
@@ -109,7 +106,6 @@ export function CatalogPanel({
   isOwner,
   onOpenAdmin,
   onSelectProduct,
-  optionsPanel = null,
 }: CatalogPanelProps) {
   const trimmedQuery = searchQuery.trim();
 
@@ -128,10 +124,6 @@ export function CatalogPanel({
       />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-4 pb-5 pt-3">
-        {/* A menu with options opens its panel here, at the top of the column: it keeps to
-            max-h-[60%] of the column with its own scroll, and the grid below keeps scrolling. */}
-        {optionsPanel}
-
         {/* Below xl the chip row stands in for the column, on the same selection: label chips first,
             then the categories, at their natural width, swiping sideways under a right fade when
             they overflow (zero < > arrows, AUD-10). The search lives in the top bar. With nothing

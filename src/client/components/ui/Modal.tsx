@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { X } from '@phosphor-icons/react';
 
 export interface ModalProps {
@@ -25,16 +25,24 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   );
 }
 
-export function Modal({
-  open,
-  title,
-  onClose,
-  children,
-  footer,
-  maxWidthClass = 'max-w-lg',
-}: ModalProps) {
-  const titleId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
+export interface ModalDialogOptions {
+  /** Takes focus on open; without it the first focusable element in the dialog does. */
+  initialFocusRef?: RefObject<HTMLElement | null>;
+  /** Puts focus back on what had it before the dialog opened, when that is still on the page. */
+  restoreFocus?: boolean;
+}
+
+/**
+ * The keyboard side of a modal dialog, shared by Modal and the cashier's options popup: focus moves
+ * into the dialog on open, Tab and Shift+Tab stay inside it, Escape closes it, and the page behind
+ * does not scroll while it is open.
+ */
+export function useModalDialog(
+  open: boolean,
+  dialogRef: RefObject<HTMLElement | null>,
+  onClose: () => void,
+  { initialFocusRef, restoreFocus = true }: ModalDialogOptions = {},
+): void {
   const openerRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -48,7 +56,10 @@ export function Modal({
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     const dialogEl = dialogRef.current;
-    if (dialogEl) {
+    const initialFocus = initialFocusRef?.current ?? null;
+    if (initialFocus) {
+      initialFocus.focus();
+    } else if (dialogEl) {
       const focusables = getFocusableElements(dialogEl);
       if (focusables.length > 0) {
         focusables[0].focus();
@@ -100,11 +111,25 @@ export function Modal({
       document.body.style.overflow = previousOverflow;
       const opener = openerRef.current;
       openerRef.current = null;
-      if (opener && opener.isConnected) {
+      if (restoreFocus && opener && opener.isConnected) {
         opener.focus();
       }
     };
+    // The refs and options are read once per opening; onClose is read through its ref.
   }, [open]);
+}
+
+export function Modal({
+  open,
+  title,
+  onClose,
+  children,
+  footer,
+  maxWidthClass = 'max-w-lg',
+}: ModalProps) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog(open, dialogRef, onClose);
 
   if (!open) {
     return null;

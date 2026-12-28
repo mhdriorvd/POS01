@@ -30,9 +30,9 @@ import {
   getCachedCatalogSnapshot,
 } from '../../src/client/lib/offlineDb';
 
-/** The options panel above the menu grid (a region, not a dialog). */
-const optionsPanel = () => screen.getByRole('region', { name: /^Options for / });
-const queryOptionsPanel = () => screen.queryByRole('region', { name: /^Options for / });
+/** The options popup (a modal dialog over the screen). */
+const optionsPanel = () => screen.getByRole('dialog', { name: /^Options for / });
+const queryOptionsPanel = () => screen.queryByRole('dialog', { name: /^Options for / });
 
 /**
  * Tap a menu that has options and confirm. Its options panel opens with the default options
@@ -439,23 +439,23 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.keyDown(window, { key: 'Enter' });
 
     // Same path as a card tap: the options open with the default picked, the cart stays empty.
-    const panel = screen.getByRole('region', { name: 'Options for Caffe Latte' });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const panel = screen.getByRole('dialog', { name: 'Options for Caffe Latte' });
+    expect(panel).toHaveAttribute('aria-modal', 'true');
     expect(document.activeElement).toBe(within(panel).getByRole('heading', { name: 'Caffe Latte' }));
     const cart = screen.getByLabelText('Order cart');
     expect(within(cart).queryAllByRole('listitem')).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Add a menu item first' })).toBeDisabled();
 
-    // The panel is not a dialog, so the scanner keeps working while it is open: a plain menu is
-    // added and the panel stays, with the choice made in it.
+    // The popup is a dialog, so the scanner pauses while it is open, as it does for every dialog: a
+    // scan adds nothing and the choice made in the popup stays.
     fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
     for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
-    expect(within(cart).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(cart).getByText('Es Kopi Susu')).toBeInTheDocument();
+    expect(within(cart).queryAllByRole('listitem')).toHaveLength(0);
     expect(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute('aria-checked', 'true');
 
-    // Scanning the menu with options again opens it afresh, defaults picked.
+    // Closed without adding, the same scan opens it afresh, defaults picked.
+    fireEvent.click(within(optionsPanel()).getByRole('button', { name: 'Close options' }));
     for (const ch of 'LAT-01') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(within(optionsPanel()).getByRole('radio', { name: /Fresh Milk/i })).toHaveAttribute('aria-checked', 'true');
@@ -463,10 +463,16 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.click(within(optionsPanel()).getByRole('button', { name: /Add to cart/i }));
     expect(queryOptionsPanel()).not.toBeInTheDocument();
     expect(within(cart).getByText('Fresh Milk')).toBeInTheDocument();
+
+    // With the popup gone the scanner works again: a plain menu goes straight in.
+    for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(within(cart).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(cart).getByText('Es Kopi Susu')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Pay • Rp55\.440/i })).toBeInTheDocument();
   });
 
-  it('replaces the panel when a scan finds another menu with options, dropping the unsaved choice', () => {
+  it('ignores a scan while the options popup is open; after it closes a scan opens the next menu from its defaults', () => {
     const combo = {
       id: 'p-combo',
       categoryId: 'c1',
@@ -495,12 +501,22 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(optionsPanel()).toHaveAccessibleName('Options for Es Kopi Susu');
     fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Panas/ }));
 
+    // The scanner pauses under the popup: the combo's scan changes nothing.
     for (const ch of 'CMB-01') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
-    expect(screen.getAllByRole('region', { name: /^Options for / })).toHaveLength(1);
+    expect(screen.getAllByRole('dialog', { name: /^Options for / })).toHaveLength(1);
+    expect(optionsPanel()).toHaveAccessibleName('Options for Es Kopi Susu');
+    expect(within(optionsPanel()).getByRole('radio', { name: /Panas/ })).toHaveAttribute('aria-checked', 'true');
+
+    // Escape closes it without adding; now the same scan opens the combo.
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(queryOptionsPanel()).not.toBeInTheDocument();
+    for (const ch of 'CMB-01') fireEvent.keyDown(window, { key: ch });
+    fireEvent.keyDown(window, { key: 'Enter' });
     expect(optionsPanel()).toHaveAccessibleName('Options for Paket Pagi');
 
     // Back on Es Kopi Susu the Panas pick is gone: Dingin, the default, is picked again.
+    fireEvent.click(within(optionsPanel()).getByRole('button', { name: 'Close options' }));
     for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(optionsPanel()).toHaveAccessibleName('Options for Es Kopi Susu');

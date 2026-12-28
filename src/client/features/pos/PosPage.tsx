@@ -476,7 +476,7 @@ export function PosWorkspace({
   const [couponError, setCouponError] = useState('');
   const [qrTableModalOpen, setQrTableModalOpen] = useState(false);
 
-  // The options panel above the menu grid: a menu with options, or Edit on a line with options.
+  // The options popup: a menu with options, or Edit on a line with options.
   const [optionsPanel, setOptionsPanel] = useState<{
     product: NormalizedPosProduct;
     existingItem?: PosCartItem;
@@ -708,9 +708,10 @@ export function PosWorkspace({
   }, []);
 
   /**
-   * The panel is not a dialog, so Pay and Save draft stay tappable under it, and what the cashier
-   * picked in it is not in the order until Add to cart or Save changes. While it is open they do not
-   * proceed: the notice says what is pending and the panel stays as it is. True when blocked.
+   * What the cashier picked in the options popup is not in the order until Add to cart or Save
+   * changes. The popup covers Pay and Save draft; should either still be reached while it is open,
+   * it does not proceed: the notice says what is pending and the popup stays as it is. True when
+   * blocked.
    */
   const blockedByOpenOptionsPanel = useCallback((): boolean => {
     const panel = optionsPanelRef.current;
@@ -772,8 +773,7 @@ export function PosWorkspace({
   const handleSelectProduct = useCallback(
     (product: NormalizedPosProduct, trigger?: HTMLElement) => {
       if (!product.isAvailable) return;
-      // A menu with options opens its panel (Add to cart is in it); a plain menu goes straight in
-      // and leaves an open panel as it is.
+      // A menu with options opens its popup (Add to cart is in it); a plain menu goes straight in.
       if (hasVariantChoices(product)) {
         openOptionsPanel(product, undefined, trigger);
         return;
@@ -1522,21 +1522,6 @@ export function PosWorkspace({
           isOwner={isOwner}
           onOpenAdmin={() => navigate('/admin/menu')}
           onSelectProduct={handleSelectProduct}
-          optionsPanel={
-            optionsPanel ? (
-              <OptionsPanel
-                key={optionsPanel.session}
-                product={livePanelProduct ?? optionsPanel.product}
-                productsById={productsById}
-                orderType={orderType}
-                deliveryChannel={deliveryChannel}
-                channelMarkupPct={activeChannelConfig?.defaultMarkupPct ?? 0}
-                existingItem={editingLine ?? optionsPanel.existingItem ?? null}
-                onClose={closeOptionsPanel}
-                onSave={handleSaveVariantCombo}
-              />
-            ) : null
-          }
         />
 
         {/* Right column: unified cart and pay (AUD-01) */}
@@ -1758,6 +1743,21 @@ export function PosWorkspace({
         }}
         onClose={() => setTableModalOpen(false)}
       />
+
+      {/* A menu with options, or ✎ on a line with options: the options popup over the screen. */}
+      {optionsPanel ? (
+        <OptionsPanel
+          key={optionsPanel.session}
+          product={livePanelProduct ?? optionsPanel.product}
+          productsById={productsById}
+          orderType={orderType}
+          deliveryChannel={deliveryChannel}
+          channelMarkupPct={activeChannelConfig?.defaultMarkupPct ?? 0}
+          existingItem={editingLine ?? optionsPanel.existingItem ?? null}
+          onClose={closeOptionsPanel}
+          onSave={handleSaveVariantCombo}
+        />
+      ) : null}
 
       <CheckoutModal
         open={checkoutModalOpen}

@@ -459,12 +459,12 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     const dialog = await screen.findByRole('dialog');
 
     // Selected option: ink border plus tint; unselected: transparent border on a soft fill.
-    const hot = within(dialog).getByRole('button', { name: /Panas/i });
+    const hot = within(dialog).getByRole('radio', { name: /Panas/i });
     await user.click(hot);
-    expect(hot).toHaveAttribute('aria-pressed', 'true');
+    expect(hot).toHaveAttribute('aria-checked', 'true');
     expect(hot.className).toContain('border-[var(--color-ink)]');
     expect(hot.className).toContain('bg-[var(--color-surface-active)]');
-    const cold = within(dialog).getByRole('button', { name: /Dingin/i });
+    const cold = within(dialog).getByRole('radio', { name: /Dingin/i });
     expect(cold.className).toContain('border-transparent');
     expect(cold.className).toContain('bg-[var(--color-surface-subtle)]');
 
@@ -1064,5 +1064,104 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     const tablistParent = screen.getByRole('tablist', { name: 'Menu categories' }).parentElement;
     expect(tablistParent?.innerHTML).toContain('bg-gradient-to-l');
     expect(tablistParent?.innerHTML).toContain('w-6');
+  });
+});
+
+describe('QrMenuPage product popup options', () => {
+  function stubMenu(menu: PublicQrMenuDto) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(
+        async () =>
+          new Response(JSON.stringify(menu), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      ),
+    );
+  }
+
+  async function openProduct(menu: PublicQrMenuDto, name: RegExp) {
+    const user = userEvent.setup();
+    stubMenu(menu);
+    renderQrRoute();
+    await user.click(await screen.findByRole('button', { name }));
+    const dialog = await screen.findByRole('dialog');
+    return { user, dialog };
+  }
+
+  it('puts the quantity in the footer row beside the add button, with no upper limit', async () => {
+    const { user, dialog } = await openProduct(makeSampleMenu(), /Oat Latte/i);
+    const quantity = within(dialog).getByRole('group', { name: 'Quantity' });
+    const add = within(dialog).getByRole('button', { name: /Add to cart/i });
+    expect(add.parentElement).toBe(quantity.parentElement);
+    expect(within(dialog).queryByText('Quantity')).not.toBeInTheDocument();
+
+    const plus = within(quantity).getByRole('button', { name: 'Increase quantity' });
+    await user.click(plus);
+    await user.click(plus);
+    expect(within(dialog).getByRole('button', { name: 'Add to cart • Rp96.000' })).toBeInTheDocument();
+    for (let i = 0; i < 10; i += 1) fireEvent.click(plus);
+    expect(plus).toBeEnabled();
+  });
+
+  it('hides a choose-one price on the tile but still counts it in the total', async () => {
+    const { user, dialog } = await openProduct(makeSampleMenu(), /Oat Latte/i);
+    expect(within(dialog).queryByText(/\+Rp/)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /Extra Shot/i }));
+    expect(within(dialog).getByRole('button', { name: 'Add to cart • Rp38.000' })).toBeInTheDocument();
+  });
+
+  it('blocks adding while a required group is all sold out', async () => {
+    const base = makeSampleMenu();
+    const [oat, ...rest] = base.products;
+    const soldOutTemp = {
+      ...oat,
+      variantGroups: oat.variantGroups.map((group) =>
+        group.id === 'vg-temp'
+          ? { ...group, variants: group.variants.map((v) => ({ ...v, isAvailable: false })) }
+          : group,
+      ),
+    };
+    const { dialog } = await openProduct({ ...base, products: [soldOutTemp, ...rest] }, /Oat Latte/i);
+    for (const tile of within(dialog).getAllByRole('radio')) {
+      expect(tile).toBeDisabled();
+      expect(tile).not.toHaveAttribute('tabindex', '0');
+    }
+    expect(within(dialog).getByRole('button', { name: 'Choose Suhu first' })).toBeDisabled();
+  });
+
+  it('titles the quick notes Notes', async () => {
+    const { dialog } = await openProduct(makeSampleMenu(), /Oat Latte/i);
+    expect(within(dialog).getByText('Notes')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Quick notes')).not.toBeInTheDocument();
+  });
+
+  it('draws combo component groups with the same tiles', async () => {
+    const base = makeSampleMenu();
+    const combo = {
+      ...base.products[1],
+      id: 'prod-combo',
+      sku: 'PKT-01',
+      name: 'Paket Pagi',
+      productType: 'COMBO' as const,
+      isAvailable: true,
+      priceRp: 50000,
+      comboItems: [
+        {
+          productId: 'prod-oat',
+          componentName: 'Oat Latte',
+          componentStation: 'BAR' as const,
+          qty: 1,
+          allowVariantSelection: true,
+          sortOrder: 1,
+        },
+      ],
+    };
+    const { dialog } = await openProduct({ ...base, products: [...base.products, combo] }, /Paket Pagi/i);
+    const temp = within(dialog).getByRole('radiogroup', { name: 'Suhu' });
+    for (const tile of within(temp).getAllByRole('radio')) {
+      expect(tile.className).toContain('min-h-[56px]');
+    }
   });
 });

@@ -5,9 +5,7 @@ import {
   CheckCircle,
   Clock,
   MagnifyingGlass,
-  Minus,
   Package,
-  Plus,
   ShoppingBag,
   Storefront,
   WarningCircle,
@@ -17,6 +15,8 @@ import { calculateLineTotalRp, calculateOrderTotals } from '../../../shared/pric
 import type { OrderStatus, PaymentMethod } from '../../../shared/types';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
+import { OptionGroup, toOptionItems } from '../../components/ui/OptionGroup';
+import { OptionsFooter } from '../../components/ui/OptionsFooter';
 import { StateView } from '../../components/ui/StateView';
 import {
   ApiError,
@@ -209,13 +209,6 @@ function togglePresetNote(current: string, preset: string): string {
   return tokens.join(', ');
 }
 
-function formatPriceDelta(priceDeltaRp: number): string | null {
-  if (priceDeltaRp === 0) return null;
-  return priceDeltaRp > 0
-    ? `+${formatRupiah(priceDeltaRp)}`
-    : `-${formatRupiah(Math.abs(priceDeltaRp))}`;
-}
-
 function mapCartItemsToApi(items: QrCartItem[]): QrOrderItemInputDto[] {
   return items.map((item) => ({
     productId: item.productId,
@@ -247,92 +240,6 @@ function parseShortages(details?: Record<string, unknown>): StockShortageItemDto
       typeof obj.baseUnit === 'string'
     );
   });
-}
-
-function VariantGroupBlock({
-  group,
-  unavailableSet,
-  selectedIds,
-  onToggle,
-}: {
-  group: PublicQrMenuVariantGroupDto;
-  unavailableSet: ReadonlySet<string>;
-  selectedIds: string[];
-  onToggle: (variantId: string) => void;
-}) {
-  const selectedSet = new Set(selectedIds);
-  const sortedVariants = [...group.variants].sort(
-    (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'id-ID'),
-  );
-
-  return (
-    <fieldset className="space-y-2">
-      <legend className="flex flex-wrap items-center gap-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-        <span>{group.name}</span>
-        <span
-          className={`rounded-[var(--radius-xs)] px-2 py-0.5 text-[0.8125rem] font-semibold ${
-            group.isRequired
-              ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
-              : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]'
-          }`}
-        >
-          {group.isRequired ? 'Required' : 'Optional'}
-        </span>
-        <span className="text-[0.8125rem] font-normal text-[var(--color-text-secondary)]">
-          {group.isMultiSelect ? 'Multiple choice' : 'Choose one'}
-        </span>
-      </legend>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {sortedVariants.map((variant) => {
-          const disabled = !variant.isAvailable || unavailableSet.has(variant.id);
-          const selected = !disabled && selectedSet.has(variant.id);
-          const deltaText = formatPriceDelta(variant.priceDeltaRp);
-          return (
-            <button
-              key={variant.id}
-              type="button"
-              disabled={disabled}
-              aria-pressed={selected}
-              onClick={() => onToggle(variant.id)}
-              className={`pressable flex min-h-[48px] items-center justify-between gap-2 rounded-[var(--radius-md)] border-2 px-3 py-2 text-left ${
-                disabled
-                  ? 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)] opacity-75'
-                  : selected
-                    ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                    : 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
-              }`}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                {selected ? (
-                  <Check
-                    size={16}
-                    weight="bold"
-                    aria-hidden="true"
-                    className="shrink-0 text-[var(--color-ink)]"
-                  />
-                ) : null}
-                <span className="text-[0.9375rem] font-semibold leading-snug">
-                  {variant.name}
-                </span>
-              </span>
-              <span className="flex shrink-0 items-center gap-1.5">
-                {deltaText ? (
-                  <span className="text-[0.8125rem] font-semibold tabular-nums text-[var(--color-text-secondary)]">
-                    {deltaText}
-                  </span>
-                ) : null}
-                {disabled ? (
-                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]">
-                    Sold out
-                  </span>
-                ) : null}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
 }
 
 export function QrMenuPage() {
@@ -1532,15 +1439,15 @@ export function QrMenuPage() {
         maxWidthClass="max-w-lg"
         footer={
           selectedProduct ? (
-            <Button
-              variant="pay"
-              size="lg"
-              fullWidth
+            <OptionsFooter
+              qty={itemQty}
+              onQtyChange={setItemQty}
+              buttonVariant="pay"
+              buttonSize="lg"
               disabled={!menu?.isOpen || Boolean(missingRequiredGroup)}
-              onClick={handleAddConfiguredItem}
-            >
-              <span>
-                {missingRequiredGroup
+              onSubmit={handleAddConfiguredItem}
+              label={
+                missingRequiredGroup
                   ? `Choose ${missingRequiredGroup} first`
                   : `Add to cart • ${formatRupiah(
                       calculateLineTotalRp(
@@ -1548,9 +1455,9 @@ export function QrMenuPage() {
                         selectedModalDeltaRp,
                         itemQty,
                       ),
-                    )}`}
-              </span>
-            </Button>
+                    )}`
+              }
+            />
           ) : undefined
         }
       >
@@ -1578,10 +1485,15 @@ export function QrMenuPage() {
             </div>
 
             {selectedProduct.variantGroups.map((group) => (
-              <VariantGroupBlock
+              <OptionGroup
                 key={group.id}
-                group={group}
-                unavailableSet={new Set(selectedProduct.unavailableVariantIds)}
+                name={group.name}
+                isRequired={group.isRequired}
+                isMultiSelect={group.isMultiSelect}
+                options={toOptionItems(
+                  group.variants,
+                  new Set(selectedProduct.unavailableVariantIds),
+                )}
                 selectedIds={parentSelections[group.id] ?? []}
                 onToggle={(variantId) => handleToggleParentVariant(group, variantId)}
               />
@@ -1606,10 +1518,15 @@ export function QrMenuPage() {
                       compProduct &&
                       compProduct.variantGroups.length > 0
                         ? compProduct.variantGroups.map((group) => (
-                            <VariantGroupBlock
+                            <OptionGroup
                               key={`${comp.productId}-${group.id}`}
-                              group={group}
-                              unavailableSet={new Set(compProduct.unavailableVariantIds)}
+                              name={group.name}
+                              isRequired={group.isRequired}
+                              isMultiSelect={group.isMultiSelect}
+                              options={toOptionItems(
+                                group.variants,
+                                new Set(compProduct.unavailableVariantIds),
+                              )}
                               selectedIds={comboSelections[comp.productId]?.[group.id] ?? []}
                               onToggle={(variantId) =>
                                 handleToggleComboVariant(comp.productId, group, variantId)
@@ -1625,7 +1542,7 @@ export function QrMenuPage() {
 
             <div className="space-y-2 border-t border-[var(--color-border-divider)] pt-3">
               <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-                Quick notes
+                Notes
               </p>
               <div className="flex flex-wrap gap-2">
                 {PRESET_NOTES.map((preset) => {
@@ -1673,32 +1590,6 @@ export function QrMenuPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between border-t border-[var(--color-border-divider)] pt-3">
-              <span className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-                Quantity
-              </span>
-              <div className="flex items-center gap-1 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-0.5">
-                <button
-                  type="button"
-                  aria-label="Decrease quantity"
-                  onClick={() => setItemQty((q) => Math.max(1, q - 1))}
-                  className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
-                >
-                  <Minus size={18} weight="bold" aria-hidden="true" />
-                </button>
-                <span className="min-w-[28px] text-center text-[1rem] font-bold tabular-nums text-[var(--color-text-primary)]">
-                  {itemQty}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Increase quantity"
-                  onClick={() => setItemQty((q) => q + 1)}
-                  className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
-                >
-                  <Plus size={18} weight="bold" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
           </div>
         ) : null}
       </Modal>

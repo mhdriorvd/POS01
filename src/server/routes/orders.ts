@@ -7,6 +7,7 @@ import {
   type FailedAttemptLimiter,
 } from '../lib/rateLimit';
 import { requireAuth, type AppEnv } from '../middleware/auth';
+import { listActiveOrders } from '../services/activeOrdersService';
 import {
   OrderError,
   checkoutPosOrder,
@@ -366,6 +367,11 @@ export function createOrderRoutes(
     } catch (err) {
       return handleOrderError(c, err);
     }
+  });
+
+  router.get('/active', requireAuth(['OWNER', 'CASHIER']), (c) => {
+    const user = c.get('user');
+    return c.json(listActiveOrders(c.get('db'), user.outletId), 200);
   });
 
   router.get('/', requireAuth(['OWNER', 'CASHIER']), (c) => {

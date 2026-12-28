@@ -143,9 +143,9 @@ const TICKET_SELECT_SQL = `
     ON t.id = o.table_id AND t.outlet_id = o.outlet_id
 `;
 
-function normalizeSqliteUtcToIso(raw: string): string;
-function normalizeSqliteUtcToIso(raw: string | null): string | null;
-function normalizeSqliteUtcToIso(raw: string | null): string | null {
+export function normalizeSqliteUtcToIso(raw: string): string;
+export function normalizeSqliteUtcToIso(raw: string | null): string | null;
+export function normalizeSqliteUtcToIso(raw: string | null): string | null {
   if (raw === null) {
     return null;
   }
@@ -174,13 +174,26 @@ function formatComboTag(
   return /^(paket|combo)\b/i.test(trimmed) ? trimmed : `Combo ${trimmed}`;
 }
 
-function formatLocationLabel(row: KdsTicketJoinedRow): string {
-  if (row.order_type === 'DINE_IN') {
-    return row.table_label?.trim() || 'Dine in';
+export interface OrderLocationFields {
+  orderType: OrderType;
+  tableLabel: string | null;
+  customerName: string;
+  queueNumber: string | null;
+  deliveryChannel: DeliveryChannelCode | null;
+  externalOrderRef: string | null;
+}
+
+/**
+ * Builds the text a KDS card shows for where an order goes (table, takeaway
+ * customer and queue, or delivery channel and reference).
+ */
+export function formatOrderLocationLabel(fields: OrderLocationFields): string {
+  if (fields.orderType === 'DINE_IN') {
+    return fields.tableLabel?.trim() || 'Dine in';
   }
-  if (row.order_type === 'TAKEAWAY') {
-    const customer = row.customer_name.trim();
-    const queue = row.queue_number?.trim() ?? '';
+  if (fields.orderType === 'TAKEAWAY') {
+    const customer = fields.customerName.trim();
+    const queue = fields.queueNumber?.trim() ?? '';
     if (customer && queue) {
       return `Takeaway - ${customer} (queue ${queue})`;
     }
@@ -192,11 +205,22 @@ function formatLocationLabel(row: KdsTicketJoinedRow): string {
     }
     return 'Takeaway';
   }
-  const channelLabel = row.delivery_channel
-    ? DELIVERY_CHANNEL_LABELS[row.delivery_channel]
+  const channelLabel = fields.deliveryChannel
+    ? DELIVERY_CHANNEL_LABELS[fields.deliveryChannel]
     : 'Courier';
-  const ref = row.external_order_ref?.trim() ?? '';
+  const ref = fields.externalOrderRef?.trim() ?? '';
   return ref ? `${channelLabel} ${ref}` : channelLabel;
+}
+
+function formatLocationLabel(row: KdsTicketJoinedRow): string {
+  return formatOrderLocationLabel({
+    orderType: row.order_type,
+    tableLabel: row.table_label,
+    customerName: row.customer_name,
+    queueNumber: row.queue_number,
+    deliveryChannel: row.delivery_channel,
+    externalOrderRef: row.external_order_ref,
+  });
 }
 
 function parseTicketItemsView(raw: string): KdsTicketItemView[] {

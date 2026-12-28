@@ -5,6 +5,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PosGuard } from '../../src/client/App';
 import { PosPage, PosWorkspace } from '../../src/client/features/pos/PosPage';
+import { CartItemRow } from '../../src/client/features/pos/CartItemRow';
+import type { PosCartItem, SelectedCartVariant } from '../../src/client/features/pos/CartPanel';
 import { ProductCard, StationPlaceholderIcon } from '../../src/client/features/pos/ProductCard';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 import {
@@ -19,6 +21,7 @@ import {
   type OrderRecordDto,
   type PublicUserDto,
   type TableDto,
+  type VariantGroupDto,
 } from '../../src/client/lib/api';
 import {
   cacheCatalogSnapshot,
@@ -326,7 +329,7 @@ afterEach(() => {
 });
 
 describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
-  it('adds an item with its thumbnail in the cart, shows active qty badge on card, and switches price + drops Service Charge on GoFood', () => {
+  it('adds an item to the Bill without a thumbnail, shows active qty badge on card, and switches price + drops Service Charge on GoFood', () => {
     render(
       <MemoryRouter>
         <PosWorkspace initialCatalog={sampleCatalog} activeShift={{ id: 's1' } as any} />
@@ -337,9 +340,9 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.click(productBtn);
 
     const cart = screen.getByLabelText('Order cart');
-    // The row carries a decorative 48px thumbnail of the menu photo (the old cart had none).
-    expect(cart.querySelectorAll('img')).toHaveLength(1);
-    expect(cart.querySelector('img')).toHaveAttribute('alt', '');
+    // The menu photo stays on the card: a Bill line has no thumbnail (the option rows take the room).
+    expect(within(cart).getAllByRole('listitem')).toHaveLength(1);
+    expect(cart.querySelectorAll('img')).toHaveLength(0);
     expect(within(cart).getByText(/Service \(5%\)/i)).toBeInTheDocument();
     expect(within(cart).getByText(/PB1 tax \(10%\)/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Pay • Rp23\.100/i })).toBeInTheDocument();
@@ -1701,15 +1704,18 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('takes the Drafts count from the drafts the modal loads', async () => {
+    it('hands the count the drafts modal loads to the parent and badges only the parent count', async () => {
       vi.spyOn(ordersApi, 'listDrafts').mockResolvedValueOnce({
         drafts: [makeDraft('d1'), makeDraft('d2')],
       });
-      renderCart({ isOnlineOverride: true });
+      const onDraftsCounted = vi.fn();
+      renderCart({ isOnlineOverride: true, draftCount: 1, onDraftsCounted });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Drafts' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Drafts (1)' }));
       expect(await screen.findByText('#D-d2')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Drafts (2)' })).toBeInTheDocument();
+      expect(onDraftsCounted).toHaveBeenCalledWith(2);
+      // No local copy that could go stale: the badge waits for the parent to pass the new count.
+      expect(screen.getByRole('button', { name: 'Drafts (1)' })).toBeInTheDocument();
     });
 
     it('hands the Bill header Drafts and History to their route overrides', () => {
@@ -1872,41 +1878,38 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('button', { name: 'Choose table' })).not.toBeInTheDocument();
     });
 
-    it('shows a 48px thumbnail, keeps the variant summary in secondary text, and falls back to the station icon', async () => {
+    it('draws no thumbnail in any line and lists the options as group and value rows', async () => {
       renderCart();
 
       await resumeDraftWithCustomLine();
       fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
       addWithDefaults(/Caffe Latte/i);
 
-      const rows = within(screen.getByLabelText('Order cart')).getAllByRole('listitem');
+      const cart = screen.getByLabelText('Order cart');
+      const rows = within(cart).getAllByRole('listitem');
       expect(rows).toHaveLength(3);
       const [customRow, photoRow, variantRow] = rows;
-      const thumbOf = (row: HTMLElement) =>
-        row.querySelector<HTMLElement>('[class*="rounded-[var(--radius-thumb)]"]')!;
 
-      // A menu with a photo shows it, decorative because the name sits right beside it.
-      const photo = photoRow.querySelector('img')!;
-      expect(photo).toHaveAttribute('src', '/kopi.webp');
-      expect(photo).toHaveAttribute('alt', '');
-      expect(thumbOf(photoRow)).toContainElement(photo);
-      expect(thumbOf(photoRow).className).toContain('h-12');
-      expect(thumbOf(photoRow).className).toContain('w-12');
+      // The menu photo stays on the card: no line draws a photo or a placeholder tile, with or
+      // without a photo in the catalog, custom items included.
+      expect(cart.querySelectorAll('img')).toHaveLength(0);
+      expect(cart.querySelector('[class*="radius-thumb"]')).toBeNull();
 
-      // No photo, and a custom item: the station icon on a soft fill, never a broken image.
-      for (const row of [variantRow, customRow]) {
-        expect(row.querySelector('img')).toBeNull();
-        const thumb = thumbOf(row);
-        expect(thumb.className).toContain('h-12');
-        expect(thumb.className).toContain('w-12');
-        expect(thumb.className).toContain('bg-[var(--color-surface-subtle)]');
-        expect(thumb.querySelector('svg')).not.toBeNull();
+      // The option row: the group name in secondary text, the value in ink, never the pale token.
+      const group = within(variantRow).getByText('Pilihan Susu');
+      const value = within(variantRow).getByText('Fresh Milk');
+      expect(group.className).toContain('text-[var(--color-text-secondary)]');
+      expect(value.className).toContain('text-[var(--color-text-primary)]');
+      for (const el of [group, value]) {
+        expect(el.className).toContain('text-[0.8125rem]');
+        expect(el.className).not.toContain('text-muted');
       }
 
-      // The variant summary is secondary text, not the pale token reserved for counts and placeholders.
-      const summary = within(variantRow).getByText('Fresh Milk');
-      expect(summary.className).toContain('text-[var(--color-text-secondary)]');
-      expect(summary.className).not.toContain('text-muted');
+      // A plain menu and a custom item have no option rows.
+      for (const row of [customRow, photoRow]) {
+        expect(row.querySelector('dt')).toBeNull();
+      }
+
       // Names and prices stay in ink.
       expect(within(variantRow).getByText('Caffe Latte').className).toContain(
         'text-[var(--color-text-primary)]',
@@ -1950,76 +1953,43 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(within(tiles()).getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'false');
     });
 
-    it('shows the package icon for a combo without a photo, even before it has component selections', async () => {
-      const combo = {
-        id: 'p-combo',
-        categoryId: 'c1',
-        name: 'Paket Pagi',
-        sku: 'CMB-01',
-        barcode: null,
-        productType: 'COMBO' as const,
-        station: 'NONE' as const,
-        priceRp: 60000,
-        channelPrices: {},
-        isAvailable: true,
-        imageUrl: null,
-        variantGroups: [],
-        comboItems: [],
-      };
-      renderCart({ initialCatalog: { ...sampleCatalog, products: [...sampleCatalog.products, combo] } });
-
-      await resumeDraftWithCustomLine();
-      addWithDefaults(/Paket Pagi/i);
-
-      const [customRow, comboRow] = within(screen.getByLabelText('Order cart')).getAllByRole('listitem');
-      const iconOf = (row: HTMLElement) =>
-        row.querySelector<HTMLElement>('[class*="rounded-[var(--radius-thumb)]"] svg')!.innerHTML;
-      const markup = (props: ComponentProps<typeof StationPlaceholderIcon>) => {
-        const { container, unmount } = render(<StationPlaceholderIcon {...props} />);
-        const html = container.querySelector('svg')!.innerHTML;
-        unmount();
-        return html;
-      };
-
-      expect(within(comboRow).getByText('Paket Pagi')).toBeInTheDocument();
-      expect(iconOf(comboRow)).toBe(markup({ station: 'NONE', isCombo: true }));
-      // A custom item with the same station keeps the cup, so the combo icon is not a default.
-      expect(iconOf(customRow)).not.toBe(iconOf(comboRow));
-    });
-
-    it('keeps the variant summary, Edit and the stepper on one line beside the thumbnail', () => {
+    it('puts the name and total on line 1, each option on its own row, then the stepper and Edit', () => {
       renderCart();
 
       addWithDefaults(/Caffe Latte/i);
       const row = within(screen.getByLabelText('Order cart')).getByRole('listitem');
       const name = within(row).getByText('Caffe Latte');
       const price = within(row).getByText('Rp28.000');
-      const summary = within(row).getByText('Fresh Milk');
+      const group = within(row).getByText('Pilihan Susu');
+      const value = within(row).getByText('Fresh Milk');
       const edit = within(row).getByRole('button', { name: 'Edit Caffe Latte' });
       const stepper = within(row).getByRole('button', { name: 'Change Caffe Latte quantity' });
 
-      // Line 1 pairs the name with the price; line 2 pairs the summary with Edit and the stepper.
+      // Line 1 pairs the name with the total; the option row pairs the group with its value; the
+      // controls row holds the stepper and Edit. None of them shares a box with another.
       const line1 = commonAncestor(name, price);
-      const line2 = commonAncestor(summary, edit);
-      expect(line2).toContainElement(stepper);
-      expect(line2).not.toContainElement(name);
-      expect(line2).not.toContainElement(price);
-      expect(line1).not.toContainElement(summary);
-      // Both lines sit to the right of the 48px thumbnail, so the row is one thumbnail tall plus a line.
-      const thumb = row.querySelector<HTMLElement>('[class*="rounded-[var(--radius-thumb)]"]')!;
-      const beside = commonAncestor(thumb, summary);
-      expect(beside).toContainElement(line1);
-      expect(beside).toContainElement(line2);
-      expect(beside).toContainElement(thumb);
-      expect(beside.className).toContain('flex');
+      const option = commonAncestor(group, value);
+      const controls = commonAncestor(stepper, edit);
+      expect(line1).not.toContainElement(group);
+      expect(option).not.toContainElement(name);
+      expect(option).not.toContainElement(edit);
+      expect(controls).not.toContainElement(value);
+      expect(controls).not.toContainElement(price);
+
+      // Top to bottom: line 1, the option row, the controls.
+      const follows = (a: Node, b: Node) =>
+        Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(follows(price, group)).toBe(true);
+      expect(follows(value, stepper)).toBe(true);
+      expect(row.querySelector('[class*="radius-thumb"]')).toBeNull();
     });
 
-    it('sets the item note as a chip and keeps Edit and the stepper at 48px', () => {
+    it('shows the item note as a Note row and keeps the stepper and Edit at 48px', () => {
       renderCart();
 
       fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
       const row = () => within(screen.getByLabelText('Order cart')).getByRole('listitem');
-      expect(within(row()).queryByText(/^Note:/)).not.toBeInTheDocument();
+      expect(within(row()).queryByText('Note')).not.toBeInTheDocument();
 
       const edit = within(row()).getByRole('button', { name: 'Edit Es Kopi Susu' });
       expect(edit.className).toContain('min-h-[48px]');
@@ -2029,17 +1999,39 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       fireEvent.change(screen.getByLabelText('Item note'), { target: { value: 'less sugar' } });
       fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
 
-      const chip = within(row()).getByText('Note: less sugar');
-      expect(chip.className).toContain('rounded-[var(--radius-pill)]');
-      expect(chip.className).toContain('bg-[var(--color-surface-subtle)]');
-      expect(chip.className).toContain('text-[0.75rem]');
-      expect(chip.className).not.toContain('text-muted');
+      const label = within(row()).getByText('Note');
+      const text = within(row()).getByText('less sugar');
+      expect(label.tagName).toBe('DT');
+      expect(label.className).toContain('text-[var(--color-text-secondary)]');
+      expect(text.tagName).toBe('DD');
+      expect(text.className).toContain('truncate');
+      expect(text).toHaveAttribute('title', 'less sugar');
+      expect(text.className).not.toContain('text-muted');
+      expect(within(row()).queryByText(/^Note:/)).not.toBeInTheDocument();
 
       for (const name of ['Remove Es Kopi Susu', 'Change Es Kopi Susu quantity', 'Increase Es Kopi Susu quantity']) {
         expect(within(row()).getByRole('button', { name }).className, name).toContain('min-h-[48px]');
         expect(within(row()).getByRole('button', { name }).className, name).toContain('min-w-[48px]');
       }
       expectNoBorderedControls(document.body);
+    });
+
+    it('shows no scroll hint or scrollbar on an empty cart, and the hint once lines overflow', () => {
+      // jsdom lays nothing out: make every box report more content than room, as a long cart does.
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(900);
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+      renderCart();
+
+      const cart = screen.getByLabelText('Order cart');
+      const empty = within(cart).getByText('The cart is empty. Tap a menu item to add it.');
+      expect(within(cart).queryByText('Scroll to see more items')).not.toBeInTheDocument();
+      // The empty list does not scroll, so no scrollbar shows beside the empty state.
+      expect(empty.closest('.overflow-y-auto')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      const list = within(cart).getByRole('list');
+      expect(list.closest('.overflow-y-auto')).not.toBeNull();
+      expect(within(cart).getByText('Scroll to see more items')).toBeInTheDocument();
     });
 
     it('applies and removes a coupon from the coupon field', () => {
@@ -2267,6 +2259,294 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
     fireEvent.change(screen.getByLabelText('Delivery channel'), { target: { value: 'GOFOOD' } });
     expect(screen.getByRole('button', { name: /Pay • Rp26\.000/i })).toBeInTheDocument();
+  });
+});
+
+describe('Bill line', () => {
+  const variantOf = (
+    id: string,
+    name: string,
+    priceDeltaRp = 0,
+  ): VariantGroupDto['variants'][number] => ({
+    id,
+    name,
+    priceDeltaRp,
+    isDefault: false,
+    sortOrder: 1,
+    isActive: true,
+    isAvailable: true,
+    rules: [],
+  });
+  const groupOf = (
+    id: string,
+    name: string,
+    variants: VariantGroupDto['variants'],
+    isMultiSelect = false,
+  ): VariantGroupDto => ({ id, name, isRequired: !isMultiSelect, isMultiSelect, sortOrder: 1, variants });
+
+  /** A drink with Suhu, Ukuran and Susu, plus a Topping group that takes several picks. */
+  const drinkGroups: VariantGroupDto[] = [
+    groupOf('vg-suhu', 'Suhu', [variantOf('v-dingin', 'Dingin'), variantOf('v-panas', 'Panas')]),
+    groupOf('vg-size', 'Ukuran', [variantOf('v-reg', 'Regular'), variantOf('v-large', 'Large', 6000)]),
+    groupOf('vg-susu', 'Susu', [variantOf('v-fresh', 'Fresh Milk'), variantOf('v-oat', 'Oat Milk', 6000)]),
+    groupOf(
+      'vg-top',
+      'Topping',
+      [variantOf('v-shot', 'Extra Shot', 6000), variantOf('v-caramel', 'Caramel', 4000)],
+      true,
+    ),
+  ];
+
+  const picked = (
+    groupId: string,
+    groupName: string,
+    variantId: string,
+    name: string,
+    priceDeltaRp = 0,
+  ): SelectedCartVariant => ({ groupId, groupName, variantId, name, priceDeltaRp });
+
+  const makeLine = (overrides: Partial<PosCartItem> = {}): PosCartItem => ({
+    lineId: 'line-1',
+    productId: 'p-latte',
+    isCustom: false,
+    name: 'Caffe Latte',
+    sku: 'LAT-01',
+    station: 'BAR',
+    baseUnitPriceRp: 28000,
+    unitPriceRp: 28000,
+    qty: 1,
+    selectedVariants: [],
+    comboSelections: [],
+    variantsDeltaRp: 0,
+    notes: '',
+    ...overrides,
+  });
+
+  const handlers = () => ({
+    onDecrementQty: vi.fn(),
+    onIncrementQty: vi.fn(),
+    onOpenQtyNumpad: vi.fn(),
+    onEditItem: vi.fn(),
+    onDeleteItem: vi.fn(),
+  });
+
+  /** The line inside a list, as the cart renders it; `variantGroups` null means the menu left the catalog. */
+  const renderLine = (
+    item: PosCartItem,
+    variantGroups: VariantGroupDto[] | null = drinkGroups,
+    callbacks = handlers(),
+  ) => {
+    render(
+      <ul>
+        <CartItemRow item={item} variantGroups={variantGroups} {...callbacks} />
+      </ul>,
+    );
+    return screen.getByRole('listitem');
+  };
+
+  /** Each label and value row of a line as "Label: Value", top to bottom. */
+  const rowsOf = (line: HTMLElement) =>
+    Array.from(line.querySelectorAll('dt')).map(
+      (label) => `${label.textContent}: ${label.nextElementSibling?.textContent ?? ''}`,
+    );
+
+  it('lists each option of a drink as its own group and value row, joining several picks, without prices', () => {
+    const line = renderLine(
+      makeLine({
+        qty: 2,
+        selectedVariants: [
+          picked('vg-suhu', 'Suhu', 'v-dingin', 'Dingin'),
+          picked('vg-size', 'Ukuran', 'v-large', 'Large', 6000),
+          picked('vg-susu', 'Susu', 'v-oat', 'Oat Milk', 6000),
+          picked('vg-top', 'Topping', 'v-shot', 'Extra Shot', 6000),
+          picked('vg-top', 'Topping', 'v-caramel', 'Caramel', 4000),
+        ],
+        variantsDeltaRp: 22000,
+      }),
+    );
+
+    expect(rowsOf(line)).toEqual([
+      'Suhu: Dingin',
+      'Ukuran: Large',
+      'Susu: Oat Milk',
+      'Topping: Extra Shot, Caramel',
+    ]);
+    // The price deltas live in the options panel and the total, not in the rows.
+    expect(line.textContent).not.toMatch(/\+\s*Rp/);
+
+    // Group names in secondary text on the left, values in ink on the right, both 13px.
+    const group = within(line).getByText('Ukuran');
+    const value = within(line).getByText('Large');
+    expect(group.tagName).toBe('DT');
+    expect(group.className).toContain('text-[var(--color-text-secondary)]');
+    expect(value.tagName).toBe('DD');
+    expect(value.className).toContain('text-[var(--color-text-primary)]');
+    expect(value.className).toContain('text-right');
+    for (const el of [group, value]) {
+      expect(el.className).toContain('text-[0.8125rem]');
+      expect(el.className).not.toContain('text-muted');
+    }
+
+    // Line 1: the name (15px semibold, two lines at most, full name in the title) and the line total
+    // ((28.000 + 22.000) x 2) in bold tabular figures.
+    const name = within(line).getByText('Caffe Latte');
+    expect(name.className).toContain('text-[0.9375rem]');
+    expect(name.className).toContain('font-semibold');
+    expect(name.className).toContain('line-clamp-2');
+    expect(name).toHaveAttribute('title', 'Caffe Latte');
+    const total = within(line).getByText('Rp100.000');
+    expect(total.className).toContain('font-bold');
+    expect(total.className).toContain('tabular-nums');
+    expect(total.className).toContain('text-[var(--color-text-primary)]');
+  });
+
+  it('names an option group from the catalog when the line stored no group name', () => {
+    const line = renderLine(
+      makeLine({
+        selectedVariants: [
+          picked('', '', 'v-panas', 'Panas'),
+          picked('vg-size', '', 'v-reg', 'Regular'),
+        ],
+      }),
+    );
+
+    expect(rowsOf(line)).toEqual(['Suhu: Panas', 'Ukuran: Regular']);
+  });
+
+  it('keeps the rows from the stored group names after the menu left the catalog', () => {
+    const line = renderLine(
+      makeLine({ selectedVariants: [picked('vg-suhu', 'Suhu', 'v-dingin', 'Dingin')] }),
+      null,
+    );
+
+    expect(rowsOf(line)).toEqual(['Suhu: Dingin']);
+  });
+
+  it('falls back to the one-line summary when a group has no name and the menu left the catalog', () => {
+    const line = renderLine(
+      makeLine({
+        selectedVariants: [
+          picked('', '', 'v-panas', 'Panas'),
+          picked('', '', 'v-large', 'Large', 6000),
+        ],
+        variantsDeltaRp: 6000,
+      }),
+      null,
+    );
+
+    expect(rowsOf(line)).toEqual([]);
+    const summary = within(line).getByText('Panas, Large');
+    expect(summary).toHaveAttribute('title', 'Panas, Large');
+    expect(summary.className).toContain('text-[var(--color-text-secondary)]');
+    expect(summary.className).toContain('text-[0.8125rem]');
+  });
+
+  it('lists each combo component with its picks, or - when it has none', () => {
+    const line = renderLine(
+      makeLine({
+        productId: 'p-combo',
+        name: 'Paket Pagi',
+        unitPriceRp: 60000,
+        comboSelections: [
+          {
+            componentProductId: 'p-latte',
+            componentName: 'Caffe Latte',
+            variantIds: ['v-shot', 'v-caramel'],
+            variantLabels: ['Extra Shot', 'Caramel'],
+            priceDeltaRp: 10000,
+          },
+          {
+            componentProductId: 'p-roti',
+            componentName: 'Roti Bakar',
+            variantIds: [],
+            variantLabels: [],
+            priceDeltaRp: 0,
+          },
+        ],
+        variantsDeltaRp: 10000,
+      }),
+      [],
+    );
+
+    expect(rowsOf(line)).toEqual(['Caffe Latte: Extra Shot, Caramel', 'Roti Bakar: -']);
+    expect(line.textContent).not.toContain('Includes');
+    expect(within(line).getByText('Rp70.000')).toBeInTheDocument();
+  });
+
+  it('adds the note as a Note row after the options, truncated with the full text in its title', () => {
+    const note = 'less sugar, extra ice, and pack the straw separately please';
+    const line = renderLine(
+      makeLine({ selectedVariants: [picked('vg-suhu', 'Suhu', 'v-dingin', 'Dingin')], notes: `  ${note} ` }),
+    );
+
+    expect(rowsOf(line)).toEqual(['Suhu: Dingin', `Note: ${note}`]);
+    const text = within(line).getByText(note);
+    expect(text.className).toContain('truncate');
+    expect(text).toHaveAttribute('title', note);
+  });
+
+  it('keeps a custom item to its name, total and controls, with no option rows', () => {
+    const line = renderLine(
+      makeLine({ productId: null, isCustom: true, name: 'Sirup Ekstra', sku: null, unitPriceRp: 7000 }),
+      null,
+    );
+
+    expect(rowsOf(line)).toEqual([]);
+    expect(within(line).getByText('Sirup Ekstra')).toBeInTheDocument();
+    expect(within(line).getByText('Rp7.000')).toBeInTheDocument();
+    expect(within(line).getByRole('button', { name: 'Edit Sirup Ekstra' })).toBeInTheDocument();
+  });
+
+  it('draws no thumbnail, pads the line 12px, and puts the 48px stepper and Edit in one row with Edit last', () => {
+    const callbacks = handlers();
+    const line = renderLine(
+      makeLine({ qty: 2, selectedVariants: [picked('vg-suhu', 'Suhu', 'v-dingin', 'Dingin')] }),
+      drinkGroups,
+      callbacks,
+    );
+
+    expect(line.querySelector('img')).toBeNull();
+    expect(line.querySelector('[class*="radius-thumb"]')).toBeNull();
+    expect(line.className.split(/\s+/)).toContain('py-3');
+
+    const decrease = within(line).getByRole('button', { name: 'Decrease Caffe Latte quantity' });
+    const readout = within(line).getByRole('button', { name: 'Change Caffe Latte quantity' });
+    const increase = within(line).getByRole('button', { name: 'Increase Caffe Latte quantity' });
+    const edit = within(line).getByRole('button', { name: 'Edit Caffe Latte' });
+    for (const button of [decrease, readout, increase, edit]) {
+      expect(button.className).toContain('min-h-[48px]');
+      expect(button.className).toContain('min-w-[48px]');
+    }
+    expect(readout).toHaveTextContent('2');
+
+    // One controls row below the options: the stepper on the left, Edit pushed to the right end.
+    let controls: HTMLElement | null = decrease.parentElement;
+    while (controls && !controls.contains(edit)) controls = controls.parentElement;
+    expect(controls).not.toBeNull();
+    expect(controls!.className).toContain('justify-between');
+    expect(controls).not.toContainElement(within(line).getByText('Dingin'));
+    expect(increase.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(decrease);
+    fireEvent.click(increase);
+    fireEvent.click(readout);
+    fireEvent.click(edit);
+    expect(callbacks.onDecrementQty).toHaveBeenCalledWith('line-1');
+    expect(callbacks.onIncrementQty).toHaveBeenCalledWith('line-1');
+    expect(callbacks.onOpenQtyNumpad).toHaveBeenCalledTimes(1);
+    expect(callbacks.onEditItem).toHaveBeenCalledWith(expect.objectContaining({ lineId: 'line-1' }), edit);
+  });
+
+  it('turns the minus into Remove at quantity 1, as before', () => {
+    const callbacks = handlers();
+    const line = renderLine(makeLine({ qty: 1 }), drinkGroups, callbacks);
+
+    expect(within(line).queryByRole('button', { name: 'Decrease Caffe Latte quantity' })).not.toBeInTheDocument();
+    const remove = within(line).getByRole('button', { name: 'Remove Caffe Latte' });
+    expect(remove.className).toContain('min-h-[48px]');
+    expect(remove.className).toContain('bg-[var(--color-destructive-bg)]');
+    fireEvent.click(remove);
+    expect(callbacks.onDeleteItem).toHaveBeenCalledWith('line-1');
   });
 });
 
@@ -2973,6 +3253,37 @@ describe('PosPage saved draft count', () => {
 
     expect(await screen.findByRole('button', { name: 'Drafts (3)' })).toBeInTheDocument();
     expect(listDrafts.mock.calls.length).toBeGreaterThan(callsAfterLoad);
+  });
+
+  it('keeps one count: the drafts modal updates it and a later recount replaces it', async () => {
+    vi.spyOn(catalogApi, 'getCatalog').mockResolvedValue(liveShapeCatalog);
+    vi.spyOn(shiftsApi, 'getActive').mockResolvedValue({ shift: null, summary: null, cashMovements: [] });
+    vi.spyOn(catalogApi, 'listTables').mockResolvedValue({ tables: [] });
+    vi.spyOn(catalogApi, 'listCoupons').mockResolvedValue({ coupons: [] });
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.spyOn(ordersApi, 'listDrafts')
+      // Page load.
+      .mockResolvedValueOnce({ drafts: [makeDraft('d1')] })
+      // The drafts modal: another tablet saved one meanwhile.
+      .mockResolvedValueOnce({ drafts: [makeDraft('d1'), makeDraft('d2')] })
+      // A later recount: that draft was resumed elsewhere, so the count is back to the page-load number.
+      .mockResolvedValue({ drafts: [makeDraft('d1')] });
+
+    render(
+      <MemoryRouter>
+        <PosPage currentUser={makeUser('CASHIER')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Drafts (1)' }));
+    expect(await screen.findByText('#D-d2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Drafts (2)' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(await screen.findByRole('button', { name: 'Drafts (1)' })).toBeInTheDocument();
   });
 });
 

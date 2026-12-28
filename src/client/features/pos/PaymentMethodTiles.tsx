@@ -35,7 +35,7 @@ function tileLabels(method: PaymentMethod): { label: string; fullLabel: string }
 }
 
 // Icon (18) + label (14) + hint (14) + two gaps + the 2px borders = 54px, so a blocked tile fits the
-// 56px row without growing it. The 2px side padding leaves "ShopeeFood" room in a four-tile row.
+// 56px row without growing it. The 2px side padding keeps a long label inside the ring.
 const TILE_CLASS =
   'pressable flex min-h-[56px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-md)] border-2 px-0.5 text-center';
 
@@ -79,9 +79,10 @@ function TileFace({
 }
 
 /**
- * The cart's payment method choice: one row of equal tiles, the default first (three on Dine in and
- * Takeaway, four on a delivery-app order). A method that needs a connection is disabled while
- * offline, with the reason on the tile.
+ * The cart's payment method choice: one row of equal tiles, the default first (Cash, QRIS, Card on
+ * Dine in and Takeaway; In app, Cash, QRIS on a delivery-app order; Cash, QRIS on a delivery with no
+ * settlement). A method that needs a connection is disabled while offline, with the reason on the
+ * tile.
  */
 export function PaymentMethodTiles({
   methods,

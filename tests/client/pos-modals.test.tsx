@@ -452,26 +452,22 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     ]);
   });
 
-  it('offers Cash, QRIS and Card, with the channel settlement first on a delivery order', () => {
+  it('offers Cash, QRIS and Card at the counter, and only In app, Cash and QRIS on a delivery order', () => {
     expect(listPaymentMethods('DINE_IN')).toEqual(['CASH', 'QRIS_POS', 'CARD']);
     expect(listPaymentMethods('TAKEAWAY', 'GOFOOD')).toEqual(['CASH', 'QRIS_POS', 'CARD']);
-    expect(listPaymentMethods('DELIVERY', 'GOFOOD')).toEqual([
-      'GOFOOD_SETTLEMENT',
+    // The driver pays in the app, in cash or by QRIS: no card on a delivery order.
+    expect(listPaymentMethods('DELIVERY', 'GOFOOD')).toEqual(['GOFOOD_SETTLEMENT', 'CASH', 'QRIS_POS']);
+    expect(listPaymentMethods('DELIVERY', 'GRABFOOD')).toEqual(['GRABFOOD_SETTLEMENT', 'CASH', 'QRIS_POS']);
+    expect(listPaymentMethods('DELIVERY', 'SHOPEEFOOD')).toEqual([
+      'SHOPEEFOOD_SETTLEMENT',
       'CASH',
       'QRIS_POS',
-      'CARD',
     ]);
-    expect(listPaymentMethods('DELIVERY', 'GRABFOOD')).toEqual([
-      'GRABFOOD_SETTLEMENT',
-      'CASH',
-      'QRIS_POS',
-      'CARD',
-    ]);
-    expect(listPaymentMethods('DELIVERY', 'SHOPEEFOOD')[0]).toBe('SHOPEEFOOD_SETTLEMENT');
     // The cafe's own courier has no delivery app to settle with, and until a channel is chosen
-    // there is no settlement to put first either.
-    expect(listPaymentMethods('DELIVERY', 'CAFE_COURIER')).toEqual(['CASH', 'QRIS_POS', 'CARD']);
-    expect(listPaymentMethods('DELIVERY', null)).toEqual(['CASH', 'QRIS_POS', 'CARD']);
+    // there is no settlement to put first either: Cash and QRIS.
+    expect(listPaymentMethods('DELIVERY', 'CAFE_COURIER')).toEqual(['CASH', 'QRIS_POS']);
+    expect(listPaymentMethods('DELIVERY', null)).toEqual(['CASH', 'QRIS_POS']);
+    expect(resolveDefaultPaymentMethod('DELIVERY', 'CAFE_COURIER')).toBe('CASH');
 
     expect(resolveDefaultPaymentMethod('DINE_IN')).toBe('CASH');
     expect(resolveDefaultPaymentMethod('DELIVERY', 'GOFOOD')).toBe('GOFOOD_SETTLEMENT');
@@ -518,7 +514,7 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     expect(screen.getByText(/Offline mode is on/i)).toBeInTheDocument();
   });
 
-  it('lists the channel settlement with Cash, QRIS and Card on a GoFood order, and no other settlement', () => {
+  it('lists the channel settlement with Cash and QRIS on a GoFood order, and no card or other settlement', () => {
     render(
       <CheckoutModal
         open
@@ -534,10 +530,91 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     const methodButtons = within(screen.getByText('Payment method').parentElement as HTMLElement)
       .getAllByRole('button')
       .map((button) => button.textContent);
-    expect(methodButtons).toEqual(['GoFood settlement', 'Cash', 'Static QRIS', 'Debit/credit card']);
+    expect(methodButtons).toEqual(['GoFood settlement', 'Cash', 'Static QRIS']);
+    expect(screen.getByRole('button', { name: /GoFood settlement/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: /Debit\/credit card/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /GrabFood/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /ShopeeFood/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Bank transfer/i })).not.toBeInTheDocument();
+  });
+
+  it('lists only Cash and QRIS on a cafe courier delivery, Cash selected, and blocks QRIS offline', () => {
+    const { rerender } = render(
+      <CheckoutModal
+        open
+        totalRp={65000}
+        orderType="DELIVERY"
+        deliveryChannel="CAFE_COURIER"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    const methodButtons = () =>
+      within(screen.getByText('Payment method').parentElement as HTMLElement)
+        .getAllByRole('button')
+        .map((button) => button.textContent);
+    expect(methodButtons()).toEqual(['Cash', 'Static QRIS']);
+    expect(screen.getByRole('button', { name: /^Cash$/i })).toHaveAttribute('aria-pressed', 'true');
+
+    rerender(
+      <CheckoutModal
+        open
+        totalRp={65000}
+        orderType="DELIVERY"
+        deliveryChannel="CAFE_COURIER"
+        isOnline={false}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Static QRIS/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Cash$/i })).toBeEnabled();
+  });
+
+  it('offers the split legs only the methods of the order, so a delivery leg never starts on Card', () => {
+    const optionValues = (select: HTMLElement) =>
+      Array.from((select as HTMLSelectElement).options).map((option) => option.value);
+    const { unmount } = render(
+      <CheckoutModal
+        open
+        totalRp={60000}
+        orderType="DELIVERY"
+        deliveryChannel="GOFOOD"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Split payment/i }));
+    for (const label of ['Payment method 1', 'Payment method 2']) {
+      expect(optionValues(screen.getByLabelText(label)), label).toEqual([
+        'GOFOOD_SETTLEMENT',
+        'CASH',
+        'QRIS_POS',
+      ]);
+    }
+    expect(screen.getByLabelText('Payment method 1')).toHaveValue('GOFOOD_SETTLEMENT');
+    expect(screen.getByLabelText('Payment method 2')).toHaveValue('CASH');
+    unmount();
+
+    // A cafe courier order: Cash, then QRIS.
+    render(
+      <CheckoutModal
+        open
+        totalRp={60000}
+        orderType="DELIVERY"
+        deliveryChannel="CAFE_COURIER"
+        isOnline
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Split payment/i }));
+    expect(optionValues(screen.getByLabelText('Payment method 2'))).toEqual(['CASH', 'QRIS_POS']);
+    expect(screen.getByLabelText('Payment method 1')).toHaveValue('CASH');
+    expect(screen.getByLabelText('Payment method 2')).toHaveValue('QRIS_POS');
   });
 
   it('blocks offline exactly the methods the offline queue refuses, Transfer included', () => {
@@ -1695,6 +1772,11 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       name: new RegExp(`^(\\d+ in cart )?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*Rp\\d`),
     });
   const cartRows = () => within(screen.getByLabelText('Order cart')).queryAllByRole('listitem');
+  /** A Bill line's label and value rows (options, combo components, note) as "Label: Value". */
+  const lineRows = (row: HTMLElement) =>
+    Array.from(row.querySelectorAll('dt')).map(
+      (label) => `${label.textContent}: ${label.nextElementSibling?.textContent ?? ''}`,
+    );
 
   const EMPTY_CART_COPY = 'The cart is empty. Tap a menu item to add it.';
 
@@ -1872,7 +1954,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(qty(rows[0])).toHaveTextContent('4');
     expect(qty(rows[1])).toHaveTextContent('1');
     expect(qty(rows[2])).toHaveTextContent('1');
-    expect(within(rows[2]).getByText('Note: no sugar')).toBeInTheDocument();
+    expect(lineRows(rows[2])).toEqual(['Pilihan Susu: Fresh Milk', 'Note: no sugar']);
   });
 
   it('keeps an edited line separate from the next add', () => {
@@ -2004,17 +2086,15 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
       addWithDefaults('Paket Pagi');
       expect(cartRows()).toHaveLength(1);
-      expect(within(cartRows()[0]).getByText('Includes: Caffe Latte, Roti Bakar')).toBeInTheDocument();
+      expect(lineRows(cartRows()[0])).toEqual(['Caffe Latte: -', 'Roti Bakar: -']);
 
       addComboWithShot();
       const rows = cartRows();
       expect(rows).toHaveLength(2);
       expect(qtyOf(rows[0])).toHaveTextContent('1');
-      expect(within(rows[0]).getByText('Includes: Caffe Latte, Roti Bakar')).toBeInTheDocument();
+      expect(lineRows(rows[0])).toEqual(['Caffe Latte: -', 'Roti Bakar: -']);
       expect(qtyOf(rows[1])).toHaveTextContent('1');
-      expect(
-        within(rows[1]).getByText('Includes: Caffe Latte (Extra Shot), Roti Bakar'),
-      ).toBeInTheDocument();
+      expect(lineRows(rows[1])).toEqual(['Caffe Latte: Extra Shot', 'Roti Bakar: -']);
     });
 
     it('does not merge the same pick added twice either: a combo with component picks is always a new line', () => {
@@ -2026,7 +2106,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       expect(rows).toHaveLength(2);
       for (const row of rows) {
         expect(qtyOf(row)).toHaveTextContent('1');
-        expect(within(row).getByText('Includes: Caffe Latte (Extra Shot), Roti Bakar')).toBeInTheDocument();
+        expect(lineRows(row)).toEqual(['Caffe Latte: Extra Shot', 'Roti Bakar: -']);
       }
     });
   });
@@ -2044,7 +2124,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     addWithDefaults('Paket Pagi');
     expect(queryOptionsPanel()).not.toBeInTheDocument();
     expect(cartRows()).toHaveLength(1);
-    expect(within(cartRows()[0]).getByText('Includes: Caffe Latte, Roti Bakar')).toBeInTheDocument();
+    expect(lineRows(cartRows()[0])).toEqual(['Caffe Latte: -', 'Roti Bakar: -']);
 
     addWithDefaults('Paket Pagi');
     expect(cartRows()).toHaveLength(1);
@@ -2152,21 +2232,60 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       );
     });
 
-    it('puts the channel settlement first for GoFood, then Cash, QRIS and Card, in one row', () => {
+    it('offers exactly In app, Cash and QRIS on a GoFood order, In app selected, in one row of equal tiles', () => {
       render(tilesCashier(true));
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
 
-      expect(tileLabels()).toEqual(['In app', 'Cash', 'QRIS', 'Card']);
-      expect(tiles().map(pressed)).toEqual([true, false, false, false]);
+      expect(tileLabels()).toEqual(['In app', 'Cash', 'QRIS']);
+      expect(tiles().map(pressed)).toEqual([true, false, false]);
+      expect(pressed(tile('Paid in GoFood app'))).toBe(true);
       expect(
-        within(tileGroup()).queryByRole('button', { name: /GrabFood|ShopeeFood|Transfer|More/ }),
+        within(tileGroup()).queryByRole('button', { name: /Card|GrabFood|ShopeeFood|Transfer|More/ }),
       ).not.toBeInTheDocument();
       expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      // The tiles share the row equally, however many there are.
+      expect(tileGroup().className).toContain('grid-flow-col');
+      expect(tileGroup().className).toContain('auto-cols-fr');
 
-      fireEvent.click(tile('Card'));
-      expect(tiles().map(pressed)).toEqual([false, false, false, true]);
-      expect(tile('Card').className).toContain('border-[var(--color-accent)]');
-      expect(tile('Card').className).toContain('bg-[var(--color-surface-active)]');
+      fireEvent.click(tile('QRIS'));
+      expect(tiles().map(pressed)).toEqual([false, false, true]);
+      expect(tile('QRIS').className).toContain('border-[var(--color-accent)]');
+      expect(tile('QRIS').className).toContain('bg-[var(--color-surface-active)]');
+    });
+
+    it('offers exactly Cash and QRIS on a cafe courier delivery, Cash selected', () => {
+      render(
+        <MemoryRouter>
+          <PosWorkspace
+            initialCatalog={{
+              ...tilesCatalog,
+              deliveryChannels: [
+                ...tilesCatalog.deliveryChannels,
+                { code: 'CAFE_COURIER' as const, name: 'Cafe courier', defaultMarkupPct: 0, commissionPct: 0 },
+              ],
+            }}
+            activeShift={sampleActiveShift}
+            shiftSummary={sampleShiftSummary}
+            isOnlineOverride
+            outletName="Kopi Nusantara"
+          />
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
+      fireEvent.change(screen.getByLabelText('Delivery channel'), { target: { value: 'CAFE_COURIER' } });
+
+      expect(tileLabels()).toEqual(['Cash', 'QRIS']);
+      expect(tiles().map(pressed)).toEqual([true, false]);
+
+      // The checkout modal offers the same two.
+      fireEvent.click(menuCard('Roti Bakar'));
+      fireEvent.click(screen.getByRole('button', { name: /Pay •/i }));
+      const dialog = screen.getByRole('dialog', { name: 'Order payment' });
+      expect(
+        within(within(dialog).getByText('Payment method').parentElement as HTMLElement)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['Cash', 'Static QRIS']);
     });
 
     it('opens the checkout on the settlement method for a GoFood order', () => {
@@ -2174,11 +2293,18 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
       fireEvent.click(menuCard('Roti Bakar'));
       fireEvent.click(screen.getByRole('button', { name: /Pay •/i }));
+      const dialog = screen.getByRole('dialog', { name: 'Order payment' });
       expect(
-        within(screen.getByRole('dialog', { name: 'Order payment' })).getByRole('button', {
+        within(dialog).getByRole('button', {
           name: /GoFood settlement/i,
         }),
       ).toHaveAttribute('aria-pressed', 'true');
+      // The same methods as the tiles: no card on a delivery order.
+      expect(
+        within(within(dialog).getByText('Payment method').parentElement as HTMLElement)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['GoFood settlement', 'Cash', 'Static QRIS']);
     });
 
     it('blocks QRIS offline and falls back to Cash', () => {
@@ -2215,7 +2341,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       expect(pressed(tile('Cash'))).toBe(true);
 
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
-      expect(tileLabels()[0]).toBe('In app');
+      expect(tileLabels()).toEqual(['In app', 'Cash', 'QRIS']);
       expect(pressed(tile('Paid in GoFood app'))).toBe(true);
 
       // Leaving Delivery while the GoFood settlement is still selected: the tile goes to Cash.
@@ -2229,7 +2355,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       render(tilesCashier(true));
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
 
-      for (const name of ['Cash', 'QRIS', 'Card']) {
+      for (const name of ['Cash', 'QRIS']) {
         const label = within(tile(name)).getByText(name);
         expect(label.className, name).toContain('truncate');
         expect(label, name).toHaveAttribute('title', name);
@@ -2255,13 +2381,13 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       render(tilesCashier(false));
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
 
-      expect(tileLabels()).toEqual(['In app', 'Cash', 'QRISOnline only', 'Card']);
+      expect(tileLabels()).toEqual(['In app', 'Cash', 'QRISOnline only']);
       expect(tile('Paid in GoFood app')).toBeEnabled();
       expect(pressed(tile('Paid in GoFood app'))).toBe(true);
       expect(tile(/^QRIS/)).toBeDisabled();
     });
 
-    it('shows Cash, QRIS and Card on a delivery order with no channel chosen yet', () => {
+    it('shows Cash and QRIS on a delivery order with no channel chosen yet', () => {
       render(
         <MemoryRouter>
           <PosWorkspace
@@ -2275,8 +2401,8 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       );
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
 
-      expect(tileLabels()).toEqual(['Cash', 'QRIS', 'Card']);
-      expect(tiles().map(pressed)).toEqual([true, false, false]);
+      expect(tileLabels()).toEqual(['Cash', 'QRIS']);
+      expect(tiles().map(pressed)).toEqual([true, false]);
     });
 
     it('resets the tile to the default after payment', async () => {

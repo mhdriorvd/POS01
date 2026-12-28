@@ -217,8 +217,13 @@ export interface PosWorkspaceProps {
   initialCoupons?: CouponDto[];
   onUserSwitched?: (user: PublicUserDto) => void;
   onLogout?: () => void;
-  /** Saved drafts on the server, for the badge on the Bill header's Drafts button. */
+  /**
+   * Saved drafts on the server, for the badge on the Bill header's Drafts button. The parent owns
+   * the number; the workspace keeps no copy of it.
+   */
   draftCount?: number;
+  /** The drafts modal loaded the list (or deleted a draft): the parent takes the new count. */
+  onDraftsCounted?: (count: number) => void;
   /** A draft was saved, deleted or paid: the parent recounts the saved drafts. */
   onDraftsChanged?: () => void;
   onOpenVariantCombo?: (product: NormalizedPosProduct, existingItem?: PosCartItem) => void;
@@ -332,7 +337,8 @@ export function PosWorkspace({
   initialCoupons = [],
   onUserSwitched,
   onLogout,
-  draftCount,
+  draftCount = 0,
+  onDraftsCounted,
   onDraftsChanged,
   onOpenVariantCombo,
   onOpenTablePicker,
@@ -364,14 +370,6 @@ export function PosWorkspace({
     setDisplayPendingCount(pendingOfflineCount);
   }, [pendingOfflineCount]);
 
-  // The parent's count when it gives one; the drafts modal updates it whenever its list loads.
-  const [displayDraftCount, setDisplayDraftCount] = useState(draftCount ?? 0);
-  useEffect(() => {
-    if (draftCount !== undefined) {
-      setDisplayDraftCount(draftCount);
-    }
-  }, [draftCount]);
-
   useEffect(() => {
     document.title = 'Cashier screen | POS01';
   }, []);
@@ -397,20 +395,13 @@ export function PosWorkspace({
     return map;
   }, [normalizedCatalog.products]);
 
-  const imageUrlByProductId = useMemo(() => {
-    const map = new Map<string, string | null>();
+  // Bill lines name an option group the line did not store from its menu's groups.
+  const variantGroupsByProductId = useMemo(() => {
+    const map = new Map<string, NormalizedPosProduct['variantGroups']>();
     for (const [id, product] of productsById) {
-      map.set(id, product.imageUrl);
+      map.set(id, product.variantGroups);
     }
     return map;
-  }, [productsById]);
-
-  const comboProductIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const [id, product] of productsById) {
-      if (product.productType === 'COMBO') ids.add(id);
-    }
-    return ids;
   }, [productsById]);
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
@@ -1510,8 +1501,7 @@ export function PosWorkspace({
           }}
           onRequestClearCart={() => setClearConfirmOpen(true)}
           items={cartItems}
-          imageUrlByProductId={imageUrlByProductId}
-          comboProductIds={comboProductIds}
+          variantGroupsByProductId={variantGroupsByProductId}
           onDecrementQty={handleDecrementQty}
           onIncrementQty={handleIncrementQty}
           onOpenQtyNumpad={(item) => {
@@ -1551,7 +1541,7 @@ export function PosWorkspace({
           onSelectPaymentMethod={setPaymentMethod}
           onSaveDraft={() => void handleSaveDraftClick()}
           savingDraft={savingDraft}
-          draftCount={displayDraftCount}
+          draftCount={draftCount}
           onOpenDrafts={openDrafts}
           onOpenHistory={openHistory}
           onOpenQrTable={() => setQrTableModalOpen(true)}
@@ -1761,7 +1751,7 @@ export function PosWorkspace({
         isOnline={isOnline}
         onClose={() => setDraftsModalOpen(false)}
         onResumeDraft={handleResumeDraft}
-        onDraftsCounted={setDisplayDraftCount}
+        onDraftsCounted={onDraftsCounted}
         onDraftDeleted={(deletedId) => {
           if (activeDraftId === deletedId) {
             setActiveDraftId(undefined);
@@ -2367,6 +2357,7 @@ export function PosPage({
       onUserSwitched={onUserSwitched}
       onLogout={onLogout}
       draftCount={draftCount}
+      onDraftsCounted={setDraftCount}
       onDraftsChanged={() => void refreshDraftCount()}
       onOrderCompleted={() => void loadPosData({ silent: true })}
       onOfflineEnqueued={() => void refreshPendingCount()}

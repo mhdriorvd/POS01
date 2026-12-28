@@ -1,8 +1,8 @@
 import { Minus, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
 import { calculateLineTotalRp } from '../../../shared/pricing';
+import type { VariantGroupDto } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
 import type { PosCartItem } from './CartPanel';
-import { StationPlaceholderIcon } from './ProductCard';
 
 /** One compact line of options for a cart row: variants, then combo contents. */
 export function describeCartItemDetail(item: PosCartItem): string {
@@ -24,12 +24,66 @@ export function describeCartItemDetail(item: PosCartItem): string {
   return parts.join(' · ');
 }
 
+/** A label and value row under a Bill line's name: an option group or a combo component. */
+export interface BillLineRow {
+  label: string;
+  value: string;
+}
+
+/**
+ * The option rows of a Bill line: one per option group, several picks of a group joined with `, `,
+ * then one per combo component with its picks or `-`. Price deltas stay out: the line total has
+ * them. A group is named from the line itself, else from the catalog menu's groups (by group or
+ * option id). Returns null when a group cannot be named either way (the menu left the catalog), so
+ * the line falls back to the one-line summary. A custom item has no option rows.
+ */
+export function buildBillLineRows(
+  item: PosCartItem,
+  variantGroups: readonly VariantGroupDto[] | null,
+): BillLineRow[] | null {
+  if (item.isCustom) return [];
+
+  const rows: BillLineRow[] = [];
+  const rowByGroupName = new Map<string, BillLineRow>();
+  for (const variant of item.selectedVariants) {
+    const groupName =
+      variant.groupName.trim() ||
+      variantGroups
+        ?.find(
+          (group) =>
+            (variant.groupId !== '' && group.id === variant.groupId) ||
+            group.variants.some((option) => option.id === variant.variantId),
+        )
+        ?.name.trim() ||
+      '';
+    if (!groupName) return null;
+
+    const groupRow = rowByGroupName.get(groupName);
+    if (groupRow) {
+      groupRow.value = `${groupRow.value}, ${variant.name}`;
+    } else {
+      const row = { label: groupName, value: variant.name };
+      rowByGroupName.set(groupName, row);
+      rows.push(row);
+    }
+  }
+
+  for (const component of item.comboSelections) {
+    rows.push({
+      label: component.componentName,
+      value: component.variantLabels.length > 0 ? component.variantLabels.join(', ') : '-',
+    });
+  }
+  return rows;
+}
+
 export interface CartItemRowProps {
   item: PosCartItem;
-  /** Menu photo, or null for a custom item, a menu without a photo or one that left the catalog. */
-  imageUrl: string | null;
-  /** The line's product is a combo, so a missing photo shows the package icon. */
-  isCombo: boolean;
+  /**
+   * The catalog menu's option groups, to name a group the line did not store; null for a custom item
+   * or a menu that left the catalog.
+   */
+  variantGroups: readonly VariantGroupDto[] | null;
   onDecrementQty: (lineId: string) => void;
   onIncrementQty: (lineId: string) => void;
   onOpenQtyNumpad: (item: PosCartItem) => void;
@@ -38,15 +92,22 @@ export interface CartItemRowProps {
   onDeleteItem: (lineId: string) => void;
 }
 
+/** Each row: the label on the left in secondary text, the value on the right in ink, both 13px. */
+const ROW_CLASS = 'flex items-baseline justify-between gap-3';
+const ROW_LABEL_CLASS =
+  'min-w-0 max-w-[55%] shrink-0 break-words text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]';
+const ROW_VALUE_CLASS =
+  'min-w-0 flex-1 text-right text-[0.8125rem] leading-snug text-[var(--color-text-primary)]';
+
 /**
- * A cart line: the 48px thumbnail on the left, and to its right the name with the line price, then
- * the variant summary and note chip beside Edit and the quantity stepper. Edit and the stepper stay
- * >= 48px (AUD-03); at qty 1 the minus becomes delete (an undo toast follows).
+ * A Bill line, with no thumbnail: the name with the line total, then one row per option group (or
+ * per combo component), the note row, and the controls row with the stepper on the left and Edit at
+ * the right end. Edit and the stepper stay >= 48px (AUD-03); at qty 1 the minus becomes delete (an
+ * undo toast follows).
  */
 export function CartItemRow({
   item,
-  imageUrl,
-  isCombo,
+  variantGroups,
   onDecrementQty,
   onIncrementQty,
   onOpenQtyNumpad,
@@ -54,105 +115,103 @@ export function CartItemRow({
   onDeleteItem,
 }: CartItemRowProps) {
   const lineTotalRp = calculateLineTotalRp(item.unitPriceRp, item.variantsDeltaRp, item.qty);
-  const detailText = describeCartItemDetail(item);
+  const optionRows = buildBillLineRows(item, variantGroups);
+  const summaryText = optionRows === null ? describeCartItemDetail(item) : '';
   const noteText = item.notes.trim();
   const isLastUnit = item.qty <= 1;
+  const hasRows = (optionRows !== null && optionRows.length > 0) || noteText.length > 0;
 
   return (
-    <li className="flex gap-3 py-1.5">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-thumb)] bg-[var(--color-surface-subtle)]">
-        {imageUrl ? (
-          <img src={imageUrl} alt="" width={48} height={48} className="h-full w-full object-cover" />
-        ) : (
-          <StationPlaceholderIcon station={item.station} isCombo={isCombo} size={24} />
-        )}
+    <li className="py-3">
+      <div className="flex items-start justify-between gap-3">
+        <p
+          title={item.name}
+          className="line-clamp-2 min-w-0 flex-1 break-words text-[0.9375rem] font-semibold leading-snug text-[var(--color-text-primary)]"
+        >
+          {item.name}
+        </p>
+        <span className="shrink-0 text-right text-[0.9375rem] font-bold leading-snug tabular-nums text-[var(--color-text-primary)]">
+          {formatRupiah(lineTotalRp)}
+        </span>
       </div>
 
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <p className="line-clamp-2 min-w-0 flex-1 break-words text-[0.875rem] font-semibold leading-snug text-[var(--color-text-primary)]">
-            {item.name}
-          </p>
-          <span className="shrink-0 text-right text-[0.9375rem] font-bold leading-snug tabular-nums text-[var(--color-text-primary)]">
-            {formatRupiah(lineTotalRp)}
-          </span>
-        </div>
+      {summaryText ? (
+        <p
+          title={summaryText}
+          className="mt-1 line-clamp-2 break-words text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]"
+        >
+          {summaryText}
+        </p>
+      ) : null}
 
-        <div className="flex items-center gap-1">
-          <div className="min-w-0 flex-1">
-            {detailText ? (
-              <p
-                title={detailText}
-                className={`break-words text-[0.8125rem] leading-snug text-[var(--color-text-secondary)] ${
-                  noteText.length > 0 ? 'truncate' : 'line-clamp-2'
-                }`}
-              >
-                {detailText}
-              </p>
-            ) : null}
-            {noteText.length > 0 ? (
-              <div className={`flex ${detailText ? 'mt-1' : ''}`}>
-                <span
-                  title={`Note: ${noteText}`}
-                  className="min-w-0 truncate rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.75rem] font-medium leading-snug text-[var(--color-text-secondary)]"
-                >
-                  Note: {noteText}
-                </span>
-              </div>
-            ) : null}
-          </div>
+      {hasRows ? (
+        <dl className="mt-1 space-y-0.5">
+          {(optionRows ?? []).map((row, index) => (
+            <div key={`${index}-${row.label}`} className={ROW_CLASS}>
+              <dt className={ROW_LABEL_CLASS}>{row.label}</dt>
+              <dd className={`${ROW_VALUE_CLASS} break-words`}>{row.value}</dd>
+            </div>
+          ))}
+          {noteText.length > 0 ? (
+            <div className={ROW_CLASS}>
+              <dt className={ROW_LABEL_CLASS}>Note</dt>
+              <dd title={noteText} className={`${ROW_VALUE_CLASS} truncate`}>
+                {noteText}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
 
-          <div className="flex shrink-0 items-center gap-1">
+      <div className="mt-1.5 flex items-center justify-between gap-2">
+        <div className="flex items-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-0.5">
+          {isLastUnit ? (
             <button
               type="button"
-              aria-label={`Edit ${item.name}`}
-              onClick={(event) => onEditItem(item, event.currentTarget)}
-              className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
+              aria-label={`Remove ${item.name}`}
+              onClick={() => onDeleteItem(item.lineId)}
+              className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]"
             >
-              <PencilSimple size={20} weight="regular" aria-hidden="true" />
+              <Trash size={18} weight="regular" aria-hidden="true" />
             </button>
+          ) : (
+            <button
+              type="button"
+              aria-label={`Decrease ${item.name} quantity`}
+              onClick={() => onDecrementQty(item.lineId)}
+              className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
+            >
+              <Minus size={18} weight="bold" aria-hidden="true" />
+            </button>
+          )}
 
-            <div className="flex items-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-0.5">
-              {isLastUnit ? (
-                <button
-                  type="button"
-                  aria-label={`Remove ${item.name}`}
-                  onClick={() => onDeleteItem(item.lineId)}
-                  className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]"
-                >
-                  <Trash size={18} weight="regular" aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  aria-label={`Decrease ${item.name} quantity`}
-                  onClick={() => onDecrementQty(item.lineId)}
-                  className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
-                >
-                  <Minus size={18} weight="bold" aria-hidden="true" />
-                </button>
-              )}
+          <button
+            type="button"
+            aria-label={`Change ${item.name} quantity`}
+            onClick={() => onOpenQtyNumpad(item)}
+            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-pill)] bg-transparent px-1.5 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+          >
+            {item.qty}
+          </button>
 
-              <button
-                type="button"
-                aria-label={`Change ${item.name} quantity`}
-                onClick={() => onOpenQtyNumpad(item)}
-                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-pill)] bg-transparent px-1.5 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
-              >
-                {item.qty}
-              </button>
-
-              <button
-                type="button"
-                aria-label={`Increase ${item.name} quantity`}
-                onClick={() => onIncrementQty(item.lineId)}
-                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
-              >
-                <Plus size={18} weight="bold" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+          <button
+            type="button"
+            aria-label={`Increase ${item.name} quantity`}
+            onClick={() => onIncrementQty(item.lineId)}
+            className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-[var(--shadow-raised)] hover:bg-[var(--color-surface-subtle-hover)]"
+          >
+            <Plus size={18} weight="bold" aria-hidden="true" />
+          </button>
         </div>
+
+        <button
+          type="button"
+          aria-label={`Edit ${item.name}`}
+          onClick={(event) => onEditItem(item, event.currentTarget)}
+          className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
+        >
+          <PencilSimple size={20} weight="regular" aria-hidden="true" />
+        </button>
       </div>
     </li>
   );

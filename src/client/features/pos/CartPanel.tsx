@@ -24,12 +24,12 @@ import type {
   PaymentMethod,
   Station,
 } from '../../../shared/types';
-import { formatPct, type TableDto } from '../../lib/api';
+import { formatPct, type TableDto, type VariantGroupDto } from '../../lib/api';
 import { countLabel, formatRupiah } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 import { CartItemRow } from './CartItemRow';
+import { COUNT_BADGE_BASE_CLASS } from './countBadge';
 import { PaymentMethodTiles } from './PaymentMethodTiles';
-import { COUNT_BADGE_BASE_CLASS } from './PosTopBar';
 
 export interface SelectedCartVariant {
   groupId: string;
@@ -89,10 +89,11 @@ export interface CartPanelProps {
   onOpenOrderNotes: () => void;
   onRequestClearCart: () => void;
   items: PosCartItem[];
-  /** Menu photo by product id; a custom item, a menu without a photo or one that left the catalog shows the station icon. */
-  imageUrlByProductId: ReadonlyMap<string, string | null>;
-  /** Products that are combos, so a missing photo shows the package icon even before a line has component selections. */
-  comboProductIds: ReadonlySet<string>;
+  /**
+   * The catalog menus' option groups by product id, to name an option group a line did not store.
+   * A menu that left the catalog is missing here.
+   */
+  variantGroupsByProductId: ReadonlyMap<string, readonly VariantGroupDto[]>;
   onDecrementQty: (lineId: string) => void;
   onIncrementQty: (lineId: string) => void;
   onOpenQtyNumpad: (item: PosCartItem) => void;
@@ -151,9 +152,9 @@ function fieldTextClass(filled: boolean, warning: boolean): string {
 }
 
 /**
- * Drafts and History in the Bill header: 48x48 ghost icons named in `aria-label` and `title`.
- * With text, Save, Drafts, History and the order menu need about 311px beside the title (title
- * 82-92px), more than the ~370px inside the cart at 1280, so only Save keeps its word.
+ * Drafts, History and the order menu in the Bill header: 48x48 ghost icons named in `aria-label`
+ * (and `title`). With text, Save, Drafts, History and the order menu need about 311px beside the
+ * title (title 82-92px), more than the ~370px inside the cart at 1280, so only Save keeps its word.
  */
 const HEADER_ICON_BUTTON_CLASS =
   'pressable relative inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]';
@@ -182,8 +183,7 @@ export function CartPanel({
   onOpenOrderNotes,
   onRequestClearCart,
   items,
-  imageUrlByProductId,
-  comboProductIds,
+  variantGroupsByProductId,
   onDecrementQty,
   onIncrementQty,
   onOpenQtyNumpad,
@@ -263,6 +263,9 @@ export function CartPanel({
   }, [menuOpen]);
 
   const couponBelowMinimum = Boolean(appliedCouponCode && isCouponBelowMinimum);
+  const isEmpty = items.length === 0;
+  // Only lines can overflow: the empty state never shows the hint.
+  const showScrollHint = !isEmpty && hasMoreBelow;
 
   return (
     <aside
@@ -339,7 +342,7 @@ export function CartPanel({
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
                 onClick={() => setMenuOpen((prev) => !prev)}
-                className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                className={HEADER_ICON_BUTTON_CLASS}
               >
                 <DotsThree size={22} weight="bold" aria-hidden="true" />
               </button>
@@ -512,15 +515,17 @@ export function CartPanel({
 
       {/* 4. Cart item list (AUD-06) */}
       <div className="relative flex min-h-0 flex-1 flex-col">
+        {/* An empty cart does not scroll, so no scrollbar shows beside the empty state; it fits the
+            list at 1280x800 under the Delivery fields and footer. */}
         <div
           ref={listRef}
           onScroll={updateScrollCue}
-          className="min-h-0 flex-1 overflow-y-auto px-4"
+          className={`min-h-0 flex-1 px-4 ${isEmpty ? 'overflow-hidden' : 'overflow-y-auto'}`}
         >
-          {items.length === 0 ? (
-            <div className="flex h-full min-h-[180px] flex-col items-center justify-center gap-2 py-8 text-center">
-              <Tray size={32} weight="regular" aria-hidden="true" className="text-[var(--color-text-secondary)]" />
-              <p className="max-w-[260px] text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
+          {isEmpty ? (
+            <div className="flex h-full flex-col items-center justify-center gap-1.5 py-3 text-center">
+              <Tray size={28} weight="regular" aria-hidden="true" className="text-[var(--color-text-secondary)]" />
+              <p className="max-w-[260px] text-[0.875rem] leading-snug text-[var(--color-text-secondary)]">
                 The cart is empty. Tap a menu item to add it.
               </p>
             </div>
@@ -530,10 +535,8 @@ export function CartPanel({
                 <CartItemRow
                   key={item.lineId}
                   item={item}
-                  imageUrl={item.productId ? (imageUrlByProductId.get(item.productId) ?? null) : null}
-                  isCombo={
-                    item.comboSelections.length > 0 ||
-                    (item.productId !== null && comboProductIds.has(item.productId))
+                  variantGroups={
+                    item.productId ? (variantGroupsByProductId.get(item.productId) ?? null) : null
                   }
                   onDecrementQty={onDecrementQty}
                   onIncrementQty={onIncrementQty}
@@ -546,7 +549,7 @@ export function CartPanel({
           )}
         </div>
 
-        {hasMoreBelow ? (
+        {showScrollHint ? (
           <div
             aria-hidden="true"
             className="flex items-center justify-center gap-1 border-t border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] py-1.5 text-[0.8125rem] font-medium text-[var(--color-text-secondary)]"
@@ -660,14 +663,11 @@ export function CartPanel({
             </div>
           ) : null}
 
-          <div
-            aria-hidden="true"
-            className="my-1.5 border-t border-dashed border-[var(--color-border-divider)]"
-          />
+          <div aria-hidden="true" className="my-1.5 border-t border-[var(--color-border-divider)]" />
 
           <div className="flex items-baseline justify-between gap-2">
-            <dt className="text-[1rem] font-bold text-[var(--color-text-primary)]">Total</dt>
-            <dd className="text-[1.375rem] font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
+            <dt className="text-[1.25rem] font-bold leading-tight text-[var(--color-text-primary)]">Total</dt>
+            <dd className="text-[1.25rem] font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(totals.totalRp)}
             </dd>
           </div>

@@ -62,8 +62,10 @@ export const OFFLINE_BLOCKED_METHODS: ReadonlySet<PaymentMethod> = new Set<Payme
   'TRANSFER',
 ]);
 
-/** What the cashier takes at the counter, in tile order. */
+/** What the cashier takes at the counter (Dine in, Takeaway), in tile order. */
 const COUNTER_METHODS: PaymentMethod[] = ['CASH', 'QRIS_POS', 'CARD'];
+/** What a delivery driver pays with besides the app's settlement: no card on a delivery order. */
+const DELIVERY_METHODS: PaymentMethod[] = ['CASH', 'QRIS_POS'];
 const OJOL_SETTLEMENT_METHODS: PaymentMethod[] = [
   'GOFOOD_SETTLEMENT',
   'GRABFOOD_SETTLEMENT',
@@ -82,16 +84,27 @@ export function resolveDefaultSettlementMethod(
 }
 
 /**
- * The payment methods offered for an order, default first: Cash, QRIS and Card, with the chosen
- * delivery channel's settlement ahead of them. Until a channel is chosen there is no settlement to
- * offer, so a Delivery order lists the same three.
+ * The payment methods offered for an order, default first. Dine in and Takeaway: Cash, QRIS, Card.
+ * Delivery: the chosen delivery app's settlement (`In app`), Cash and QRIS; a channel with no
+ * settlement (none chosen yet, or the cafe courier) offers Cash and QRIS. The cart tiles, the
+ * checkout modal and its split-payment legs all read this list.
  */
 export function listPaymentMethods(
   orderType: OrderType,
   deliveryChannel?: DeliveryChannelCode | null,
 ): PaymentMethod[] {
+  if (orderType !== 'DELIVERY') return [...COUNTER_METHODS];
   const settlement = resolveDefaultSettlementMethod(orderType, deliveryChannel);
-  return settlement ? [settlement, ...COUNTER_METHODS] : [...COUNTER_METHODS];
+  return settlement ? [settlement, ...DELIVERY_METHODS] : [...DELIVERY_METHODS];
+}
+
+/**
+ * The second split-payment leg's starting method: Card where the order offers it (as before), else
+ * the first offered method other than the first leg's.
+ */
+function resolveSecondLegMethod(methods: PaymentMethod[], firstLeg: PaymentMethod): PaymentMethod {
+  if (methods.includes('CARD')) return 'CARD';
+  return methods.find((method) => method !== firstLeg) ?? firstLeg;
 }
 
 /** The method preselected for an order: the channel's settlement on a delivery-app order, else Cash. */
@@ -208,7 +221,7 @@ export function CheckoutModal({
       referenceNo: '',
     });
     setLeg2({
-      method: 'CARD',
+      method: resolveSecondLegMethod(listPaymentMethods(orderType, deliveryChannel), defaultMethod),
       amountStr: String(totalRp - half),
       tenderStr: '',
       referenceNo: '',

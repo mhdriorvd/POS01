@@ -1753,6 +1753,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       dialog = screen.getByRole('dialog', { name: 'Transaction history' });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(history).toHaveFocus();
     });
 
     it('hands the count the drafts modal loads to the parent and badges only the parent count', async () => {
@@ -1769,7 +1770,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.getByRole('button', { name: 'Drafts (1)' })).toBeInTheDocument();
     });
 
-    it('hands the Bill header Drafts and History to their route overrides', () => {
+    it('hands Drafts in the Bill header and History in the top bar to their route overrides', () => {
       const onOpenDrafts = vi.fn();
       const onOpenHistory = vi.fn();
       renderCart({ onOpenDrafts, onOpenHistory });

@@ -23,6 +23,11 @@ function renderFooter(overrides: Partial<OptionsFooterProps> = {}) {
 }
 
 describe('OptionsFooter', () => {
+  it('fills the width of its slot, so a right-aligned modal footer cannot shrink-wrap it', () => {
+    const { container } = renderFooter();
+    expect(container.firstElementChild).toHaveClass('w-full');
+  });
+
   it('renders a quantity stepper and the submit button in one row', () => {
     renderFooter({ qty: 2 });
     const stepper = screen.getByRole('group', { name: 'Quantity' });

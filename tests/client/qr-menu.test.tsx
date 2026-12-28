@@ -1112,6 +1112,41 @@ describe('QrMenuPage product popup options', () => {
     expect(within(dialog).getByRole('button', { name: 'Add to cart • Rp38.000' })).toBeInTheDocument();
   });
 
+  it('draws a choose-many group as checklist rows with their price, counted in the total', async () => {
+    const base = makeSampleMenu();
+    const [oat, ...rest] = base.products;
+    const withAddOns = {
+      ...oat,
+      variantGroups: [
+        ...oat.variantGroups,
+        {
+          id: 'vg-addons',
+          name: 'Add-ons',
+          isRequired: false,
+          isMultiSelect: true,
+          sortOrder: 3,
+          variants: [
+            { id: 'v-syrup', name: 'Vanilla syrup', priceDeltaRp: 5000, isDefault: false, sortOrder: 1, isAvailable: true },
+            { id: 'v-cream', name: 'Whipped cream', priceDeltaRp: 4000, isDefault: false, sortOrder: 2, isAvailable: true },
+          ],
+        },
+      ],
+    };
+    const { user, dialog } = await openProduct({ ...base, products: [withAddOns, ...rest] }, /Oat Latte/i);
+    const syrup = within(dialog).getByRole('checkbox', { name: /Vanilla syrup/i });
+    expect(syrup).toHaveAttribute('aria-checked', 'false');
+    expect(within(syrup).getByText('+Rp5.000')).toBeInTheDocument();
+    expect(within(dialog).getByText('Optional · Choose any')).toBeInTheDocument();
+    for (const tile of within(dialog).getAllByRole('radio')) {
+      expect(tile.textContent).not.toMatch(/Rp/);
+    }
+
+    await user.click(syrup);
+    await user.click(within(dialog).getByRole('checkbox', { name: /Whipped cream/i }));
+    expect(syrup).toHaveAttribute('aria-checked', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Add to cart • Rp41.000' })).toBeInTheDocument();
+  });
+
   it('blocks adding while a required group is all sold out', async () => {
     const base = makeSampleMenu();
     const [oat, ...rest] = base.products;

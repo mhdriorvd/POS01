@@ -151,7 +151,7 @@ export function OptionGroup({
                 aria-checked={checked}
                 disabled={option.unavailable}
                 onClick={() => onToggle(option.id)}
-                className={`pressable flex min-h-[52px] w-full items-center gap-3 bg-transparent px-1 text-left text-[0.9375rem] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed ${
+                className={`pressable flex min-h-[52px] w-full items-center gap-3 bg-transparent px-1 text-left text-[0.9375rem] text-[var(--color-text-primary)] enabled:hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed ${
                   option.unavailable ? 'opacity-75' : ''
                 }`}
               >

@@ -1250,7 +1250,7 @@ describe('OptionsPanel', () => {
     expect(soy().className).toContain('border-[var(--color-ink)]');
     expect(soy().className).toContain('bg-[var(--color-surface-active)]');
 
-    // Quick notes are pills too: the same soft fill, and solid accent once picked.
+    // Notes are pills too: the same soft fill, and solid accent once picked.
     const lessSugar = () => within(panel).getByRole('button', { name: 'Less sugar' });
     expect(lessSugar().className).toContain('bg-[var(--color-surface-subtle)]');
     fireEvent.click(lessSugar());
@@ -2314,10 +2314,10 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
   describe('a quantity changed in the cart while the edit panel is open', () => {
     const lineQty = () =>
       within(cartRows()[0]).getByRole('button', { name: 'Change Caffe Latte quantity' });
-    const panelAmount = () => within(optionsPanel()).getByRole('group', { name: 'Quantity' });
+    const panelQuantity = () => within(optionsPanel()).getByRole('group', { name: 'Quantity' });
     const save = () => within(optionsPanel()).getByRole('button', { name: /Save changes/i });
 
-    it('keeps the cart stepper quantity on Save changes, with the Amount and the picks following', () => {
+    it('keeps the cart stepper quantity on Save changes, with the quantity and the picks following', () => {
       renderCashier([sampleDrinkProduct]);
       addWithDefaults('Caffe Latte');
 
@@ -2328,7 +2328,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       );
 
       // The panel shows the cart line's quantity, and the Soy Milk pick made in it stays.
-      expect(within(panelAmount()).getByText('2')).toBeInTheDocument();
+      expect(within(panelQuantity()).getByText('2')).toBeInTheDocument();
       expect(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute(
         'aria-checked',
         'true',
@@ -2353,19 +2353,19 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       fireEvent.click(within(numpad).getByRole('button', { name: '5' }));
       fireEvent.click(within(numpad).getByRole('button', { name: 'Save quantity' }));
 
-      expect(within(panelAmount()).getByText('5')).toBeInTheDocument();
+      expect(within(panelQuantity()).getByText('5')).toBeInTheDocument();
       fireEvent.click(save());
       expect(lineQty()).toHaveTextContent('5');
     });
 
-    it('lets the Amount changed in the panel win, also after a cart change', () => {
+    it('lets the quantity changed in the panel win, also after a cart change', () => {
       renderCashier([sampleDrinkProduct]);
       addWithDefaults('Caffe Latte');
 
-      // Only the panel changes: its Amount is saved.
+      // Only the panel changes: its quantity is saved.
       fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
-      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Increase quantity' }));
-      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Increase quantity' }));
+      fireEvent.click(within(panelQuantity()).getByRole('button', { name: 'Increase quantity' }));
+      fireEvent.click(within(panelQuantity()).getByRole('button', { name: 'Increase quantity' }));
       expect(lineQty()).toHaveTextContent('1');
       fireEvent.click(save());
       expect(lineQty()).toHaveTextContent('3');
@@ -2375,10 +2375,10 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       fireEvent.click(
         within(cartRows()[0]).getByRole('button', { name: 'Increase Caffe Latte quantity' }),
       );
-      expect(within(panelAmount()).getByText('4')).toBeInTheDocument();
-      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Decrease quantity' }));
-      fireEvent.click(within(panelAmount()).getByRole('button', { name: 'Decrease quantity' }));
-      expect(within(panelAmount()).getByText('2')).toBeInTheDocument();
+      expect(within(panelQuantity()).getByText('4')).toBeInTheDocument();
+      fireEvent.click(within(panelQuantity()).getByRole('button', { name: 'Decrease quantity' }));
+      fireEvent.click(within(panelQuantity()).getByRole('button', { name: 'Decrease quantity' }));
+      expect(within(panelQuantity()).getByText('2')).toBeInTheDocument();
       fireEvent.click(save());
       expect(cartRows()).toHaveLength(1);
       expect(lineQty()).toHaveTextContent('2');

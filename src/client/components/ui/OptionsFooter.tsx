@@ -38,7 +38,7 @@ export function OptionsFooter({
   const atMax = max !== undefined && qty >= max;
 
   return (
-    <div className="space-y-2">
+    <div className="w-full space-y-2">
       {alert}
       <div className="flex items-center gap-3">
         <div

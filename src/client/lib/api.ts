@@ -1265,7 +1265,47 @@ export interface VoidRefundPayload {
   refundMethod: PaymentMethod;
 }
 
+export interface ActiveOrderStationDto {
+  station: 'BAR' | 'KITCHEN';
+  status: KdsStatus;
+}
+
+export interface ActiveOrderSummaryDto {
+  id: string;
+  orderNumber: string;
+  orderType: OrderType;
+  source: 'POS' | 'QR';
+  customerName: string;
+  queueNumber: string | null;
+  tableCode: string | null;
+  tableLabel: string | null;
+  deliveryChannel: DeliveryChannelCode | null;
+  externalOrderRef: string | null;
+  /** Same text the KDS card shows. */
+  locationLabel: string;
+  status: OrderStatus;
+  createdAt: string;
+  /** Latest ticket ready time when every ticket is READY, otherwise null. */
+  readyAt: string | null;
+  /** One entry per ticket, BAR before KITCHEN. */
+  stations: ActiveOrderStationDto[];
+}
+
+export interface ActiveOrdersDto {
+  ready: ActiveOrderSummaryDto[];
+  inKitchen: ActiveOrderSummaryDto[];
+}
+
 export const ordersApi = {
+  listActive(): Promise<ActiveOrdersDto> {
+    return apiRequest<ActiveOrdersDto>('/api/orders/active');
+  },
+  complete(orderId: string): Promise<{ order: ActiveOrderSummaryDto }> {
+    return apiRequest<{ order: ActiveOrderSummaryDto }>(
+      `/api/orders/${encodeURIComponent(orderId)}/complete`,
+      { method: 'POST' },
+    );
+  },
   listDrafts(): Promise<{ drafts: OrderRecordDto[] }> {
     return apiRequest<{ drafts: OrderRecordDto[] }>('/api/orders/drafts');
   },

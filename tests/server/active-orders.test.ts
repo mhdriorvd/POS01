@@ -28,6 +28,8 @@ import {
 import { openShift } from '../../src/server/services/shiftService';
 
 const NOW_MS = Date.parse('2026-12-28T10:00:00.000+07:00');
+// 10:00 WIB on the 28th, in the SQLite text format (UTC) that datetime('now') writes.
+const PINNED_CREATED_AT = '2026-12-28 03:00:00';
 
 interface TestEnv {
   db: DatabaseSync;
@@ -109,20 +111,51 @@ function setupEnv(): TestEnv {
   };
 }
 
-function placeBarOrder(env: TestEnv): PaidOrderResult {
-  return checkoutPosOrder(env.db, env.outletId, env.ownerId, {
-    orderType: 'TAKEAWAY',
-    items: [{ productId: env.bar.id, qty: 1 }],
-    payments: [{ method: 'CASH', amountRp: 22_000 }],
-  });
+/**
+ * Checks out an order and pins its created_at (UTC) so service tests, which use
+ * the fixed NOW_MS, never depend on the wall clock. Pass `null` to keep the
+ * wall clock, for tests that go through the route (it reads Date.now()).
+ */
+function checkoutPinned(
+  env: TestEnv,
+  input: Parameters<typeof checkoutPosOrder>[3],
+  createdAt: string | null = PINNED_CREATED_AT,
+): PaidOrderResult {
+  const result = checkoutPosOrder(env.db, env.outletId, env.ownerId, input);
+  if (createdAt !== null) {
+    setCreatedAt(env, result.order.id, createdAt);
+  }
+  return result;
 }
 
-function placeComboOrder(env: TestEnv): PaidOrderResult {
-  return checkoutPosOrder(env.db, env.outletId, env.ownerId, {
-    orderType: 'TAKEAWAY',
-    items: [{ productId: env.combo.id, qty: 1 }],
-    payments: [{ method: 'CASH', amountRp: 38_500 }],
-  });
+function placeBarOrder(
+  env: TestEnv,
+  createdAt: string | null = PINNED_CREATED_AT,
+): PaidOrderResult {
+  return checkoutPinned(
+    env,
+    {
+      orderType: 'TAKEAWAY',
+      items: [{ productId: env.bar.id, qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 22_000 }],
+    },
+    createdAt,
+  );
+}
+
+function placeComboOrder(
+  env: TestEnv,
+  createdAt: string | null = PINNED_CREATED_AT,
+): PaidOrderResult {
+  return checkoutPinned(
+    env,
+    {
+      orderType: 'TAKEAWAY',
+      items: [{ productId: env.combo.id, qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 38_500 }],
+    },
+    createdAt,
+  );
 }
 
 function ticketIdOf(order: PaidOrderResult, station: 'BAR' | 'KITCHEN'): string {
@@ -231,17 +264,41 @@ describe('listActiveOrders', () => {
     const env = setupEnv();
     const yesterday = placeBarOrder(env);
     const today = placeBarOrder(env);
-    markReady(env, yesterday);
-    markReady(env, today);
+    const twoDaysAgo = placeBarOrder(env);
+    const twoDaysAgoIso = placeBarOrder(env);
+    const dayStart = placeBarOrder(env);
+    const dayEnd = placeBarOrder(env);
+    const nextDay = placeBarOrder(env);
+    for (const o of [
+      yesterday,
+      today,
+      twoDaysAgo,
+      twoDaysAgoIso,
+      dayStart,
+      dayEnd,
+      nextDay,
+    ]) {
+      markReady(env, o);
+    }
     // 16:50 UTC on the 27th is 23:50 WIB on the 27th (SQLite text format).
     setCreatedAt(env, yesterday.order.id, '2026-12-27 16:50:00');
     // 17:05 UTC on the 27th is 00:05 WIB on the 28th (ISO format from offline sync).
     setCreatedAt(env, today.order.id, '2026-12-27T17:05:00.000Z');
+    setCreatedAt(env, twoDaysAgo.order.id, '2026-12-26 10:00:00');
+    setCreatedAt(env, twoDaysAgoIso.order.id, '2026-12-26T00:00:00.000Z');
+    // Exactly 00:00:00 WIB and 23:59:59 WIB on the 28th are in; 00:00:00 WIB on the 29th is out.
+    setCreatedAt(env, dayStart.order.id, '2026-12-27 17:00:00');
+    setCreatedAt(env, dayEnd.order.id, '2026-12-28 16:59:59');
+    setCreatedAt(env, nextDay.order.id, '2026-12-28 17:00:00');
 
     const result = listActiveOrders(env.db, env.outletId, NOW_MS);
-    expect(ids(result.ready)).toEqual([today.order.id]);
+    expect(ids(result.ready).sort()).toEqual(
+      [today.order.id, dayStart.order.id, dayEnd.order.id].sort(),
+    );
     expect(result.inKitchen).toEqual([]);
-    expect(result.ready[0].createdAt).toBe('2026-12-27T17:05:00.000Z');
+    expect(
+      result.ready.find((o) => o.id === today.order.id)?.createdAt,
+    ).toBe('2026-12-27T17:05:00.000Z');
 
     env.db.close();
   });
@@ -355,7 +412,7 @@ describe('listActiveOrders', () => {
       capacity: 4,
     });
 
-    const takeaway = checkoutPosOrder(env.db, env.outletId, env.ownerId, {
+    const takeaway = checkoutPinned(env, {
       orderType: 'TAKEAWAY',
       customerName: 'Budi',
       items: [{ productId: env.bar.id, qty: 1 }],
@@ -364,13 +421,13 @@ describe('listActiveOrders', () => {
     env.db
       .prepare("UPDATE orders SET queue_number = '12' WHERE id = ?")
       .run(takeaway.order.id);
-    const dineIn = checkoutPosOrder(env.db, env.outletId, env.ownerId, {
+    const dineIn = checkoutPinned(env, {
       orderType: 'DINE_IN',
       tableId: table.id,
       items: [{ productId: env.bar.id, qty: 1 }],
       payments: [{ method: 'CASH', amountRp: 23_100 }],
     });
-    const delivery = checkoutPosOrder(env.db, env.outletId, env.ownerId, {
+    const delivery = checkoutPinned(env, {
       orderType: 'DELIVERY',
       deliveryChannel: 'GOFOOD',
       externalOrderRef: '#GF-882',
@@ -447,9 +504,10 @@ describe('getActiveOrderSummary', () => {
 describe('GET /api/orders/active', () => {
   it('is limited to owner and cashier and returns summaries without money or items', async () => {
     const env = setupEnv();
-    const readyOrder = placeBarOrder(env);
+    // The route reads Date.now(), so these two keep the wall-clock created_at.
+    const readyOrder = placeBarOrder(env, null);
     markReady(env, readyOrder);
-    const waitingOrder = placeComboOrder(env);
+    const waitingOrder = placeComboOrder(env, null);
     const app = createApp(env.db);
 
     const unauth = await app.request('/api/orders/active');

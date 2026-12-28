@@ -67,6 +67,7 @@ interface ActiveOrderGroup {
 }
 
 const ACTIVE_ORDER_STATUSES = ['PAID', 'IN_PROGRESS', 'READY'] as const;
+const MS_PER_DAY = 86_400_000;
 
 const ORDER_TICKETS_SQL = `
   SELECT
@@ -181,11 +182,16 @@ export function listActiveOrders(
 ): ActiveOrdersResult {
   const { fromMs, toMs } = resolveReportDateRange({}, nowMs);
   const statusList = ACTIVE_ORDER_STATUSES.map((s) => `'${s}'`).join(', ');
+  // Coarse lower bound so the scan does not grow with the shop's lifetime. Both
+  // SQLite text ("YYYY-MM-DD hh:mm:ss") and ISO ("YYYY-MM-DDThh:mm:ss.sssZ")
+  // sort after a plain "YYYY-MM-DD" of the same day. A day of slack covers the
+  // WIB/UTC offset; the exact WIB day is still checked below.
+  const createdFloor = new Date(fromMs - MS_PER_DAY).toISOString().slice(0, 10);
   const groups = loadOrderGroups(
     db,
     outletId,
-    `o.status IN (${statusList})`,
-    [],
+    `o.status IN (${statusList}) AND o.created_at >= ?`,
+    [createdFloor],
   );
 
   const ready: ActiveOrderSummary[] = [];

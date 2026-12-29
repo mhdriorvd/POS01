@@ -1,18 +1,32 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
+import {
+  detectImageType,
+  MAX_PHOTO_BYTES,
+  MAX_PHOTOS_PER_SAVE,
+  photoFilePath,
+  removePhotoFiles,
+  writePhoto,
+} from '../lib/photoStore';
 import { requireAuth, type AppEnv } from '../middleware/auth';
 import {
   createIngredient,
+  getStockInPhoto,
   getSubRecipeFormula,
   InventoryError,
   listIngredients,
   listStockMovements,
   produceBatch,
   recordStockIn,
+  recordStockInReceipt,
   recordStockOpname,
   recordWaste,
   saveSubRecipeFormula,
   updateIngredient,
+  deleteIngredient,
 } from '../services/inventoryService';
 
 const ingredientTypeSchema = z.enum(['RAW', 'SUB_RECIPE']);
@@ -234,6 +248,22 @@ async function readJsonBody(
   }
 }
 
+const MAX_RECEIPT_LINES = 30;
+
+const stockInReceiptSchema = z.object({
+  lines: z.array(stockInSchema).max(MAX_RECEIPT_LINES, 'Add up to 30 items at a time.'),
+  note: z.string().max(300, 'The note can be at most 300 characters.').optional(),
+});
+
+function receiptIssueMessage(issue: z.core.$ZodIssue | undefined): string {
+  if (!issue) return 'Invalid stock-in data.';
+  const [field, index] = issue.path;
+  if (field === 'lines' && typeof index === 'number') {
+    return `Line ${index + 1}: ${issue.message}`;
+  }
+  return issue.message;
+}
+
 function handleInventoryError(c: Context<AppEnv>, err: unknown): Response {
   if (err instanceof InventoryError) {
     return c.json({ error: err.userMessage, code: err.code }, err.status);
@@ -354,6 +384,16 @@ export function createInventoryRoutes(): Hono<AppEnv> {
     }
   });
 
+  router.delete('/ingredients/:id', requireAuth(['OWNER']), (c) => {
+    try {
+      const user = c.get('user');
+      const result = deleteIngredient(c.get('db'), user.outletId, c.req.param('id').trim());
+      return c.json(result, 200);
+    } catch (err) {
+      return handleInventoryError(c, err);
+    }
+  });
+
   router.post('/stock-in', requireAuth(['OWNER']), async (c) => {
     const raw = await readJsonBody(c);
     if (!raw.ok) {
@@ -380,6 +420,122 @@ export function createInventoryRoutes(): Hono<AppEnv> {
         parsed.data,
       );
       return c.json({ stockIn }, 201);
+    } catch (err) {
+      return handleInventoryError(c, err);
+    }
+  });
+
+  // One purchase with its proof photos: multipart form with `payload` (JSON) and up to 3 `photos`
+  router.post(
+    '/stock-in/receipt',
+    requireAuth(['OWNER']),
+    bodyLimit({
+      maxSize: 16 * 1024 * 1024,
+      onError: (c) =>
+        c.json(
+          {
+            error: 'The photos are too large to send. Use fewer or smaller photos.',
+            code: 'PAYLOAD_TOO_LARGE',
+          },
+          413,
+        ),
+    }),
+    async (c) => {
+      let form: Record<string, string | File | (string | File)[]>;
+      try {
+        form = await c.req.parseBody({ all: true });
+      } catch {
+        return c.json({ error: 'Invalid form data.', code: 'INVALID_FORM' }, 400);
+      }
+
+      const payloadField = form['payload'];
+      if (typeof payloadField !== 'string') {
+        return c.json({ error: 'Missing purchase data.', code: 'VALIDATION_ERROR' }, 400);
+      }
+      let payloadJson: unknown;
+      try {
+        payloadJson = JSON.parse(payloadField);
+      } catch {
+        return c.json({ error: 'Invalid JSON format.', code: 'INVALID_JSON' }, 400);
+      }
+      const parsed = stockInReceiptSchema.safeParse(payloadJson);
+      if (!parsed.success) {
+        return c.json(
+          { error: receiptIssueMessage(parsed.error.issues[0]), code: 'VALIDATION_ERROR' },
+          400,
+        );
+      }
+      if (parsed.data.lines.length === 0) {
+        return c.json({ error: 'Add at least one item.', code: 'NO_LINES' }, 400);
+      }
+
+      const photoField = form['photos'];
+      const files = (Array.isArray(photoField) ? photoField : photoField ? [photoField] : []).filter(
+        (item): item is File => item instanceof File,
+      );
+      if (files.length > MAX_PHOTOS_PER_SAVE) {
+        return c.json({ error: 'Add up to 3 photos.', code: 'TOO_MANY_PHOTOS' }, 400);
+      }
+      // Check every photo before anything is written, so a bad one leaves no files behind
+      const checked: { bytes: Uint8Array; mime: NonNullable<ReturnType<typeof detectImageType>> }[] =
+        [];
+      for (const file of files) {
+        if (file.size > MAX_PHOTO_BYTES) {
+          return c.json(
+            { error: 'Each photo must be 5 MB or less.', code: 'PHOTO_TOO_LARGE' },
+            400,
+          );
+        }
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const mime = detectImageType(bytes);
+        if (!mime) {
+          return c.json(
+            { error: 'Photos must be JPG, PNG, or WebP.', code: 'PHOTO_TYPE' },
+            400,
+          );
+        }
+        checked.push({ bytes, mime });
+      }
+
+      const uploadsDir = c.get('uploadsDir');
+      const written: string[] = [];
+      try {
+        const photos = checked.map(({ bytes, mime }) => {
+          const id = randomUUID();
+          const fileName = writePhoto(uploadsDir, id, mime, bytes);
+          written.push(fileName);
+          return { id, fileName, mime, size: bytes.length };
+        });
+        const user = c.get('user');
+        const receipt = recordStockInReceipt(
+          c.get('db'),
+          user.outletId,
+          user.id,
+          parsed.data,
+          photos,
+        );
+        return c.json({ receipt }, 201);
+      } catch (err) {
+        removePhotoFiles(uploadsDir, written);
+        return handleInventoryError(c, err);
+      }
+    },
+  );
+
+  router.get('/stock-in/photos/:photoId', requireAuth(['OWNER']), (c) => {
+    try {
+      const photo = getStockInPhoto(c.get('db'), c.get('user').outletId, c.req.param('photoId'));
+      let bytes: Buffer;
+      try {
+        bytes = readFileSync(photoFilePath(c.get('uploadsDir'), photo.fileName));
+      } catch {
+        // The row exists but the file is gone (e.g. the uploads folder was not backed up)
+        return c.json({ error: 'Photo not found.', code: 'PHOTO_NOT_FOUND' }, 404);
+      }
+      return c.body(new Uint8Array(bytes), 200, {
+        'Content-Type': photo.mime,
+        'Cache-Control': 'private, max-age=86400',
+      });
     } catch (err) {
       return handleInventoryError(c, err);
     }

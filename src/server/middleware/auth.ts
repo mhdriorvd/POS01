@@ -16,6 +16,8 @@ export type AppEnv = {
     user: AuthUser;
     sessionId: string;
     sessionToken: string;
+    /** Folder for uploaded files such as stock-in proof photos. */
+    uploadsDir: string;
   };
 };
 

@@ -21,14 +21,17 @@ import { createShiftRoutes } from './routes/shifts';
 export function createApp(
   db: DatabaseSync,
   hub?: RealtimeHub,
+  options: { uploadsDir?: string } = {},
 ): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const realtimeHub = hub ?? createRealtimeHub();
   attachRealtimeHub(db, realtimeHub);
+  const uploadsDir = options.uploadsDir ?? process.env.UPLOADS_DIR ?? './data/uploads';
 
   app.use('*', async (c, next) => {
     c.set('db', db);
     c.set('realtimeHub', realtimeHub);
+    c.set('uploadsDir', uploadsDir);
     await next();
   });
 

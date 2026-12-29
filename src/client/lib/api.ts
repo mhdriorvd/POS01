@@ -74,14 +74,16 @@ function defaultErrorMessage(status: number): string {
 async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET';
   const hasBody = options.body !== undefined;
+  // FormData (file uploads) goes as-is so the browser sets the multipart boundary itself
+  const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
 
   let response: Response;
   try {
     response = await fetch(path, {
       method,
       credentials: 'include',
-      headers: buildHeaders(hasBody),
-      body: hasBody ? JSON.stringify(options.body) : undefined,
+      headers: buildHeaders(hasBody && !isForm),
+      body: !hasBody ? undefined : isForm ? (options.body as FormData) : JSON.stringify(options.body),
       signal: options.signal,
     });
   } catch {
@@ -306,6 +308,17 @@ export interface StockInResultDto {
   totalCostRp: number;
 }
 
+export interface StockInReceiptResultDto {
+  receiptId: string;
+  photoIds: string[];
+  stockIns: StockInResultDto[];
+}
+
+/** Where the browser loads a stock-in proof photo (owner session cookie required). */
+export function stockInPhotoUrl(photoId: string): string {
+  return `/api/inventory/stock-in/photos/${encodeURIComponent(photoId)}`;
+}
+
 export interface SubRecipeFormulaDetailLineDto {
   ingredientId: string;
   ingredientName: string;
@@ -384,6 +397,8 @@ export interface StockMovementDto {
   userId: string | null;
   userName: string | null;
   createdAt: string;
+  /** Proof photos of the stock-in receipt (empty for other movements and older stock ins). */
+  photoIds: string[];
 }
 
 export const inventoryApi = {
@@ -416,6 +431,27 @@ export const inventoryApi = {
         body: payload,
       },
     );
+  },
+  deleteIngredient(id: string): Promise<{ deletedId: string }> {
+    return apiRequest<{ deletedId: string }>(
+      `/api/inventory/ingredients/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    );
+  },
+  /** One purchase (one or more lines) with up to 3 proof photos, saved all-or-nothing. */
+  recordStockInReceipt(
+    payload: { lines: StockInPayload[]; note?: string },
+    photos: Blob[],
+  ): Promise<{ receipt: StockInReceiptResultDto }> {
+    const form = new FormData();
+    form.append('payload', JSON.stringify(payload));
+    photos.forEach((photo, index) => {
+      form.append('photos', photo, `photo-${index + 1}.jpg`);
+    });
+    return apiRequest<{ receipt: StockInReceiptResultDto }>('/api/inventory/stock-in/receipt', {
+      method: 'POST',
+      body: form,
+    });
   },
   recordStockIn(payload: StockInPayload): Promise<{ stockIn: StockInResultDto }> {
     return apiRequest<{ stockIn: StockInResultDto }>('/api/inventory/stock-in', {

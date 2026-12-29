@@ -240,6 +240,8 @@ export interface StockMovementRecord {
   userId: string | null;
   userName: string | null;
   createdAt: string;
+  /** Proof photos of the stock-in receipt this movement belongs to (empty for everything else). */
+  photoIds: string[];
 }
 
 export interface OutletAvailabilityResult {
@@ -394,7 +396,7 @@ function toIngredientRecord(row: IngredientRow): IngredientRecord {
   };
 }
 
-function toStockMovementRecord(row: StockMovementRow): StockMovementRecord {
+function toStockMovementRecord(row: StockMovementRow, photoIds: string[] = []): StockMovementRecord {
   return {
     id: row.id,
     outletId: row.outlet_id,
@@ -413,6 +415,7 @@ function toStockMovementRecord(row: StockMovementRow): StockMovementRecord {
     userId: row.user_id,
     userName: row.user_name,
     createdAt: row.created_at,
+    photoIds,
   };
 }
 
@@ -668,6 +671,85 @@ export function updateIngredient(
   }
 
   return toIngredientRecord(requireIngredientRow(db, outletId, ingredientId));
+}
+
+function countLabelPlain(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+/**
+ * Deletes an ingredient that was never used. Anything that points at it (a menu recipe, an
+ * option rule, a sub-recipe formula, a batch, a stock movement or a stock count) keeps it,
+ * because deleting it would break that history and the cost of goods built on it: the
+ * owner deactivates it instead. A sub-recipe's own formula lines go with it.
+ */
+export function deleteIngredient(
+  db: DatabaseSync,
+  outletId: string,
+  ingredientId: string,
+): { deletedId: string } {
+  const existing = requireIngredientRow(db, outletId, ingredientId);
+  const count = (sql: string, ...params: string[]): number =>
+    Number((db.prepare(sql).get(...params) as { n: number }).n);
+
+  const recipes = count(
+    'SELECT COUNT(DISTINCT product_id) AS n FROM product_recipes WHERE outlet_id = ? AND ingredient_id = ?',
+    outletId,
+    ingredientId,
+  );
+  const rules = count(
+    `SELECT COUNT(*) AS n FROM variant_recipe_rules
+     WHERE outlet_id = ? AND (target_ingredient_id = ? OR replacement_ingredient_id = ?)`,
+    outletId,
+    ingredientId,
+    ingredientId,
+  );
+  const formulas = count(
+    `SELECT COUNT(DISTINCT sub_recipe_ingredient_id) AS n FROM sub_recipe_formulas
+     WHERE component_ingredient_id = ?`,
+    ingredientId,
+  );
+  const history =
+    count(
+      'SELECT COUNT(*) AS n FROM stock_movements WHERE outlet_id = ? AND ingredient_id = ?',
+      outletId,
+      ingredientId,
+    ) +
+    count(
+      'SELECT COUNT(*) AS n FROM stock_opnames WHERE outlet_id = ? AND ingredient_id = ?',
+      outletId,
+      ingredientId,
+    ) +
+    count(
+      'SELECT COUNT(*) AS n FROM batch_productions WHERE sub_recipe_ingredient_id = ?',
+      ingredientId,
+    );
+
+  const places: string[] = [];
+  if (recipes > 0) places.push(countLabelPlain(recipes, 'menu recipe', 'menu recipes'));
+  if (rules > 0) places.push(countLabelPlain(rules, 'option rule', 'option rules'));
+  if (formulas > 0) {
+    places.push(countLabelPlain(formulas, 'sub-recipe formula', 'sub-recipe formulas'));
+  }
+  const reasons: string[] = [];
+  if (places.length > 0) {
+    const list =
+      places.length === 1
+        ? places[0]
+        : `${places.slice(0, -1).join(', ')} and ${places[places.length - 1]}`;
+    reasons.push(`is used in ${list}`);
+  }
+  if (history > 0) reasons.push('has stock history');
+  if (reasons.length > 0) {
+    throw new InventoryError(
+      409,
+      'INGREDIENT_IN_USE',
+      `"${existing.name}" can't be deleted because it ${reasons.join(' and ')}. Deactivate it instead.`,
+    );
+  }
+
+  db.prepare('DELETE FROM ingredients WHERE id = ? AND outlet_id = ?').run(ingredientId, outletId);
+  return { deletedId: ingredientId };
 }
 
 export function listIngredients(
@@ -1067,6 +1149,7 @@ export function recordStockIn(
   outletId: string,
   userId: string,
   input: RecordStockInInput,
+  receiptId: string | null = null,
 ): StockInResult {
   if (input.qtyBase !== undefined && input.purchaseQty !== undefined) {
     throw new InventoryError(
@@ -1142,7 +1225,7 @@ export function recordStockIn(
         id, outlet_id, ingredient_id, movement_type,
         qty_delta, balance_after, unit_cost_micros, total_cost,
         reference_type, reference_id, notes, user_id
-      ) VALUES (?, ?, ?, 'STOCK_IN', ?, ?, ?, ?, 'STOCK_IN', NULL, ?, ?)`,
+      ) VALUES (?, ?, ?, 'STOCK_IN', ?, ?, ?, ?, 'STOCK_IN', ?, ?, ?)`,
     ).run(
       movementId,
       outletId,
@@ -1151,6 +1234,7 @@ export function recordStockIn(
       newStock,
       unitCostMicros,
       totalCostRp,
+      receiptId,
       note,
       userId,
     );
@@ -1171,6 +1255,70 @@ export function recordStockIn(
       unitCostMicros,
       totalCostRp,
     };
+  });
+}
+
+export interface StockInReceiptPhoto {
+  id: string;
+  fileName: string;
+  mime: string;
+  size: number;
+}
+
+export interface StockInReceiptResult {
+  receiptId: string;
+  photoIds: string[];
+  stockIns: StockInResult[];
+}
+
+/**
+ * Saves one purchase (typed by hand or read from a receipt) as a receipt row, its proof photos,
+ * and one stock movement per line, all in one transaction: if any line fails nothing is kept.
+ * The photo files must already be on disk; the caller removes them when this throws.
+ */
+export function recordStockInReceipt(
+  db: DatabaseSync,
+  outletId: string,
+  userId: string,
+  input: { lines: RecordStockInInput[]; note?: string },
+  photos: StockInReceiptPhoto[],
+): StockInReceiptResult {
+  if (input.lines.length === 0) {
+    throw new InventoryError(400, 'NO_LINES', 'Add at least one item.');
+  }
+  const note = (input.note ?? '').trim();
+
+  return withTransaction(db, () => {
+    const receiptId = randomUUID();
+    db.prepare(
+      `INSERT INTO stock_in_receipts (id, outlet_id, user_id, note) VALUES (?, ?, ?, ?)`,
+    ).run(receiptId, outletId, userId, note);
+
+    photos.forEach((photo, index) => {
+      db.prepare(
+        `INSERT INTO stock_in_photos (id, receipt_id, outlet_id, file_name, mime_type, size_bytes, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(photo.id, receiptId, outletId, photo.fileName, photo.mime, photo.size, index);
+    });
+
+    const stockIns = input.lines.map((line, index) => {
+      try {
+        return recordStockIn(
+          db,
+          outletId,
+          userId,
+          { ...line, note: line.note ?? note },
+          receiptId,
+        );
+      } catch (err) {
+        if (err instanceof InventoryError && input.lines.length > 1) {
+          throw new InventoryError(err.status, err.code, `Line ${index + 1}: ${err.userMessage}`);
+        }
+        throw err;
+      }
+    });
+
+    return { receiptId, photoIds: photos.map((photo) => photo.id), stockIns };
   });
 }
 
@@ -1791,5 +1939,53 @@ export function listStockMovements(
     )
     .all(...params) as unknown as StockMovementRow[];
 
-  return rows.map(toStockMovementRecord);
+  // Photo ids per stock-in receipt, fetched in one query rather than one per row
+  const receiptIds = [
+    ...new Set(
+      rows
+        .filter((row) => row.movement_type === 'STOCK_IN' && row.reference_id)
+        .map((row) => row.reference_id as string),
+    ),
+  ];
+  const photosByReceipt = new Map<string, string[]>();
+  if (receiptIds.length > 0) {
+    const photoRows = db
+      .prepare(
+        `SELECT receipt_id, id FROM stock_in_photos
+         WHERE outlet_id = ? AND receipt_id IN (${receiptIds.map(() => '?').join(', ')})
+         ORDER BY sort_order ASC`,
+      )
+      .all(outletId, ...receiptIds) as { receipt_id: string; id: string }[];
+    for (const photo of photoRows) {
+      const list = photosByReceipt.get(photo.receipt_id) ?? [];
+      list.push(photo.id);
+      photosByReceipt.set(photo.receipt_id, list);
+    }
+  }
+
+  return rows.map((row) =>
+    toStockMovementRecord(
+      row,
+      row.movement_type === 'STOCK_IN' && row.reference_id
+        ? (photosByReceipt.get(row.reference_id) ?? [])
+        : [],
+    ),
+  );
+}
+
+/** A stock-in proof photo of this outlet, or a 404 when it is unknown or belongs elsewhere. */
+export function getStockInPhoto(
+  db: DatabaseSync,
+  outletId: string,
+  photoId: string,
+): { fileName: string; mime: string } {
+  const row = db
+    .prepare(
+      `SELECT file_name, mime_type FROM stock_in_photos WHERE id = ? AND outlet_id = ?`,
+    )
+    .get(photoId, outletId) as { file_name: string; mime_type: string } | undefined;
+  if (!row) {
+    throw new InventoryError(404, 'PHOTO_NOT_FOUND', 'Photo not found.');
+  }
+  return { fileName: row.file_name, mime: row.mime_type };
 }

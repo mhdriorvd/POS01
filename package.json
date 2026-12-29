@@ -4,9 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "prepare:tesseract": "node scripts/copy-tesseract-assets.mjs",
+    "predev": "npm run prepare:tesseract",
     "dev": "vite",
     "dev:server": "tsx watch src/server/index.ts",
     "seed:demo": "tsx src/server/db/seedDemoCli.ts",
+    "prebuild": "npm run prepare:tesseract",
     "build": "vite build",
     "cap:sync": "npm run build && cap sync android",
     "test": "vitest run",
@@ -19,12 +22,15 @@
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@hono/node-server": "^2.1.13",
     "@phosphor-icons/react": "^2.1.10",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/ind": "^1.0.0",
     "hono": "^5.0.5",
     "idb": "^8.0.4",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8",
+    "tesseract.js": "^7.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

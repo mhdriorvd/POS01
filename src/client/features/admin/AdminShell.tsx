@@ -219,7 +219,8 @@ export function AdminShell({
       {/* Desktop Sidebar */}
       <aside
         className={[
-          'hidden shrink-0 flex-col border-r border-[var(--color-border-divider)] bg-[var(--color-surface)] lg:flex',
+          // Full-height and pinned, so Owner + Sign out stay on screen and only the nav scrolls
+          'sticky top-0 hidden h-screen shrink-0 flex-col border-r border-[var(--color-border-divider)] bg-[var(--color-surface)] lg:flex',
           collapsed ? 'w-[80px]' : 'w-[264px]',
         ].join(' ')}
       >

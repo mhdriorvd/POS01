@@ -11,6 +11,7 @@ import {
 } from '../../shared/bom';
 import type { IngredientType, ProductType, RecipeRuleType } from '../../shared/types';
 import { computeNewWacMicros } from '../../shared/wac';
+import { isIngredientCategory, type IngredientCategory } from '../../shared/ingredientCategories';
 import { afterCommit, withTransaction } from '../db/client';
 import { getRealtimeHub } from '../realtime/hub';
 
@@ -67,6 +68,7 @@ export interface IngredientRecord {
   sku: string;
   name: string;
   ingredientType: IngredientType;
+  category: IngredientCategory | null;
   baseUnit: string;
   purchaseUnit: string;
   purchaseConversion: number;
@@ -83,6 +85,7 @@ export interface CreateIngredientInput {
   name: string;
   sku: string;
   ingredientType: IngredientType;
+  category?: IngredientCategory | null;
   baseUnit: string;
   purchaseUnit?: string;
   purchaseConversion?: number;
@@ -94,6 +97,7 @@ export interface CreateIngredientInput {
 export interface UpdateIngredientInput {
   name?: string;
   sku?: string;
+  category?: IngredientCategory | null;
   baseUnit?: string;
   purchaseUnit?: string;
   purchaseConversion?: number;
@@ -242,6 +246,23 @@ export interface StockMovementRecord {
   createdAt: string;
   /** Proof photos of the stock-in receipt this movement belongs to (empty for everything else). */
   photoIds: string[];
+  /** A stock in that the owner deleted: a STOCK_IN_REVERSAL row points at it. */
+  deleted: boolean;
+}
+
+/** referenceType of the row that cancels a deleted stock in; referenceId is the deleted row's id. */
+export const STOCK_IN_REVERSAL = 'STOCK_IN_REVERSAL';
+
+export interface DeleteStockInResult {
+  /** The reversal row written to the stock card */
+  movementId: string;
+  deletedMovementId: string;
+  ingredientId: string;
+  removedQtyBase: number;
+  previousStock: number;
+  newStock: number;
+  previousWacMicros: number;
+  newWacMicros: number;
 }
 
 export interface OutletAvailabilityResult {
@@ -254,6 +275,7 @@ interface IngredientRow {
   sku: string;
   name: string;
   ingredient_type: IngredientType;
+  category: IngredientCategory | null;
   base_unit: string;
   purchase_unit: string;
   purchase_conversion: number;
@@ -383,6 +405,7 @@ function toIngredientRecord(row: IngredientRow): IngredientRecord {
     sku: row.sku,
     name: row.name,
     ingredientType: row.ingredient_type,
+    category: row.category ?? null,
     baseUnit: row.base_unit,
     purchaseUnit: row.purchase_unit,
     purchaseConversion: row.purchase_conversion,
@@ -396,7 +419,11 @@ function toIngredientRecord(row: IngredientRow): IngredientRecord {
   };
 }
 
-function toStockMovementRecord(row: StockMovementRow, photoIds: string[] = []): StockMovementRecord {
+function toStockMovementRecord(
+  row: StockMovementRow,
+  photoIds: string[] = [],
+  deleted = false,
+): StockMovementRecord {
   return {
     id: row.id,
     outletId: row.outlet_id,
@@ -416,6 +443,7 @@ function toStockMovementRecord(row: StockMovementRow, photoIds: string[] = []): 
     userName: row.user_name,
     createdAt: row.created_at,
     photoIds,
+    deleted,
   };
 }
 
@@ -476,6 +504,7 @@ export function createIngredient(
   const purchaseConversion = input.purchaseConversion ?? 1;
   const minStock = input.minStock ?? 0;
   const isActive = input.isActive ?? true;
+  const category = input.category ?? null;
 
   if (!name) {
     throw new InventoryError(400, 'VALIDATION_ERROR', 'Enter an ingredient name.');
@@ -507,6 +536,9 @@ export function createIngredient(
       "Minimum stock can't be negative.",
     );
   }
+  if (category !== null && !isIngredientCategory(category)) {
+    throw new InventoryError(400, 'VALIDATION_ERROR', 'Choose a category from the list.');
+  }
 
   let subRecipeYieldQty: number | null = null;
   if (input.subRecipeYieldQty !== undefined && input.subRecipeYieldQty !== null) {
@@ -531,17 +563,18 @@ export function createIngredient(
   try {
     db.prepare(
       `INSERT INTO ingredients (
-        id, outlet_id, sku, name, ingredient_type,
+        id, outlet_id, sku, name, ingredient_type, category,
         base_unit, purchase_unit, purchase_conversion,
         current_stock, min_stock, wac_cost_micros,
         sub_recipe_yield_qty, is_active
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?)`,
     ).run(
       id,
       outletId,
       sku,
       name,
       input.ingredientType,
+      category,
       baseUnit,
       purchaseUnit,
       purchaseConversion,
@@ -584,6 +617,13 @@ export function updateIngredient(
     }
     updates.push('sku = ?');
     params.push(trimmed);
+  }
+  if (input.category !== undefined) {
+    if (input.category !== null && !isIngredientCategory(input.category)) {
+      throw new InventoryError(400, 'VALIDATION_ERROR', 'Choose a category from the list.');
+    }
+    updates.push('category = ?');
+    params.push(input.category);
   }
   if (input.baseUnit !== undefined) {
     const trimmed = input.baseUnit.trim();
@@ -1939,11 +1979,14 @@ export function listStockMovements(
     )
     .all(...params) as unknown as StockMovementRow[];
 
+  const isPurchase = (row: StockMovementRow) =>
+    row.movement_type === 'STOCK_IN' && row.reference_type !== STOCK_IN_REVERSAL;
+
   // Photo ids per stock-in receipt, fetched in one query rather than one per row
   const receiptIds = [
     ...new Set(
       rows
-        .filter((row) => row.movement_type === 'STOCK_IN' && row.reference_id)
+        .filter((row) => isPurchase(row) && row.reference_id)
         .map((row) => row.reference_id as string),
     ),
   ];
@@ -1963,14 +2006,139 @@ export function listStockMovements(
     }
   }
 
+  // Stock ins on this page that a later reversal cancelled
+  const purchaseIds = rows.filter(isPurchase).map((row) => row.id);
+  const deletedIds = new Set<string>();
+  if (purchaseIds.length > 0) {
+    const reversals = db
+      .prepare(
+        `SELECT reference_id FROM stock_movements
+         WHERE outlet_id = ? AND movement_type = 'STOCK_IN' AND reference_type = ?
+           AND reference_id IN (${purchaseIds.map(() => '?').join(', ')})`,
+      )
+      .all(outletId, STOCK_IN_REVERSAL, ...purchaseIds) as { reference_id: string }[];
+    for (const reversal of reversals) deletedIds.add(reversal.reference_id);
+  }
+
   return rows.map((row) =>
     toStockMovementRecord(
       row,
-      row.movement_type === 'STOCK_IN' && row.reference_id
-        ? (photosByReceipt.get(row.reference_id) ?? [])
-        : [],
+      isPurchase(row) && row.reference_id ? (photosByReceipt.get(row.reference_id) ?? []) : [],
+      deletedIds.has(row.id),
     ),
   );
+}
+
+/**
+ * Deletes a stock in the owner recorded by mistake. The row stays in the stock card and a
+ * reversal row is added: it takes the quantity back out and removes the purchase from the cost
+ * per unit, so past sales and reports keep the numbers they were made with.
+ */
+export function deleteStockIn(
+  db: DatabaseSync,
+  outletId: string,
+  userId: string,
+  movementId: string,
+): DeleteStockInResult {
+  return withTransaction(db, () => {
+    const movement = db
+      .prepare(
+        `SELECT id, ingredient_id, qty_delta, total_cost FROM stock_movements
+         WHERE id = ? AND outlet_id = ? AND movement_type = 'STOCK_IN'
+           AND (reference_type IS NULL OR reference_type <> ?)`,
+      )
+      .get(movementId, outletId, STOCK_IN_REVERSAL) as
+      | { id: string; ingredient_id: string; qty_delta: number; total_cost: number }
+      | undefined;
+    if (!movement) {
+      throw new InventoryError(404, 'STOCK_IN_NOT_FOUND', 'Stock in not found.');
+    }
+    const already = db
+      .prepare(
+        `SELECT 1 FROM stock_movements
+         WHERE outlet_id = ? AND movement_type = 'STOCK_IN' AND reference_type = ? AND reference_id = ?`,
+      )
+      .get(outletId, STOCK_IN_REVERSAL, movement.id);
+    if (already) {
+      throw new InventoryError(409, 'STOCK_IN_ALREADY_DELETED', 'This stock in was already deleted.');
+    }
+
+    const ingredient = requireIngredientRow(db, outletId, movement.ingredient_id);
+    const removedQtyBase = movement.qty_delta;
+    const previousStock = ingredient.current_stock;
+    const previousWacMicros = ingredient.wac_cost_micros;
+    const newStock = roundQty(previousStock - removedQtyBase);
+
+    // Value of the stock that stays, without this purchase
+    const remainingValueMicros =
+      Math.max(previousStock, 0) * previousWacMicros - movement.total_cost * 1000;
+    let newWacMicros: number;
+    if (newStock > 0 && remainingValueMicros >= 0) {
+      newWacMicros = Math.round(remainingValueMicros / newStock);
+    } else {
+      // Most of the purchase was already used, or no stock is left: take the last other
+      // purchase price, or keep the cost until the next stock in replaces it
+      const lastOther = db
+        .prepare(
+          `SELECT m.unit_cost_micros FROM stock_movements m
+           WHERE m.outlet_id = ? AND m.ingredient_id = ? AND m.movement_type = 'STOCK_IN'
+             AND m.id <> ? AND m.qty_delta > 0
+             AND (m.reference_type IS NULL OR m.reference_type <> ?)
+             AND NOT EXISTS (
+               SELECT 1 FROM stock_movements r
+               WHERE r.outlet_id = m.outlet_id AND r.movement_type = 'STOCK_IN'
+                 AND r.reference_type = ? AND r.reference_id = m.id
+             )
+           ORDER BY m.created_at DESC, m.rowid DESC
+           LIMIT 1`,
+        )
+        .get(outletId, ingredient.id, movement.id, STOCK_IN_REVERSAL, STOCK_IN_REVERSAL) as
+        | { unit_cost_micros: number }
+        | undefined;
+      newWacMicros =
+        lastOther && lastOther.unit_cost_micros > 0 ? lastOther.unit_cost_micros : previousWacMicros;
+    }
+
+    const reversalId = randomUUID();
+    db.prepare(
+      `UPDATE ingredients
+       SET current_stock = ?, wac_cost_micros = ?, updated_at = datetime('now')
+       WHERE id = ? AND outlet_id = ?`,
+    ).run(newStock, newWacMicros, ingredient.id, outletId);
+
+    db.prepare(
+      `INSERT INTO stock_movements (
+        id, outlet_id, ingredient_id, movement_type,
+        qty_delta, balance_after, unit_cost_micros, total_cost,
+        reference_type, reference_id, notes, user_id
+      ) VALUES (?, ?, ?, 'STOCK_IN', ?, ?, ?, ?, ?, ?, '', ?)`,
+    ).run(
+      reversalId,
+      outletId,
+      ingredient.id,
+      -removedQtyBase,
+      newStock,
+      Math.round((movement.total_cost * 1000) / removedQtyBase) || 0,
+      -movement.total_cost,
+      STOCK_IN_REVERSAL,
+      movement.id,
+      userId,
+    );
+
+    recomputeProductAvailabilityForOutlet(db, outletId);
+    scheduleCatalogAvailabilityEvent(db, outletId, 'STOCK_IN', { ingredientId: ingredient.id });
+
+    return {
+      movementId: reversalId,
+      deletedMovementId: movement.id,
+      ingredientId: ingredient.id,
+      removedQtyBase,
+      previousStock,
+      newStock,
+      previousWacMicros,
+      newWacMicros,
+    };
+  });
 }
 
 /** A stock-in proof photo of this outlet, or a 404 when it is unknown or belongs elsewhere. */

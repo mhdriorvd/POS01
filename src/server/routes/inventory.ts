@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
+import { INGREDIENT_CATEGORIES } from '../../shared/ingredientCategories';
 import {
   detectImageType,
   MAX_PHOTO_BYTES,
@@ -27,9 +28,14 @@ import {
   saveSubRecipeFormula,
   updateIngredient,
   deleteIngredient,
+  deleteStockIn,
 } from '../services/inventoryService';
 
 const ingredientTypeSchema = z.enum(['RAW', 'SUB_RECIPE']);
+
+const ingredientCategorySchema = z.enum(INGREDIENT_CATEGORIES, {
+  message: 'Choose a category from the list.',
+});
 
 const movementTypeSchema = z.enum([
   'STOCK_IN',
@@ -53,6 +59,7 @@ const createIngredientSchema = z.object({
     .min(1, 'Enter an ingredient SKU.')
     .max(60, 'The ingredient SKU can be at most 60 characters.'),
   ingredientType: ingredientTypeSchema,
+  category: ingredientCategorySchema.nullable().optional(),
   baseUnit: z
     .string()
     .trim()
@@ -96,6 +103,7 @@ const updateIngredientSchema = z.object({
     .min(1, 'Enter an ingredient SKU.')
     .max(60, 'The ingredient SKU can be at most 60 characters.')
     .optional(),
+  category: ingredientCategorySchema.nullable().optional(),
   baseUnit: z
     .string()
     .trim()
@@ -356,6 +364,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
     if (
       parsed.data.name === undefined &&
       parsed.data.sku === undefined &&
+      parsed.data.category === undefined &&
       parsed.data.baseUnit === undefined &&
       parsed.data.purchaseUnit === undefined &&
       parsed.data.purchaseConversion === undefined &&
@@ -420,6 +429,22 @@ export function createInventoryRoutes(): Hono<AppEnv> {
         parsed.data,
       );
       return c.json({ stockIn }, 201);
+    } catch (err) {
+      return handleInventoryError(c, err);
+    }
+  });
+
+  // A stock in recorded by mistake: adds a reversal row, never removes history
+  router.delete('/stock-in/:movementId', requireAuth(['OWNER']), (c) => {
+    try {
+      const user = c.get('user');
+      const deleted = deleteStockIn(
+        c.get('db'),
+        user.outletId,
+        user.id,
+        c.req.param('movementId').trim(),
+      );
+      return c.json({ deleted }, 200);
     } catch (err) {
       return handleInventoryError(c, err);
     }

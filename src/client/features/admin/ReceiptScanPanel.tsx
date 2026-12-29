@@ -4,7 +4,12 @@ import { Button } from '../../components/ui/Button';
 import { LabeledInput } from '../../components/ui/LabeledInput';
 import { ApiError, formatQty, inventoryApi, type IngredientDto } from '../../lib/api';
 import { countLabel, formatRupiah } from '../../lib/format';
-import { cleanRupiahInput, formatRupiahInput } from './inventoryHelpers';
+import {
+  cleanRupiahInput,
+  formatRupiahInput,
+  unusualCostMessage,
+  unusualUnitCost,
+} from './inventoryHelpers';
 import { compressPhoto, PhotoReadError } from './photoCompress';
 import {
   makeProofPhoto,
@@ -55,6 +60,21 @@ interface ReceiptScanPanelProps {
   onSaved: (message: string) => void;
   /** Switches the page to manual entry and hands over the photos taken so far. */
   onEnterManually: (photos: ProofPhoto[]) => void;
+}
+
+/** Warning for a line whose price is far from the ingredient's usual cost per unit, or ''. */
+function rowCostWarning(row: ScanRow, ingredient: IngredientDto | undefined): string {
+  if (!ingredient) return '';
+  const qty = Number(row.qty);
+  const total = Number(row.totalRp);
+  if (!(qty > 0) || !(total > 0)) return '';
+  const baseQty = row.mode === 'purchase' ? qty * ingredient.purchaseConversion : qty;
+  if (!(baseQty > 0)) return '';
+  const unitCostMicros = Math.round((total * 1000) / baseQty);
+  const kind = unusualUnitCost(unitCostMicros, ingredient.wacCostMicros);
+  return kind
+    ? unusualCostMessage(kind, unitCostMicros, ingredient.wacCostMicros, ingredient.baseUnit)
+    : '';
 }
 
 const FIELD_CLASS =
@@ -185,6 +205,9 @@ export function ReceiptScanPanel({ ingredients, onSaved, onEnterManually }: Rece
   }
 
   const ticked = rows.filter((row) => row.include);
+  const tickedWithOddPrice = ticked.some(
+    (row) => rowCostWarning(row, ingredientById.get(row.ingredientId)) !== '',
+  );
   const tickedTotal = ticked.reduce((sum, row) => sum + (Number(row.totalRp) || 0), 0);
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
@@ -371,9 +394,9 @@ export function ReceiptScanPanel({ ingredients, onSaved, onEnterManually }: Rece
               <span>
                 {saving
                   ? 'Saving...'
-                  : ticked.length === 1
-                    ? 'Save 1 stock in'
-                    : `Save ${ticked.length} stock ins`}
+                  : `${ticked.length === 1 ? 'Save 1 stock in' : `Save ${ticked.length} stock ins`}${
+                      tickedWithOddPrice ? ' anyway' : ''
+                    }`}
               </span>
             </Button>
             <Button type="button" variant="secondary" disabled={saving} onClick={resetToStart}>
@@ -432,6 +455,8 @@ function ScanRowView({
   const ingredientErrorId = `${idPrefix}-ingredient-error`;
   const qtyErrorId = `${idPrefix}-qty-error`;
   const qtyHintId = `${idPrefix}-qty-hint`;
+  const costWarning = rowCostWarning(row, ingredient);
+  const costWarningId = `${idPrefix}-total-warning`;
   const fromReceipt = receiptQtyFor(row.count, row.pack, ingredient);
   const qtyHint =
     row.pack && ingredient && fromReceipt.pack === 'mismatch'
@@ -586,10 +611,19 @@ function ScanRowView({
                 placeholder="0"
                 value={formatRupiahInput(row.totalRp)}
                 disabled={disabled}
+                aria-describedby={costWarning ? costWarningId : undefined}
                 onChange={(event) => onChange({ totalRp: cleanRupiahInput(event.target.value) })}
                 className="min-h-[46px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] bg-transparent py-2 pl-2 pr-3.5 text-[1rem] tabular-nums text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus-visible:outline-none"
               />
             </div>
+            {costWarning ? (
+              <p
+                id={costWarningId}
+                className="text-[0.8125rem] font-medium tabular-nums text-[var(--color-warning-text)]"
+              >
+                {costWarning}
+              </p>
+            ) : null}
           </div>
         </div>
       </td>

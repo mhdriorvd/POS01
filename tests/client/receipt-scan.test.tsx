@@ -39,6 +39,7 @@ function makeIngredient(overrides: Partial<IngredientDto>): IngredientDto {
     minStock: 0,
     wacCostMicros: 0,
     subRecipeYieldQty: null,
+    category: null,
     isActive: true,
     createdAt: '2026-12-29T00:00:00.000Z',
     updatedAt: '2026-12-29T00:00:00.000Z',
@@ -76,7 +77,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function mockServer() {
+function mockServer(ingredients: IngredientDto[] = [MILK, SUGAR]) {
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/api/inventory/stock-in/receipt') && init?.method === 'POST') {
@@ -103,7 +104,7 @@ function mockServer() {
     if (url.includes('/api/inventory/ingredients')) {
       // A short delay like a real network, so the page renders its loading state between loads
       return new Promise<Response>((resolve) =>
-        setTimeout(() => resolve(jsonResponse({ ingredients: [MILK, SUGAR] })), 20),
+        setTimeout(() => resolve(jsonResponse({ ingredients })), 20),
       );
     }
     return Promise.resolve(jsonResponse({}));
@@ -243,6 +244,20 @@ describe('Stock in: scan receipt', () => {
       { ingredientId: 'ing-sugar', purchaseQty: 2, totalCostRp: 30000 },
       { ingredientId: 'ing-sugar', qtyBase: 1000, totalCostRp: 60000 },
     ]);
+  });
+
+  it('warns on a line whose price is far from the usual cost and saves only with Save anyway', async () => {
+    const fetchMock = mockServer([{ ...MILK, currentStock: 5000, wacCostMicros: 1950 }, SUGAR]);
+    await scanReceipt(SAMPLE);
+
+    const milk = within(await waitFor(() => rowOf('SUSU UHT FULL CREAM 1L')));
+    expect(
+      milk.getByText('Rp19,5/ml is more than 3 times the usual Rp1,95/ml. Check the total cost.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save 2 stock ins' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save 2 stock ins anyway' }));
+    await screen.findByText('Saved 2 stock ins from the receipt.');
+    expect(receiptCalls(fetchMock)).toHaveLength(1);
   });
 
   it('offers manual entry when nothing was found and keeps the photo', async () => {

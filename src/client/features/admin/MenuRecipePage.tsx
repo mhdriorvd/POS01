@@ -37,6 +37,7 @@ import {
   standardGroupsPayload,
   type StandardFormState,
 } from './StandardGroupsPanel';
+import { NON_RECIPE_CATEGORIES } from '../../../shared/ingredientCategories';
 
 type MenuTab = 'products' | 'categories';
 
@@ -316,6 +317,12 @@ export function MenuRecipePage() {
     }
     return map;
   }, [categories]);
+
+  // Office supplies and cleaning items are stock, never part of a menu recipe
+  const recipeIngredients = useMemo(
+    () => ingredients.filter((ing) => !ing.category || !NON_RECIPE_CATEGORIES.includes(ing.category)),
+    [ingredients],
+  );
 
   const ingredientMap = useMemo(() => {
     const map = new Map<string, IngredientDto>();
@@ -1467,7 +1474,7 @@ export function MenuRecipePage() {
 
                 {prodForm.baseRecipe.length === 0 ? (
                   <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                    No recipe rows yet. Add ingredients or sub-recipes so stock is deducted automatically on each sale.
+                    No recipe rows yet. Add ingredients so stock is deducted automatically on each sale.
                   </p>
                 ) : (
                   prodForm.baseRecipe.map((line, index) => (
@@ -1495,7 +1502,7 @@ export function MenuRecipePage() {
                           className={SELECT_CLASS}
                         >
                           <option value="">Choose ingredient...</option>
-                          {ingredients.map((ing) => (
+                          {recipeIngredients.map((ing) => (
                             <option key={ing.id} value={ing.id}>
                               {formatIngredientOption(ing)}
                             </option>
@@ -1885,7 +1892,7 @@ export function MenuRecipePage() {
                                         className={SELECT_CLASS}
                                       >
                                         <option value="">Choose ingredient...</option>
-                                        {ingredients.map((ing) => (
+                                        {recipeIngredients.map((ing) => (
                                           <option key={ing.id} value={ing.id}>
                                             {formatIngredientOption(ing)}
                                           </option>
@@ -2003,7 +2010,7 @@ export function MenuRecipePage() {
                                             className={SELECT_CLASS}
                                           >
                                             <option value="">By role tag</option>
-                                            {ingredients.map((ing) => (
+                                            {recipeIngredients.map((ing) => (
                                               <option key={ing.id} value={ing.id}>
                                                 {formatIngredientOption(ing)}
                                               </option>
@@ -2051,7 +2058,7 @@ export function MenuRecipePage() {
                                             className={SELECT_CLASS}
                                           >
                                             <option value="">Choose replacement ingredient...</option>
-                                            {ingredients.map((ing) => (
+                                            {recipeIngredients.map((ing) => (
                                               <option key={ing.id} value={ing.id}>
                                                 {formatIngredientOption(ing)}
                                               </option>
@@ -2102,7 +2109,7 @@ export function MenuRecipePage() {
                                             className={SELECT_CLASS}
                                           >
                                             <option value="">By role tag</option>
-                                            {ingredients.map((ing) => (
+                                            {recipeIngredients.map((ing) => (
                                               <option key={ing.id} value={ing.id}>
                                                 {formatIngredientOption(ing)}
                                               </option>
@@ -2188,7 +2195,7 @@ export function MenuRecipePage() {
                                           className={SELECT_CLASS}
                                         >
                                           <option value="">By role tag</option>
-                                          {ingredients.map((ing) => (
+                                          {recipeIngredients.map((ing) => (
                                             <option key={ing.id} value={ing.id}>
                                               {formatIngredientOption(ing)}
                                             </option>

@@ -14,6 +14,7 @@ import type {
   TableStatus,
 } from '../../shared/types';
 import type { StandardGroupPreset, StandardOptionKey } from '../../shared/standardGroups';
+import type { IngredientCategory } from '../../shared/ingredientCategories';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -253,6 +254,7 @@ export interface IngredientDto {
   sku: string;
   name: string;
   ingredientType: IngredientType;
+  category: IngredientCategory | null;
   baseUnit: string;
   purchaseUnit: string;
   purchaseConversion: number;
@@ -269,6 +271,7 @@ export interface CreateIngredientPayload {
   name: string;
   sku: string;
   ingredientType: IngredientType;
+  category?: IngredientCategory | null;
   baseUnit: string;
   purchaseUnit?: string;
   purchaseConversion?: number;
@@ -280,6 +283,7 @@ export interface CreateIngredientPayload {
 export interface UpdateIngredientPayload {
   name?: string;
   sku?: string;
+  category?: IngredientCategory | null;
   baseUnit?: string;
   purchaseUnit?: string;
   purchaseConversion?: number;
@@ -317,44 +321,6 @@ export interface StockInReceiptResultDto {
 /** Where the browser loads a stock-in proof photo (owner session cookie required). */
 export function stockInPhotoUrl(photoId: string): string {
   return `/api/inventory/stock-in/photos/${encodeURIComponent(photoId)}`;
-}
-
-export interface SubRecipeFormulaDetailLineDto {
-  ingredientId: string;
-  ingredientName: string;
-  ingredientSku: string;
-  baseUnit: string;
-  qty: number;
-}
-
-export interface SubRecipeFormulaDetailDto {
-  ingredientId: string;
-  yieldQty: number | null;
-  lines: SubRecipeFormulaDetailLineDto[];
-}
-
-export interface SaveSubRecipeFormulaPayload {
-  yieldQty: number;
-  lines: { ingredientId: string; qty: number }[];
-}
-
-export interface ProduceBatchPayload {
-  subRecipeId: string;
-  batchMultiplier: number;
-  actualYieldQty?: number;
-  note?: string;
-}
-
-export interface BatchProductionResultDto {
-  id: string;
-  subRecipeId: string;
-  batchMultiplier: number;
-  theoreticalYieldQty: number;
-  actualYieldQty: number;
-  totalCostRp: number;
-  unitCostMicros: number;
-  newStock: number;
-  newWacMicros: number;
 }
 
 export interface OpnameResultDto {
@@ -399,6 +365,22 @@ export interface StockMovementDto {
   createdAt: string;
   /** Proof photos of the stock-in receipt (empty for other movements and older stock ins). */
   photoIds: string[];
+  /** A stock in the owner deleted; its reversal row has referenceType STOCK_IN_REVERSAL. */
+  deleted: boolean;
+}
+
+/** referenceType of the row that cancels a deleted stock in. */
+export const STOCK_IN_REVERSAL = 'STOCK_IN_REVERSAL';
+
+export interface DeleteStockInResultDto {
+  movementId: string;
+  deletedMovementId: string;
+  ingredientId: string;
+  removedQtyBase: number;
+  previousStock: number;
+  newStock: number;
+  previousWacMicros: number;
+  newWacMicros: number;
 }
 
 export const inventoryApi = {
@@ -432,6 +414,13 @@ export const inventoryApi = {
       },
     );
   },
+  /** Cancels a stock in recorded by mistake; the stock card keeps it, marked deleted. */
+  deleteStockIn(movementId: string): Promise<{ deleted: DeleteStockInResultDto }> {
+    return apiRequest<{ deleted: DeleteStockInResultDto }>(
+      `/api/inventory/stock-in/${encodeURIComponent(movementId)}`,
+      { method: 'DELETE' },
+    );
+  },
   deleteIngredient(id: string): Promise<{ deletedId: string }> {
     return apiRequest<{ deletedId: string }>(
       `/api/inventory/ingredients/${encodeURIComponent(id)}`,
@@ -455,26 +444,6 @@ export const inventoryApi = {
   },
   recordStockIn(payload: StockInPayload): Promise<{ stockIn: StockInResultDto }> {
     return apiRequest<{ stockIn: StockInResultDto }>('/api/inventory/stock-in', {
-      method: 'POST',
-      body: payload,
-    });
-  },
-  getSubRecipeFormula(ingredientId: string): Promise<SubRecipeFormulaDetailDto> {
-    return apiRequest<SubRecipeFormulaDetailDto>(
-      `/api/inventory/sub-recipes/${encodeURIComponent(ingredientId)}`,
-    );
-  },
-  saveSubRecipeFormula(
-    ingredientId: string,
-    payload: SaveSubRecipeFormulaPayload,
-  ): Promise<{ formula: { subRecipeId: string; yieldQty: number; lines: { ingredientId: string; qty: number }[] } }> {
-    return apiRequest(`/api/inventory/sub-recipes/${encodeURIComponent(ingredientId)}`, {
-      method: 'PUT',
-      body: payload,
-    });
-  },
-  produceBatch(payload: ProduceBatchPayload): Promise<{ batch: BatchProductionResultDto }> {
-    return apiRequest<{ batch: BatchProductionResultDto }>('/api/inventory/batches', {
       method: 'POST',
       body: payload,
     });

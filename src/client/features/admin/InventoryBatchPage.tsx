@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { useSearchParams } from 'react-router-dom';
 import {
   CheckCircle,
+  FunnelSimple,
   PencilSimple,
   Plus,
   Receipt,
@@ -21,40 +22,63 @@ import { PhotoButton, PhotoViewer } from './PhotoViewer';
 import { ReceiptScanPanel } from './ReceiptScanPanel';
 import {
   ApiError,
+  STOCK_IN_REVERSAL,
   formatQty,
   formatWacPerUnit,
   inventoryApi,
-  type BatchProductionResultDto,
   type IngredientDto,
   type StockMovementDto,
   type StockMovementType,
 } from '../../lib/api';
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
-import type { IngredientType } from '../../../shared/types';
 import { pageTitle } from '../../../shared/brand';
 import { computeNewWacMicros } from '../../../shared/wac';
+import {
+  INGREDIENT_CATEGORIES,
+  INGREDIENT_CATEGORY_HINTS,
+  INGREDIENT_CATEGORY_LABELS,
+  isIngredientCategory,
+  type IngredientCategory,
+} from '../../../shared/ingredientCategories';
 import {
   BASE_UNIT_CHOICES,
   canRecordStockIn,
   cleanRupiahInput,
   filterIngredientChoices,
+  formatQtyInput,
   formatRupiahInput,
+  minStockForForm,
+  minStockToBase,
+  parseQtyInput,
+  type QtyUnitMode,
+  unusualCostMessage,
+  unusualUnitCost,
   purchaseFieldsForBaseUnit,
   STOCK_IN_SEARCH_FROM,
   stockStatus,
+  type StockStatus,
   suggestSku,
   cleanSkuInput,
+  countedToBase,
+  hasPurchaseUnit,
   SKU_LENGTH,
   SKU_PATTERN,
+  categoryChips,
+  categoryLabel,
+  groupByCategory,
+  matchesCategory,
+  sortByCategory,
+  type CategoryFilter,
 } from './inventoryHelpers';
 
-type InventoryTab = 'ingredients' | 'stock-in' | 'sub-recipes' | 'opname-waste' | 'ledger';
+type InventoryTab = 'ingredients' | 'stock-in' | 'opname' | 'waste' | 'ledger';
 
 const TABS: { id: InventoryTab; label: string }[] = [
   { id: 'ingredients', label: 'Ingredients' },
   { id: 'stock-in', label: 'Stock in' },
-  { id: 'sub-recipes', label: 'Sub-recipes & batches' },
-  { id: 'opname-waste', label: 'Stock count & waste' },
+  // Stock count is a daily job and waste a now-and-then one, so each has its own tab
+  { id: 'opname', label: 'Stock count' },
+  { id: 'waste', label: 'Waste' },
   { id: 'ledger', label: 'Stock card' },
 ];
 
@@ -75,12 +99,14 @@ interface IngredientFormState {
   id: string | null;
   name: string;
   sku: string;
-  ingredientType: IngredientType;
+  /** Empty until the owner picks one */
+  category: IngredientCategory | '';
   baseUnit: string;
   purchaseUnit: string;
   purchaseConversion: string;
   minStock: string;
-  subRecipeYieldQty: string;
+  /** Whether the minimum is typed in the purchase unit (kg) or the base unit (gram) */
+  minStockMode: QtyUnitMode;
   isActive: boolean;
   /** Base unit typed by hand instead of picked from BASE_UNIT_CHOICES */
   baseUnitCustom: boolean;
@@ -92,31 +118,220 @@ const EMPTY_INGREDIENT_FORM: IngredientFormState = {
   id: null,
   name: '',
   sku: '',
-  ingredientType: 'RAW',
+  category: '',
   baseUnit: 'gram',
   purchaseUnit: 'kg',
   purchaseConversion: '1000',
   minStock: '0',
-  subRecipeYieldQty: '',
+  minStockMode: 'purchase',
   isActive: true,
   baseUnitCustom: false,
   skuAuto: true,
 };
 
-interface FormulaLineDraft {
-  key: string;
-  ingredientId: string;
-  qty: string;
+/** True when the form's purchase unit is a different unit from its base unit, so a unit choice makes sense. */
+function formUnitsDiffer(form: IngredientFormState): boolean {
+  const base = form.baseUnit.trim();
+  const purchase = form.purchaseUnit.trim();
+  const conversion = Number(form.purchaseConversion);
+  return base !== '' && purchase !== '' && purchase !== base && Number.isFinite(conversion) && conversion > 0;
 }
 
-interface OpnameRowDraft {
-  key: string;
-  ingredientId: string;
-  physicalStock: string;
+/** What the owner typed for one ingredient on the stock count sheet. Empty counted = not counted. */
+interface CountDraft {
+  counted: string;
   note: string;
 }
 
 type StockInEntry = 'manual' | 'scan';
+
+function isStockInReversal(mov: StockMovementDto): boolean {
+  return mov.movementType === 'STOCK_IN' && mov.referenceType === STOCK_IN_REVERSAL;
+}
+
+function canDeleteStockIn(mov: StockMovementDto): boolean {
+  return mov.movementType === 'STOCK_IN' && !isStockInReversal(mov) && !mov.deleted && mov.qtyDelta > 0;
+}
+
+function DeletedBadge() {
+  return (
+    <span className="inline-flex shrink-0 rounded-[var(--radius-xs)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-1.5 py-px text-[0.75rem] font-semibold text-[var(--color-destructive-text)]">
+      Deleted
+    </span>
+  );
+}
+
+function DeleteStockInButton({ mov, onClick }: { mov: StockMovementDto; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Delete stock in of ${mov.ingredientName}`}
+      title="Delete stock in"
+      onClick={onClick}
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-[var(--radius-md)] text-[var(--color-text-secondary)] hover:bg-[var(--color-destructive-bg)] hover:text-[var(--color-destructive-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus-ring)]"
+    >
+      <Trash size={20} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Category filter chips above a stock list. Only categories that have ingredients get a chip. */
+function CategoryChips({
+  items,
+  value,
+  onChange,
+  label,
+}: {
+  items: { category?: IngredientCategory | null }[];
+  value: CategoryFilter;
+  onChange: (filter: CategoryFilter) => void;
+  label: string;
+}) {
+  const chips = categoryChips(items);
+  // One chip besides All means every ingredient is in the same group: nothing to filter
+  if (chips.length <= 2) return null;
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      {chips.map((chip) => {
+        const active = chip.filter === value;
+        return (
+          <button
+            key={chip.filter}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(chip.filter)}
+            className={[
+              'pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-md)] px-3.5 text-[0.875rem]',
+              active
+                ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+            ].join(' ')}
+          >
+            <span>{chip.label}</span>
+            <span className={`tabular-nums ${active ? 'opacity-80' : 'text-[var(--color-text-secondary)]'}`}>
+              {chip.count}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const STATUS_FILTER_LABELS: Record<StockStatus, string> = {
+  ok: 'OK',
+  low: 'Low',
+  out: 'Out of stock',
+  inactive: 'Inactive',
+};
+
+/**
+ * A table column title that is also a filter: tapping it opens the native dropdown.
+ * The select sits invisibly over the title, so keyboard, screen readers, and phones get a real select.
+ */
+function HeaderFilter<T extends string>({
+  title,
+  label,
+  value,
+  allValue,
+  options,
+  onChange,
+}: {
+  title: string;
+  label: string;
+  value: T;
+  allValue: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  const active = value !== allValue;
+  const activeLabel = options.find((option) => option.value === value)?.label ?? '';
+  return (
+    <span className="relative inline-flex min-h-[40px] items-center">
+      <span
+        aria-hidden="true"
+        className={[
+          'inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-sm)] px-2 py-1',
+          active
+            ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
+            : 'text-[var(--color-text-secondary)]',
+        ].join(' ')}
+      >
+        <span>{active ? `${title}: ${activeLabel.replace(/ \(\d+\)$/, '')}` : title}</span>
+        <FunnelSimple size={16} weight="bold" />
+      </span>
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(event) => onChange(event.target.value as T)}
+        className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-0.5 rounded-[var(--radius-sm)] peer-focus-visible:outline peer-focus-visible:outline-[3px] peer-focus-visible:outline-[var(--color-focus-ring)]"
+      />
+    </span>
+  );
+}
+
+/** First step of the Stock in and Waste forms: pick a category, then the ingredient in the next dropdown. */
+function CategorySelect({
+  id,
+  items,
+  value,
+  onChange,
+}: {
+  id: string;
+  items: { category?: IngredientCategory | null }[];
+  value: CategoryFilter;
+  onChange: (filter: CategoryFilter) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-[0.875rem] font-semibold">
+        Category
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value as CategoryFilter)}
+        className={SELECT_CLASS}
+      >
+        {categoryChips(items).map((chip) => (
+          <option key={chip.filter} value={chip.filter}>
+            {chip.filter === 'ALL' ? 'All categories' : chip.label} ({chip.count})
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** Options of an ingredient select, grouped by category once any ingredient has one. */
+function IngredientOptions({ items }: { items: IngredientDto[] }) {
+  const option = (item: IngredientDto) => (
+    <option key={item.id} value={item.id}>
+      {item.name} ({item.sku})
+    </option>
+  );
+  const groups = groupByCategory(items);
+  if (groups.length <= 1) return <>{items.map(option)}</>;
+  return (
+    <>
+      {groups.map((group) => (
+        <optgroup key={group.category ?? 'none'} label={group.label}>
+          {group.items.map(option)}
+        </optgroup>
+      ))}
+    </>
+  );
+}
 
 const STOCK_IN_ENTRY_MODES = [
   { id: 'manual', label: 'Manual', Icon: PencilSimple },
@@ -128,6 +343,8 @@ function getErrorMessage(err: unknown, fallback: string): string {
 }
 
 function parseInventoryTab(value: string | null): InventoryTab {
+  // Old links to the combined "Stock count & waste" tab open Stock count
+  if (value === 'opname-waste') return 'opname';
   const match = TABS.find((tab) => tab.id === value);
   return match ? match.id : 'ingredients';
 }
@@ -164,8 +381,9 @@ export function InventoryBatchPage() {
   const [ingredientsError, setIngredientsError] = useState('');
 
   // Filters on Daftar Bahan
-  const [typeFilter, setTypeFilter] = useState<'ALL' | IngredientType>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [ingCategoryFilter, setIngCategoryFilter] = useState<CategoryFilter>('ALL');
+  const [ingStatusFilter, setIngStatusFilter] = useState<'ALL' | StockStatus>('ALL');
 
   // Feedback toast/banner
   const [banner, setBanner] = useState<{
@@ -199,7 +417,7 @@ export function InventoryBatchPage() {
   const [stockInTotalCost, setStockInTotalCost] = useState('');
   const [stockInNote, setStockInNote] = useState('');
   const [savingStockIn, setSavingStockIn] = useState(false);
-  const [stockInSearch, setStockInSearch] = useState('');
+  const [stockInCategory, setStockInCategory] = useState<CategoryFilter>('ALL');
   // Messages stay inside the stock-in card, next to the fields, so they are seen after scrolling
   const [stockInErrors, setStockInErrors] = useState<{ qty?: string; cost?: string; form?: string }>(
     {},
@@ -212,28 +430,20 @@ export function InventoryBatchPage() {
   );
   // Blocks a second save from a quick double tap before the disabled state renders
   const savingStockInRef = useRef(false);
+  // Delete a stock in (from Stock in history or the stock card)
+  const [stockInToDelete, setStockInToDelete] = useState<StockMovementDto | null>(null);
+  const [deleteStockInError, setDeleteStockInError] = useState('');
+  const [deletingStockIn, setDeletingStockIn] = useState(false);
   const [recentStockIns, setRecentStockIns] = useState<StockMovementDto[] | null>(null);
   const [recentStockInsFailed, setRecentStockInsFailed] = useState(false);
 
-  // Sub-Recipe Formula & Batch Production tab
-  const [selectedSubRecipeId, setSelectedSubRecipeId] = useState('');
-  const [formulaYield, setFormulaYield] = useState('');
-  const [formulaLines, setFormulaLines] = useState<FormulaLineDraft[]>([]);
-  const [loadingFormula, setLoadingFormula] = useState(false);
-  const [formulaError, setFormulaError] = useState('');
-  const [savingFormula, setSavingFormula] = useState(false);
 
-  const [batchSubRecipeId, setBatchSubRecipeId] = useState('');
-  const [batchMultiplier, setBatchMultiplier] = useState('1');
-  const [batchActualYield, setBatchActualYield] = useState('');
-  const [batchNote, setBatchNote] = useState('');
-  const [savingBatch, setSavingBatch] = useState(false);
-  const [lastBatch, setLastBatch] = useState<BatchProductionResultDto | null>(null);
-
-  // Opname & Waste tab
-  const [opnameRows, setOpnameRows] = useState<OpnameRowDraft[]>([
-    { key: 'op-1', ingredientId: '', physicalStock: '', note: '' },
-  ]);
+  // Stock count tab: one row per active ingredient, keyed by ingredient id
+  const [countDrafts, setCountDrafts] = useState<Record<string, CountDraft>>({});
+  const [countSearch, setCountSearch] = useState('');
+  const [countCategoryFilter, setCountCategoryFilter] = useState<CategoryFilter>('ALL');
+  const [countError, setCountError] = useState('');
+  const [countSaved, setCountSaved] = useState('');
   const [savingOpname, setSavingOpname] = useState(false);
 
   const [wasteIngredientId, setWasteIngredientId] = useState('');
@@ -241,6 +451,13 @@ export function InventoryBatchPage() {
   const [wasteReason, setWasteReason] = useState('');
   const [wasteNote, setWasteNote] = useState('');
   const [savingWaste, setSavingWaste] = useState(false);
+  // Unit the waste is typed in; set to the purchase unit each time another ingredient is picked
+  const [wasteMode, setWasteMode] = useState<QtyUnitMode>('purchase');
+  const [wasteCategory, setWasteCategory] = useState<CategoryFilter>('ALL');
+  const [wasteErrors, setWasteErrors] = useState<{ qty?: string; reason?: string; form?: string }>({});
+  const [wasteSaved, setWasteSaved] = useState('');
+  const [recentWastes, setRecentWastes] = useState<StockMovementDto[] | null>(null);
+  const [recentWastesFailed, setRecentWastesFailed] = useState(false);
 
   // Ledger tab
   const [ledgerMovements, setLedgerMovements] = useState<StockMovementDto[]>([]);
@@ -250,7 +467,7 @@ export function InventoryBatchPage() {
   const [ledgerTypeFilter, setLedgerTypeFilter] = useState<'' | StockMovementType>('');
 
   useEffect(() => {
-    document.title = pageTitle('Stock & ingredients');
+    document.title = pageTitle('Stock');
   }, []);
 
   const loadIngredients = useCallback(async () => {
@@ -295,16 +512,13 @@ export function InventoryBatchPage() {
     }
   }, [activeTab, loadLedger]);
 
+  // Category order, so the selects, their first choice, and the count sheet read the same way
   const activeIngredients = useMemo(
-    () => ingredients.filter((item) => item.isActive),
+    () => sortByCategory(ingredients.filter((item) => item.isActive)),
     [ingredients],
   );
   const stockInIngredients = useMemo(
-    () => ingredients.filter((item) => canRecordStockIn(item)),
-    [ingredients],
-  );
-  const subRecipes = useMemo(
-    () => ingredients.filter((item) => item.ingredientType === 'SUB_RECIPE'),
+    () => sortByCategory(ingredients.filter((item) => canRecordStockIn(item))),
     [ingredients],
   );
 
@@ -338,76 +552,33 @@ export function InventoryBatchPage() {
     ) {
       setWasteIngredientId(nextActiveId);
     }
-
-    const nextSubRecipeId = subRecipes[0]?.id ?? '';
-    if (
-      subRecipes.length === 0
-        ? selectedSubRecipeId !== ''
-        : !subRecipes.some((item) => item.id === selectedSubRecipeId)
-    ) {
-      setSelectedSubRecipeId(nextSubRecipeId);
-    }
-    if (
-      subRecipes.length === 0
-        ? batchSubRecipeId !== ''
-        : !subRecipes.some((item) => item.id === batchSubRecipeId)
-    ) {
-      setBatchSubRecipeId(nextSubRecipeId);
-    }
   }, [
     activeIngredients,
     stockInIngredients,
-    subRecipes,
     stockInIngredientId,
     wasteIngredientId,
-    selectedSubRecipeId,
-    batchSubRecipeId,
   ]);
 
-  const loadFormula = useCallback(async (ingredientId: string) => {
-    if (!ingredientId) {
-      setFormulaYield('');
-      setFormulaLines([]);
-      setFormulaError('');
-      return;
-    }
-    setLoadingFormula(true);
-    setFormulaError('');
-    try {
-      const detail = await inventoryApi.getSubRecipeFormula(ingredientId);
-      setFormulaYield(detail.yieldQty ? String(detail.yieldQty) : '');
-      setFormulaLines(
-        detail.lines.map((line, index) => ({
-          key: `fl-${line.ingredientId}-${index}`,
-          ingredientId: line.ingredientId,
-          qty: String(line.qty),
-        })),
-      );
-    } catch (err) {
-      setFormulaYield('');
-      setFormulaLines([]);
-      setFormulaError(getErrorMessage(err, "Couldn't load the sub-recipe formula."));
-    } finally {
-      setLoadingFormula(false);
-    }
-  }, []);
-
   useEffect(() => {
-    if (activeTab === 'sub-recipes' && selectedSubRecipeId) {
-      void loadFormula(selectedSubRecipeId);
+    const fits = (list: IngredientDto[], id: string, filter: CategoryFilter) =>
+      list.some((item) => item.id === id && matchesCategory(item, filter));
+    if (stockInCategory !== 'ALL' && !fits(stockInIngredients, stockInIngredientId, stockInCategory)) {
+      setStockInCategory('ALL');
     }
-  }, [activeTab, selectedSubRecipeId, loadFormula]);
+    if (wasteCategory !== 'ALL' && !fits(activeIngredients, wasteIngredientId, wasteCategory)) {
+      setWasteCategory('ALL');
+    }
+  }, [activeIngredients, stockInIngredients, stockInIngredientId, stockInCategory, wasteIngredientId, wasteCategory]);
 
   const filteredIngredients = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return ingredients.filter((item) => {
-      if (typeFilter !== 'ALL' && item.ingredientType !== typeFilter) {
-        return false;
-      }
+    return sortByCategory(ingredients).filter((item) => {
+      if (!matchesCategory(item, ingCategoryFilter)) return false;
+      if (ingStatusFilter !== 'ALL' && stockStatus(item) !== ingStatusFilter) return false;
       if (!q) return true;
       return item.name.toLowerCase().includes(q) || item.sku.toLowerCase().includes(q);
     });
-  }, [ingredients, typeFilter, searchQuery]);
+  }, [ingredients, searchQuery, ingCategoryFilter, ingStatusFilter]);
 
   const ingredientById = useMemo(() => {
     const map = new Map<string, IngredientDto>();
@@ -424,16 +595,21 @@ export function InventoryBatchPage() {
   }
 
   function openEditModal(item: IngredientDto) {
+    const minStockShown = minStockForForm(
+      item.minStock,
+      item.purchaseConversion,
+      item.purchaseUnit !== item.baseUnit,
+    );
     setFormState({
       id: item.id,
       name: item.name,
       sku: item.sku,
-      ingredientType: item.ingredientType,
+      category: item.category ?? '',
       baseUnit: item.baseUnit,
       purchaseUnit: item.purchaseUnit,
       purchaseConversion: String(item.purchaseConversion),
-      minStock: String(item.minStock),
-      subRecipeYieldQty: item.subRecipeYieldQty ? String(item.subRecipeYieldQty) : '',
+      minStock: minStockShown.value,
+      minStockMode: minStockShown.mode,
       isActive: item.isActive,
       baseUnitCustom: !(BASE_UNIT_CHOICES as readonly string[]).includes(item.baseUnit),
       skuAuto: false,
@@ -455,7 +631,7 @@ export function InventoryBatchPage() {
     setStockInQty('');
     setStockInTotalCost('');
     setStockInNote('');
-    setStockInSearch('');
+    setStockInCategory('ALL');
     setStockInErrors({});
     setStockInSaved('');
     releaseProofPhotos(stockInPhotos);
@@ -463,13 +639,6 @@ export function InventoryBatchPage() {
     setBanner(null);
     pendingFocusIdRef.current = 'stockin-qty';
     setActiveTab('stock-in');
-  }
-
-  function openBatchFor(subRecipeId: string) {
-    setSelectedSubRecipeId(subRecipeId);
-    setBatchSubRecipeId(subRecipeId);
-    setBanner(null);
-    setActiveTab('sub-recipes');
   }
 
   // SKU shown as the hint while the field is empty, and saved when the owner leaves it empty
@@ -500,10 +669,13 @@ export function InventoryBatchPage() {
     const baseUnit = formState.baseUnit.trim();
     const purchaseUnit = formState.purchaseUnit.trim() || baseUnit;
     const purchaseConversion = Number(formState.purchaseConversion || '1');
-    const minStock = Number(formState.minStock || '0');
-    const yieldVal = formState.subRecipeYieldQty.trim()
-      ? Number(formState.subRecipeYieldQty)
-      : null;
+    const minStockTyped = Number(formState.minStock || '0');
+    const minStock = minStockToBase(
+      minStockTyped,
+      formState.minStockMode,
+      purchaseConversion,
+      formUnitsDiffer(formState),
+    );
 
     if (!name) return setFormError('Enter an ingredient name.');
     if (!SKU_PATTERN.test(sku)) {
@@ -516,11 +688,8 @@ export function InventoryBatchPage() {
     if (!Number.isFinite(minStock) || minStock < 0) {
       return setFormError("Minimum stock can't be negative.");
     }
-    if (formState.ingredientType === 'SUB_RECIPE' && yieldVal !== null) {
-      if (!Number.isFinite(yieldVal) || yieldVal <= 0) {
-        return setFormError('The sub-recipe expected yield must be greater than 0.');
-      }
-    }
+    const category = formState.category;
+    if (!isIngredientCategory(category)) return setFormError('Choose a category.');
 
     setSavingIngredient(true);
     try {
@@ -528,11 +697,11 @@ export function InventoryBatchPage() {
         await inventoryApi.updateIngredient(formState.id, {
           name,
           sku,
+          category,
           baseUnit,
           purchaseUnit,
           purchaseConversion,
           minStock,
-          subRecipeYieldQty: formState.ingredientType === 'SUB_RECIPE' ? yieldVal : null,
           isActive: formState.isActive,
         });
         setModalOpen(false);
@@ -542,12 +711,12 @@ export function InventoryBatchPage() {
         const created = await inventoryApi.createIngredient({
           name,
           sku,
-          ingredientType: formState.ingredientType,
+          ingredientType: 'RAW',
+          category,
           baseUnit,
           purchaseUnit,
           purchaseConversion,
           minStock,
-          subRecipeYieldQty: formState.ingredientType === 'SUB_RECIPE' ? yieldVal : null,
           isActive: formState.isActive,
         });
         setModalOpen(false);
@@ -555,12 +724,6 @@ export function InventoryBatchPage() {
         const newId = created.ingredient.id;
         if (!formState.isActive) {
           setBanner({ kind: 'success', text: `Ingredient "${name}" added.` });
-        } else if (formState.ingredientType === 'SUB_RECIPE') {
-          setBanner({
-            kind: 'success',
-            text: `Sub-recipe "${name}" added. Set its formula, then make a batch to give it stock.`,
-            action: { label: 'Set formula', onClick: () => openBatchFor(newId) },
-          });
         } else {
           setBanner({
             kind: 'success',
@@ -651,6 +814,55 @@ export function InventoryBatchPage() {
     if (activeTab === 'stock-in') void loadRecentStockIns();
   }, [activeTab, loadRecentStockIns]);
 
+  const loadRecentWastes = useCallback(async () => {
+    setRecentWastesFailed(false);
+    try {
+      const res = await inventoryApi.listLedger({ movementType: 'WASTE', limit: 5 });
+      setRecentWastes(res.movements ?? []);
+    } catch {
+      setRecentWastesFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'waste') void loadRecentWastes();
+  }, [activeTab, loadRecentWastes]);
+
+  function closeDeleteStockIn() {
+    setStockInToDelete(null);
+    setDeleteStockInError('');
+  }
+
+  async function handleConfirmDeleteStockIn() {
+    if (!stockInToDelete || deletingStockIn) return;
+    const mov = stockInToDelete;
+    setDeletingStockIn(true);
+    setDeleteStockInError('');
+    try {
+      const { deleted } = await inventoryApi.deleteStockIn(mov.id);
+      closeDeleteStockIn();
+      setBanner({
+        kind: 'success',
+        text: `Stock in deleted: ${formatQty(deleted.removedQtyBase)} ${mov.baseUnit} of ${
+          mov.ingredientName
+        } taken back out. ${
+          deleted.newWacMicros > 0
+            ? `Cost per unit is now ${formatWacPerUnit(deleted.newWacMicros, mov.baseUnit)}.`
+            : 'It has no cost per unit yet.'
+        }`,
+      });
+      await Promise.all([
+        loadIngredients(),
+        loadRecentStockIns(),
+        activeTab === 'ledger' ? loadLedger() : Promise.resolve(),
+      ]);
+    } catch (err) {
+      setDeleteStockInError(getErrorMessage(err, "Couldn't delete the stock in."));
+    } finally {
+      setDeletingStockIn(false);
+    }
+  }
+
   // "Enter manually" from a receipt with no items: keep its photos for the manual form
   function enterStockInManually(photos: ProofPhoto[]) {
     releaseProofPhotos(stockInPhotos);
@@ -720,179 +932,184 @@ export function InventoryBatchPage() {
     }
   }
 
-  async function handleSaveFormula(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBanner(null);
-    setFormulaError('');
 
-    if (!selectedSubRecipeId) {
-      return setFormulaError('Choose a sub-recipe first.');
-    }
-    const yieldQty = Number(formulaYield);
-    if (!Number.isFinite(yieldQty) || yieldQty <= 0) {
-      return setFormulaError("The formula's expected yield must be greater than 0.");
-    }
-    const parsedLines = formulaLines.map((line) => ({
-      ingredientId: line.ingredientId,
-      qty: Number(line.qty),
+  function updateCountDraft(ingredientId: string, patch: Partial<CountDraft>) {
+    setCountDrafts((prev) => ({
+      ...prev,
+      [ingredientId]: { ...(prev[ingredientId] ?? { counted: '', note: '' }), ...patch },
     }));
-    if (parsedLines.length === 0) {
-      return setFormulaError('Add at least one component ingredient to the formula.');
-    }
-    for (const line of parsedLines) {
-      if (!line.ingredientId) {
-        return setFormulaError('Every formula row needs a component ingredient.');
-      }
-      if (!Number.isFinite(line.qty) || line.qty <= 0) {
-        return setFormulaError('Every component amount must be greater than 0.');
-      }
-    }
-
-    setSavingFormula(true);
-    try {
-      await inventoryApi.saveSubRecipeFormula(selectedSubRecipeId, {
-        yieldQty,
-        lines: parsedLines,
-      });
-      setBanner({ kind: 'success', text: 'Sub-recipe formula saved.' });
-      await loadIngredients();
-      await loadFormula(selectedSubRecipeId);
-    } catch (err) {
-      const msg = getErrorMessage(err, "Couldn't save the sub-recipe formula.");
-      setFormulaError(msg);
-    } finally {
-      setSavingFormula(false);
-    }
-  }
-
-  async function handleProduceBatch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBanner(null);
-    setLastBatch(null);
-
-    if (!batchSubRecipeId) {
-      return setBanner({ kind: 'error', text: 'Choose the sub-recipe to produce.' });
-    }
-    const multiplier = Number(batchMultiplier);
-    if (!Number.isFinite(multiplier) || multiplier <= 0) {
-      return setBanner({ kind: 'error', text: 'The batch multiplier must be greater than 0.' });
-    }
-    const actualYield = batchActualYield.trim() ? Number(batchActualYield) : undefined;
-    if (actualYield !== undefined && (!Number.isFinite(actualYield) || actualYield <= 0)) {
-      return setBanner({ kind: 'error', text: 'The actual yield must be greater than 0.' });
-    }
-
-    setSavingBatch(true);
-    try {
-      const res = await inventoryApi.produceBatch({
-        subRecipeId: batchSubRecipeId,
-        batchMultiplier: multiplier,
-        actualYieldQty: actualYield,
-        note: batchNote.trim() || undefined,
-      });
-      setLastBatch(res.batch);
-      setBatchActualYield('');
-      setBatchNote('');
-      setBanner({ kind: 'success', text: 'Batch production recorded and stock updated.' });
-      await loadIngredients();
-    } catch (err) {
-      setBanner({ kind: 'error', text: getErrorMessage(err, "Couldn't record the batch production.") });
-    } finally {
-      setSavingBatch(false);
-    }
+    setCountError('');
+    setCountSaved('');
   }
 
   async function handleOpnameSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBanner(null);
+    setCountError('');
+    setCountSaved('');
 
-    for (let i = 0; i < opnameRows.length; i++) {
-      const row = opnameRows[i];
-      const hasIngredient = Boolean(row.ingredientId);
-      const hasPhysical = row.physicalStock.trim() !== '';
-      if (hasIngredient !== hasPhysical) {
-        return setBanner({
-          kind: 'error',
-          text: `Stock count row #${i + 1} is incomplete. Choose an ingredient and enter the counted stock, or remove the row.`,
-        });
-      }
-    }
-
-    const items = opnameRows
-      .filter((row) => row.ingredientId && row.physicalStock.trim() !== '')
-      .map((row) => ({
-        ingredientId: row.ingredientId,
-        physicalStock: Number(row.physicalStock),
-        note: row.note.trim() || undefined,
-      }));
+    // Rows left empty are not counted, so their stock stays as it is
+    const items = activeIngredients
+      .filter((ing) => (countDrafts[ing.id]?.counted ?? '').trim() !== '')
+      .map((ing) => {
+        const typed = parseQtyInput(countDrafts[ing.id].counted) ?? Number.NaN;
+        return {
+          ingredient: ing,
+          typed,
+          // Counted in the base unit, the same unit the stock is kept in
+          physicalStock: typed,
+          note: countDrafts[ing.id].note.trim() || undefined,
+        };
+      });
 
     if (items.length === 0) {
-      return setBanner({
-        kind: 'error',
-        text: 'Choose at least one ingredient and enter the counted stock.',
-      });
+      setCountError('Enter the counted stock for at least one ingredient.');
+      document.getElementById(`count-${activeIngredients[0]?.id ?? ''}`)?.focus();
+      return;
     }
-    for (const item of items) {
-      if (!Number.isFinite(item.physicalStock) || item.physicalStock < 0) {
-        return setBanner({ kind: 'error', text: "Counted stock can't be negative." });
-      }
+    const wrong = items.find((item) => !Number.isFinite(item.typed) || item.typed < 0);
+    if (wrong) {
+      setCountError(`Check the counted stock of ${wrong.ingredient.name}. Use numbers only, like 1.250.`);
+      document.getElementById(`count-${wrong.ingredient.id}`)?.focus();
+      return;
     }
 
     setSavingOpname(true);
     try {
-      const res = await inventoryApi.recordOpname(items);
-      setBanner({
-        kind: 'success',
-        text: `Stock count saved for ${countLabel(res.opnames.length, 'ingredient')}.`,
-      });
-      setOpnameRows([{ key: `op-${Date.now()}`, ingredientId: '', physicalStock: '', note: '' }]);
+      const res = await inventoryApi.recordOpname(
+        items.map((item) => ({
+          ingredientId: item.ingredient.id,
+          physicalStock: item.physicalStock,
+          note: item.note,
+        })),
+      );
+      setCountDrafts({});
+      setCountSaved(
+        `Stock count saved for ${countLabel(res.opnames.length, 'ingredient')}. Stock now matches what you counted.`,
+      );
       await loadIngredients();
     } catch (err) {
-      setBanner({ kind: 'error', text: getErrorMessage(err, "Couldn't save the stock count.") });
+      setCountError(getErrorMessage(err, "Couldn't save the stock count."));
     } finally {
       setSavingOpname(false);
     }
   }
 
+  function pickWasteIngredient(id: string) {
+    setWasteIngredientId(id);
+    setWasteMode('purchase');
+    setWasteErrors({});
+    setWasteSaved('');
+  }
+
   async function handleWasteSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBanner(null);
+    setWasteSaved('');
 
-    if (!wasteIngredientId) {
-      return setBanner({ kind: 'error', text: 'Choose the wasted ingredient.' });
+    const ing = ingredientById.get(wasteIngredientId);
+    if (!ing) {
+      setWasteErrors({ form: 'Choose the wasted ingredient.' });
+      document.getElementById('waste-ing')?.focus();
+      return;
     }
-    const qtyBase = Number(wasteQty);
-    if (!Number.isFinite(qtyBase) || qtyBase <= 0) {
-      return setBanner({ kind: 'error', text: 'The waste quantity must be greater than 0.' });
+    const typed = Number(wasteQty);
+    const errors: { qty?: string; reason?: string } = {};
+    if (wasteQty.trim() === '' || !Number.isFinite(typed) || typed <= 0) {
+      errors.qty = 'Enter how much was wasted, more than 0.';
     }
-    if (!wasteReason.trim()) {
-      return setBanner({ kind: 'error', text: 'Enter a reason for the waste.' });
+    if (!wasteReason.trim()) errors.reason = 'Enter why it was wasted.';
+    if (errors.qty || errors.reason) {
+      setWasteErrors(errors);
+      document.getElementById(errors.qty ? 'waste-qty' : 'waste-reason')?.focus();
+      return;
     }
+    const qtyBase = countedToBase(typed, wasteUnitMode, ing.purchaseConversion);
 
     setSavingWaste(true);
+    setWasteErrors({});
     try {
       const res = await inventoryApi.recordWaste({
-        ingredientId: wasteIngredientId,
+        ingredientId: ing.id,
         qtyBase,
         reason: wasteReason.trim(),
         note: wasteNote.trim() || undefined,
       });
-      setBanner({
-        kind: 'success',
-        text: `Waste recorded: ${formatRupiah(res.waste.totalCostRp)}.`,
-      });
+      setWasteSaved(
+        `Waste recorded: -${formatQty(res.waste.qtyBase)} ${ing.baseUnit} of ${ing.name}, ${formatRupiah(
+          res.waste.totalCostRp,
+        )}.`,
+      );
       setWasteQty('');
       setWasteReason('');
       setWasteNote('');
-      await loadIngredients();
+      await Promise.all([loadIngredients(), loadRecentWastes()]);
     } catch (err) {
-      setBanner({ kind: 'error', text: getErrorMessage(err, "Couldn't record the waste.") });
+      setWasteErrors({ form: getErrorMessage(err, "Couldn't record the waste.") });
     } finally {
       setSavingWaste(false);
     }
   }
 
+  // Waste live preview
+  const selectedWasteIng = ingredientById.get(wasteIngredientId);
+  const wasteHasPurchaseUnit = selectedWasteIng ? hasPurchaseUnit(selectedWasteIng) : false;
+  const wasteUnitMode: QtyUnitMode = wasteHasPurchaseUnit ? wasteMode : 'base';
+  const wasteTyped = Number(wasteQty);
+  const wasteBase =
+    selectedWasteIng && wasteQty.trim() !== '' && Number.isFinite(wasteTyped) && wasteTyped > 0
+      ? countedToBase(wasteTyped, wasteUnitMode, selectedWasteIng.purchaseConversion)
+      : 0;
+  const wasteCostRp = selectedWasteIng
+    ? Math.round((wasteBase * selectedWasteIng.wacCostMicros) / 1000)
+    : 0;
+  // Stock in and Waste: pick the category first, then search inside it
+  const wasteCategoryItems = activeIngredients.filter((item) => matchesCategory(item, wasteCategory));
+  const wasteChoices = wasteCategoryItems;
+
+  function pickWasteCategory(filter: CategoryFilter) {
+    setWasteCategory(filter);
+    const items = activeIngredients.filter((item) => matchesCategory(item, filter));
+    if (items.length > 0 && !items.some((item) => item.id === wasteIngredientId)) {
+      pickWasteIngredient(items[0].id);
+    }
+  }
+
+  // Stock count sheet: search and category filter only hide rows; typed counts on hidden rows are kept and saved
+  const countRows = filterIngredientChoices(activeIngredients, countSearch, '').filter((item) =>
+    matchesCategory(item, countCategoryFilter),
+  );
+  const countGroups = groupByCategory(countRows);
+  const showCountGroupHeads = activeIngredients.some((item) => item.category);
+
   // Stock-in live preview
+  const minUnitsDiffer = formUnitsDiffer(formState);
+  const minStockUnit = minUnitsDiffer ? '' : formState.baseUnit.trim();
+  const minStockTypedNum = Number(formState.minStock);
+  // "That is 2.000 gram" under the field while the minimum is typed in the purchase unit
+  const minStockInBase =
+    minUnitsDiffer &&
+    formState.minStockMode === 'purchase' &&
+    formState.minStock.trim() !== '' &&
+    Number.isFinite(minStockTypedNum) &&
+    minStockTypedNum > 0
+      ? minStockToBase(minStockTypedNum, 'purchase', Number(formState.purchaseConversion), true)
+      : null;
+
+  // Switching kg <-> gram keeps the same amount: 2 kg becomes 2000 gram
+  function changeMinStockMode(mode: QtyUnitMode) {
+    setFormState((prev) => {
+      if (prev.minStockMode === mode) return prev;
+      const value = Number(prev.minStock);
+      const conversion = Number(prev.purchaseConversion);
+      if (prev.minStock.trim() === '' || !Number.isFinite(value) || !(conversion > 0)) {
+        return { ...prev, minStockMode: mode };
+      }
+      const next = mode === 'base' ? value * conversion : value / conversion;
+      return { ...prev, minStockMode: mode, minStock: String(Math.round(next * 1000) / 1000) };
+    });
+  }
+
   const selectedStockInIng = stockInIngredientId ? ingredientById.get(stockInIngredientId) : undefined;
   const stockInQtyNum = Number(stockInQty);
   const stockInTotalCostNum = stockInTotalCost === '' ? 0 : Number(stockInTotalCost);
@@ -918,21 +1135,44 @@ export function InventoryBatchPage() {
       : null;
   const stockInUnitsDiffer =
     !!selectedStockInIng && selectedStockInIng.purchaseUnit !== selectedStockInIng.baseUnit;
-  const stockInChoices = filterIngredientChoices(
-    stockInIngredients,
-    stockInSearch,
-    stockInIngredientId,
+  // A zero too many or too few in the total: warn before saving, and ask for Save anyway
+  const stockInCostKind =
+    selectedStockInIng && stockInUnitMicros > 0
+      ? unusualUnitCost(stockInUnitMicros, selectedStockInIng.wacCostMicros)
+      : null;
+  const stockInCostWarning =
+    selectedStockInIng && stockInCostKind
+      ? unusualCostMessage(
+          stockInCostKind,
+          stockInUnitMicros,
+          selectedStockInIng.wacCostMicros,
+          selectedStockInIng.baseUnit,
+        )
+      : '';
+  const stockInCategoryItems = stockInIngredients.filter((item) =>
+    matchesCategory(item, stockInCategory),
   );
+  const stockInChoices = stockInCategoryItems;
+
+  function pickStockInCategory(filter: CategoryFilter) {
+    setStockInCategory(filter);
+    const items = stockInIngredients.filter((item) => matchesCategory(item, filter));
+    if (items.length > 0 && !items.some((item) => item.id === stockInIngredientId)) {
+      setStockInIngredientId(items[0].id);
+      setStockInErrors({});
+      setStockInSaved('');
+    }
+  }
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div className="space-y-1">
           <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Stock & ingredients
+            Stock
           </h1>
           <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-            Manage ingredients, sub-recipes, stock in, batch production, stock counts, waste, and the stock card.
+            Manage ingredients, stock in, stock counts, waste, and the stock card.
           </p>
         </div>
         <Button variant="primary" onClick={openCreateModal}>
@@ -1031,8 +1271,8 @@ export function InventoryBatchPage() {
           ) : ingredients.length === 0 ? (
             <StateView
               status="empty"
-              title="No ingredients or sub-recipes yet."
-              description="Add your first ingredient or sub-recipe to start recording stock and calculating cost of goods."
+              title="No ingredients yet."
+              description="Add your first ingredient to start recording stock and calculating cost of goods."
               actionLabel="Add ingredient"
               onAction={openCreateModal}
             />
@@ -1048,154 +1288,162 @@ export function InventoryBatchPage() {
                     onChange={(event) => setSearchQuery(event.target.value)}
                   />
                 </div>
-                <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="ing-type-filter"
-                    className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
-                  >
-                    Ingredient type
-                  </label>
-                  <select
-                    id="ing-type-filter"
-                    value={typeFilter}
-                    onChange={(event) => setTypeFilter(event.target.value as 'ALL' | IngredientType)}
-                    className={SELECT_CLASS}
-                  >
-                    <option value="ALL">All types</option>
-                    <option value="RAW">Raw ingredient</option>
-                    <option value="SUB_RECIPE">Sub-recipe</option>
-                  </select>
+                <div className="basis-full empty:hidden">
+                  <CategoryChips
+                    items={ingredients}
+                    value={ingCategoryFilter}
+                    onChange={setIngCategoryFilter}
+                    label="Filter ingredients by category"
+                  />
                 </div>
               </div>
 
-              {filteredIngredients.length === 0 ? (
-                <StateView
-                  status="empty"
-                  title="No ingredients match the filter."
-                  description="Change the search or choose another ingredient type."
-                  actionLabel="Reset filters"
-                  onAction={() => {
-                    setSearchQuery('');
-                    setTypeFilter('ALL');
-                  }}
-                />
-              ) : (
-                <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
-                  <table className="w-full min-w-[760px] border-collapse text-left text-[0.875rem]">
-                    <thead>
-                      <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                        {/* The table already scrolls below ~1280px; a floor here keeps names from stacking into 4+ lines */}
-                        <th className="min-w-[13rem] px-4 py-3">Ingredient</th>
-                        <th className="px-4 py-3 text-right">Current stock</th>
-                        <th className="px-4 py-3 text-right">Min. stock</th>
-                        <th className="px-4 py-3 text-right">Avg. cost (WAC)</th>
-                        <th className="px-4 py-3">Status</th>
-                        <th className="relative px-4 py-3 text-right">
-                          <span className="sr-only">Actions</span>
-                        </th>
+              <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
+                <table className="w-full min-w-[760px] border-collapse text-left text-[0.875rem]">
+                  <thead>
+                    <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                      {/* The table already scrolls below ~1280px; a floor here keeps names from stacking into 4+ lines */}
+                      <th className="min-w-[13rem] px-4 py-3">Ingredient</th>
+                      <th className="px-4 py-3">Category</th>
+                      <th className="px-4 py-3 text-right">Current stock</th>
+                      <th className="px-4 py-3 text-right">Min. stock</th>
+                      <th className="px-4 py-3 text-right">Avg. cost (WAC)</th>
+                      <th className="px-2 py-1.5">
+                        <HeaderFilter
+                          title="Status"
+                          label="Filter by status"
+                          value={ingStatusFilter}
+                          allValue="ALL"
+                          options={[
+                            { value: 'ALL' as const, label: `All statuses (${ingredients.length})` },
+                            ...(['ok', 'low', 'out', 'inactive'] as const)
+                              .map((status) => ({
+                                value: status,
+                                count: ingredients.filter((item) => stockStatus(item) === status).length,
+                              }))
+                              .filter((option) => option.count > 0 || option.value === ingStatusFilter)
+                              .map((option) => ({
+                                value: option.value,
+                                label: `${STATUS_FILTER_LABELS[option.value]} (${option.count})`,
+                              })),
+                          ]}
+                          onChange={setIngStatusFilter}
+                        />
+                      </th>
+                      <th className="relative px-4 py-3 text-right">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--color-border-divider)]">
+                    {filteredIngredients.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center">
+                          <p className="font-semibold text-[var(--color-text-primary)]">
+                            No ingredients match the filter.
+                          </p>
+                          <p className="mt-1 text-[var(--color-text-secondary)]">
+                            {ingCategoryFilter === 'ALL' && ingStatusFilter === 'ALL'
+                              ? 'Check the spelling, or search by SKU instead.'
+                              : 'Pick another category or status, or clear the filters to see every ingredient.'}
+                          </p>
+                          <Button
+                            variant="secondary"
+                            className="mt-4"
+                            onClick={() => {
+                              setSearchQuery('');
+                              setIngCategoryFilter('ALL');
+                              setIngStatusFilter('ALL');
+                            }}
+                          >
+                            Clear filters
+                          </Button>
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--color-border-divider)]">
-                      {filteredIngredients.map((item) => {
-                        const status = stockStatus(item);
-                        return (
-                          <tr key={item.id} className="align-middle">
-                            <td className="px-4 py-3">
-                              <p className="font-semibold text-[var(--color-text-primary)]">
-                                {item.name}
-                              </p>
-                              <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                                {item.ingredientType === 'SUB_RECIPE' ? (
-                                  <>
-                                    <span className="mr-1.5 inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 font-medium text-[var(--color-text-primary)]">
-                                      Sub-recipe
-                                    </span>
-                                    <span className="font-mono-code">{item.sku}</span>
-                                    {item.subRecipeYieldQty
-                                      ? ` · Makes ${formatQty(item.subRecipeYieldQty)} ${item.baseUnit} per batch`
-                                      : null}
-                                  </>
-                                ) : (
-                                  <>
-                                    <span className="font-mono-code">{item.sku}</span> · Buy 1{' '}
-                                    {item.purchaseUnit} = {formatQty(item.purchaseConversion)}{' '}
-                                    {item.baseUnit}
-                                  </>
-                                )}
-                              </p>
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">
-                              {formatQty(item.currentStock)} {item.baseUnit}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-[var(--color-text-secondary)]">
-                              {formatQty(item.minStock)} {item.baseUnit}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                              {item.wacCostMicros > 0 ? (
-                                formatWacPerUnit(item.wacCostMicros, item.baseUnit)
-                              ) : (
-                                <span className="text-[var(--color-text-secondary)]">No cost yet</span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3">
-                              {status === 'inactive' ? (
-                                <span className="inline-flex whitespace-nowrap rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                                  Inactive
-                                </span>
-                              ) : status === 'out' ? (
-                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-xs)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-destructive-text)]">
-                                  <WarningCircle size={14} weight="fill" aria-hidden="true" />
-                                  <span>Out of stock</span>
-                                </span>
-                              ) : status === 'low' ? (
-                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
-                                  <WarningCircle size={14} weight="fill" aria-hidden="true" />
-                                  <span>Low</span>
-                                </span>
-                              ) : (
-                                <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
-                                  OK
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="flex items-center justify-end gap-1">
-                                {canRecordStockIn(item) ? (
-                                  <Button
-                                    variant="secondary"
-                                    onClick={() => openStockInFor(item.id)}
-                                    aria-label={`Stock in ${item.name}`}
-                                    className="whitespace-nowrap"
-                                  >
-                                    Stock in
-                                  </Button>
-                                ) : item.isActive && item.ingredientType === 'SUB_RECIPE' ? (
-                                  <Button
-                                    variant="secondary"
-                                    onClick={() => openBatchFor(item.id)}
-                                    aria-label={`Make a batch of ${item.name}`}
-                                    className="whitespace-nowrap"
-                                  >
-                                    Make batch
-                                  </Button>
-                                ) : null}
+                    ) : null}
+                    {filteredIngredients.map((item) => {
+                      const status = stockStatus(item);
+                      return (
+                        <tr key={item.id} className="align-middle">
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-[var(--color-text-primary)]">
+                              {item.name}
+                            </p>
+                            <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                              <span className="font-mono-code">{item.sku}</span> · Buy 1{' '}
+                              {item.purchaseUnit} = {formatQty(item.purchaseConversion)}{' '}
+                              {item.baseUnit}
+                            </p>
+                          </td>
+                          <td
+                            className={`whitespace-nowrap px-4 py-3 ${
+                              item.category ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)]'
+                            }`}
+                          >
+                            {categoryLabel(item.category)}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">
+                            {formatQty(item.currentStock)} {item.baseUnit}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-[var(--color-text-secondary)]">
+                            {formatQty(item.minStock)} {item.baseUnit}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                            {item.wacCostMicros > 0 ? (
+                              formatWacPerUnit(item.wacCostMicros, item.baseUnit)
+                            ) : (
+                              <span className="text-[var(--color-text-secondary)]">No cost yet</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            {status === 'inactive' ? (
+                              <span className="inline-flex whitespace-nowrap rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                                Inactive
+                              </span>
+                            ) : status === 'out' ? (
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-xs)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-destructive-text)]">
+                                <WarningCircle size={14} weight="fill" aria-hidden="true" />
+                                <span>Out of stock</span>
+                              </span>
+                            ) : status === 'low' ? (
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
+                                <WarningCircle size={14} weight="fill" aria-hidden="true" />
+                                <span>Low</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                                OK
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center justify-end gap-1">
+                              {canRecordStockIn(item) ? (
                                 <Button
-                                  variant="ghost"
-                                  onClick={() => openEditModal(item)}
-                                  aria-label={`Edit ${item.name}`}
-                                  title="Edit"
+                                  variant="secondary"
+                                  onClick={() => openStockInFor(item.id)}
+                                  aria-label={`Stock in ${item.name}`}
+                                  className="whitespace-nowrap"
                                 >
-                                  <PencilSimple size={20} weight="regular" aria-hidden="true" />
+                                  Stock in
                                 </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                              ) : null}
+                              <Button
+                                variant="ghost"
+                                onClick={() => openEditModal(item)}
+                                aria-label={`Edit ${item.name}`}
+                                title="Edit"
+                              >
+                                <PencilSimple size={20} weight="regular" aria-hidden="true" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
         </section>
@@ -1208,7 +1456,6 @@ export function InventoryBatchPage() {
           role="tabpanel"
           aria-labelledby="inv-tab-stock-in"
           tabIndex={0}
-          className="max-w-5xl"
         >
           {/* Only the first load replaces the tab: a reload after a save keeps the forms (and the
               scan panel's own state) on screen */}
@@ -1226,453 +1473,1055 @@ export function InventoryBatchPage() {
             <StateView
               status="empty"
               title="No active raw ingredients for stock in yet."
-              description="Stock in records what you buy. Sub-recipes get their stock from batches on the Sub-recipes & batches tab."
+              description="Stock in records what you buy. Add an ingredient first, or turn an inactive one back on."
               actionLabel="Add ingredient"
               onAction={openCreateModal}
             />
           ) : (
-            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]">
-              <div className="min-w-0 space-y-4">
-                <fieldset className="inline-flex gap-1 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1">
-                  <legend className="sr-only">How to enter the purchase</legend>
-                  {STOCK_IN_ENTRY_MODES.map(({ id, label, Icon }) => (
-                    <label
-                      key={id}
-                      className={[
-                        'inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-4 text-[0.875rem] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
-                        stockInEntry === id
-                          ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
-                          : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
-                      ].join(' ')}
-                    >
-                      <input
-                        type="radio"
-                        name="stockin-entry"
-                        value={id}
-                        checked={stockInEntry === id}
-                        onChange={() => setStockInEntry(id)}
-                        className="sr-only"
-                      />
-                      <Icon size={18} aria-hidden="true" />
-                      {label}
-                    </label>
-                  ))}
-                </fieldset>
-
-                {stockInEntry === 'scan' ? (
-                  <ReceiptScanPanel
-                    ingredients={stockInIngredients}
-                    onSaved={() => void Promise.all([loadIngredients(), loadRecentStockIns()])}
-                    onEnterManually={enterStockInManually}
-                  />
-                ) : (
-                  <form
-                  onSubmit={handleStockInSubmit}
-                  noValidate
-                  className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
-                >
-                  <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-                    Record stock in
-                  </h2>
-                  <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                    Record what you bought. Stock and cost per unit update automatically.
-                  </p>
-
-                  {stockInIngredients.length >= STOCK_IN_SEARCH_FROM ? (
-                    <LabeledInput
-                      id="stockin-search"
-                      label="Find ingredient"
-                      type="search"
-                      placeholder="Name or SKU"
-                      autoComplete="off"
-                      value={stockInSearch}
-                      hint={
-                        stockInSearch.trim()
-                          ? `${countLabel(stockInChoices.length, 'ingredient')} in the list below.`
-                          : undefined
-                      }
-                      onChange={(event) => {
-                        const query = event.target.value;
-                        setStockInSearch(query);
-                        // Jump to the first match when the current choice no longer fits the search
-                        const matches = filterIngredientChoices(stockInIngredients, query, '');
-                        if (matches.length > 0 && !matches.some((item) => item.id === stockInIngredientId)) {
-                          setStockInIngredientId(matches[0].id);
-                          setStockInSaved('');
-                        }
-                      }}
+            <div className="space-y-4">
+              <fieldset className="inline-flex gap-1 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1">
+                <legend className="sr-only">How to enter the purchase</legend>
+                {STOCK_IN_ENTRY_MODES.map(({ id, label, Icon }) => (
+                  <label
+                    key={id}
+                    className={[
+                      'inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-4 text-[0.875rem] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
+                      stockInEntry === id
+                        ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
+                        : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+                    ].join(' ')}
+                  >
+                    <input
+                      type="radio"
+                      name="stockin-entry"
+                      value={id}
+                      checked={stockInEntry === id}
+                      onChange={() => setStockInEntry(id)}
+                      className="sr-only"
                     />
+                    <Icon size={18} aria-hidden="true" />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+
+              <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                <div className="min-w-0">
+                  {stockInEntry === 'scan' ? (
+                    <ReceiptScanPanel
+                      ingredients={stockInIngredients}
+                      onSaved={() => void Promise.all([loadIngredients(), loadRecentStockIns()])}
+                      onEnterManually={enterStockInManually}
+                    />
+                  ) : (
+                    <form
+                    onSubmit={handleStockInSubmit}
+                    noValidate
+                    className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
+                  >
+                    <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
+                      Record stock in
+                    </h2>
+                    <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+                      Record what you bought. Stock and cost per unit update automatically.
+                    </p>
+
+                    <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                      <CategorySelect
+                        id="stockin-category"
+                        items={stockInIngredients}
+                        value={stockInCategory}
+                        onChange={pickStockInCategory}
+                      />
+                      <div className="flex flex-col gap-1.5">
+                        <label htmlFor="stockin-ingredient" className="text-[0.875rem] font-semibold">
+                          Choose ingredient
+                        </label>
+                        <select
+                          id="stockin-ingredient"
+                          value={stockInIngredientId}
+                          aria-describedby={selectedStockInIng ? 'stockin-ingredient-info' : undefined}
+                          onChange={(event) => {
+                            setStockInIngredientId(event.target.value);
+                            setStockInErrors({});
+                            setStockInSaved('');
+                          }}
+                          className={SELECT_CLASS}
+                        >
+                          <IngredientOptions items={stockInChoices} />
+                        </select>
+                        {selectedStockInIng ? (
+                          <p
+                            id="stockin-ingredient-info"
+                            className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
+                          >
+                            In stock: {formatQty(selectedStockInIng.currentStock)}{' '}
+                            {selectedStockInIng.baseUnit} · Cost per unit:{' '}
+                            {selectedStockInIng.wacCostMicros > 0
+                              ? formatWacPerUnit(
+                                  selectedStockInIng.wacCostMicros,
+                                  selectedStockInIng.baseUnit,
+                                )
+                              : 'No cost yet'}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="flex flex-col gap-1.5">
+                        <label
+                          htmlFor="stockin-qty"
+                          className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                        >
+                          {`Quantity (${
+                            stockInMode === 'purchase'
+                              ? (selectedStockInIng?.purchaseUnit ?? 'unit')
+                              : (selectedStockInIng?.baseUnit ?? 'unit')
+                          })`}
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            id="stockin-qty"
+                            type="number"
+                            inputMode="decimal"
+                            step="any"
+                            min="0"
+                            value={stockInQty}
+                            aria-invalid={stockInErrors.qty ? 'true' : undefined}
+                            aria-describedby={
+                              stockInErrors.qty
+                                ? 'stockin-qty-error'
+                                : stockInUnitsDiffer && stockInMode === 'purchase'
+                                  ? 'stockin-qty-hint'
+                                  : undefined
+                            }
+                            onChange={(event) => {
+                              setStockInQty(event.target.value);
+                              setStockInErrors((prev) => ({ ...prev, qty: undefined, form: undefined }));
+                              setStockInSaved('');
+                            }}
+                            className={`min-h-[48px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] tabular-nums text-[var(--color-text-primary)] ${
+                              stockInErrors.qty
+                                ? 'border-[var(--color-destructive)]'
+                                : 'border-[var(--color-border-input)]'
+                            }`}
+                          />
+                          {stockInUnitsDiffer && selectedStockInIng ? (
+                            <fieldset className="flex shrink-0 gap-1 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1">
+                              <legend className="sr-only">Quantity unit</legend>
+                              {(['purchase', 'base'] as const).map((mode) => (
+                                <label
+                                  key={mode}
+                                  className={[
+                                    'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.875rem] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
+                                    stockInMode === mode
+                                      ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
+                                      : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+                                  ].join(' ')}
+                                >
+                                  <input
+                                    type="radio"
+                                    name="stockin-mode"
+                                    value={mode}
+                                    checked={stockInMode === mode}
+                                    onChange={() => setStockInMode(mode)}
+                                    className="sr-only"
+                                  />
+                                  {mode === 'purchase'
+                                    ? selectedStockInIng.purchaseUnit
+                                    : selectedStockInIng.baseUnit}
+                                </label>
+                              ))}
+                            </fieldset>
+                          ) : null}
+                        </div>
+                        {stockInErrors.qty ? (
+                          <p
+                            id="stockin-qty-error"
+                            role="alert"
+                            className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+                          >
+                            <WarningCircle size={16} weight="fill" aria-hidden="true" className="shrink-0" />
+                            <span>{stockInErrors.qty}</span>
+                          </p>
+                        ) : stockInUnitsDiffer && selectedStockInIng && stockInMode === 'purchase' ? (
+                          <p
+                            id="stockin-qty-hint"
+                            className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
+                          >
+                            1 {selectedStockInIng.purchaseUnit} ={' '}
+                            {formatQty(selectedStockInIng.purchaseConversion)}{' '}
+                            {selectedStockInIng.baseUnit}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <label
+                          htmlFor="stockin-total-cost"
+                          className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                        >
+                          Total purchase cost<span className="sr-only"> in Rupiah</span>
+                        </label>
+                        <div
+                          className={`flex min-h-[48px] items-center rounded-[var(--radius-md)] border bg-[var(--color-surface)] focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-[var(--color-focus-ring)] ${
+                            stockInErrors.cost
+                              ? 'border-[var(--color-destructive)]'
+                              : 'border-[var(--color-border-input)]'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="pl-3.5 text-[1rem] font-semibold text-[var(--color-text-secondary)]"
+                          >
+                            Rp
+                          </span>
+                          <input
+                            id="stockin-total-cost"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            placeholder="0"
+                            value={formatRupiahInput(stockInTotalCost)}
+                            aria-invalid={stockInErrors.cost ? 'true' : undefined}
+                            aria-describedby={
+                              stockInErrors.cost ? 'stockin-total-cost-error' : 'stockin-total-cost-hint'
+                            }
+                            onChange={(event) => {
+                              setStockInTotalCost(cleanRupiahInput(event.target.value));
+                              setStockInErrors((prev) => ({ ...prev, cost: undefined, form: undefined }));
+                              setStockInSaved('');
+                            }}
+                            className="min-h-[46px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] bg-transparent py-2 pl-2 pr-3.5 text-[1rem] tabular-nums text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus-visible:outline-none"
+                          />
+                        </div>
+                        {stockInErrors.cost ? (
+                          <p
+                            id="stockin-total-cost-error"
+                            role="alert"
+                            className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+                          >
+                            <WarningCircle size={16} weight="fill" aria-hidden="true" className="shrink-0" />
+                            <span>{stockInErrors.cost}</span>
+                          </p>
+                        ) : (
+                          <p
+                            id="stockin-total-cost-hint"
+                            className="text-[0.8125rem] text-[var(--color-text-secondary)]"
+                          >
+                            The whole amount on the receipt. Leave empty if it was free.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <ProofPhotosField
+                      photos={stockInPhotos}
+                      onChange={setStockInPhotos}
+                      disabled={savingStockIn}
+                    />
+
+                    <LabeledInput
+                      id="stockin-note"
+                      label="Note (optional)"
+                      placeholder="Receipt number or supplier name"
+                      value={stockInNote}
+                      onChange={(event) => setStockInNote(event.target.value)}
+                    />
+
+                    {stockInErrors.form ? (
+                      <p
+                        role="alert"
+                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+                      >
+                        <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+                        <span>{stockInErrors.form}</span>
+                      </p>
+                    ) : null}
+                    {stockInSaved ? (
+                      <p
+                        role="status"
+                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-status-online-text)]"
+                      >
+                        <CheckCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+                        <span>{stockInSaved}</span>
+                      </p>
+                    ) : null}
+
+                    {stockInCostWarning ? (
+                      <p
+                        role="status"
+                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+                      >
+                        <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+                        <span>{stockInCostWarning}</span>
+                      </p>
+                    ) : null}
+
+                    <Button type="submit" variant="primary" disabled={savingStockIn}>
+                      <span>
+                        {savingStockIn ? 'Saving...' : stockInCostWarning ? 'Save anyway' : 'Save stock in'}
+                      </span>
+                    </Button>
+                  </form>
+                  )}
+                </div>
+
+                <div className="space-y-4">
+                  {stockInEntry === 'manual' && selectedStockInIng ? (
+                    <section
+                      aria-labelledby="stockin-summary-title"
+                      className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
+                    >
+                      <h3
+                        id="stockin-summary-title"
+                        className="text-[1rem] font-bold text-[var(--color-text-primary)]"
+                      >
+                        Stock in summary
+                      </h3>
+                      <p className="mt-0.5 truncate text-[0.875rem] text-[var(--color-text-secondary)]">
+                        {selectedStockInIng.name}
+                      </p>
+                      <dl className="mt-3 space-y-2 text-[0.875rem] tabular-nums">
+                        <div className="flex justify-between gap-4">
+                          <dt className="text-[var(--color-text-secondary)]">In stock now</dt>
+                          <dd className="font-semibold">
+                            {formatQty(selectedStockInIng.currentStock)} {selectedStockInIng.baseUnit}
+                          </dd>
+                        </div>
+                        {stockInBaseAdded > 0 ? (
+                          <>
+                            <div className="flex justify-between gap-4">
+                              <dt className="text-[var(--color-text-secondary)]">Adding</dt>
+                              <dd className="font-semibold">
+                                +{formatQty(stockInBaseAdded)} {selectedStockInIng.baseUnit}
+                              </dd>
+                            </div>
+                            <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2">
+                              <dt className="font-semibold text-[var(--color-text-primary)]">
+                                Stock after this
+                              </dt>
+                              <dd className="font-bold">
+                                {formatQty(selectedStockInIng.currentStock + stockInBaseAdded)}{' '}
+                                {selectedStockInIng.baseUnit}
+                              </dd>
+                            </div>
+                          </>
+                        ) : null}
+                        <div className="flex justify-between gap-4 pt-2">
+                          <dt className="text-[var(--color-text-secondary)]">Cost per unit now</dt>
+                          <dd className="font-semibold">
+                            {selectedStockInIng.wacCostMicros > 0
+                              ? formatWacPerUnit(
+                                  selectedStockInIng.wacCostMicros,
+                                  selectedStockInIng.baseUnit,
+                                )
+                              : 'No cost yet'}
+                          </dd>
+                        </div>
+                        {stockInNextWacMicros !== null ? (
+                          <>
+                            <div className="flex justify-between gap-4">
+                              <dt className="text-[var(--color-text-secondary)]">This purchase</dt>
+                              <dd className="font-semibold">
+                                {formatWacPerUnit(stockInUnitMicros, selectedStockInIng.baseUnit)}
+                              </dd>
+                            </div>
+                            <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2">
+                              <dt className="font-semibold text-[var(--color-text-primary)]">
+                                Cost per unit after this
+                              </dt>
+                              <dd className="font-bold">
+                                {formatWacPerUnit(stockInNextWacMicros, selectedStockInIng.baseUnit)}
+                              </dd>
+                            </div>
+                          </>
+                        ) : null}
+                      </dl>
+                      <p className="mt-3 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        {stockInBaseAdded <= 0
+                          ? 'Enter a quantity to see the stock and cost after this purchase.'
+                          : selectedStockInIng.currentStock > 0
+                            ? 'The new cost per unit is the average of the stock you have and this purchase.'
+                            : 'With no stock left, the cost per unit becomes the price of this purchase.'}
+                      </p>
+                    </section>
                   ) : null}
 
-                  <div className="flex flex-col gap-1.5">
-                    <label htmlFor="stockin-ingredient" className="text-[0.875rem] font-semibold">
-                      Choose ingredient
-                    </label>
-                    <select
-                      id="stockin-ingredient"
-                      value={stockInIngredientId}
-                      aria-describedby={selectedStockInIng ? 'stockin-ingredient-info' : undefined}
-                      onChange={(event) => {
-                        setStockInIngredientId(event.target.value);
-                        setStockInErrors({});
-                        setStockInSaved('');
-                      }}
-                      className={SELECT_CLASS}
+                  <section
+                    aria-labelledby="stockin-recent-title"
+                    className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
+                  >
+                    <h3
+                      id="stockin-recent-title"
+                      className="text-[1rem] font-bold text-[var(--color-text-primary)]"
                     >
-                      {stockInChoices.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name} ({item.sku})
-                        </option>
+                      Stock in history
+                    </h3>
+                    {recentStockInsFailed ? (
+                      <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">
+                        Couldn't load the stock in history.{' '}
+                        <button
+                          type="button"
+                          onClick={() => void loadRecentStockIns()}
+                          className="font-semibold text-[var(--color-text-primary)] underline underline-offset-2"
+                        >
+                          Try again
+                        </button>
+                      </p>
+                    ) : recentStockIns === null ? (
+                      <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">
+                        Loading...
+                      </p>
+                    ) : recentStockIns.length === 0 ? (
+                      <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">
+                        Nothing recorded yet. Saved purchases show up here.
+                      </p>
+                    ) : (
+                      <ul className="mt-1 divide-y divide-[var(--color-border-divider)]">
+                        {recentStockIns.map((mov) => (
+                          <li key={mov.id} className="flex items-start gap-1 py-2.5 text-[0.875rem]">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex justify-between gap-3">
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span className="truncate font-semibold text-[var(--color-text-primary)]">
+                                    {mov.ingredientName}
+                                  </span>
+                                  {mov.deleted || isStockInReversal(mov) ? <DeletedBadge /> : null}
+                                </span>
+                                <span
+                                  className={`shrink-0 font-semibold tabular-nums ${
+                                    mov.deleted ? 'text-[var(--color-text-secondary)] line-through' : ''
+                                  }`}
+                                >
+                                  {mov.qtyDelta > 0 ? '+' : ''}
+                                  {formatQty(mov.qtyDelta)} {mov.baseUnit}
+                                </span>
+                              </div>
+                              <div className="flex justify-between gap-3 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                                <span>{formatDateTimeWib(mov.createdAt)}</span>
+                                <span className="shrink-0 tabular-nums">
+                                  {formatRupiah(mov.totalCostRp)}
+                                </span>
+                              </div>
+                              {mov.notes ? (
+                                <p className="truncate text-[0.8125rem] text-[var(--color-text-secondary)]">
+                                  {mov.notes}
+                                </p>
+                              ) : null}
+                            </div>
+                            {mov.photoIds.length > 0 ? (
+                              <PhotoButton
+                                photoIds={mov.photoIds}
+                                name={mov.ingredientName}
+                                onOpen={() =>
+                                  setPhotoViewer({ photoIds: mov.photoIds, title: mov.ingredientName })
+                                }
+                              />
+                            ) : null}
+                            {canDeleteStockIn(mov) ? (
+                              <DeleteStockInButton mov={mov} onClick={() => setStockInToDelete(mov)} />
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {/* Tab 4: Stock count (daily) */}
+      {activeTab === 'opname' ? (
+        <section
+          id="inv-panel-opname"
+          role="tabpanel"
+          aria-labelledby="inv-tab-opname"
+          tabIndex={0}
+        >
+          {loadingIngredients && ingredients.length === 0 ? (
+            <StateView status="loading" title="Loading ingredients..." />
+          ) : ingredientsError ? (
+            <StateView
+              status="error"
+              title="Couldn't load ingredients from the server."
+              description={ingredientsError}
+              actionLabel="Try again"
+              onAction={() => void loadIngredients()}
+            />
+          ) : (
+            <form
+              onSubmit={handleOpnameSubmit}
+              noValidate
+              className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
+            >
+              <div>
+                <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
+                  Stock count
+                </h2>
+                <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+                  Count what is on the shelf and type it next to each ingredient. Rows left empty stay
+                  as they are. Every difference goes to the stock card.
+                </p>
+              </div>
+
+              {activeIngredients.length === 0 ? (
+                <StateView
+                  status="empty"
+                  title="No active ingredients to count yet."
+                  description="Add ingredients on the Ingredients tab first."
+                />
+              ) : (
+                <>
+                  {activeIngredients.length >= STOCK_IN_SEARCH_FROM ? (
+                    <div className="max-w-sm">
+                      <LabeledInput
+                        id="count-search"
+                        label="Find ingredient"
+                        placeholder="Name or SKU"
+                        value={countSearch}
+                        onChange={(event) => setCountSearch(event.target.value)}
+                      />
+                    </div>
+                  ) : null}
+                  <CategoryChips
+                    items={activeIngredients}
+                    value={countCategoryFilter}
+                    onChange={setCountCategoryFilter}
+                    label="Show ingredients of one category"
+                  />
+
+                  <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)]">
+                    <table className="w-full border-collapse text-left text-[0.875rem] md:min-w-[720px]">
+                      <thead>
+                        <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                          <th scope="col" className="px-3 py-3 sm:px-4">Ingredient</th>
+                          <th scope="col" className="px-3 py-3 text-right sm:px-4">Stock</th>
+                          <th scope="col" className="w-[8.5rem] px-3 py-3 sm:w-[11rem] sm:px-4">Counted</th>
+                          <th scope="col" className="hidden px-4 py-3 text-right sm:table-cell">Difference</th>
+                          <th scope="col" className="hidden px-4 py-3 md:table-cell">Note (optional)</th>
+                        </tr>
+                      </thead>
+                      {countGroups.map((group) => (
+                        <tbody
+                          key={group.category ?? 'none'}
+                          className="divide-y divide-[var(--color-border-divider)] border-t border-[var(--color-border-divider)] first-of-type:border-t-0"
+                        >
+                          {showCountGroupHeads ? (
+                            <tr className="bg-[var(--color-surface-subtle)]">
+                              <th
+                                scope="colgroup"
+                                colSpan={5}
+                                className="px-3 py-2 text-[0.8125rem] font-semibold text-[var(--color-text-primary)] sm:px-4"
+                              >
+                                {group.label}{' '}
+                                <span className="font-normal tabular-nums text-[var(--color-text-secondary)]">
+                                  · {countLabel(group.items.length, 'ingredient')}
+                                </span>
+                              </th>
+                            </tr>
+                          ) : null}
+                          {group.items.map((ing) => {
+                            const draft = countDrafts[ing.id] ?? { counted: '', note: '' };
+                            const typed = draft.counted.trim();
+                            const countedBase = typed === '' ? null : parseQtyInput(typed);
+                            const diff = countedBase !== null ? countedBase - ing.currentStock : null;
+                            const status = stockStatus(ing);
+                            const diffLabel =
+                              diff === null ? (
+                                <span className="font-normal text-[var(--color-text-secondary)]">-</span>
+                              ) : diff === 0 ? (
+                                <span className="font-normal text-[var(--color-text-secondary)]">
+                                  Matches
+                                </span>
+                              ) : (
+                                <span
+                                  className={
+                                    diff < 0
+                                      ? 'text-[var(--color-destructive-text)]'
+                                      : 'text-[var(--color-text-primary)]'
+                                  }
+                                >
+                                  {diff > 0 ? '+' : ''}
+                                  {formatQty(diff)} {ing.baseUnit}
+                                </span>
+                              );
+                            return (
+                              <tr key={ing.id} className="align-middle">
+                                <th scope="row" className="px-3 py-2.5 font-normal sm:px-4">
+                                  <p className="font-semibold text-[var(--color-text-primary)]">
+                                    {ing.name}
+                                  </p>
+                                  <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                                    {ing.sku}
+                                  </p>
+                                </th>
+                                <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums sm:px-4">
+                                  <span
+                                    className={
+                                      status === 'out'
+                                        ? 'font-semibold text-[var(--color-destructive-text)]'
+                                        : status === 'low'
+                                          ? 'font-semibold text-[var(--color-warning-text)]'
+                                          : 'font-semibold text-[var(--color-text-primary)]'
+                                    }
+                                  >
+                                    {formatQty(ing.currentStock)} {ing.baseUnit}
+                                  </span>
+                                  {status === 'out' || status === 'low' ? (
+                                    <span
+                                      className={`block text-[0.75rem] font-semibold ${
+                                        status === 'out'
+                                          ? 'text-[var(--color-destructive-text)]'
+                                          : 'text-[var(--color-warning-text)]'
+                                      }`}
+                                    >
+                                      {status === 'out' ? 'Out of stock' : 'Low'}
+                                    </span>
+                                  ) : null}
+                                </td>
+                                <td className="px-3 py-2.5 sm:px-4">
+                                  <div className="relative">
+                                    <input
+                                      id={`count-${ing.id}`}
+                                      type="text"
+                                      inputMode="decimal"
+                                      autoComplete="off"
+                                      aria-label={`Counted stock of ${ing.name} in ${ing.baseUnit}`}
+                                      value={draft.counted}
+                                      onChange={(event) =>
+                                        updateCountDraft(ing.id, {
+                                          counted: formatQtyInput(event.target.value),
+                                        })
+                                      }
+                                      className="min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] py-2 pl-3 pr-14 text-right text-[1rem] tabular-nums text-[var(--color-text-primary)]"
+                                    />
+                                    <span
+                                      aria-hidden="true"
+                                      className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[0.8125rem] text-[var(--color-text-secondary)]"
+                                    >
+                                      {ing.baseUnit}
+                                    </span>
+                                  </div>
+                                  {diff !== null ? (
+                                    <p className="mt-1 text-right text-[0.8125rem] font-semibold tabular-nums sm:hidden">
+                                      {diffLabel}
+                                    </p>
+                                  ) : null}
+                                </td>
+                                <td className="hidden whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums sm:table-cell">
+                                  {diffLabel}
+                                </td>
+                                <td className="hidden px-4 py-2.5 md:table-cell">
+                                  <input
+                                    id={`count-note-${ing.id}`}
+                                    aria-label={`Note for ${ing.name}`}
+                                    value={draft.note}
+                                    onChange={(event) =>
+                                      updateCountDraft(ing.id, { note: event.target.value })
+                                    }
+                                    className="min-h-[44px] w-full min-w-[9rem] rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 py-2 text-[0.9375rem] text-[var(--color-text-primary)]"
+                                  />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
                       ))}
-                    </select>
-                    {selectedStockInIng ? (
-                      <p
-                        id="stockin-ingredient-info"
-                        className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
-                      >
-                        In stock: {formatQty(selectedStockInIng.currentStock)}{' '}
-                        {selectedStockInIng.baseUnit} · Cost per unit:{' '}
-                        {selectedStockInIng.wacCostMicros > 0
-                          ? formatWacPerUnit(
-                              selectedStockInIng.wacCostMicros,
-                              selectedStockInIng.baseUnit,
-                            )
-                          : 'No cost yet'}
+                    </table>
+                    {countRows.length === 0 ? (
+                      <p className="px-4 py-6 text-center text-[0.875rem] text-[var(--color-text-secondary)]">
+                        {countSearch.trim()
+                          ? `No ingredient matches "${countSearch.trim()}"${
+                              countCategoryFilter === 'ALL'
+                                ? ''
+                                : ` in ${categoryLabel(countCategoryFilter === 'NONE' ? null : countCategoryFilter)}`
+                            }. Search by name or SKU.`
+                          : 'No ingredients in this category.'}
                       </p>
                     ) : null}
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="flex flex-col gap-1.5">
-                      <label
-                        htmlFor="stockin-qty"
-                        className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
-                      >
-                        {`Quantity (${
-                          stockInMode === 'purchase'
-                            ? (selectedStockInIng?.purchaseUnit ?? 'unit')
-                            : (selectedStockInIng?.baseUnit ?? 'unit')
-                        })`}
-                      </label>
-                      <div className="flex gap-2">
-                        <input
-                          id="stockin-qty"
-                          type="number"
-                          inputMode="decimal"
-                          step="any"
-                          min="0"
-                          value={stockInQty}
-                          aria-invalid={stockInErrors.qty ? 'true' : undefined}
-                          aria-describedby={
-                            stockInErrors.qty
-                              ? 'stockin-qty-error'
-                              : stockInUnitsDiffer && stockInMode === 'purchase'
-                                ? 'stockin-qty-hint'
-                                : undefined
-                          }
-                          onChange={(event) => {
-                            setStockInQty(event.target.value);
-                            setStockInErrors((prev) => ({ ...prev, qty: undefined, form: undefined }));
-                            setStockInSaved('');
-                          }}
-                          className={`min-h-[48px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] tabular-nums text-[var(--color-text-primary)] ${
-                            stockInErrors.qty
-                              ? 'border-[var(--color-destructive)]'
-                              : 'border-[var(--color-border-input)]'
-                          }`}
-                        />
-                        {stockInUnitsDiffer && selectedStockInIng ? (
-                          <fieldset className="flex shrink-0 gap-1 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1">
-                            <legend className="sr-only">Quantity unit</legend>
-                            {(['purchase', 'base'] as const).map((mode) => (
-                              <label
-                                key={mode}
-                                className={[
-                                  'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.875rem] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
-                                  stockInMode === mode
-                                    ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
-                                    : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
-                                ].join(' ')}
-                              >
-                                <input
-                                  type="radio"
-                                  name="stockin-mode"
-                                  value={mode}
-                                  checked={stockInMode === mode}
-                                  onChange={() => setStockInMode(mode)}
-                                  className="sr-only"
-                                />
-                                {mode === 'purchase'
-                                  ? selectedStockInIng.purchaseUnit
-                                  : selectedStockInIng.baseUnit}
-                              </label>
-                            ))}
-                          </fieldset>
-                        ) : null}
-                      </div>
-                      {stockInErrors.qty ? (
-                        <p
-                          id="stockin-qty-error"
-                          role="alert"
-                          className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
-                        >
-                          <WarningCircle size={16} weight="fill" aria-hidden="true" className="shrink-0" />
-                          <span>{stockInErrors.qty}</span>
-                        </p>
-                      ) : stockInUnitsDiffer && selectedStockInIng && stockInMode === 'purchase' ? (
-                        <p
-                          id="stockin-qty-hint"
-                          className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
-                        >
-                          1 {selectedStockInIng.purchaseUnit} ={' '}
-                          {formatQty(selectedStockInIng.purchaseConversion)}{' '}
-                          {selectedStockInIng.baseUnit}
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <label
-                        htmlFor="stockin-total-cost"
-                        className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
-                      >
-                        Total purchase cost<span className="sr-only"> in Rupiah</span>
-                      </label>
-                      <div
-                        className={`flex min-h-[48px] items-center rounded-[var(--radius-md)] border bg-[var(--color-surface)] focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-[var(--color-focus-ring)] ${
-                          stockInErrors.cost
-                            ? 'border-[var(--color-destructive)]'
-                            : 'border-[var(--color-border-input)]'
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="pl-3.5 text-[1rem] font-semibold text-[var(--color-text-secondary)]"
-                        >
-                          Rp
-                        </span>
-                        <input
-                          id="stockin-total-cost"
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="off"
-                          placeholder="0"
-                          value={formatRupiahInput(stockInTotalCost)}
-                          aria-invalid={stockInErrors.cost ? 'true' : undefined}
-                          aria-describedby={
-                            stockInErrors.cost ? 'stockin-total-cost-error' : 'stockin-total-cost-hint'
-                          }
-                          onChange={(event) => {
-                            setStockInTotalCost(cleanRupiahInput(event.target.value));
-                            setStockInErrors((prev) => ({ ...prev, cost: undefined, form: undefined }));
-                            setStockInSaved('');
-                          }}
-                          className="min-h-[46px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] bg-transparent py-2 pl-2 pr-3.5 text-[1rem] tabular-nums text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus-visible:outline-none"
-                        />
-                      </div>
-                      {stockInErrors.cost ? (
-                        <p
-                          id="stockin-total-cost-error"
-                          role="alert"
-                          className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
-                        >
-                          <WarningCircle size={16} weight="fill" aria-hidden="true" className="shrink-0" />
-                          <span>{stockInErrors.cost}</span>
-                        </p>
-                      ) : (
-                        <p
-                          id="stockin-total-cost-hint"
-                          className="text-[0.8125rem] text-[var(--color-text-secondary)]"
-                        >
-                          The whole amount on the receipt. Leave empty if it was free.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <ProofPhotosField
-                    photos={stockInPhotos}
-                    onChange={setStockInPhotos}
-                    disabled={savingStockIn}
-                  />
-
-                  <LabeledInput
-                    id="stockin-note"
-                    label="Note (optional)"
-                    placeholder="Receipt number or supplier name"
-                    value={stockInNote}
-                    onChange={(event) => setStockInNote(event.target.value)}
-                  />
-
-                  {stockInErrors.form ? (
+                  {countError ? (
                     <p
                       role="alert"
                       className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
                     >
                       <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
-                      <span>{stockInErrors.form}</span>
+                      <span>{countError}</span>
                     </p>
                   ) : null}
-                  {stockInSaved ? (
+                  {countSaved ? (
                     <p
                       role="status"
                       className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-status-online-text)]"
                     >
                       <CheckCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
-                      <span>{stockInSaved}</span>
+                      <span>{countSaved}</span>
                     </p>
                   ) : null}
 
-                  <Button type="submit" variant="primary" disabled={savingStockIn}>
-                    <span>{savingStockIn ? 'Saving...' : 'Save stock in'}</span>
-                  </Button>
-                </form>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <Button type="submit" variant="primary" disabled={savingOpname}>
+                      <span>{savingOpname ? 'Saving...' : 'Save stock count'}</span>
+                    </Button>
+                    <p className="text-[0.875rem] tabular-nums text-[var(--color-text-secondary)]">
+                      {
+                        activeIngredients.filter(
+                          (ing) => (countDrafts[ing.id]?.counted ?? '').trim() !== '',
+                        ).length
+                      }{' '}
+                      of {activeIngredients.length} counted
+                    </p>
+                  </div>
+                </>
+              )}
+            </form>
+          )}
+        </section>
+      ) : null}
+
+      {/* Tab 5: Waste */}
+      {activeTab === 'waste' ? (
+        <section
+          id="inv-panel-waste"
+          role="tabpanel"
+          aria-labelledby="inv-tab-waste"
+          tabIndex={0}
+        >
+          {loadingIngredients && ingredients.length === 0 ? (
+            <StateView status="loading" title="Loading ingredients..." />
+          ) : ingredientsError ? (
+            <StateView
+              status="error"
+              title="Couldn't load ingredients from the server."
+              description={ingredientsError}
+              actionLabel="Try again"
+              onAction={() => void loadIngredients()}
+            />
+          ) : (
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <form
+                onSubmit={handleWasteSubmit}
+                noValidate
+                className="min-w-0 space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
+              >
+                <div>
+                  <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
+                    Record waste
+                  </h2>
+                  <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+                    Record spoiled, spilled, or expired ingredients. Stock goes down and the cost goes
+                    to the waste report.
+                  </p>
+                </div>
+
+                {activeIngredients.length === 0 ? (
+                  <StateView
+                    status="empty"
+                    title="No active ingredients to record waste for yet."
+                    description="Add ingredients on the Ingredients tab first."
+                  />
+                ) : (
+                  <>
+                    <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                      <CategorySelect
+                        id="waste-category"
+                        items={activeIngredients}
+                        value={wasteCategory}
+                        onChange={pickWasteCategory}
+                      />
+                      <div className="flex flex-col gap-1.5">
+                        <label htmlFor="waste-ing" className="text-[0.875rem] font-semibold">
+                          Choose ingredient
+                        </label>
+                        <select
+                          id="waste-ing"
+                          value={wasteIngredientId}
+                          aria-describedby={selectedWasteIng ? 'waste-ing-info' : undefined}
+                          onChange={(event) => pickWasteIngredient(event.target.value)}
+                          className={SELECT_CLASS}
+                        >
+                          <IngredientOptions items={wasteChoices} />
+                        </select>
+                        {selectedWasteIng ? (
+                          <p
+                            id="waste-ing-info"
+                            className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
+                          >
+                            In stock: {formatQty(selectedWasteIng.currentStock)} {selectedWasteIng.baseUnit} ·
+                            Cost per unit:{' '}
+                            {selectedWasteIng.wacCostMicros > 0
+                              ? formatWacPerUnit(selectedWasteIng.wacCostMicros, selectedWasteIng.baseUnit)
+                              : 'No cost yet'}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="flex flex-col gap-1.5">
+                        <label
+                          htmlFor="waste-qty"
+                          className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                        >
+                          {`Wasted quantity (${
+                            wasteUnitMode === 'purchase'
+                              ? (selectedWasteIng?.purchaseUnit ?? 'unit')
+                              : (selectedWasteIng?.baseUnit ?? 'unit')
+                          })`}
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            id="waste-qty"
+                            type="number"
+                            inputMode="decimal"
+                            step="any"
+                            min="0"
+                            value={wasteQty}
+                            aria-invalid={wasteErrors.qty ? 'true' : undefined}
+                            aria-describedby={
+                              wasteErrors.qty
+                                ? 'waste-qty-error'
+                                : wasteUnitMode === 'purchase'
+                                  ? 'waste-qty-hint'
+                                  : undefined
+                            }
+                            onChange={(event) => {
+                              setWasteQty(event.target.value);
+                              setWasteErrors((prev) => ({ ...prev, qty: undefined, form: undefined }));
+                              setWasteSaved('');
+                            }}
+                            className={`min-h-[48px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] tabular-nums text-[var(--color-text-primary)] ${
+                              wasteErrors.qty
+                                ? 'border-[var(--color-destructive)]'
+                                : 'border-[var(--color-border-input)]'
+                            }`}
+                          />
+                          {wasteHasPurchaseUnit && selectedWasteIng ? (
+                            <fieldset className="flex shrink-0 gap-1 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1">
+                              <legend className="sr-only">Waste unit</legend>
+                              {(['purchase', 'base'] as const).map((mode) => (
+                                <label
+                                  key={mode}
+                                  className={[
+                                    'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.875rem] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
+                                    wasteMode === mode
+                                      ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
+                                      : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+                                  ].join(' ')}
+                                >
+                                  <input
+                                    type="radio"
+                                    name="waste-mode"
+                                    value={mode}
+                                    checked={wasteMode === mode}
+                                    onChange={() => setWasteMode(mode)}
+                                    className="sr-only"
+                                  />
+                                  {mode === 'purchase'
+                                    ? selectedWasteIng.purchaseUnit
+                                    : selectedWasteIng.baseUnit}
+                                </label>
+                              ))}
+                            </fieldset>
+                          ) : null}
+                        </div>
+                        {wasteErrors.qty ? (
+                          <p
+                            id="waste-qty-error"
+                            role="alert"
+                            className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+                          >
+                            <WarningCircle size={16} weight="fill" aria-hidden="true" className="shrink-0" />
+                            <span>{wasteErrors.qty}</span>
+                          </p>
+                        ) : wasteUnitMode === 'purchase' && selectedWasteIng ? (
+                          <p
+                            id="waste-qty-hint"
+                            className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
+                          >
+                            1 {selectedWasteIng.purchaseUnit} ={' '}
+                            {formatQty(selectedWasteIng.purchaseConversion)} {selectedWasteIng.baseUnit}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <LabeledInput
+                        id="waste-reason"
+                        label="Waste reason"
+                        placeholder="e.g. Spoiled milk, spilled cup"
+                        value={wasteReason}
+                        error={wasteErrors.reason}
+                        onChange={(event) => {
+                          setWasteReason(event.target.value);
+                          setWasteErrors((prev) => ({ ...prev, reason: undefined, form: undefined }));
+                          setWasteSaved('');
+                        }}
+                      />
+                    </div>
+
+                    <LabeledInput
+                      id="waste-note"
+                      label="Note (optional)"
+                      placeholder="Batch number, who found it"
+                      value={wasteNote}
+                      onChange={(event) => setWasteNote(event.target.value)}
+                    />
+
+                    {wasteErrors.form ? (
+                      <p
+                        role="alert"
+                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+                      >
+                        <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+                        <span>{wasteErrors.form}</span>
+                      </p>
+                    ) : null}
+                    {wasteSaved ? (
+                      <p
+                        role="status"
+                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-status-online-text)]"
+                      >
+                        <CheckCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+                        <span>{wasteSaved}</span>
+                      </p>
+                    ) : null}
+
+                    <Button type="submit" variant="primary" disabled={savingWaste}>
+                      <span>{savingWaste ? 'Recording...' : 'Record waste'}</span>
+                    </Button>
+                  </>
                 )}
-              </div>
+              </form>
 
               <div className="space-y-4">
-                {stockInEntry === 'manual' && selectedStockInIng ? (
+                {selectedWasteIng ? (
                   <section
-                    aria-labelledby="stockin-summary-title"
+                    aria-labelledby="waste-current-title"
                     className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
                   >
                     <h3
-                      id="stockin-summary-title"
+                      id="waste-current-title"
                       className="text-[1rem] font-bold text-[var(--color-text-primary)]"
                     >
-                      Stock in summary
+                      Current stock
                     </h3>
                     <p className="mt-0.5 truncate text-[0.875rem] text-[var(--color-text-secondary)]">
-                      {selectedStockInIng.name}
+                      {selectedWasteIng.name}
                     </p>
                     <dl className="mt-3 space-y-2 text-[0.875rem] tabular-nums">
                       <div className="flex justify-between gap-4">
                         <dt className="text-[var(--color-text-secondary)]">In stock now</dt>
                         <dd className="font-semibold">
-                          {formatQty(selectedStockInIng.currentStock)} {selectedStockInIng.baseUnit}
+                          {formatQty(selectedWasteIng.currentStock)} {selectedWasteIng.baseUnit}
                         </dd>
                       </div>
-                      {stockInBaseAdded > 0 ? (
+                      {wasteBase > 0 ? (
                         <>
                           <div className="flex justify-between gap-4">
-                            <dt className="text-[var(--color-text-secondary)]">Adding</dt>
-                            <dd className="font-semibold">
-                              +{formatQty(stockInBaseAdded)} {selectedStockInIng.baseUnit}
+                            <dt className="text-[var(--color-text-secondary)]">Wasting</dt>
+                            <dd className="font-semibold text-[var(--color-destructive-text)]">
+                              -{formatQty(wasteBase)} {selectedWasteIng.baseUnit}
                             </dd>
                           </div>
                           <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2">
                             <dt className="font-semibold text-[var(--color-text-primary)]">
                               Stock after this
                             </dt>
-                            <dd className="font-bold">
-                              {formatQty(selectedStockInIng.currentStock + stockInBaseAdded)}{' '}
-                              {selectedStockInIng.baseUnit}
+                            <dd
+                              className={`font-bold ${
+                                selectedWasteIng.currentStock - wasteBase < 0
+                                  ? 'text-[var(--color-destructive-text)]'
+                                  : ''
+                              }`}
+                            >
+                              {formatQty(selectedWasteIng.currentStock - wasteBase)}{' '}
+                              {selectedWasteIng.baseUnit}
                             </dd>
                           </div>
                         </>
                       ) : null}
                       <div className="flex justify-between gap-4 pt-2">
-                        <dt className="text-[var(--color-text-secondary)]">Cost per unit now</dt>
+                        <dt className="text-[var(--color-text-secondary)]">Cost per unit</dt>
                         <dd className="font-semibold">
-                          {selectedStockInIng.wacCostMicros > 0
-                            ? formatWacPerUnit(
-                                selectedStockInIng.wacCostMicros,
-                                selectedStockInIng.baseUnit,
-                              )
+                          {selectedWasteIng.wacCostMicros > 0
+                            ? formatWacPerUnit(selectedWasteIng.wacCostMicros, selectedWasteIng.baseUnit)
                             : 'No cost yet'}
                         </dd>
                       </div>
-                      {stockInNextWacMicros !== null ? (
-                        <>
-                          <div className="flex justify-between gap-4">
-                            <dt className="text-[var(--color-text-secondary)]">This purchase</dt>
-                            <dd className="font-semibold">
-                              {formatWacPerUnit(stockInUnitMicros, selectedStockInIng.baseUnit)}
-                            </dd>
-                          </div>
-                          <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2">
-                            <dt className="font-semibold text-[var(--color-text-primary)]">
-                              Cost per unit after this
-                            </dt>
-                            <dd className="font-bold">
-                              {formatWacPerUnit(stockInNextWacMicros, selectedStockInIng.baseUnit)}
-                            </dd>
-                          </div>
-                        </>
+                      {wasteBase > 0 ? (
+                        <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2">
+                          <dt className="font-semibold text-[var(--color-text-primary)]">
+                            Cost of this waste
+                          </dt>
+                          <dd className="font-bold">{formatRupiah(wasteCostRp)}</dd>
+                        </div>
                       ) : null}
                     </dl>
                     <p className="mt-3 text-[0.8125rem] text-[var(--color-text-secondary)]">
-                      {stockInBaseAdded <= 0
-                        ? 'Enter a quantity to see the stock and cost after this purchase.'
-                        : selectedStockInIng.currentStock > 0
-                          ? 'The new cost per unit is the average of the stock you have and this purchase.'
-                          : 'With no stock left, the cost per unit becomes the price of this purchase.'}
+                      {wasteBase <= 0
+                        ? 'Enter a quantity to see the stock and cost after this waste.'
+                        : selectedWasteIng.currentStock - wasteBase < 0
+                          ? 'This is more than the stock in the system. Count the shelf on the Stock count tab.'
+                          : 'Waste lowers the stock. The cost per unit stays the same.'}
                     </p>
                   </section>
                 ) : null}
 
                 <section
-                  aria-labelledby="stockin-recent-title"
+                  aria-labelledby="waste-history-title"
                   className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
                 >
                   <h3
-                    id="stockin-recent-title"
+                    id="waste-history-title"
                     className="text-[1rem] font-bold text-[var(--color-text-primary)]"
                   >
-                    Recent stock in
+                    Waste history
                   </h3>
-                  {recentStockInsFailed ? (
+                  {recentWastesFailed ? (
                     <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">
-                      Couldn't load recent stock in.{' '}
+                      Couldn't load the waste history.{' '}
                       <button
                         type="button"
-                        onClick={() => void loadRecentStockIns()}
+                        onClick={() => void loadRecentWastes()}
                         className="font-semibold text-[var(--color-text-primary)] underline underline-offset-2"
                       >
                         Try again
                       </button>
                     </p>
-                  ) : recentStockIns === null ? (
+                  ) : recentWastes === null ? (
+                    <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">Loading...</p>
+                  ) : recentWastes.length === 0 ? (
                     <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">
-                      Loading...
-                    </p>
-                  ) : recentStockIns.length === 0 ? (
-                    <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">
-                      Nothing recorded yet. Saved purchases show up here.
+                      No waste recorded yet. Recorded waste shows up here.
                     </p>
                   ) : (
                     <ul className="mt-1 divide-y divide-[var(--color-border-divider)]">
-                      {recentStockIns.map((mov) => (
-                        <li key={mov.id} className="flex items-start gap-1 py-2.5 text-[0.875rem]">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex justify-between gap-3">
-                              <span className="min-w-0 truncate font-semibold text-[var(--color-text-primary)]">
-                                {mov.ingredientName}
-                              </span>
-                              <span className="shrink-0 font-semibold tabular-nums">
-                                +{formatQty(mov.qtyDelta)} {mov.baseUnit}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-3 text-[0.8125rem] text-[var(--color-text-secondary)]">
-                              <span>{formatDateTimeWib(mov.createdAt)}</span>
-                              <span className="shrink-0 tabular-nums">
-                                {formatRupiah(mov.totalCostRp)}
-                              </span>
-                            </div>
-                            {mov.notes ? (
-                              <p className="truncate text-[0.8125rem] text-[var(--color-text-secondary)]">
-                                {mov.notes}
-                              </p>
-                            ) : null}
+                      {recentWastes.map((mov) => (
+                        <li key={mov.id} className="py-2.5 text-[0.875rem]">
+                          <div className="flex justify-between gap-3">
+                            <span className="truncate font-semibold text-[var(--color-text-primary)]">
+                              {mov.ingredientName}
+                            </span>
+                            <span className="shrink-0 font-semibold tabular-nums text-[var(--color-destructive-text)]">
+                              {formatQty(mov.qtyDelta)} {mov.baseUnit}
+                            </span>
                           </div>
-                          {mov.photoIds.length > 0 ? (
-                            <PhotoButton
-                              photoIds={mov.photoIds}
-                              name={mov.ingredientName}
-                              onOpen={() =>
-                                setPhotoViewer({ photoIds: mov.photoIds, title: mov.ingredientName })
-                              }
-                            />
+                          <div className="flex justify-between gap-3 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                            <span>{formatDateTimeWib(mov.createdAt)}</span>
+                            <span className="shrink-0 tabular-nums">
+                              {formatRupiah(Math.abs(mov.totalCostRp))}
+                            </span>
+                          </div>
+                          {mov.notes ? (
+                            <p className="truncate text-[0.8125rem] text-[var(--color-text-secondary)]">
+                              {mov.notes}
+                            </p>
                           ) : null}
                         </li>
                       ))}
@@ -1685,545 +2534,7 @@ export function InventoryBatchPage() {
         </section>
       ) : null}
 
-      {/* Tab 3: Sub-Resep & Produksi Batch */}
-      {activeTab === 'sub-recipes' ? (
-        <section
-          id="inv-panel-sub-recipes"
-          role="tabpanel"
-          aria-labelledby="inv-tab-sub-recipes"
-          tabIndex={0}
-          className="space-y-6"
-        >
-          {loadingIngredients ? (
-            <StateView status="loading" title="Loading sub-recipes..." />
-          ) : ingredientsError ? (
-            <StateView
-              status="error"
-              title="Couldn't load sub-recipes from the server."
-              description={ingredientsError}
-              actionLabel="Try again"
-              onAction={() => void loadIngredients()}
-            />
-          ) : subRecipes.length === 0 ? (
-            <StateView
-              status="empty"
-              title="No Sub-recipe ingredients yet."
-              description="Create an ingredient with the Sub-recipe type (for example sugar syrup or espresso concentrate) to build a formula and record batch production."
-              actionLabel="Add ingredient"
-              onAction={() => {
-                setFormState({ ...EMPTY_INGREDIENT_FORM, ingredientType: 'SUB_RECIPE', baseUnit: 'ml', purchaseUnit: 'ml', purchaseConversion: '1', subRecipeYieldQty: '1000' });
-                setFormError('');
-                setModalOpen(true);
-              }}
-            />
-          ) : (
-            <div className="grid gap-6 xl:grid-cols-2">
-              {/* Editor Formula Sub-Resep */}
-              <form
-                onSubmit={handleSaveFormula}
-                noValidate
-                className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
-              >
-                <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-                  Sub-recipe formula
-                </h2>
-
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="sr-select" className="text-[0.875rem] font-semibold">
-                    Choose sub-recipe
-                  </label>
-                  <select
-                    id="sr-select"
-                    value={selectedSubRecipeId}
-                    onChange={(event) => setSelectedSubRecipeId(event.target.value)}
-                    className={SELECT_CLASS}
-                  >
-                    {subRecipes.map((sr) => (
-                      <option key={sr.id} value={sr.id}>
-                        {sr.name} ({sr.baseUnit})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {loadingFormula ? (
-                  <StateView status="loading" title="Loading the sub-recipe formula..." />
-                ) : (
-                  <>
-                    {formulaError ? (
-                      <div
-                        role="alert"
-                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
-                      >
-                        <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
-                        <span>{formulaError}</span>
-                      </div>
-                    ) : null}
-
-                    <LabeledInput
-                      id="sr-yield"
-                      label={`Expected yield per batch (${ingredientById.get(selectedSubRecipeId)?.baseUnit ?? 'unit'})`}
-                      type="number"
-                      step="any"
-                      min="0"
-                      value={formulaYield}
-                      onChange={(event) => setFormulaYield(event.target.value)}
-                    />
-
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-[0.875rem] font-semibold">Component ingredients</p>
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            setFormulaLines((prev) => [
-                              ...prev,
-                              { key: `fl-${Date.now()}-${prev.length}`, ingredientId: '', qty: '' },
-                            ])
-                          }
-                        >
-                          <Plus size={16} weight="regular" aria-hidden="true" />
-                          <span>Add row</span>
-                        </Button>
-                      </div>
-
-                      {formulaLines.length === 0 ? (
-                        <StateView
-                          status="empty"
-                          title="This formula has no component ingredients yet."
-                          description="Add at least one ingredient or another sub-recipe."
-                        />
-                      ) : (
-                        formulaLines.map((line, index) => (
-                          <div key={line.key} className="flex flex-wrap items-end gap-2">
-                            <div className="min-w-[180px] flex-1">
-                              <label
-                                htmlFor={`fl-ing-${line.key}`}
-                                className="mb-1 block text-[0.8125rem] font-semibold"
-                              >
-                                Ingredient #{index + 1}
-                              </label>
-                              <select
-                                id={`fl-ing-${line.key}`}
-                                value={line.ingredientId}
-                                onChange={(event) =>
-                                  setFormulaLines((prev) =>
-                                    prev.map((row) =>
-                                      row.key === line.key
-                                        ? { ...row, ingredientId: event.target.value }
-                                        : row,
-                                    ),
-                                  )
-                                }
-                                className={SELECT_CLASS}
-                              >
-                                <option value="">Choose ingredient...</option>
-                                {ingredients
-                                  .filter((item) => item.id !== selectedSubRecipeId)
-                                  .map((item) => (
-                                    <option key={item.id} value={item.id}>
-                                      {item.name} ({item.baseUnit})
-                                    </option>
-                                  ))}
-                              </select>
-                            </div>
-                            <div className="w-[120px]">
-                              <LabeledInput
-                                id={`fl-qty-${line.key}`}
-                                label="Amount"
-                                type="number"
-                                step="any"
-                                min="0"
-                                value={line.qty}
-                                onChange={(event) =>
-                                  setFormulaLines((prev) =>
-                                    prev.map((row) =>
-                                      row.key === line.key
-                                        ? { ...row, qty: event.target.value }
-                                        : row,
-                                    ),
-                                  )
-                                }
-                              />
-                            </div>
-                            <Button
-                              variant="danger"
-                              aria-label={`Remove ingredient row ${index + 1}`}
-                              onClick={() =>
-                                setFormulaLines((prev) => prev.filter((row) => row.key !== line.key))
-                              }
-                            >
-                              <Trash size={18} weight="regular" aria-hidden="true" />
-                            </Button>
-                          </div>
-                        ))
-                      )}
-                    </div>
-
-                    <Button type="submit" variant="primary" disabled={savingFormula}>
-                      <span>{savingFormula ? 'Saving...' : 'Save sub-recipe formula'}</span>
-                    </Button>
-                  </>
-                )}
-              </form>
-
-              {/* Produksi Batch */}
-              <form
-                onSubmit={handleProduceBatch}
-                noValidate
-                className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
-              >
-                <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-                  Batch production
-                </h2>
-                <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                  Raw ingredients are deducted by the batch multiplier. Enter the actual yield if the volume shrinks from evaporation, so the cost per unit stays accurate.
-                </p>
-
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="batch-sr" className="text-[0.875rem] font-semibold">
-                    Sub-recipe to produce
-                  </label>
-                  <select
-                    id="batch-sr"
-                    value={batchSubRecipeId}
-                    onChange={(event) => setBatchSubRecipeId(event.target.value)}
-                    className={SELECT_CLASS}
-                  >
-                    {subRecipes.map((sr) => (
-                      <option key={sr.id} value={sr.id}>
-                        {sr.name} (stock: {formatQty(sr.currentStock)} {sr.baseUnit})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <LabeledInput
-                    id="batch-mult"
-                    label="Batch multiplier"
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={batchMultiplier}
-                    onChange={(event) => setBatchMultiplier(event.target.value)}
-                  />
-                  <LabeledInput
-                    id="batch-actual"
-                    label={`Actual yield (${ingredientById.get(batchSubRecipeId)?.baseUnit ?? 'unit'}, optional)`}
-                    type="number"
-                    step="any"
-                    min="0"
-                    placeholder="Leave blank if it matches the expected yield"
-                    value={batchActualYield}
-                    onChange={(event) => setBatchActualYield(event.target.value)}
-                  />
-                </div>
-
-                <LabeledInput
-                  id="batch-note"
-                  label="Production note (optional)"
-                  placeholder="e.g. 8% lost while boiling"
-                  value={batchNote}
-                  onChange={(event) => setBatchNote(event.target.value)}
-                />
-
-                <Button type="submit" variant="primary" disabled={savingBatch}>
-                  <span>{savingBatch ? 'Recording...' : 'Record batch production'}</span>
-                </Button>
-
-                {lastBatch ? (
-                  <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] p-4 text-[0.875rem]">
-                    <p className="font-bold text-[var(--color-status-online-text)]">
-                      Last batch result
-                    </p>
-                    <dl className="mt-2 space-y-1 tabular-nums">
-                      <div className="flex justify-between gap-4">
-                        <dt>Expected yield</dt>
-                        <dd className="font-semibold">
-                          {formatQty(lastBatch.theoreticalYieldQty)}{' '}
-                          {ingredientById.get(lastBatch.subRecipeId)?.baseUnit ?? ''}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-4">
-                        <dt>Actual yield</dt>
-                        <dd className="font-semibold">
-                          {formatQty(lastBatch.actualYieldQty)}{' '}
-                          {ingredientById.get(lastBatch.subRecipeId)?.baseUnit ?? ''}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-4">
-                        <dt>Total ingredient cost</dt>
-                        <dd className="font-semibold">{formatRupiah(lastBatch.totalCostRp)}</dd>
-                      </div>
-                      <div className="flex justify-between gap-4">
-                        <dt>Cost per unit for this batch</dt>
-                        <dd className="font-semibold">
-                          {formatWacPerUnit(
-                            lastBatch.unitCostMicros,
-                            ingredientById.get(lastBatch.subRecipeId)?.baseUnit ?? 'unit',
-                          )}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-4">
-                        <dt>Stock after production</dt>
-                        <dd className="font-semibold">
-                          {formatQty(lastBatch.newStock)}{' '}
-                          {ingredientById.get(lastBatch.subRecipeId)?.baseUnit ?? ''}
-                        </dd>
-                      </div>
-                    </dl>
-                  </div>
-                ) : null}
-              </form>
-            </div>
-          )}
-        </section>
-      ) : null}
-
-      {/* Tab 4: Stok Opname & Waste */}
-      {activeTab === 'opname-waste' ? (
-        <section
-          id="inv-panel-opname-waste"
-          role="tabpanel"
-          aria-labelledby="inv-tab-opname-waste"
-          tabIndex={0}
-        >
-          {loadingIngredients ? (
-            <StateView status="loading" title="Loading ingredients..." />
-          ) : ingredientsError ? (
-            <StateView
-              status="error"
-              title="Couldn't load ingredients from the server."
-              description={ingredientsError}
-              actionLabel="Try again"
-              onAction={() => void loadIngredients()}
-            />
-          ) : (
-            <div className="grid gap-6 xl:grid-cols-2">
-          <form
-            onSubmit={handleOpnameSubmit}
-            noValidate
-            className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-                  Stock count
-                </h2>
-                <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                  Enter what you counted. The difference goes to the stock card automatically.
-                </p>
-              </div>
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  setOpnameRows((prev) => [
-                    ...prev,
-                    { key: `op-${Date.now()}-${prev.length}`, ingredientId: '', physicalStock: '', note: '' },
-                  ])
-                }
-              >
-                <Plus size={16} weight="regular" aria-hidden="true" />
-                <span>Add row</span>
-              </Button>
-            </div>
-
-            {activeIngredients.length === 0 ? (
-              <StateView
-                status="empty"
-                title="No active ingredients to count yet."
-                description="Add ingredients on the Ingredients tab first."
-              />
-            ) : (
-              <div className="space-y-4">
-                {opnameRows.map((row, index) => {
-                  const selected = row.ingredientId ? ingredientById.get(row.ingredientId) : undefined;
-                  const phys = row.physicalStock.trim() !== '' ? Number(row.physicalStock) : null;
-                  const diff =
-                    selected && phys !== null && Number.isFinite(phys)
-                      ? phys - selected.currentStock
-                      : null;
-
-                  return (
-                    <div
-                      key={row.key}
-                      className="space-y-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4"
-                    >
-                      <div className="flex items-end gap-2">
-                        <div className="flex-1">
-                          <label
-                            htmlFor={`op-ing-${row.key}`}
-                            className="mb-1 block text-[0.8125rem] font-semibold"
-                          >
-                            Ingredient #{index + 1}
-                          </label>
-                          <select
-                            id={`op-ing-${row.key}`}
-                            value={row.ingredientId}
-                            onChange={(event) =>
-                              setOpnameRows((prev) =>
-                                prev.map((item) =>
-                                  item.key === row.key
-                                    ? { ...item, ingredientId: event.target.value }
-                                    : item,
-                                ),
-                              )
-                            }
-                            className={SELECT_CLASS}
-                          >
-                            <option value="">Choose ingredient...</option>
-                            {activeIngredients.map((ing) => (
-                              <option key={ing.id} value={ing.id}>
-                                {ing.name} (system: {formatQty(ing.currentStock)} {ing.baseUnit})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        {opnameRows.length > 1 ? (
-                          <Button
-                            variant="danger"
-                            aria-label={`Remove stock count row ${index + 1}`}
-                            onClick={() =>
-                              setOpnameRows((prev) => prev.filter((item) => item.key !== row.key))
-                            }
-                          >
-                            <Trash size={18} weight="regular" aria-hidden="true" />
-                          </Button>
-                        ) : null}
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <LabeledInput
-                          id={`op-phys-${row.key}`}
-                          label={`Counted stock (${selected?.baseUnit ?? 'unit'})`}
-                          type="number"
-                          step="any"
-                          min="0"
-                          value={row.physicalStock}
-                          onChange={(event) =>
-                            setOpnameRows((prev) =>
-                              prev.map((item) =>
-                                item.key === row.key
-                                  ? { ...item, physicalStock: event.target.value }
-                                  : item,
-                              ),
-                            )
-                          }
-                        />
-                        <LabeledInput
-                          id={`op-note-${row.key}`}
-                          label="Note (optional)"
-                          value={row.note}
-                          onChange={(event) =>
-                            setOpnameRows((prev) =>
-                              prev.map((item) =>
-                                item.key === row.key ? { ...item, note: event.target.value } : item,
-                              ),
-                            )
-                          }
-                        />
-                      </div>
-                      {diff !== null && selected ? (
-                        <p className="text-[0.8125rem] font-semibold tabular-nums text-[var(--color-text-secondary)]">
-                          Difference from system ({formatQty(selected.currentStock)} {selected.baseUnit}):{' '}
-                          <span
-                            className={
-                              diff < 0
-                                ? 'text-[var(--color-destructive-text)]'
-                                : 'text-[var(--color-text-primary)]'
-                            }
-                          >
-                            {diff > 0 ? `+${formatQty(diff)}` : formatQty(diff)} {selected.baseUnit}
-                          </span>
-                        </p>
-                      ) : null}
-                    </div>
-                  );
-                })}
-                <Button type="submit" variant="primary" disabled={savingOpname}>
-                  <span>{savingOpname ? 'Saving...' : 'Save stock count'}</span>
-                </Button>
-              </div>
-            )}
-          </form>
-
-          <form
-            onSubmit={handleWasteSubmit}
-            noValidate
-            className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
-          >
-            <div>
-              <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
-                Record waste
-              </h2>
-              <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                Record spoiled, spilled, or expired ingredients so the cost difference is clear.
-              </p>
-            </div>
-
-            {activeIngredients.length === 0 ? (
-              <StateView
-                status="empty"
-                title="No active ingredients to record waste for yet."
-                description="Add ingredients on the Ingredients tab first."
-              />
-            ) : (
-              <>
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="waste-ing" className="text-[0.875rem] font-semibold">
-                    Choose ingredient
-                  </label>
-                  <select
-                    id="waste-ing"
-                    value={wasteIngredientId}
-                    onChange={(event) => setWasteIngredientId(event.target.value)}
-                    className={SELECT_CLASS}
-                  >
-                    {activeIngredients.map((ing) => (
-                      <option key={ing.id} value={ing.id}>
-                        {ing.name} (stock: {formatQty(ing.currentStock)} {ing.baseUnit})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <LabeledInput
-                  id="waste-qty"
-                  label={`Wasted quantity (${ingredientById.get(wasteIngredientId)?.baseUnit ?? 'unit'})`}
-                  type="number"
-                  step="any"
-                  min="0"
-                  value={wasteQty}
-                  onChange={(event) => setWasteQty(event.target.value)}
-                />
-
-                <LabeledInput
-                  id="waste-reason"
-                  label="Waste reason"
-                  placeholder="e.g. Spoiled milk, spilled cup"
-                  value={wasteReason}
-                  onChange={(event) => setWasteReason(event.target.value)}
-                />
-
-                <LabeledInput
-                  id="waste-note"
-                  label="Extra note (optional)"
-                  value={wasteNote}
-                  onChange={(event) => setWasteNote(event.target.value)}
-                />
-
-                <Button type="submit" variant="danger" disabled={savingWaste}>
-                  <span>{savingWaste ? 'Recording...' : 'Record waste'}</span>
-                </Button>
-              </>
-            )}
-          </form>
-            </div>
-          )}
-        </section>
-      ) : null}
-
-      {/* Tab 5: Kartu Stok */}
+      {/* Tab 6: Kartu Stok */}
       {activeTab === 'ledger' ? (
         <section
           id="inv-panel-ledger"
@@ -2264,7 +2575,9 @@ export function InventoryBatchPage() {
                 className={SELECT_CLASS}
               >
                 <option value="">All movements</option>
-                {(Object.keys(MOVEMENT_LABELS) as StockMovementType[]).map((key) => (
+                {(Object.keys(MOVEMENT_LABELS) as StockMovementType[])
+                  .filter((key) => key !== 'BATCH_CONSUME' && key !== 'BATCH_PRODUCE')
+                  .map((key) => (
                   <option key={key} value={key}>
                     {MOVEMENT_LABELS[key]}
                   </option>
@@ -2290,7 +2603,7 @@ export function InventoryBatchPage() {
             <StateView
               status="empty"
               title="No stock movements recorded yet."
-              description="Record stock in, batch production, stock counts, or waste to see the movement history here."
+              description="Record stock in, stock counts, or waste to see the movement history here."
             />
           ) : (
             <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
@@ -2319,8 +2632,11 @@ export function InventoryBatchPage() {
                         </p>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-medium">
-                          {MOVEMENT_LABELS[mov.movementType]}
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-medium">
+                            {isStockInReversal(mov) ? 'Stock in deleted' : MOVEMENT_LABELS[mov.movementType]}
+                          </span>
+                          {mov.deleted ? <DeletedBadge /> : null}
                         </span>
                       </td>
                       <td
@@ -2346,15 +2662,20 @@ export function InventoryBatchPage() {
                             <p>{mov.notes || 'No note'}</p>
                             {mov.userName ? <p>By: {mov.userName}</p> : null}
                           </div>
-                          {mov.photoIds.length > 0 ? (
-                            <PhotoButton
-                              photoIds={mov.photoIds}
-                              name={mov.ingredientName}
-                              onOpen={() =>
-                                setPhotoViewer({ photoIds: mov.photoIds, title: mov.ingredientName })
-                              }
-                            />
-                          ) : null}
+                          <div className="flex shrink-0">
+                            {mov.photoIds.length > 0 ? (
+                              <PhotoButton
+                                photoIds={mov.photoIds}
+                                name={mov.ingredientName}
+                                onOpen={() =>
+                                  setPhotoViewer({ photoIds: mov.photoIds, title: mov.ingredientName })
+                                }
+                              />
+                            ) : null}
+                            {canDeleteStockIn(mov) ? (
+                              <DeleteStockInButton mov={mov} onClick={() => setStockInToDelete(mov)} />
+                            ) : null}
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -2447,24 +2768,33 @@ export function InventoryBatchPage() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="ing-form-type" className="text-[0.875rem] font-semibold">
-              Ingredient type
+            <label htmlFor="ing-form-category" className="text-[0.875rem] font-semibold">
+              Category
             </label>
             <select
-              id="ing-form-type"
-              value={formState.ingredientType}
-              disabled={Boolean(formState.id)}
-              onChange={(event) =>
-                setFormState((prev) => ({
-                  ...prev,
-                  ingredientType: event.target.value as IngredientType,
-                }))
-              }
+              id="ing-form-category"
+              value={formState.category}
+              aria-describedby="ing-form-category-hint"
+              onChange={(event) => {
+                const value = event.target.value;
+                setFormState((prev) => ({ ...prev, category: isIngredientCategory(value) ? value : '' }));
+              }}
               className={SELECT_CLASS}
             >
-              <option value="RAW">Raw ingredient</option>
-              <option value="SUB_RECIPE">Mixed sub-recipe</option>
+              <option value="" disabled>
+                Choose a category
+              </option>
+              {INGREDIENT_CATEGORIES.map((code) => (
+                <option key={code} value={code}>
+                  {INGREDIENT_CATEGORY_LABELS[code]}
+                </option>
+              ))}
             </select>
+            <p id="ing-form-category-hint" className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+              {formState.category
+                ? INGREDIENT_CATEGORY_HINTS[formState.category]
+                : 'Groups the ingredient on Stock count, Waste, and Stock in, so it is quicker to find.'}
+            </p>
           </div>
 
           <div className="grid items-start gap-4 sm:grid-cols-3">
@@ -2542,32 +2872,77 @@ export function InventoryBatchPage() {
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <LabeledInput
-              id="ing-form-min-stock"
-              label="Minimum stock alert"
-              hint="Shows Low when stock reaches this amount. 0 turns the alert off."
-              type="number"
-              step="any"
-              min="0"
-              value={formState.minStock}
-              onChange={(event) =>
-                setFormState((prev) => ({ ...prev, minStock: event.target.value }))
-              }
-            />
-            {formState.ingredientType === 'SUB_RECIPE' ? (
-              <LabeledInput
-                id="ing-form-yield"
-                label="Expected yield per batch"
-                type="number"
-                step="any"
-                min="0"
-                placeholder="e.g. 1000"
-                value={formState.subRecipeYieldQty}
-                onChange={(event) =>
-                  setFormState((prev) => ({ ...prev, subRecipeYieldQty: event.target.value }))
-                }
-              />
-            ) : null}
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="ing-form-min-stock"
+                className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+              >
+                Minimum stock alert
+              </label>
+              <div className="flex gap-2">
+                <div className="flex min-h-[48px] min-w-0 flex-1 items-center rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-[var(--color-focus-ring)]">
+                  <input
+                    id="ing-form-min-stock"
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    min="0"
+                    value={formState.minStock}
+                    aria-describedby={
+                      minUnitsDiffer || !minStockUnit
+                        ? 'ing-form-min-stock-hint'
+                        : 'ing-form-min-stock-unit ing-form-min-stock-hint'
+                    }
+                    onChange={(event) =>
+                      setFormState((prev) => ({ ...prev, minStock: event.target.value }))
+                    }
+                    className="min-h-[46px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] bg-transparent px-3.5 py-2 text-[1rem] tabular-nums text-[var(--color-text-primary)] focus-visible:outline-none"
+                  />
+                  {!minUnitsDiffer && minStockUnit ? (
+                    <span
+                      id="ing-form-min-stock-unit"
+                      className="shrink-0 pr-3.5 text-[0.9375rem] font-semibold text-[var(--color-text-secondary)]"
+                    >
+                      {minStockUnit}
+                    </span>
+                  ) : null}
+                </div>
+                {minUnitsDiffer ? (
+                  <fieldset className="flex shrink-0 gap-1 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1">
+                    <legend className="sr-only">Minimum stock unit</legend>
+                    {(['purchase', 'base'] as const).map((mode) => (
+                      <label
+                        key={mode}
+                        className={[
+                          'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.875rem] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
+                          formState.minStockMode === mode
+                            ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
+                            : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+                        ].join(' ')}
+                      >
+                        <input
+                          type="radio"
+                          name="ing-form-min-stock-mode"
+                          value={mode}
+                          checked={formState.minStockMode === mode}
+                          onChange={() => changeMinStockMode(mode)}
+                          className="sr-only"
+                        />
+                        {mode === 'purchase' ? formState.purchaseUnit.trim() : formState.baseUnit.trim()}
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : null}
+              </div>
+              <p
+                id="ing-form-min-stock-hint"
+                className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
+              >
+                {minStockInBase !== null
+                  ? `That is ${formatQty(minStockInBase)} ${formState.baseUnit.trim()}. Shows Low when stock reaches it. 0 turns the alert off.`
+                  : 'Shows Low when stock reaches this amount. 0 turns the alert off.'}
+              </p>
+            </div>
           </div>
 
           <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
@@ -2634,6 +3009,67 @@ export function InventoryBatchPage() {
             </div>
           ) : null}
         </div>
+      </Modal>
+
+      {/* Modal Confirm Delete Stock In */}
+      <Modal
+        open={Boolean(stockInToDelete)}
+        title="Delete this stock in?"
+        onClose={closeDeleteStockIn}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDeleteStockIn}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={deletingStockIn}
+              onClick={() => void handleConfirmDeleteStockIn()}
+            >
+              <Trash size={18} weight="regular" aria-hidden="true" />
+              <span>{deletingStockIn ? 'Deleting...' : 'Delete stock in'}</span>
+            </Button>
+          </>
+        }
+      >
+        {stockInToDelete ? (
+          <div className="space-y-3 text-[0.875rem] text-[var(--color-text-primary)]">
+            <p>
+              <strong className="tabular-nums">
+                +{formatQty(stockInToDelete.qtyDelta)} {stockInToDelete.baseUnit} of{' '}
+                {stockInToDelete.ingredientName}
+              </strong>
+              , {formatRupiah(stockInToDelete.totalCostRp)}, saved{' '}
+              {formatDateTimeWib(stockInToDelete.createdAt)}
+              {stockInToDelete.userName ? ` by ${stockInToDelete.userName}` : ''}.
+            </p>
+            <p className="text-[var(--color-text-secondary)]">
+              Stock goes down by {formatQty(stockInToDelete.qtyDelta)} {stockInToDelete.baseUnit} and
+              the cost per unit is worked out again without this purchase. The record stays in the
+              Stock card, marked Deleted.
+            </p>
+            {(() => {
+              const ing = ingredientById.get(stockInToDelete.ingredientId);
+              if (!ing || ing.currentStock >= stockInToDelete.qtyDelta) return null;
+              return (
+                <p className="rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-4 py-3 font-medium tabular-nums text-[var(--color-warning-text)]">
+                  Only {formatQty(ing.currentStock)} {ing.baseUnit} is in stock now, so stock will
+                  show {formatQty(ing.currentStock - stockInToDelete.qtyDelta)} {ing.baseUnit} until
+                  you count it.
+                </p>
+              );
+            })()}
+            {deleteStockInError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 font-medium text-[var(--color-destructive-text)]"
+              >
+                <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+                <span>{deleteStockInError}</span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </Modal>
 
       {photoViewer ? (

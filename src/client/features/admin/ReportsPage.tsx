@@ -40,7 +40,7 @@ type ReportTab = 'financial' | 'products' | 'inventory' | 'shifts';
 const TABS: { id: ReportTab; label: string }[] = [
   { id: 'financial', label: 'Finance & payments' },
   { id: 'products', label: 'Menu & combo performance' },
-  { id: 'inventory', label: 'Inventory, waste & sub-recipes' },
+  { id: 'inventory', label: 'Inventory & waste' },
   { id: 'shifts', label: 'Cashier shift history' },
 ];
 
@@ -859,7 +859,7 @@ export function ReportsPage() {
             {/* Valuasi Bahan */}
             <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
               <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
-                Ingredient & sub-recipe stock value
+                Ingredient stock value
               </h2>
               {inventory.ingredientsValuation.length === 0 ? (
                 <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
@@ -872,7 +872,6 @@ export function ReportsPage() {
                       <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
                         <th scope="col" className="px-3 py-2.5">SKU</th>
                         <th scope="col" className="px-3 py-2.5">Ingredient</th>
-                        <th scope="col" className="px-3 py-2.5">Type</th>
                         <th scope="col" className="px-3 py-2.5 text-right">Stock</th>
                         <th scope="col" className="px-3 py-2.5 text-right">Min level</th>
                         <th scope="col" className="px-3 py-2.5 text-right">WAC</th>
@@ -889,9 +888,6 @@ export function ReportsPage() {
                             {item.sku}
                           </td>
                           <td className="px-3 py-2.5 font-semibold">{item.name}</td>
-                          <td className="px-3 py-2.5 text-[var(--color-text-secondary)]">
-                            {item.ingredientType === 'SUB_RECIPE' ? 'Sub-recipe' : 'Ingredient'}
-                          </td>
                           <td className="px-3 py-2.5 text-right tabular-nums">
                             {formatQty(item.currentStock)} {item.baseUnit}
                           </td>
@@ -903,61 +899,6 @@ export function ReportsPage() {
                           </td>
                           <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
                             {formatRupiah(item.valuationRp)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-
-            {/* Produksi Batch Sub-Resep */}
-            <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
-              <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
-                Sub-recipe batch production
-              </h2>
-              {inventory.batchProductions.length === 0 ? (
-                <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
-                  No batch production in this date range.
-                </p>
-              ) : (
-                <div className="mt-3 overflow-x-auto">
-                  <table className="w-full min-w-[720px] border-collapse text-left text-[0.875rem]">
-                    <thead>
-                      <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
-                        <th scope="col" className="px-3 py-2.5">Sub-recipe</th>
-                        <th scope="col" className="px-3 py-2.5">Time</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Multiplier</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Actual / expected yield</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">Total cost</th>
-                        <th scope="col" className="px-3 py-2.5">Staff</th>
-                        <th scope="col" className="px-3 py-2.5">Note</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {inventory.batchProductions.map((batch) => (
-                        <tr
-                          key={batch.id}
-                          className="border-b border-[var(--color-border-divider)] last:border-b-0"
-                        >
-                          <td className="px-3 py-2.5 font-semibold">{batch.subRecipeName}</td>
-                          <td className="px-3 py-2.5 tabular-nums">
-                            {formatDateTimeWib(batch.createdAt)}
-                          </td>
-                          <td className="px-3 py-2.5 text-right tabular-nums">
-                            {formatQty(batch.batchMultiplier)}x
-                          </td>
-                          <td className="px-3 py-2.5 text-right tabular-nums">
-                            {formatQty(batch.actualYield)} / {formatQty(batch.theoreticalYield)}{' '}
-                            {batch.baseUnit}
-                          </td>
-                          <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
-                            {formatRupiah(batch.totalCostRp)}
-                          </td>
-                          <td className="px-3 py-2.5">{batch.userName ?? '-'}</td>
-                          <td className="px-3 py-2.5 text-[var(--color-text-secondary)]">
-                            {batch.notes || '-'}
                           </td>
                         </tr>
                       ))}

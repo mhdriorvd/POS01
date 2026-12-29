@@ -203,7 +203,7 @@ export function VoidRefundModal({
                 Not made yet (return to stock)
               </span>
               <span className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                Ingredient and sub-recipe stock goes back to inventory automatically.
+                Ingredient stock goes back to inventory automatically.
               </span>
             </span>
           </label>

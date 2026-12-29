@@ -59,7 +59,7 @@ describe('AdminShell navigation accessibility', () => {
     expect(screen.getByText('Reports')).toBeInTheDocument();
     expect(screen.getByText('Settings')).toBeInTheDocument();
 
-    expect(screen.getByRole('link', { name: /Stock & ingredients/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^Stock$/i })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -73,7 +73,7 @@ describe('AdminShell navigation accessibility', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
     // Collapsed rail keeps accessible names and active marker
-    expect(screen.getByRole('link', { name: /Stock & ingredients/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^Stock$/i })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -88,7 +88,7 @@ describe('AdminShell navigation accessibility', () => {
     render(
       <MemoryRouter initialEntries={['/admin/inventory']}>
         <AdminShell outletName="Kafe Uji" userName="Owner" onLogout={vi.fn()}>
-          <h1>Stock & ingredients</h1>
+          <h1>Stock</h1>
         </AdminShell>
       </MemoryRouter>,
     );
@@ -97,7 +97,7 @@ describe('AdminShell navigation accessibility', () => {
       const current = within(nav)
         .getAllByRole('link')
         .find((link) => link.getAttribute('aria-current') === 'page')!;
-      expect(current).toHaveAccessibleName('Stock & ingredients');
+      expect(current).toHaveAccessibleName('Stock');
       expect(current.className).toContain('bg-[var(--color-surface-active)]');
       expect(current.className).toContain('text-[var(--color-accent)]');
       expect(current.className).toContain('font-bold');
@@ -147,7 +147,7 @@ describe('AdminShell navigation accessibility', () => {
     render(
       <MemoryRouter initialEntries={['/admin/inventory']}>
         <AdminShell outletName="Kafe Uji" userName="Owner" onLogout={vi.fn()}>
-          <h1>Stock & ingredients</h1>
+          <h1>Stock</h1>
         </AdminShell>
       </MemoryRouter>,
     );
@@ -213,7 +213,7 @@ describe('InventoryBatchPage states', () => {
     resolveIngredients(jsonResponse({ ingredients: [] }));
 
     await waitFor(() => {
-      expect(screen.getByText(/No ingredients or sub-recipes yet/i)).toBeInTheDocument();
+      expect(screen.getByText(/No ingredients yet/i)).toBeInTheDocument();
     });
     expect(
       screen.getAllByRole('button', { name: /Add ingredient/i }).length,
@@ -242,7 +242,7 @@ describe('InventoryBatchPage states', () => {
     fireEvent.click(screen.getByRole('button', { name: /Try again/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/No ingredients or sub-recipes yet/i)).toBeInTheDocument();
+      expect(screen.getByText(/No ingredients yet/i)).toBeInTheDocument();
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -434,96 +434,51 @@ describe('Fix Round 1 regression tests', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/Couldn't load ingredients/i);
 
     fireEvent.keyDown(stockInTab, { key: 'ArrowRight' });
-    const subRecipeTab = screen.getByRole('tab', { name: 'Sub-recipes & batches' });
-    expect(subRecipeTab).toHaveFocus();
-    expect(screen.getByRole('alert')).toHaveTextContent(/Couldn't load sub-recipes/i);
-
-    fireEvent.keyDown(subRecipeTab, { key: 'ArrowRight' });
-    const opnameTab = screen.getByRole('tab', { name: 'Stock count & waste' });
+    const opnameTab = screen.getByRole('tab', { name: 'Stock count' });
     expect(opnameTab).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Couldn't load ingredients/i);
+
+    // Stock count and Waste are separate tabs, count first because it is used every day
+    fireEvent.keyDown(opnameTab, { key: 'ArrowRight' });
+    const wasteTab = screen.getByRole('tab', { name: 'Waste' });
+    expect(wasteTab).toHaveFocus();
     expect(screen.getByRole('alert')).toHaveTextContent(/Couldn't load ingredients/i);
   });
 
-  it('rejects incomplete opname rows inline and clears stale formula on sub-recipe fetch error', async () => {
+  it('shows every ingredient with its stock on the count sheet and saves only the counted rows', async () => {
+    const ingredient = (id: string, sku: string, name: string, baseUnit: string, currentStock: number) => ({
+      id,
+      outletId: 'out-1',
+      sku,
+      name,
+      ingredientType: 'RAW',
+      baseUnit,
+      purchaseUnit: baseUnit,
+      purchaseConversion: 1,
+      currentStock,
+      minStock: 100,
+      wacCostMicros: 15000,
+      subRecipeYieldQty: null,
+      category: null,
+      isActive: true,
+      createdAt: '2026-12-23T00:00:00.000Z',
+      updatedAt: '2026-12-23T00:00:00.000Z',
+    });
     const mockIngredients = [
-      {
-        id: 'ing-1',
-        outletId: 'out-1',
-        sku: 'SKU-RAW-1',
-        name: 'Gula Pasir',
-        ingredientType: 'RAW',
-        baseUnit: 'gram',
-        purchaseUnit: 'kg',
-        purchaseConversion: 1000,
-        currentStock: 500,
-        minStock: 100,
-        wacCostMicros: 15000,
-        subRecipeYieldQty: null,
-        isActive: true,
-        createdAt: '2026-12-23T00:00:00.000Z',
-        updatedAt: '2026-12-23T00:00:00.000Z',
-      },
-      {
-        id: 'sr-1',
-        outletId: 'out-1',
-        sku: 'SKU-SR-1',
-        name: 'Sirup A',
-        ingredientType: 'SUB_RECIPE',
-        baseUnit: 'ml',
-        purchaseUnit: 'ml',
-        purchaseConversion: 1,
-        currentStock: 100,
-        minStock: 50,
-        wacCostMicros: 20000,
-        subRecipeYieldQty: 1000,
-        isActive: true,
-        createdAt: '2026-12-23T00:00:00.000Z',
-        updatedAt: '2026-12-23T00:00:00.000Z',
-      },
-      {
-        id: 'sr-2',
-        outletId: 'out-1',
-        sku: 'SKU-SR-2',
-        name: 'Sirup B',
-        ingredientType: 'SUB_RECIPE',
-        baseUnit: 'ml',
-        purchaseUnit: 'ml',
-        purchaseConversion: 1,
-        currentStock: 50,
-        minStock: 20,
-        wacCostMicros: 25000,
-        subRecipeYieldQty: 500,
-        isActive: true,
-        createdAt: '2026-12-23T00:00:00.000Z',
-        updatedAt: '2026-12-23T00:00:00.000Z',
-      },
+      ingredient('ing-1', 'GULAP', 'Gula Pasir', 'gram', 500),
+      ingredient('ing-2', 'SUSUF', 'Susu Full Cream', 'ml', 0),
     ];
 
-    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes('/api/inventory/ingredients')) {
         return Promise.resolve(jsonResponse({ ingredients: mockIngredients }));
       }
-      if (url.includes('/api/inventory/sub-recipes/sr-1')) {
+      if (url.includes('/api/inventory/opname') && init?.method === 'POST') {
         return Promise.resolve(
           jsonResponse({
-            ingredientId: 'sr-1',
-            yieldQty: 1000,
-            lines: [
-              {
-                ingredientId: 'ing-1',
-                ingredientName: 'Gula Pasir',
-                ingredientSku: 'SKU-RAW-1',
-                baseUnit: 'gram',
-                qty: 500,
-              },
-            ],
+            opnames: [{ id: 'op-1', ingredientId: 'ing-1', systemQty: 500, physicalStock: 450, diffQty: -50 }],
           }),
-        );
-      }
-      if (url.includes('/api/inventory/sub-recipes/sr-2')) {
-        return Promise.resolve(
-          jsonResponse({ error: 'Formula korup.', code: 'FORMULA_ERROR' }, 500),
         );
       }
       return Promise.resolve(jsonResponse({}));
@@ -535,33 +490,48 @@ describe('Fix Round 1 regression tests', () => {
         <InventoryBatchPage />
       </MemoryRouter>,
     );
-
     await waitFor(() => {
       expect(screen.getByText('Gula Pasir')).toBeInTheDocument();
     });
 
-    // Opname incomplete row validation
-    fireEvent.click(screen.getByRole('tab', { name: 'Stock count & waste' }));
-    const opSelect = screen.getByLabelText(/Ingredient #1/i);
-    fireEvent.change(opSelect, { target: { value: 'ing-1' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save stock count/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/Stock count row #1 is incomplete/i);
+    fireEvent.click(screen.getByRole('tab', { name: 'Stock count' }));
+    const table = screen.getByRole('table');
+    const gulaRow = within(table).getByRole('row', { name: /Gula Pasir/ });
+    expect(gulaRow).toHaveTextContent('500 gram');
+    const susuRow = within(table).getByRole('row', { name: /Susu Full Cream/ });
+    expect(susuRow).toHaveTextContent('Out of stock');
+    expect(screen.getByText('0 of 2 counted')).toBeInTheDocument();
+
+    // Nothing typed: the error shows in the card and nothing is sent
+    fireEvent.click(screen.getByRole('button', { name: 'Save stock count' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter the counted stock for at least one ingredient.',
+    );
+
     expect(
       fetchMock.mock.calls.some(([url]) => String(url).includes('/api/inventory/opname')),
     ).toBe(false);
 
-    // Sub-recipe stale formula cleared on error
-    fireEvent.click(screen.getByRole('tab', { name: 'Sub-recipes & batches' }));
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Expected yield per batch/i)).toHaveValue(1000);
-    });
+    // Thousand dots appear while typing, and a minus sign can't be typed
+    const gulaInput = screen.getByLabelText('Counted stock of Gula Pasir in gram');
+    fireEvent.change(gulaInput, { target: { value: '-12500' } });
+    expect(gulaInput).toHaveValue('12.500');
+    expect(gulaRow).toHaveTextContent('+12.000 gram');
 
-    fireEvent.change(screen.getByLabelText(/Choose sub-recipe/i), { target: { value: 'sr-2' } });
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Formula korup.');
+    fireEvent.change(gulaInput, { target: { value: '450' } });
+    expect(gulaRow).toHaveTextContent('-50 gram');
+    expect(screen.getByText('1 of 2 counted')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Note for Gula Pasir'), { target: { value: 'Sack torn' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save stock count' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Stock count saved for 1 ingredient. Stock now matches what you counted.',
+    );
+    const call = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/inventory/opname'));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+      items: [{ ingredientId: 'ing-1', physicalStock: 450, note: 'Sack torn' }],
     });
-    expect(screen.getByLabelText(/Expected yield per batch/i)).toHaveValue(null);
-    expect(screen.getByText(/This formula has no component ingredients yet/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Counted stock of Gula Pasir in gram')).toHaveValue('');
   });
 
   it('uses aria-pressed filter group on TableQrPage and shows empty filtered StateView with reset action', async () => {
@@ -924,6 +894,7 @@ describe('Fix Round 1 regression tests', () => {
                 minStock: 0,
                 wacCostMicros: 100000,
                 subRecipeYieldQty: null,
+                category: null,
                 isActive: false,
                 createdAt: '2026-12-23T00:00:00.000Z',
                 updatedAt: '2026-12-23T00:00:00.000Z',

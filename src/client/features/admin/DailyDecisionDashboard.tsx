@@ -612,7 +612,7 @@ export function DailyDecisionDashboardView({
               Low-stock ingredients to buy today
             </h2>
             <p className="mt-0.5 text-[0.875rem] text-[var(--color-text-secondary)]">
-              Ingredients and sub-recipes at or below their minimum stock.
+              Ingredients at or below their minimum stock.
             </p>
           </div>
           {lowStockItems.length > 0 ? (

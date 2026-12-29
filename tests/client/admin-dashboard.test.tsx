@@ -584,9 +584,10 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
     expect(screen.getByText('Kopi Susu Gula Aren')).toBeInTheDocument();
 
     fireEvent.keyDown(prodTab, { key: 'ArrowRight' });
-    const invTab = screen.getByRole('tab', { name: 'Inventory, waste & sub-recipes' });
+    const invTab = screen.getByRole('tab', { name: 'Inventory & waste' });
     expect(invTab).toHaveFocus();
-    expect(screen.getByText('Sirup Gula Aren')).toBeInTheDocument();
+    // Sub-recipes were removed from the app, so the batch production table is gone
+    expect(screen.queryByText('Sirup Gula Aren')).not.toBeInTheDocument();
     expect(screen.getByText('Tumpah saat steaming')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Stock in/i })).toHaveAttribute(
       'href',
@@ -687,6 +688,7 @@ describe('Stok Masuk deep link from the dashboard into InventoryBatchPage', () =
       minStock: 1000,
       wacCostMicros: 35000,
       subRecipeYieldQty: null,
+      category: null,
       isActive: true,
       createdAt: '2026-12-23T00:00:00.000Z',
       updatedAt: '2026-12-23T00:00:00.000Z',
@@ -774,14 +776,14 @@ describe('AdminShell route matching for /admin index', () => {
       'aria-current',
       'page',
     );
-    expect(screen.getByRole('link', { name: 'Stock & ingredients' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Stock' })).not.toHaveAttribute('aria-current');
     expect(screen.queryByText('Segera tersedia')).not.toBeInTheDocument();
     first.unmount();
 
     render(
       <MemoryRouter initialEntries={['/admin/inventory']}>
         <AdminShell outletName="Kafe Uji" userName="Owner" onLogout={vi.fn()}>
-          <h1>Stock & ingredients</h1>
+          <h1>Stock</h1>
         </AdminShell>
       </MemoryRouter>,
     );
@@ -789,7 +791,7 @@ describe('AdminShell route matching for /admin index', () => {
     expect(screen.getByRole('link', { name: 'Daily summary' })).not.toHaveAttribute(
       'aria-current',
     );
-    expect(screen.getByRole('link', { name: 'Stock & ingredients' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Stock' })).toHaveAttribute(
       'aria-current',
       'page',
     );

@@ -34,7 +34,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     heading: 'Inventory',
-    items: [{ to: '/admin/inventory', label: 'Stock & ingredients', icon: Package }],
+    items: [{ to: '/admin/inventory', label: 'Stock', icon: Package }],
   },
   {
     heading: 'Operations',

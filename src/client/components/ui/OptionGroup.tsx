@@ -17,6 +17,11 @@ export interface OptionGroupProps {
   options: OptionItem[];
   selectedIds: readonly string[];
   onToggle: (optionId: string) => void;
+  /**
+   * How choose-one options sit: `column` stacks them one per row (phones, the QR menu); `row`
+   * puts them side by side in one row of equal tiles (the cashier popup). Default `column`.
+   */
+  layout?: 'column' | 'row';
 }
 
 export function optionGroupHint(isRequired: boolean, isMultiSelect: boolean): string {
@@ -63,6 +68,8 @@ const ARROW_STEPS: Record<string, number> = {
   ArrowUp: -1,
 };
 
+const ROW_COLUMNS = ['grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4'] as const;
+
 const SOLD_OUT_BADGE =
   'shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]';
 
@@ -77,11 +84,11 @@ function tileTone(selected: boolean, unavailable: boolean): string {
 }
 
 /**
- * One option group, always drawn as a vertical list. Choose-one groups are full-width tiles
- * stacked one per row with no price (the total on the button still counts it). Choose-many
- * groups (syrups, toppings) fold: the header is a button that opens and closes a checklist with
- * the price on the right. It starts open when the group is required or already has a pick, and
- * a closed header says how many are picked.
+ * One option group. Choose-one groups are tiles with no price (the total on the button still
+ * counts it), stacked one per row (`layout="column"`) or side by side in one row
+ * (`layout="row"`). Choose-many groups (syrups, toppings) are a dropdown: a box under the group
+ * name that shows the picks (or `None`) and opens a checklist with the price on the right. It
+ * starts open only when the group is required and nothing is picked yet.
  *
  * A required choose-one group is a radiogroup named after the group: one tab stop, and the arrow
  * keys move and pick, skipping sold-out options. An optional choose-one group is a group of
@@ -95,11 +102,13 @@ export function OptionGroup({
   options,
   selectedIds,
   onToggle,
+  layout = 'column',
 }: OptionGroupProps) {
   const labelId = useId();
   const hintId = useId();
   const listId = useId();
-  const [open, setOpen] = useState(() => isRequired || selectedIds.length > 0);
+  const valueId = useId();
+  const [open, setOpen] = useState(() => isRequired && selectedIds.length === 0);
   const optionRefs = useRef(new Map<string, HTMLButtonElement>());
   const selectedSet = new Set(selectedIds);
   const isRadio = !isMultiSelect && isRequired;
@@ -125,36 +134,44 @@ export function OptionGroup({
   };
 
   const hint = optionGroupHint(isRequired, isMultiSelect);
-  const pickedCount = isMultiSelect
-    ? options.filter((option) => !option.unavailable && selectedSet.has(option.id)).length
-    : 0;
+  const pickedNames = isMultiSelect
+    ? options
+        .filter((option) => !option.unavailable && selectedSet.has(option.id))
+        .map((option) => option.name)
+    : [];
+  const isRow = layout === 'row';
 
   return (
     <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <span id={labelId} className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
+          {name}
+        </span>
+        <span id={hintId} className="shrink-0 text-[0.8125rem] text-[var(--color-text-secondary)]">
+          {hint}
+        </span>
+      </div>
+
       {isMultiSelect ? (
         <button
           type="button"
           aria-expanded={open}
           aria-controls={listId}
+          aria-labelledby={`${labelId} ${valueId}`}
+          aria-describedby={hintId}
           onClick={() => setOpen((value) => !value)}
-          className="pressable flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-sm)] bg-transparent px-1 text-left hover:bg-[var(--color-surface-subtle)]"
+          className="pressable flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-left text-[0.9375rem] hover:bg-[var(--color-surface-subtle-hover)]"
         >
-          <span className="min-w-0 flex-1">
-            <span
-              id={labelId}
-              className="block text-[0.9375rem] font-bold text-[var(--color-text-primary)]"
-            >
-              {name}
-            </span>
-            <span id={hintId} className="block text-[0.8125rem] text-[var(--color-text-secondary)]">
-              {hint}
-            </span>
+          <span
+            id={valueId}
+            className={`min-w-0 flex-1 truncate ${
+              pickedNames.length > 0
+                ? 'font-semibold text-[var(--color-text-primary)]'
+                : 'text-[var(--color-text-secondary)]'
+            }`}
+          >
+            {pickedNames.length > 0 ? pickedNames.join(', ') : 'None'}
           </span>
-          {!open && pickedCount > 0 ? (
-            <span className="shrink-0 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
-              {pickedCount} selected
-            </span>
-          ) : null}
           <CaretDown
             size={18}
             weight="bold"
@@ -164,22 +181,7 @@ export function OptionGroup({
             }`}
           />
         </button>
-      ) : (
-        <div className="flex items-baseline justify-between gap-3">
-          <span
-            id={labelId}
-            className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]"
-          >
-            {name}
-          </span>
-          <span
-            id={hintId}
-            className="shrink-0 text-[0.8125rem] text-[var(--color-text-secondary)]"
-          >
-            {hint}
-          </span>
-        </div>
-      )}
+      ) : null}
 
       {isMultiSelect ? (
         <div
@@ -238,7 +240,11 @@ export function OptionGroup({
           role={isRadio ? 'radiogroup' : 'group'}
           aria-labelledby={labelId}
           aria-describedby={hintId}
-          className="flex flex-col gap-2"
+          className={
+            isRow
+              ? `grid gap-2 ${ROW_COLUMNS[Math.min(Math.max(options.length, 1), 4) - 1]}`
+              : 'flex flex-col gap-2'
+          }
         >
           {options.map((option) => {
             const selected = !option.unavailable && selectedSet.has(option.id);
@@ -254,15 +260,18 @@ export function OptionGroup({
                 tabIndex={isRadio ? (option.id === tabStopId ? 0 : -1) : undefined}
                 onKeyDown={isRadio ? (event) => handleRadioKeyDown(event, option.id) : undefined}
                 onClick={() => onToggle(option.id)}
-                className={`pressable flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-md)] border-2 px-4 py-2 text-left text-[0.9375rem] leading-snug disabled:cursor-not-allowed ${tileTone(
-                  selected,
-                  option.unavailable,
-                )}`}
+                className={`pressable flex min-h-[48px] w-full min-w-0 rounded-[var(--radius-md)] border-2 py-2 text-[0.9375rem] leading-snug disabled:cursor-not-allowed ${
+                  isRow
+                    ? 'flex-col items-center justify-center gap-1 px-2 text-center'
+                    : 'items-center gap-3 px-4 text-left'
+                } ${tileTone(selected, option.unavailable)}`}
               >
-                <span className="min-w-0 flex-1 break-words">{option.name}</span>
+                <span className={isRow ? 'break-words' : 'min-w-0 flex-1 break-words'}>
+                  {option.name}
+                </span>
                 {option.unavailable ? (
                   <span className={SOLD_OUT_BADGE}>Sold out</span>
-                ) : selected ? (
+                ) : selected && !isRow ? (
                   <Check
                     size={18}
                     weight="bold"

@@ -116,6 +116,18 @@ describe('OptionGroup choose-one', () => {
     expect(onToggle).toHaveBeenCalledWith('less');
   });
 
+  it('row layout puts the tiles side by side in one row, centred, without a check', () => {
+    const options = Array.from({ length: 3 }, (_, i) => item(`o${i}`, `Option ${i}`));
+    renderGroup({ options, selectedIds: ['o1'], layout: 'row' });
+    const tiles = screen.getByRole('radiogroup', { name: 'Milk' });
+    expect(tiles.className).toContain('grid-cols-3');
+    expect(tiles.className).not.toContain('flex-col');
+    const picked = screen.getByRole('radio', { name: 'Option 1' });
+    expect(picked.className).toContain('text-center');
+    expect(picked.className).toContain('border-[var(--color-ink)]');
+    expect(picked.querySelector('svg')).toBeNull();
+  });
+
   it('stacks the tiles vertically, one per row, with no grid columns', () => {
     const options = Array.from({ length: 5 }, (_, i) => item(`o${i}`, `Option ${i}`));
     renderGroup({ options, selectedIds: ['o1'] });
@@ -139,6 +151,7 @@ describe('OptionGroup choose-many', () => {
       options: addOns,
       selectedIds: ['shot'],
     });
+    fireEvent.click(screen.getByRole('button', { name: /^Add-ons/ }));
     const group = screen.getByRole('group', { name: 'Add-ons' });
     expect(group).toHaveAccessibleDescription('Optional · Choose any');
     const rows = within(group).getAllByRole('checkbox');
@@ -191,7 +204,7 @@ describe('OptionGroup choose-many', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
-  it('a folded group says how many are picked', () => {
+  it('the dropdown box shows the picks, or None, and starts closed when something is picked', () => {
     const { rerender, props } = renderGroup({
       name: 'Syrup',
       isRequired: false,
@@ -199,14 +212,17 @@ describe('OptionGroup choose-many', () => {
       options: addOns,
       selectedIds: ['shot', 'ice'],
     });
-    const header = screen.getByRole('button', { name: /^Syrup/ });
-    // It starts open because something is picked, so no count yet.
-    expect(header).toHaveAttribute('aria-expanded', 'true');
-    expect(within(header).queryByText('2 selected')).toBeNull();
-    fireEvent.click(header);
-    expect(within(header).getByText('2 selected')).toBeInTheDocument();
+    const box = screen.getByRole('button', { name: 'Syrup Extra shot, Less ice' });
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+    expect(box).toHaveAccessibleDescription('Optional · Choose any');
+    expect(box.className).toContain('bg-[var(--color-surface-subtle)]');
     rerender(<OptionGroup {...props} selectedIds={[]} />);
-    expect(within(header).queryByText(/selected/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Syrup None' })).toBe(box);
+  });
+
+  it('a required group with a pick also starts closed', () => {
+    renderGroup({ name: 'Add-ons', isMultiSelect: true, options: addOns, selectedIds: ['shot'] });
+    expect(screen.getByRole('button', { name: /^Add-ons/ })).toHaveAttribute('aria-expanded', 'false');
   });
 });
 
@@ -229,6 +245,8 @@ describe('OptionGroup sold out and theme', () => {
       options: [item('shot', 'Extra shot', 6000, true)],
       selectedIds: ['shot'],
     });
+    // A sold-out pick does not count: the box says None.
+    fireEvent.click(screen.getByRole('button', { name: 'Add-ons None' }));
     const shot = screen.getByRole('checkbox', { name: /Extra shot/ });
     expect(shot).toBeDisabled();
     expect(shot).toHaveAttribute('aria-checked', 'false');

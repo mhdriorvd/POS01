@@ -1419,7 +1419,7 @@ describe('OptionsPanel', () => {
       expect(within(panel).queryByText(gone)).not.toBeInTheDocument();
     }
 
-    // Choose-one options are full-width tiles stacked one per row with no price; choose-many
+    // In the cashier, choose-one options sit side by side in one row with no price; choose-many
     // rows carry the price.
     const tiles = within(panel).getAllByRole('radio');
     expect(tiles).toHaveLength(3);
@@ -1428,7 +1428,7 @@ describe('OptionsPanel', () => {
       expect(tile.className).toContain('w-full');
     }
     expect(within(panel).getByRole('radiogroup', { name: 'Pilihan Susu' }).className).toContain(
-      'flex-col',
+      'grid-cols-3',
     );
     const soy = within(panel).getByRole('radio', { name: /Soy Milk/i });
     expect(within(soy).queryByText(/Rp/)).toBeNull();
@@ -1703,6 +1703,7 @@ describe('OptionsPanel', () => {
     };
     const { panel } = renderPanel({ product: cheese });
 
+    fireEvent.click(within(panel).getByRole('button', { name: 'Extra Keju' }));
     const keju = within(panel).getByRole('checkbox', { name: /Keju/ });
     expect(keju).toHaveAttribute('aria-checked', 'true');
     expect(within(panel).queryByRole('alert')).not.toBeInTheDocument();

@@ -366,6 +366,7 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
       options={toOptionItems(group.variants, parentUnavailable)}
       selectedIds={form.parentSelections[group.id] ?? []}
       onToggle={(variantId) => form.toggleParentVariant(group, variantId)}
+      layout="row"
     />
   );
 
@@ -427,6 +428,7 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
                           onToggle={(variantId) =>
                             form.toggleComboVariant(comp.productId, group, variantId)
                           }
+                          layout="row"
                         />
                       ))}
                     </div>

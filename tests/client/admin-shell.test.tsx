@@ -678,7 +678,7 @@ describe('Fix Round 1 regression tests', () => {
     fireEvent.click(within(tokenSection).getByRole('button', { name: /Regenerate QR token/i }));
     fireEvent.click(within(tokenSection).getByRole('button', { name: /Yes, regenerate token/i }));
 
-    expect(await within(tokenSection).findByRole('status')).toHaveTextContent(/The new token is active/i);
+    expect(await within(tokenSection).findByRole('status')).toHaveTextContent(/New QR is active/i);
     expect(within(tokenSection).getByText('zz99yy88...')).toBeInTheDocument();
     expect(within(tokenSection).getByRole('button', { name: /View new QR/i })).toHaveFocus();
   });

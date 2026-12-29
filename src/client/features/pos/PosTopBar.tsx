@@ -11,12 +11,12 @@ import {
 import {
   ArrowsClockwise,
   BellRinging,
-  CaretDown,
   ClockCounterClockwise,
   MagnifyingGlass,
   Printer,
   QrCode,
   SignOut,
+  UserCircle,
   UserSwitch,
   Wallet,
   WifiHigh,
@@ -30,7 +30,6 @@ export interface PosTopBarProps {
   /** The outlet logo from the settings; the name shows as text when it is missing or fails. */
   outletLogoUrl?: string | null;
   cashierName: string;
-  shiftOpen: boolean;
   /** The menu search: it filters within the selected category or label chip. */
   searchQuery: string;
   onSearchChange: (value: string) => void;
@@ -60,7 +59,7 @@ const ICON_BUTTON_CLASS =
   'pressable relative inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-pill)]';
 
 const MENU_ITEM_CLASS =
-  'flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 text-left text-[0.875rem]';
+  'flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 text-left text-body';
 
 function connectionLabel(isOnline: boolean, pendingOfflineCount: number, syncing: boolean): string {
   if (!isOnline) return `Offline (${pendingOfflineCount} queued). View offline queue`;
@@ -194,10 +193,11 @@ function ProfileMenu({ cashierName, items }: ProfileMenuProps) {
         title={cashierName}
         onClick={() => (open ? setOpen(false) : openMenu('first'))}
         onKeyDown={handleButtonKeyDown}
-        className="pressable inline-flex min-h-[48px] min-w-[48px] max-w-[12rem] shrink items-center overflow-hidden justify-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] pl-4 pr-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+        className="pressable inline-flex min-h-[48px] min-w-[48px] max-w-[12rem] shrink items-center overflow-hidden justify-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] pl-2.5 pr-3 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
       >
-        <span className="truncate">{cashierName}</span>
-        <CaretDown size={14} weight="bold" aria-hidden="true" className="shrink-0" />
+        <UserCircle size={24} weight="fill" aria-hidden="true" className="shrink-0 text-[var(--color-ink)]" />
+        {/* The lg cart column (1024-1279) has room for the icon only; the name stays in the label. */}
+        <span className="min-w-0 truncate lg:hidden xl:block">{cashierName}</span>
       </button>
 
       {open ? (
@@ -230,7 +230,7 @@ function ProfileMenu({ cashierName, items }: ProfileMenuProps) {
                 className={`${MENU_ITEM_CLASS} ${
                   item.destructive
                     ? 'font-semibold text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg)]'
-                    : 'font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
+                    : 'font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]'
                 }`}
               >
                 {item.icon}
@@ -257,7 +257,7 @@ function OutletBrand({ name, logoUrl }: { name: string; logoUrl: string | null }
         src={logoUrl}
         alt={name}
         onError={() => setFailed(true)}
-        className="mb-0.5 block h-6 w-auto max-w-[11rem] object-contain object-left"
+        className="block h-8 w-auto max-w-full object-contain object-left xl:h-auto xl:w-full"
       />
     );
   }
@@ -268,7 +268,6 @@ export function PosTopBar({
   outletName,
   outletLogoUrl = null,
   cashierName,
-  shiftOpen,
   searchQuery,
   onSearchChange,
   qrQueueCount,
@@ -324,15 +323,10 @@ export function PosTopBar({
       <div className="min-w-0 max-w-[18rem] shrink lg:px-4 xl:w-[208px] xl:max-w-none xl:shrink-0">
         <h1
           title={outletName}
-          className="truncate text-[1.0625rem] font-bold leading-tight text-[var(--color-text-primary)]"
+          className="truncate text-title font-bold leading-tight text-[var(--color-text-primary)]"
         >
           <OutletBrand name={outletName} logoUrl={outletLogoUrl?.trim() || null} />
         </h1>
-        {shiftOpen ? null : (
-          <p className="truncate whitespace-nowrap text-[0.8125rem] font-medium leading-tight text-[var(--color-warning-text)]">
-            Shift closed
-          </p>
-        )}
       </div>
 
       {/* Below lg the search fills the middle up to 560px, centred; from lg it spans the menu column. */}
@@ -354,11 +348,11 @@ export function PosTopBar({
           type="search"
           value={searchQuery}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search menu…"
+          placeholder="Search menu..."
           autoComplete="off"
           className={`min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-11 ${
             searchQuery.length > 0 ? 'pr-12' : 'pr-3.5'
-          } text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] [&::-webkit-search-cancel-button]:appearance-none`}
+          } text-lead text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] [&::-webkit-search-cancel-button]:appearance-none`}
         />
         {searchQuery.length > 0 ? (
           <button
@@ -372,7 +366,7 @@ export function PosTopBar({
         ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 lg:w-[31.5%] lg:min-w-[360px] lg:max-w-[440px] lg:justify-end lg:px-4">
+      <div className="flex shrink-0 items-center gap-2 lg:gap-1.5 lg:w-[31.5%] lg:min-w-[360px] lg:max-w-[440px] lg:justify-end lg:px-4">
         <button
           type="button"
           aria-label={connectionName}

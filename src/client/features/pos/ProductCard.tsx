@@ -35,7 +35,7 @@ function InCartBadge({ qty, className }: { qty: number; className: string }) {
   return (
     <span
       aria-label={`${qty} in cart`}
-      className={`inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-accent)] text-[0.8125rem] font-bold tabular-nums text-[var(--color-on-accent)] ${className}`}
+      className={`inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-accent)] text-meta font-bold tabular-nums text-[var(--color-on-accent)] ${className}`}
     >
       {qty}
     </span>
@@ -45,7 +45,7 @@ function InCartBadge({ qty, className }: { qty: number; className: string }) {
 function ComboBadge({ className }: { className: string }) {
   return (
     <span
-      className={`rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)] ${className}`}
+      className={`rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-meta font-semibold text-[var(--color-text-primary)] ${className}`}
     >
       Combo
     </span>
@@ -101,19 +101,19 @@ export function ProductCard({
 
         {!product.isAvailable ? (
           <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-scrim-solid)]">
-            <span className="text-[0.9375rem] font-bold text-[var(--color-on-ink)]">Sold out</span>
+            <span className="text-lead font-bold text-[var(--color-on-ink)]">Sold out</span>
           </div>
         ) : null}
       </div>
 
       <div className="mt-2.5 flex flex-1 flex-col justify-between gap-1">
         <div className="flex items-start justify-between gap-1.5">
-          <span className="line-clamp-2 text-[0.875rem] font-semibold leading-tight text-[var(--color-text-primary)]">
+          <span className="line-clamp-2 text-body font-semibold leading-tight text-[var(--color-text-primary)]">
             {product.name}
           </span>
           {isCombo ? <ComboBadge className="shrink-0" /> : null}
         </div>
-        <span className="whitespace-nowrap text-[0.9375rem] font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
+        <span className="whitespace-nowrap text-lead font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
           {formatRupiah(displayPriceRp)}
         </span>
       </div>

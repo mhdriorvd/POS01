@@ -958,9 +958,10 @@ function resolveQrOrderContext(
 
     const product = db
       .prepare(
-        `SELECT id, name, product_type, station, base_price, is_active, manual_available_override
-         FROM products
-         WHERE id = ? AND outlet_id = ? AND is_active = 1`,
+        `SELECT p.id, p.name, p.product_type, p.station, p.base_price, p.is_active, p.manual_available_override
+         FROM products p
+         LEFT JOIN categories c ON c.id = p.category_id
+         WHERE p.id = ? AND p.outlet_id = ? AND p.is_active = 1 AND COALESCE(c.is_addon, 0) = 0`,
       )
       .get(rawItem.productId, outletId) as ProductRow | undefined;
 
@@ -1707,6 +1708,7 @@ export function getPublicQrMenu(
   });
   const dineInTaxRule = getDineInTaxRule(db, outletId);
   const isOpen = getActiveShift(db, outletId) !== null;
+  const addonCategoryIds = new Set(catalog.categories.filter((c) => c.isAddon).map((c) => c.id));
 
   return {
     outlet: {
@@ -1725,12 +1727,17 @@ export function getPublicQrMenu(
     },
     isOpen,
     taxRule: dineInTaxRule,
-    categories: catalog.categories.map((c) => ({
-      id: c.id,
-      name: c.name,
-      sortOrder: c.sortOrder,
-    })),
-    products: catalog.products.map(toPublicProduct),
+    // Add-on categories reach guests only as options inside the menus that tick them.
+    categories: catalog.categories
+      .filter((c) => !c.isAddon)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        sortOrder: c.sortOrder,
+      })),
+    products: catalog.products
+      .filter((p) => !(p.categoryId && addonCategoryIds.has(p.categoryId)))
+      .map(toPublicProduct),
   };
 }
 

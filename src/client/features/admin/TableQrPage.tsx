@@ -315,11 +315,11 @@ export function TableQrPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div className="space-y-1">
-          <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+          <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
             Tables & QR
           </h1>
-          <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-            Set table areas and capacity, preview table QR codes, download SVGs, print stickers, and rotate QR tokens when needed.
+          <p className="text-body text-[var(--color-text-secondary)]">
+            Print a QR sticker for each table.
           </p>
         </div>
         <Button variant="primary" onClick={openCreateModal}>
@@ -332,7 +332,7 @@ export function TableQrPage() {
         <div
           role={banner.kind === 'error' ? 'alert' : 'status'}
           className={[
-            'flex items-start gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.875rem] font-medium',
+            'flex items-start gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-body font-semibold',
             banner.kind === 'error'
               ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
               : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
@@ -347,7 +347,7 @@ export function TableQrPage() {
           <button
             type="button"
             onClick={() => setBanner(null)}
-            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.8125rem] font-semibold underline"
+            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-meta font-semibold underline"
           >
             Close
           </button>
@@ -381,10 +381,10 @@ export function TableQrPage() {
                 aria-pressed={areaFilter === 'ALL'}
                 onClick={() => setAreaFilter('ALL')}
                 className={[
-                  'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
+                  'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-body',
                   areaFilter === 'ALL'
                     ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
-                    : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+                    : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
                 ].join(' ')}
               >
                 All areas
@@ -396,10 +396,10 @@ export function TableQrPage() {
                   aria-pressed={areaFilter === area}
                   onClick={() => setAreaFilter(area)}
                   className={[
-                    'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
+                    'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-body',
                     areaFilter === area
                       ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
-                      : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+                      : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
                   ].join(' ')}
                 >
                   {area}
@@ -418,9 +418,9 @@ export function TableQrPage() {
             />
           ) : (
             <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
-              <table className="w-full min-w-[720px] border-collapse text-left text-[0.875rem]">
+              <table className="w-full min-w-[720px] border-collapse text-left text-body">
                 <thead>
-                  <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                  <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-meta font-semibold text-[var(--color-text-secondary)]">
                     <th className="px-4 py-3">Table</th>
                     <th className="px-4 py-3">Area</th>
                     <th className="px-4 py-3 text-right">Capacity</th>
@@ -434,7 +434,7 @@ export function TableQrPage() {
                     <tr key={table.id}>
                       <td className="px-4 py-3">
                         <p className="font-semibold">{table.label}</p>
-                        <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        <p className="font-mono-code text-meta text-[var(--color-text-secondary)]">
                           {table.code}
                         </p>
                       </td>
@@ -444,20 +444,20 @@ export function TableQrPage() {
                       <td className="px-4 py-3 text-right tabular-nums">{countLabel(table.capacity, 'seat')}</td>
                       <td className="px-4 py-3">
                         {!table.isActive ? (
-                          <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                          <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-secondary)]">
                             Inactive
                           </span>
                         ) : table.status === 'OCCUPIED' ? (
-                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
+                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-meta font-semibold text-[var(--color-warning-text)]">
                             Occupied
                           </span>
                         ) : (
-                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-primary)]">
                             Free
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                      <td className="px-4 py-3 font-mono-code text-meta text-[var(--color-text-secondary)]">
                         {table.qrToken.slice(0, 8)}...
                       </td>
                       <td className="px-4 py-3">
@@ -505,7 +505,7 @@ export function TableQrPage() {
           {formError ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
             >
               <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>{formError}</span>
@@ -552,7 +552,7 @@ export function TableQrPage() {
 
           {formState.id ? (
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="table-status" className="text-[0.875rem] font-semibold">
+              <label htmlFor="table-status" className="text-body font-semibold">
                 Table status
               </label>
               <select
@@ -564,7 +564,7 @@ export function TableQrPage() {
                     status: event.target.value as TableStatus,
                   }))
                 }
-                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem]"
+                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead"
               >
                 <option value="AVAILABLE">Free</option>
                 <option value="OCCUPIED">Occupied</option>
@@ -581,7 +581,7 @@ export function TableQrPage() {
               }
               className="h-5 w-5 accent-[var(--color-ink)]"
             />
-            <span className="text-[0.875rem] font-medium">Available for cashier and QR orders</span>
+            <span className="text-body font-semibold">Available for cashier and QR orders</span>
           </label>
 
           {editingTable ? (
@@ -590,10 +590,10 @@ export function TableQrPage() {
               className="space-y-3 border-t border-[var(--color-border-divider)] pt-4"
             >
               <div className="space-y-1">
-                <h3 id="table-qr-token-heading" className="text-[0.875rem] font-semibold">
+                <h3 id="table-qr-token-heading" className="text-body font-semibold">
                   QR token
                 </h3>
-                <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                <p className="text-meta text-[var(--color-text-secondary)]">
                   Current token{' '}
                   <span className="font-mono-code text-[var(--color-text-primary)]">
                     {editingTable.qrToken.slice(0, 8)}...
@@ -607,8 +607,8 @@ export function TableQrPage() {
                   role="status"
                   className="space-y-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] p-3"
                 >
-                  <p className="text-[0.875rem] text-[var(--color-text-primary)]">
-                    The new token is active. The old sticker no longer works, so print a new sticker for <strong>{regeneratedTable.label}</strong>.
+                  <p className="text-body text-[var(--color-text-primary)]">
+                    New QR is active. Print a new sticker for <strong>{regeneratedTable.label}</strong>.
                   </p>
                   <Button
                     id="table-qr-regen-view"
@@ -630,9 +630,9 @@ export function TableQrPage() {
                 >
                   <p
                     id="table-qr-regen-warning"
-                    className="text-[0.875rem] leading-relaxed text-[var(--color-destructive-text)]"
+                    className="text-body leading-relaxed text-[var(--color-destructive-text)]"
                   >
-                    The old QR token for <strong>{editingTable.label}</strong> stops working right away. Customers who scan the old sticker can't order until the new sticker is up.
+                    The old sticker for <strong>{editingTable.label}</strong> stops working right away. Customers can't order with it.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -669,7 +669,7 @@ export function TableQrPage() {
               )}
 
               {regenError ? (
-                <p role="alert" className="text-[0.8125rem] font-medium text-[var(--color-destructive-text)]">
+                <p role="alert" className="text-meta font-semibold text-[var(--color-destructive-text)]">
                   {regenError}
                 </p>
               ) : null}
@@ -730,12 +730,12 @@ export function TableQrPage() {
               />
             </div>
             <div className="space-y-1">
-              <p className="text-[1.125rem] font-bold">{qrTable.label}</p>
-              <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+              <p className="text-title font-bold">{qrTable.label}</p>
+              <p className="text-body text-[var(--color-text-secondary)]">
                 Area: {qrTable.area || 'Main'} | Code:{' '}
                 <span className="font-mono-code">{qrTable.code}</span>
               </p>
-              <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+              <p className="font-mono-code text-meta text-[var(--color-text-secondary)]">
                 Token: {qrTable.qrToken}
               </p>
             </div>

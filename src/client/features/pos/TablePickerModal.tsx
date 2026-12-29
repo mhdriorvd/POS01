@@ -69,7 +69,7 @@ export function TablePickerModal({
         />
       ) : (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-3 text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
+          <div className="flex flex-wrap items-center gap-3 text-meta font-normal text-[var(--color-text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <Armchair size={16} weight="regular" aria-hidden="true" />
               <span>Free</span>
@@ -86,7 +86,7 @@ export function TablePickerModal({
 
           {groupedAreas.map(({ areaName, tables: areaTables }) => (
             <section key={areaName} className="space-y-2.5">
-              <h3 className="text-[0.875rem] font-bold text-[var(--color-text-primary)]">
+              <h3 className="text-body font-bold text-[var(--color-text-primary)]">
                 {areaName}
               </h3>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -109,15 +109,15 @@ export function TablePickerModal({
                       className={`pressable flex min-h-[76px] flex-col items-start justify-between gap-1.5 rounded-[var(--radius-md)] px-3.5 py-2.5 text-left ${cardClasses}`}
                     >
                       <div className="flex w-full items-center justify-between gap-2">
-                        <span className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
+                        <span className="text-lead font-bold text-[var(--color-text-primary)]">
                           {table.label}
                         </span>
-                        <span className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        <span className="font-mono-code text-meta text-[var(--color-text-secondary)]">
                           {table.code}
                         </span>
                       </div>
 
-                      <div className="flex w-full items-center justify-between gap-2 text-[0.8125rem] font-semibold">
+                      <div className="flex w-full items-center justify-between gap-2 text-meta font-semibold">
                         <span
                           className={`inline-flex items-center gap-1 ${
                             isSelected

@@ -42,7 +42,7 @@ import { NON_RECIPE_CATEGORIES } from '../../../shared/ingredientCategories';
 type MenuTab = 'products' | 'categories';
 
 const SELECT_CLASS =
-  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
+  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
 
 const STATION_LABELS: Record<Station, string> = {
   BAR: 'Bar',
@@ -182,7 +182,9 @@ function productToForm(product: CatalogProductDto): ProductFormState {
       roleTag: line.roleTag ?? '',
     })),
     standard: standardFormFromGroups(product.variantGroups, product.baseRecipe),
-    variantGroups: product.variantGroups.filter((group) => !group.preset).map((group, gi) => ({
+    variantGroups: product.variantGroups
+      .filter((group) => !group.preset && !group.addonCategoryId)
+      .map((group, gi) => ({
       key: `vg-${group.id}-${gi}`,
       id: group.id,
       name: group.name,
@@ -264,7 +266,8 @@ export function MenuRecipePage() {
     name: string;
     sortOrder: string;
     isActive: boolean;
-  }>({ id: null, name: '', sortOrder: '0', isActive: true });
+    isAddon: boolean;
+  }>({ id: null, name: '', sortOrder: '0', isActive: true, isAddon: false });
   const [catError, setCatError] = useState('');
   const [savingCat, setSavingCat] = useState(false);
   const [deleteCatTarget, setDeleteCatTarget] = useState<CategoryDto | null>(null);
@@ -368,6 +371,23 @@ export function MenuRecipePage() {
     });
   }, [products, searchQuery, categoryFilter, typeFilter]);
 
+  // An item in an add-on category (syrup, topping) is sold only as an option inside other menus.
+  const isAddonItem = categories.some((cat) => cat.id === prodForm.categoryId && cat.isAddon === true);
+  const addonCategoryOptions = useMemo(
+    () =>
+      categories
+        .filter((cat) => cat.isAddon === true && cat.isActive)
+        .map((cat) => ({
+          id: cat.id,
+          name: cat.name,
+          optionNames: products
+            .filter((p) => p.categoryId === cat.id && p.isActive && p.productType === 'REGULAR')
+            .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+            .map((p) => p.name),
+        })),
+    [categories, products],
+  );
+
   // Live estimated HPP preview inside product modal
   const livePreviewCogsRp = useMemo(() => {
     if (prodForm.productType === 'REGULAR') {
@@ -400,7 +420,13 @@ export function MenuRecipePage() {
 
   // Category CRUD
   function openCreateCategory() {
-    setCatForm({ id: null, name: '', sortOrder: String(categories.length), isActive: true });
+    setCatForm({
+      id: null,
+      name: '',
+      sortOrder: String(categories.length),
+      isActive: true,
+      isAddon: false,
+    });
     setCatError('');
     setCatModalOpen(true);
   }
@@ -411,6 +437,7 @@ export function MenuRecipePage() {
       name: cat.name,
       sortOrder: String(cat.sortOrder),
       isActive: cat.isActive,
+      isAddon: cat.isAddon === true,
     });
     setCatError('');
     setCatModalOpen(true);
@@ -431,10 +458,16 @@ export function MenuRecipePage() {
           name,
           sortOrder,
           isActive: catForm.isActive,
+          isAddon: catForm.isAddon,
         });
         setBanner({ kind: 'success', text: `Category "${name}" updated.` });
       } else {
-        await catalogApi.createCategory({ name, sortOrder, isActive: catForm.isActive });
+        await catalogApi.createCategory({
+          name,
+          sortOrder,
+          isActive: catForm.isActive,
+          isAddon: catForm.isAddon,
+        });
         setBanner({ kind: 'success', text: `Category "${name}" added.` });
       }
       setCatModalOpen(false);
@@ -638,7 +671,7 @@ export function MenuRecipePage() {
       });
     }
 
-    if (prodForm.productType === 'REGULAR') {
+    if (prodForm.productType === 'REGULAR' && !isAddonItem) {
       const standard = standardGroupsPayload(
         prodForm.standard,
         baseRecipe,
@@ -666,7 +699,7 @@ export function MenuRecipePage() {
 
     const payload: SaveProductPayload = {
       categoryId: prodForm.categoryId || null,
-      highlight: prodForm.highlight || null,
+      highlight: isAddonItem ? null : prodForm.highlight || null,
       sku: prodForm.sku.trim() || undefined,
       barcode: prodForm.barcode.trim() || null,
       name,
@@ -677,9 +710,11 @@ export function MenuRecipePage() {
       priceRp,
       isActive: prodForm.isActive,
       baseRecipe: prodForm.productType === 'REGULAR' ? baseRecipe : [],
-      variantGroups: prodForm.productType === 'REGULAR' ? variantGroups : [],
+      variantGroups: prodForm.productType === 'REGULAR' && !isAddonItem ? variantGroups : [],
+      addonCategoryIds:
+        prodForm.productType === 'REGULAR' && !isAddonItem ? prodForm.standard.addons : [],
       comboItems: prodForm.productType === 'COMBO' ? comboItems : [],
-      channelPrices,
+      channelPrices: isAddonItem ? [] : channelPrices,
     };
 
     setSavingProd(true);
@@ -736,12 +771,9 @@ export function MenuRecipePage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div className="space-y-1">
-          <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+          <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
             Menu & recipes
           </h1>
-          <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-            Set categories, regular menus, combos, ingredient recipes, variant rules, and delivery app prices, and watch cost of goods and net margin.
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={openCreateCategory}>
@@ -759,7 +791,7 @@ export function MenuRecipePage() {
         <div
           role={banner.kind === 'error' ? 'alert' : 'status'}
           className={[
-            'flex items-start gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.875rem] font-medium',
+            'flex items-start gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-body font-semibold',
             banner.kind === 'error'
               ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
               : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
@@ -774,7 +806,7 @@ export function MenuRecipePage() {
           <button
             type="button"
             onClick={() => setBanner(null)}
-            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.8125rem] font-semibold underline"
+            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-meta font-semibold underline"
           >
             Close
           </button>
@@ -799,10 +831,10 @@ export function MenuRecipePage() {
               onKeyDown={(event) => handleTabKeyDown(event, index)}
               onClick={() => setActiveTab(tab.id)}
               className={[
-                'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem]',
+                'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-body',
                 selected
                   ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
-                  : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+                  : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
               ].join(' ')}
             >
               {tab.label}
@@ -833,7 +865,7 @@ export function MenuRecipePage() {
             <StateView
               status="empty"
               title="No active menus yet."
-              description="Add your first regular menu or combo with its recipe to start tracking cost of goods and stock availability."
+              description="Add your first menu to start selling."
               actionLabel="Add menu"
               onAction={openCreateProduct}
             />
@@ -850,7 +882,7 @@ export function MenuRecipePage() {
                   />
                 </div>
                 <div className="min-w-[180px]">
-                  <label htmlFor="menu-cat-filter" className="mb-1.5 block text-[0.875rem] font-semibold">
+                  <label htmlFor="menu-cat-filter" className="mb-1.5 block text-body font-semibold">
                     Category
                   </label>
                   <select
@@ -869,7 +901,7 @@ export function MenuRecipePage() {
                   </select>
                 </div>
                 <div className="min-w-[150px]">
-                  <label htmlFor="menu-type-filter" className="mb-1.5 block text-[0.875rem] font-semibold">
+                  <label htmlFor="menu-type-filter" className="mb-1.5 block text-body font-semibold">
                     Menu type
                   </label>
                   <select
@@ -899,13 +931,13 @@ export function MenuRecipePage() {
                 />
               ) : (
                 <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
-                  <table className="w-full min-w-[920px] border-collapse text-left text-[0.875rem]">
+                  <table className="w-full min-w-[920px] border-collapse text-left text-body">
                     <thead>
-                      <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                      <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-meta font-semibold text-[var(--color-text-secondary)]">
                         <th className="px-3 py-3">Menu</th>
                         <th className="px-3 py-3">Availability</th>
                         <th className="px-3 py-3 text-right">Price</th>
-                        <th className="px-3 py-3 text-right">Est. COGS</th>
+                        <th className="px-3 py-3 text-right">Est. cost</th>
                         <th className="px-3 py-3 text-right">Margin</th>
                         <th className="px-3 py-3">Net delivery margin</th>
                         <th className="px-3 py-3 text-right">Action</th>
@@ -924,12 +956,12 @@ export function MenuRecipePage() {
                                   {product.name}
                                 </span>
                                 {product.productType === 'COMBO' ? (
-                                  <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-semibold">
+                                  <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-meta font-semibold">
                                     Combo
                                   </span>
                                 ) : null}
                               </div>
-                              <p className="mt-0.5 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                              <p className="mt-0.5 text-meta text-[var(--color-text-secondary)]">
                                 <span className="font-mono-code">{product.sku}</span> · {catName} ·{' '}
                                 {STATION_LABELS[product.station]}
                               </p>
@@ -937,20 +969,20 @@ export function MenuRecipePage() {
                             <td className="px-3 py-3">
                               <div className="flex flex-col items-start gap-1">
                                 {!product.isActive ? (
-                                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-secondary)]">
                                     Inactive
                                   </span>
                                 ) : product.isAvailable ? (
-                                  <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                                  <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-primary)]">
                                     Available
                                   </span>
                                 ) : (
-                                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]">
+                                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-meta font-bold text-[var(--color-on-ink)]">
                                     Sold out
                                   </span>
                                 )}
                                 {product.manualAvailableOverride ? (
-                                  <span className="rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
+                                  <span className="rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-meta font-semibold text-[var(--color-warning-text)]">
                                     Override on
                                   </span>
                                 ) : null}
@@ -972,7 +1004,7 @@ export function MenuRecipePage() {
                             >
                               {formatPct(product.normalMarginPct)}
                             </td>
-                            <td className="px-3 py-3 text-[0.8125rem] tabular-nums">
+                            <td className="px-3 py-3 text-meta tabular-nums">
                               {activeDeliveryChannels.length === 0 ? (
                                 <span className="text-[var(--color-text-secondary)]">
                                   No active channels
@@ -1060,9 +1092,9 @@ export function MenuRecipePage() {
             />
           ) : (
             <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
-              <table className="w-full min-w-[540px] border-collapse text-left text-[0.875rem]">
+              <table className="w-full min-w-[540px] border-collapse text-left text-body">
                 <thead>
-                  <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                  <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-meta font-semibold text-[var(--color-text-secondary)]">
                     <th className="px-4 py-3">Category name</th>
                     <th className="px-4 py-3 text-right">Order</th>
                     <th className="px-4 py-3">Status</th>
@@ -1072,14 +1104,23 @@ export function MenuRecipePage() {
                 <tbody className="divide-y divide-[var(--color-border-divider)]">
                   {categories.map((cat) => (
                     <tr key={cat.id}>
-                      <td className="px-4 py-3 font-semibold">{cat.name}</td>
+                      <td className="px-4 py-3 font-semibold">
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                          <span>{cat.name}</span>
+                          {cat.isAddon ? (
+                            <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-active)] px-2 py-0.5 text-meta font-semibold text-[var(--color-ink)]">
+                              Add-on
+                            </span>
+                          ) : null}
+                        </span>
+                      </td>
                       <td className="px-4 py-3 text-right tabular-nums">{cat.sortOrder}</td>
                       <td className="px-4 py-3">
                         <span
                           className={
                             cat.isActive
-                              ? 'rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]'
-                              : 'rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]'
+                              ? 'rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-primary)]'
+                              : 'rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-secondary)]'
                           }
                         >
                           {cat.isActive ? 'Active' : 'Inactive'}
@@ -1130,7 +1171,7 @@ export function MenuRecipePage() {
           {catError ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
             >
               <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>{catError}</span>
@@ -1161,7 +1202,24 @@ export function MenuRecipePage() {
               }
               className="h-5 w-5 accent-[var(--color-ink)]"
             />
-            <span className="text-[0.875rem] font-medium">Active in the cashier and QR catalog</span>
+            <span className="text-body font-semibold">Active in the cashier and QR catalog</span>
+          </label>
+          <label className="flex min-h-[48px] items-start gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3 py-3">
+            <input
+              type="checkbox"
+              checked={catForm.isAddon}
+              onChange={(event) =>
+                setCatForm((prev) => ({ ...prev, isAddon: event.target.checked }))
+              }
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-ink)]"
+            />
+            <span>
+              <span className="block text-body font-semibold">Add-on category</span>
+              <span className="block text-meta text-[var(--color-text-secondary)]">
+                Hidden from the cashier and QR menu. Its items show up as options in the menus
+                that tick it.
+              </span>
+            </span>
           </label>
         </form>
       </Modal>
@@ -1186,7 +1244,7 @@ export function MenuRecipePage() {
           </>
         }
       >
-        <p className="text-[0.875rem] text-[var(--color-text-primary)]">
+        <p className="text-body text-[var(--color-text-primary)]">
           Category <strong>{deleteCatTarget?.name}</strong> will be deleted permanently.
         </p>
       </Modal>
@@ -1212,7 +1270,7 @@ export function MenuRecipePage() {
           {prodError ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
             >
               <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>{prodError}</span>
@@ -1221,7 +1279,7 @@ export function MenuRecipePage() {
 
           {/* Basic Info */}
           <div className="space-y-4">
-            <h3 className="text-[1rem] font-bold">Basics</h3>
+            <h3 className="text-lead font-bold">Basics</h3>
             <div className="grid gap-4 sm:grid-cols-2">
               <LabeledInput
                 id="prod-name"
@@ -1233,7 +1291,7 @@ export function MenuRecipePage() {
               />
               <LabeledInput
                 id="prod-price"
-                label="Base price (Rp)"
+                label={isAddonItem ? 'Extra price (Rp)' : 'Base price (Rp)'}
                 type="number"
                 step="1"
                 min="0"
@@ -1246,27 +1304,40 @@ export function MenuRecipePage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="prod-cat" className="text-[0.875rem] font-semibold">
+                <label htmlFor="prod-cat" className="text-body font-semibold">
                   Category
                 </label>
                 <select
                   id="prod-cat"
                   value={prodForm.categoryId}
-                  onChange={(event) =>
-                    setProdForm((prev) => ({ ...prev, categoryId: event.target.value }))
-                  }
+                  onChange={(event) => {
+                    const categoryId = event.target.value;
+                    const addon = categories.some((cat) => cat.id === categoryId && cat.isAddon === true);
+                    // Add-on items are plain items with no station of their own.
+                    setProdForm((prev) =>
+                      addon
+                        ? { ...prev, categoryId, productType: 'REGULAR', station: 'NONE' }
+                        : { ...prev, categoryId },
+                    );
+                  }}
                   className={SELECT_CLASS}
                 >
                   <option value="">No category</option>
                   {categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
-                      {cat.name}
+                      {cat.isAddon ? `${cat.name} (add-on)` : cat.name}
                     </option>
                   ))}
                 </select>
               </div>
+              {isAddonItem ? (
+                <p className="self-end rounded-[var(--radius-sm)] bg-[var(--color-surface-active)] px-3 py-2.5 text-meta text-[var(--color-text-primary)]">
+                  Add-on item. The price is the extra charge; the recipe is what one portion uses.
+                </p>
+              ) : (
+              <>
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="prod-highlight" className="text-[0.875rem] font-semibold">
+                <label htmlFor="prod-highlight" className="text-body font-semibold">
                   Menu label
                 </label>
                 <select
@@ -1285,12 +1356,12 @@ export function MenuRecipePage() {
                   <option value="BEST_SELLER">Best Seller</option>
                   <option value="NEW_MENU">New Menu</option>
                 </select>
-                <p id="prod-highlight-hint" className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                <p id="prod-highlight-hint" className="text-meta text-[var(--color-text-secondary)]">
                   Shown as a category on the cashier screen.
                 </p>
               </div>
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="prod-type" className="text-[0.875rem] font-semibold">
+                <label htmlFor="prod-type" className="text-body font-semibold">
                   Menu type
                 </label>
                 <select
@@ -1309,7 +1380,7 @@ export function MenuRecipePage() {
                 </select>
               </div>
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="prod-station" className="text-[0.875rem] font-semibold">
+                <label htmlFor="prod-station" className="text-body font-semibold">
                   KDS station
                 </label>
                 <select
@@ -1328,8 +1399,12 @@ export function MenuRecipePage() {
                   <option value="NONE">No station</option>
                 </select>
               </div>
+              </>
+              )}
             </div>
 
+            {isAddonItem ? null : (
+            <>
             <div className="grid gap-4 sm:grid-cols-3">
               <LabeledInput
                 id="prod-sku"
@@ -1374,7 +1449,7 @@ export function MenuRecipePage() {
                 }
                 className="h-5 w-5 accent-[var(--color-ink)]"
               />
-              <span className="text-[0.875rem] font-medium">Show as active in the cashier and QR menu</span>
+              <span className="text-body font-semibold">Show as active in the cashier and QR menu</span>
             </label>
 
             <label className="flex min-h-[48px] items-start gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3 py-2.5">
@@ -1391,43 +1466,58 @@ export function MenuRecipePage() {
                 className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-ink)]"
               />
               <span>
-                <span className="block text-[0.875rem] font-medium">Force available</span>
+                <span className="block text-body font-semibold">Force available</span>
                 <span
                   id="prod-override-hint"
-                  className="block text-[0.8125rem] text-[var(--color-text-secondary)]"
+                  className="block text-meta text-[var(--color-text-secondary)]"
                 >
                   The menu stays on sale even when the recipe says an ingredient is out of stock.
                 </span>
               </span>
             </label>
+            </>
+            )}
+            {isAddonItem ? (
+              <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
+                <input
+                  type="checkbox"
+                  checked={prodForm.isActive}
+                  onChange={(event) =>
+                    setProdForm((prev) => ({ ...prev, isActive: event.target.checked }))
+                  }
+                  className="h-5 w-5 accent-[var(--color-ink)]"
+                />
+                <span className="text-body font-semibold">Offer this add-on in menus</span>
+              </label>
+            ) : null}
           </div>
 
           {/* Live HPP preview strip */}
           <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4">
-            <div className="grid gap-3 text-[0.875rem] tabular-nums sm:grid-cols-3">
+            <div className="grid gap-3 text-body tabular-nums sm:grid-cols-3">
               <div>
-                <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                  Estimated COGS (live)
+                <p className="text-meta text-[var(--color-text-secondary)]">
+                  Estimated cost of goods
                 </p>
-                <p className="text-[1rem] font-bold">{formatRupiah(livePreviewCogsRp)}</p>
+                <p className="text-lead font-bold">{formatRupiah(livePreviewCogsRp)}</p>
               </div>
               <div>
-                <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                  Regular price
+                <p className="text-meta text-[var(--color-text-secondary)]">
+                  {isAddonItem ? 'Extra price' : 'Regular price'}
                 </p>
-                <p className="text-[1rem] font-bold">
+                <p className="text-lead font-bold">
                   {Number.isFinite(formPriceNum) && formPriceNum >= 0
                     ? formatRupiah(formPriceNum)
                     : 'Rp0'}
                 </p>
               </div>
               <div>
-                <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                <p className="text-meta text-[var(--color-text-secondary)]">
                   Estimated margin
                 </p>
                 <p
                   className={[
-                    'text-[1rem] font-bold',
+                    'text-lead font-bold',
                     liveNormalMarginPct < 0
                       ? 'text-[var(--color-destructive-text)]'
                       : 'text-[var(--color-status-online-text)]',
@@ -1439,15 +1529,19 @@ export function MenuRecipePage() {
             </div>
           </div>
 
-          {/* Regular: Base Recipe + Variant Groups */}
-          {prodForm.productType === 'REGULAR' ? (
+          {/* Regular: Base Recipe + Variant Groups (an add-on item is always regular, recipe only) */}
+          {prodForm.productType === 'REGULAR' || isAddonItem ? (
             <>
               <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-[1rem] font-bold">Base recipe</h3>
-                    <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                      Use role tags (e.g. MILK or SHOT) so variant rules can replace or scale amounts accurately.
+                    <h3 className="text-lead font-bold">
+                      {isAddonItem ? 'Recipe per portion' : 'Base recipe'}
+                    </h3>
+                    <p className="text-meta text-[var(--color-text-secondary)]">
+                      {isAddonItem
+                        ? 'What one portion uses. It comes off stock each time a customer adds it.'
+                        : 'Use role tags (e.g. MILK or SHOT) so variant rules can replace or scale amounts accurately.'}
                     </p>
                   </div>
                   <Button
@@ -1473,7 +1567,7 @@ export function MenuRecipePage() {
                 </div>
 
                 {prodForm.baseRecipe.length === 0 ? (
-                  <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+                  <p className="text-body text-[var(--color-text-secondary)]">
                     No recipe rows yet. Add ingredients so stock is deducted automatically on each sale.
                   </p>
                 ) : (
@@ -1482,7 +1576,7 @@ export function MenuRecipePage() {
                       <div>
                         <label
                           htmlFor={`br-ing-${line.key}`}
-                          className="mb-1 block text-[0.8125rem] font-semibold"
+                          className="mb-1 block text-meta font-semibold"
                         >
                           Ingredient #{index + 1}
                         </label>
@@ -1558,7 +1652,10 @@ export function MenuRecipePage() {
                 )}
               </div>
 
+              {isAddonItem ? null : (
+              <>
               <StandardGroupsPanel
+                addonCategories={addonCategoryOptions}
                 value={prodForm.standard}
                 onChange={(standard) => setProdForm((prev) => ({ ...prev, standard }))}
                 baseRecipe={prodForm.baseRecipe}
@@ -1584,9 +1681,9 @@ export function MenuRecipePage() {
               <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-[1rem] font-bold">More option groups & recipe rules</h3>
-                    <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                      For choices like Milk, Topping or Syrup. These come after the standard options. Replace ingredient rules run before Scale amount rules.
+                    <h3 className="text-lead font-bold">More option groups & recipe rules</h3>
+                    <p className="text-meta text-[var(--color-text-secondary)]">
+                      For extras like milk, topping, or syrup.
                     </p>
                   </div>
                   <Button
@@ -1634,7 +1731,7 @@ export function MenuRecipePage() {
                           }
                         />
                       </div>
-                      <label className="flex min-h-[48px] items-center gap-2 text-[0.8125rem] font-medium">
+                      <label className="flex min-h-[48px] items-center gap-2 text-meta font-semibold">
                         <input
                           type="checkbox"
                           checked={group.isRequired}
@@ -1652,7 +1749,7 @@ export function MenuRecipePage() {
                         />
                         <span>Required</span>
                       </label>
-                      <label className="flex min-h-[48px] items-center gap-2 text-[0.8125rem] font-medium">
+                      <label className="flex min-h-[48px] items-center gap-2 text-meta font-semibold">
                         <input
                           type="checkbox"
                           checked={group.isMultiSelect}
@@ -1741,7 +1838,7 @@ export function MenuRecipePage() {
                                 }
                               />
                             </div>
-                            <label className="flex min-h-[48px] items-center gap-1.5 text-[0.8125rem]">
+                            <label className="flex min-h-[48px] items-center gap-1.5 text-meta">
                               <input
                                 type="checkbox"
                                 checked={variant.isDefault}
@@ -1796,7 +1893,7 @@ export function MenuRecipePage() {
                                 <div>
                                   <label
                                     htmlFor={`vr-type-${rule.key}`}
-                                    className="mb-1 block text-[0.8125rem] font-semibold"
+                                    className="mb-1 block text-meta font-semibold"
                                   >
                                     Rule #{ri + 1}
                                   </label>
@@ -1854,7 +1951,7 @@ export function MenuRecipePage() {
                                     <div>
                                       <label
                                         htmlFor={`vr-add-ing-${rule.key}`}
-                                        className="mb-1 block text-[0.8125rem] font-semibold"
+                                        className="mb-1 block text-meta font-semibold"
                                       >
                                         Ingredient to add
                                       </label>
@@ -1972,7 +2069,7 @@ export function MenuRecipePage() {
                                         <div>
                                           <label
                                             htmlFor={`vr-target-ing-${rule.key}`}
-                                            className="mb-1 block text-[0.8125rem] font-semibold"
+                                            className="mb-1 block text-meta font-semibold"
                                           >
                                             Or target ingredient
                                           </label>
@@ -2020,7 +2117,7 @@ export function MenuRecipePage() {
                                         <div>
                                           <label
                                             htmlFor={`vr-repl-${rule.key}`}
-                                            className="mb-1 block text-[0.8125rem] font-semibold"
+                                            className="mb-1 block text-meta font-semibold"
                                           >
                                             Replace with
                                           </label>
@@ -2071,7 +2168,7 @@ export function MenuRecipePage() {
                                         <div>
                                           <label
                                             htmlFor={`vr-scale-ing-${rule.key}`}
-                                            className="mb-1 block text-[0.8125rem] font-semibold"
+                                            className="mb-1 block text-meta font-semibold"
                                           >
                                             Or target ingredient
                                           </label>
@@ -2157,7 +2254,7 @@ export function MenuRecipePage() {
                                       <div>
                                         <label
                                           htmlFor={`vr-rem-ing-${rule.key}`}
-                                          className="mb-1 block text-[0.8125rem] font-semibold"
+                                          className="mb-1 block text-meta font-semibold"
                                         >
                                           Or target ingredient
                                         </label>
@@ -2311,14 +2408,16 @@ export function MenuRecipePage() {
                   </div>
                 ))}
               </div>
+              </>
+              )}
             </>
           ) : (
             /* Combo Components */
             <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-[1rem] font-bold">Combo components</h3>
-                  <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                  <h3 className="text-lead font-bold">Combo components</h3>
+                  <p className="text-meta text-[var(--color-text-secondary)]">
                     If any required component sells out, the whole combo shows as Sold out.
                   </p>
                 </div>
@@ -2351,7 +2450,7 @@ export function MenuRecipePage() {
                   description="Save at least one Regular product first."
                 />
               ) : prodForm.comboItems.length === 0 ? (
-                <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+                <p className="text-body text-[var(--color-text-secondary)]">
                   No combo components chosen yet.
                 </p>
               ) : (
@@ -2363,7 +2462,7 @@ export function MenuRecipePage() {
                     <div className="min-w-[200px] flex-1">
                       <label
                         htmlFor={`ci-prod-${item.key}`}
-                        className="mb-1 block text-[0.8125rem] font-semibold"
+                        className="mb-1 block text-meta font-semibold"
                       >
                         Component #{index + 1}
                       </label>
@@ -2383,7 +2482,7 @@ export function MenuRecipePage() {
                         <option value="">Choose regular product...</option>
                         {regularProducts.map((rp) => (
                           <option key={rp.id} value={rp.id}>
-                            {rp.name} (COGS {formatRupiah(rp.estimatedCogsRp)})
+                            {rp.name} (cost {formatRupiah(rp.estimatedCogsRp)})
                           </option>
                         ))}
                       </select>
@@ -2406,7 +2505,7 @@ export function MenuRecipePage() {
                         }
                       />
                     </div>
-                    <label className="flex min-h-[48px] items-center gap-2 text-[0.8125rem]">
+                    <label className="flex min-h-[48px] items-center gap-2 text-meta">
                       <input
                         type="checkbox"
                         checked={item.allowVariantSelection}
@@ -2442,11 +2541,12 @@ export function MenuRecipePage() {
             </div>
           )}
 
-          {/* Delivery Channel Price Overrides */}
+          {/* Delivery Channel Price Overrides (add-on items are never sold on their own) */}
+          {isAddonItem ? null : (
           <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
             <div>
-              <h3 className="text-[1rem] font-bold">Delivery channel prices</h3>
-              <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+              <h3 className="text-lead font-bold">Delivery channel prices</h3>
+              <p className="text-meta text-[var(--color-text-secondary)]">
                 Leave blank to use the channel's automatic markup. Saving sends every filled-in price.
               </p>
             </div>
@@ -2493,7 +2593,7 @@ export function MenuRecipePage() {
                         }))
                       }
                     />
-                    <p className="mt-1.5 text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]">
+                    <p className="mt-1.5 text-meta tabular-nums text-[var(--color-text-secondary)]">
                       Effective price: {formatRupiah(effectivePrice)} | Est. net margin:{' '}
                       <span
                         className={
@@ -2510,6 +2610,7 @@ export function MenuRecipePage() {
               })}
             </div>
           </div>
+          )}
         </form>
       </Modal>
     </div>

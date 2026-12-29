@@ -363,11 +363,15 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
   const notesId = useId();
   const { product, productsById } = form;
   const parentUnavailable = new Set(product.unavailableVariantIds);
-  const parentGroups = [...product.variantGroups].sort(bySortOrderThenName);
+  const sortedGroups = [...product.variantGroups].sort(bySortOrderThenName);
+  // Standard groups (Temperature, Size, Ice level, Sugar level) come first and always pair up two
+  // per row, a 2x2 grid. Of the groups the admin made by hand (milk, topping, syrup), the last
+  // three share a row of three; with fewer than three they pair up too.
+  const standardGroups = sortedGroups.filter((group) => group.preset);
+  const customGroups = sortedGroups.filter((group) => !group.preset);
+  const parentGroups = [...standardGroups, ...customGroups];
   const parentLocked = iceOptionsLockedByHot(product.variantGroups, form.parentSelections);
-  // The last three groups (by sort order) share a row of three; the ones before pair up two per
-  // row. With fewer than three groups they all pair up.
-  const thirdsFrom = parentGroups.length >= 3 ? parentGroups.length - 3 : parentGroups.length;
+  const thirdsFrom = customGroups.length >= 3 ? parentGroups.length - 3 : parentGroups.length;
   const renderParentGroup = (group: (typeof parentGroups)[number]) => (
     <OptionGroup
       key={group.id}
@@ -386,7 +390,7 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
   return (
     <div className="space-y-5">
       {/* From 36rem of popup width the groups sit side by side: two per row, then the last three
-          in a row of three (the 672px popup). Narrower, they stack in one column. */}
+          hand-made groups in a row of three (the 672px popup). Narrower, they stack in one column. */}
       {thirdsFrom > 0 ? (
         <div className="grid items-start gap-5 @xl:grid-cols-2">
           {parentGroups.slice(0, thirdsFrom).map(renderParentGroup)}
@@ -400,7 +404,7 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
 
       {product.productType === 'COMBO' ? (
         <div className="space-y-3">
-          <div className="flex items-center gap-2 text-[0.875rem] font-bold text-[var(--color-text-primary)]">
+          <div className="flex items-center gap-2 text-body font-bold text-[var(--color-text-primary)]">
             <Package size={18} weight="regular" aria-hidden="true" />
             <span>Combo components</span>
           </div>
@@ -424,10 +428,10 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
                   className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
+                    <p className="text-lead font-bold text-[var(--color-text-primary)]">
                       {comp.qty}x {comp.componentName}
                     </p>
-                    <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                    <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-primary)]">
                       {STATION_LABELS[comp.componentStation]}
                     </span>
                   </div>
@@ -455,7 +459,7 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
                       ))}
                     </div>
                   ) : !comp.allowVariantSelection ? (
-                    <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                    <p className="text-meta text-[var(--color-text-secondary)]">
                       Component variants follow the combo default.
                     </p>
                   ) : null}

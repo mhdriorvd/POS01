@@ -468,10 +468,10 @@ export function CheckoutModal({
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-3">
           <div>
-            <p className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
+            <p className="text-meta font-normal text-[var(--color-text-secondary)]">
               Total due
             </p>
-            <p className="text-[1.375rem] font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
+            <p className="text-heading font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(totalRp)}
             </p>
           </div>
@@ -483,7 +483,7 @@ export function CheckoutModal({
                 setLocalError('');
                 setSplitMode((prev) => !prev);
               }}
-              className={`pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-md)] border-2 px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] ${
+              className={`pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-md)] border-2 px-4 text-body font-semibold text-[var(--color-text-primary)] ${
                 splitMode
                   ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
                   : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
@@ -497,7 +497,7 @@ export function CheckoutModal({
         {!isOnline ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body font-semibold text-[var(--color-warning-text)]"
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>{describeOfflineMethods(availableMethods)}</span>
@@ -505,7 +505,7 @@ export function CheckoutModal({
         ) : null}
 
         {totalRp === 0 ? (
-          <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] p-4 text-[0.9375rem] text-[var(--color-status-online-text)]">
+          <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] p-4 text-lead text-[var(--color-status-online-text)]">
             <CheckCircle
               size={22}
               weight="fill"
@@ -513,7 +513,7 @@ export function CheckoutModal({
               className="mt-0.5 shrink-0 text-[var(--color-status-online-dot)]"
             />
             <p className="leading-relaxed">
-              The total is Rp0 (fully covered by a coupon or discount). No payment needs to be collected.
+              Total is Rp0. No payment needed.
             </p>
           </div>
         ) : splitMode ? (
@@ -533,7 +533,7 @@ export function CheckoutModal({
                   className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
+                    <h3 className="text-lead font-bold text-[var(--color-text-primary)]">
                       Method {idx}
                     </h3>
                     <button
@@ -544,7 +544,7 @@ export function CheckoutModal({
                           amountStr: String(Math.max(0, totalRp - otherAmount)),
                         }))
                       }
-                      className="pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-[0.8125rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                      className="pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-meta font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                     >
                       Fill remaining
                     </button>
@@ -554,7 +554,7 @@ export function CheckoutModal({
                     <div className="flex flex-col gap-1.5">
                       <label
                         htmlFor={`split-method-${idx}`}
-                        className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                        className="text-body font-semibold text-[var(--color-text-primary)]"
                       >
                         Payment method {idx}
                       </label>
@@ -572,7 +572,7 @@ export function CheckoutModal({
                               : '',
                           }));
                         }}
-                        className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)]"
+                        className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-lead font-semibold text-[var(--color-text-primary)]"
                       >
                         {availableMethods.map((method) => {
                           const disabledOffline =
@@ -647,8 +647,8 @@ export function CheckoutModal({
               );
             })}
 
-            <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-3 text-[0.9375rem]">
-              <span className="font-medium text-[var(--color-text-secondary)]">
+            <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-3 text-lead">
+              <span className="font-normal text-[var(--color-text-secondary)]">
                 Total allocated
               </span>
               <span className="font-bold tabular-nums text-[var(--color-text-primary)]">
@@ -660,7 +660,7 @@ export function CheckoutModal({
           <div className={isSingleCashMode ? 'grid grid-cols-1 gap-5 md:grid-cols-2' : 'space-y-4'}>
             <div className="space-y-4">
               <div className="space-y-2">
-                <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+                <p className="text-body font-semibold text-[var(--color-text-primary)]">
                   Payment method
                 </p>
                 <div className="grid grid-cols-2 gap-2">
@@ -689,12 +689,12 @@ export function CheckoutModal({
                               : 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
                         }`}
                       >
-                        <span className="inline-flex items-center gap-2 text-[0.875rem] font-bold">
+                        <span className="inline-flex items-center gap-2 text-body font-bold">
                           {renderMethodIcon(method)}
                           <span>{PAYMENT_METHOD_LABELS[method]}</span>
                         </span>
                         {disabledOffline ? (
-                          <span className="text-[0.8125rem] font-normal text-[var(--color-warning-text)]">
+                          <span className="text-meta font-normal text-[var(--color-warning-text)]">
                             Needs a connection
                           </span>
                         ) : null}
@@ -706,14 +706,14 @@ export function CheckoutModal({
 
               {selectedMethod === 'CASH' ? (
                 <div className="space-y-2">
-                  <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+                  <p className="text-body font-semibold text-[var(--color-text-primary)]">
                     Quick amounts
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setCashTenderStr(String(totalRp))}
-                      className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-[0.875rem] font-semibold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                      className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-body font-semibold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                     >
                       Exact ({formatRupiah(totalRp)})
                     </button>
@@ -722,7 +722,7 @@ export function CheckoutModal({
                         key={amount}
                         type="button"
                         onClick={() => setCashTenderStr(String(amount))}
-                        className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                        className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-lead font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                       >
                         {formatRupiah(amount)}
                       </button>
@@ -742,13 +742,13 @@ export function CheckoutModal({
               ) : null}
 
               {selectedMethod === 'QRIS_POS' ? (
-                <p className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
-                  Make sure the customer has finished scanning the static QRIS before you press complete.
+                <p className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-body leading-relaxed text-[var(--color-text-secondary)]">
+                  Press complete only after the customer has paid.
                 </p>
               ) : null}
 
               {OJOL_SETTLEMENT_METHODS.includes(selectedMethod) ? (
-                <p className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
+                <p className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-body leading-relaxed text-[var(--color-text-secondary)]">
                   The payment is recorded as a receivable from the delivery app's settlement.
                 </p>
               ) : null}
@@ -758,20 +758,20 @@ export function CheckoutModal({
               <div className="space-y-3">
                 <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[0.875rem] font-medium text-[var(--color-text-secondary)]">
+                    <span className="text-body font-normal text-[var(--color-text-secondary)]">
                       Cash received
                     </span>
-                    <span className="text-[1.125rem] font-bold tabular-nums text-[var(--color-text-primary)]">
+                    <span className="text-title font-bold tabular-nums text-[var(--color-text-primary)]">
                       {formatRupiah(singleCashTenderRp)}
                     </span>
                   </div>
                   <div className="my-2 border-t border-dashed border-[var(--color-border-divider)]" />
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+                    <span className="text-body font-semibold text-[var(--color-text-primary)]">
                       {singleCashDiffRp >= 0 ? 'Change' : 'Still owed'}
                     </span>
                     <span
-                      className={`text-[1.375rem] font-extrabold tabular-nums ${
+                      className={`text-heading font-extrabold tabular-nums ${
                         singleCashDiffRp > 0
                           ? 'text-[var(--color-status-online-text)]'
                           : singleCashDiffRp === 0
@@ -804,7 +804,7 @@ export function CheckoutModal({
         {displayError ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-body font-semibold text-[var(--color-destructive-text)]"
           >
             <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>{displayError}</span>

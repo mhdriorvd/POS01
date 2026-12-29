@@ -282,9 +282,9 @@ describe('Numpad', () => {
     expect(onChange).toHaveBeenCalledWith('1');
 
     const clearButton = screen.getByRole('button', { name: 'Clear' });
-    expect(clearButton.className).toContain('text-[0.875rem]');
+    expect(clearButton.className).toContain('text-body');
     expect(clearButton.className).toContain('font-semibold');
-    expect(clearButton.className).not.toContain('text-[1.125rem]');
+    expect(clearButton.className).not.toContain('text-title');
     expect(clearButton.className).not.toContain('font-bold');
     fireEvent.click(clearButton);
     expect(onChange).toHaveBeenCalledWith('');

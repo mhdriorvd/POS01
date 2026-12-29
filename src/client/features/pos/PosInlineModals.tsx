@@ -113,7 +113,7 @@ function StatusBadge({ status }: { status: OrderStatus }) {
   const meta = ORDER_STATUS_META[status];
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.8125rem] font-semibold ${meta.className}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-meta font-semibold ${meta.className}`}
     >
       {meta.kind === 'ok' ? (
         <CheckCircle size={14} weight="fill" aria-hidden="true" />
@@ -352,7 +352,7 @@ export function PosInlineModals({
         maxWidthClass="max-w-sm"
       >
         <div className="space-y-4">
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface-receipt)] px-4 py-3 text-center text-[1.375rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+          <div className="rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface-receipt)] px-4 py-3 text-center text-heading font-extrabold tabular-nums text-[var(--color-text-primary)]">
             {qtyInputValue || '0'}
           </div>
           <Numpad
@@ -409,7 +409,7 @@ export function PosInlineModals({
         <div className="flex flex-col gap-1.5">
           <label
             htmlFor="pos-order-notes-input"
-            className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+            className="text-body font-semibold text-[var(--color-text-primary)]"
           >
             Note for the whole order
           </label>
@@ -419,7 +419,7 @@ export function PosInlineModals({
             value={orderNotesDraft}
             onChange={(event) => onOrderNotesDraftChange(event.target.value)}
             placeholder="e.g. Serve together, sauce on the side"
-            className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] p-3 text-[0.9375rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
+            className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] p-3 text-lead text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
           />
         </div>
       </Modal>
@@ -466,7 +466,7 @@ export function PosInlineModals({
           </>
         }
       >
-        <p className="text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
+        <p className="text-body leading-relaxed text-[var(--color-text-secondary)]">
           Every item in the cart will be removed and the applied coupon released.
         </p>
       </Modal>
@@ -504,7 +504,7 @@ export function PosInlineModals({
           />
           {posCoupons.length > 0 ? (
             <div className="space-y-2">
-              <p className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+              <p className="text-meta font-semibold text-[var(--color-text-secondary)]">
                 Active coupon
               </p>
               <div className="flex flex-wrap gap-2">
@@ -513,7 +513,7 @@ export function PosInlineModals({
                     key={coupon.id}
                     type="button"
                     onClick={() => onApplyCoupon(coupon.code)}
-                    className="pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                    className="pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-3 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                   >
                     {coupon.code}
                   </button>
@@ -547,7 +547,7 @@ export function PosInlineModals({
             <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="pos-qr-table-select"
-                className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                className="text-body font-semibold text-[var(--color-text-primary)]"
               >
                 Choose table
               </label>
@@ -555,7 +555,7 @@ export function PosInlineModals({
                 id="pos-qr-table-select"
                 value={qrTableId}
                 onChange={(event) => setQrTableId(event.target.value)}
-                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)]"
+                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-lead font-semibold text-[var(--color-text-primary)]"
               >
                 {activeTables.map((table) => (
                   <option key={table.id} value={table.id}>
@@ -568,7 +568,7 @@ export function PosInlineModals({
             {!isOnline ? (
               <div
                 role="status"
-                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body font-semibold text-[var(--color-warning-text)]"
               >
                 <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                 <span>
@@ -595,10 +595,10 @@ export function PosInlineModals({
                   />
                 </div>
                 <div className="space-y-0.5">
-                  <p className="text-[1rem] font-bold text-[var(--color-text-primary)]">
+                  <p className="text-lead font-bold text-[var(--color-text-primary)]">
                     {activeQrTable.label}
                   </p>
-                  <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                  <p className="font-mono-code text-meta text-[var(--color-text-secondary)]">
                     Code: {activeQrTable.code}
                   </p>
                 </div>
@@ -623,7 +623,7 @@ export function PosInlineModals({
         {!isOnline ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body font-semibold text-[var(--color-warning-text)]"
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
@@ -664,23 +664,23 @@ export function PosInlineModals({
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono-code text-[1rem] font-bold text-[var(--color-text-primary)]">
+                        <span className="font-mono-code text-lead font-bold text-[var(--color-text-primary)]">
                           {order.orderNumber}
                         </span>
                         <StatusBadge status={order.status} />
                       </div>
-                      <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                      <p className="text-meta text-[var(--color-text-secondary)]">
                         {formatDateTimeWib(order.createdAt)} | {ORDER_TYPE_LABELS[order.orderType]} |{' '}
                         {paymentLabel}
                       </p>
                     </div>
-                    <p className="text-[1.0625rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+                    <p className="text-title font-extrabold tabular-nums text-[var(--color-text-primary)]">
                       {formatRupiah(order.totalRp)}
                     </p>
                   </div>
 
                   {order.refund ? (
-                    <p className="text-[0.8125rem] font-medium text-[var(--color-destructive-text)]">
+                    <p className="text-meta font-semibold text-[var(--color-destructive-text)]">
                       Refund: {order.refund.reason} (
                       {order.refund.restockDecision === 'WASTE' ? 'Waste' : 'Restock'})
                     </p>
@@ -745,14 +745,14 @@ export function PosInlineModals({
                 <CheckCircle size={28} weight="fill" aria-hidden="true" className="shrink-0" />
               )}
               <div>
-                <p className="text-[0.8125rem] font-medium">Receipt number</p>
-                <p className="font-mono-code text-[1.25rem] font-extrabold text-[var(--color-text-primary)]">
+                <p className="text-meta font-semibold">Receipt number</p>
+                <p className="font-mono-code text-heading font-extrabold text-[var(--color-text-primary)]">
                   {receiptModal.orderNumber}
                 </p>
               </div>
             </div>
 
-            <dl className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4 text-[0.9375rem]">
+            <dl className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4 text-lead">
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-[var(--color-text-secondary)]">Payment method</dt>
                 <dd className="font-semibold text-[var(--color-text-primary)]">
@@ -772,10 +772,10 @@ export function PosInlineModals({
                     className="my-2 border-t border-dashed border-[var(--color-border-divider)]"
                   />
                   <div className="flex items-baseline justify-between gap-2">
-                    <dt className="text-[1rem] font-bold text-[var(--color-text-primary)]">
+                    <dt className="text-lead font-bold text-[var(--color-text-primary)]">
                       Change
                     </dt>
-                    <dd className="text-[1.375rem] font-extrabold tabular-nums text-[var(--color-status-online-text)]">
+                    <dd className="text-heading font-extrabold tabular-nums text-[var(--color-status-online-text)]">
                       {formatRupiah(receiptModal.changeRp)}
                     </dd>
                   </div>
@@ -784,8 +784,8 @@ export function PosInlineModals({
             </dl>
 
             {receiptModal.mode === 'offline' ? (
-              <p className="text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
-                The transaction is saved on this device and will be sent to the server automatically once the internet is back.
+              <p className="text-body leading-relaxed text-[var(--color-text-secondary)]">
+                Saved on this device. It syncs when you're back online.
               </p>
             ) : null}
 
@@ -794,7 +794,7 @@ export function PosInlineModals({
             receiptModal.negativeStockIngredients.length > 0 ? (
               <div
                 role="status"
-                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] text-[var(--color-warning-text)]"
+                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body text-[var(--color-warning-text)]"
               >
                 <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                 <span>

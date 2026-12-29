@@ -139,7 +139,7 @@ export function OfflineQueueModal({
         {!isOnline ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body font-semibold text-[var(--color-warning-text)]"
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
@@ -181,26 +181,26 @@ export function OfflineQueueModal({
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono-code text-[1rem] font-bold text-[var(--color-text-primary)]">
+                        <span className="font-mono-code text-lead font-bold text-[var(--color-text-primary)]">
                           {item.localOrderNumber}
                         </span>
                         {hasFailed ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-destructive-bg)] px-2.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-destructive-text)]">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-destructive-bg)] px-2.5 py-0.5 text-meta font-semibold text-[var(--color-destructive-text)]">
                             <WarningCircle size={14} weight="fill" aria-hidden="true" />
                             <span className="tabular-nums">Failed ({item.retryCount}x)</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-warning-bg)] px-2.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-warning-bg)] px-2.5 py-0.5 text-meta font-semibold text-[var(--color-warning-text)]">
                             <ClockCounterClockwise size={14} weight="regular" aria-hidden="true" />
                             <span>Waiting to sync</span>
                           </span>
                         )}
                       </div>
-                      <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                      <p className="text-meta text-[var(--color-text-secondary)]">
                         {formatDateTimeWib(item.createdAt)} | {countLabel(totalQty, 'item')} | {paymentLabel}
                       </p>
                     </div>
-                    <p className="text-[1.0625rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+                    <p className="text-title font-extrabold tabular-nums text-[var(--color-text-primary)]">
                       {formatRupiah(totalRp)}
                     </p>
                   </div>
@@ -208,7 +208,7 @@ export function OfflineQueueModal({
                   {item.lastError ? (
                     <div
                       role="alert"
-                      className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+                      className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-meta font-semibold text-[var(--color-destructive-text)]"
                     >
                       <WarningCircle
                         size={16}
@@ -223,7 +223,7 @@ export function OfflineQueueModal({
                   {hasFailed ? (
                     isConfirming ? (
                       <div className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--color-destructive)] bg-[var(--color-surface)] p-3">
-                        <p className="text-[0.875rem] font-medium text-[var(--color-destructive-text)]">
+                        <p className="text-body font-semibold text-[var(--color-destructive-text)]">
                           Delete {item.localOrderNumber}? Its local transaction data will be permanently removed from this device.
                         </p>
                         <div className="flex flex-wrap justify-end gap-2">

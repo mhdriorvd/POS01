@@ -335,7 +335,7 @@ describe('Shift lifecycle and cash reconciliation', () => {
     const shift1Closed = closeShift(db, outletId, 'user-cashier-1', 130_000);
     expect(shift1Closed.expectedCashRp).toBe(130_000);
     expect(shift1Closed.varianceRp).toBe(0);
-    expect(shift1Closed.openedByName).toBe('Pemilik Kafe');
+    expect(shift1Closed.openedByName).toBe('Owner');
     expect(shift1Closed.closedByName).toBe('Kasir Rina');
 
     // Shift 2: refund Shift 1's QRIS order using CASH from Shift 2's drawer

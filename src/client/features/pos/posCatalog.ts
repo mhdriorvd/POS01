@@ -162,6 +162,7 @@ export interface PosFixtureCategory {
   name: string;
   sortOrder: number;
   isActive?: boolean;
+  isAddon?: boolean;
 }
 
 export type PosCatalogInput =
@@ -219,8 +220,13 @@ export function normalizeCatalog(input: PosCatalogInput | null | undefined): Nor
     };
   }
 
+  // Add-on categories (syrup, topping) are never sold on their own: their items reach the
+  // cashier only as options inside the menus that tick them.
+  const addonCategoryIds = new Set(
+    input.categories.filter((category) => category.isAddon === true).map((category) => category.id),
+  );
   const categories: NormalizedPosCategory[] = input.categories
-    .filter((category) => category.isActive !== false)
+    .filter((category) => category.isActive !== false && !addonCategoryIds.has(category.id))
     .map((category) => ({
       id: category.id,
       name: category.name,
@@ -229,7 +235,10 @@ export function normalizeCatalog(input: PosCatalogInput | null | undefined): Nor
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'id'));
 
   const products: NormalizedPosProduct[] = input.products
-    .filter((product) => product.isActive !== false)
+    .filter(
+      (product) =>
+        product.isActive !== false && !(product.categoryId && addonCategoryIds.has(product.categoryId)),
+    )
     .map((product) => {
       const channelOverrides: Partial<Record<DeliveryChannelCode, number>> = {};
       if (Array.isArray(product.channelPriceOverrides)) {

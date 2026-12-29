@@ -57,7 +57,7 @@ export function OptionsFooter({
           </button>
           <span
             aria-live="polite"
-            className="min-w-[32px] text-center text-[1.0625rem] font-bold tabular-nums text-[var(--color-text-primary)]"
+            className="min-w-[32px] text-center text-title font-bold tabular-nums text-[var(--color-text-primary)]"
           >
             {qty}
           </span>

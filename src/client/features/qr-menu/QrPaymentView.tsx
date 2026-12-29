@@ -144,7 +144,7 @@ export function QrPaymentView({
     setCopyError('');
     const ok = await copyTextSafe(exactNominal);
     if (!ok) {
-      setCopyError("Couldn't copy the amount automatically. Please type it in manually.");
+      setCopyError("Couldn't copy the amount. Type it in manually.");
       return;
     }
     setCopied(true);
@@ -184,7 +184,7 @@ export function QrPaymentView({
       }
       setProofDataUrl(dataUrl);
     } catch {
-      setProofError("Couldn't read the transfer photo. Please choose another file.");
+      setProofError("Couldn't read this photo. Choose another file.");
     }
   };
 
@@ -196,10 +196,10 @@ export function QrPaymentView({
     >
       <header className="mb-4 flex items-center justify-between gap-3 border-b border-[var(--color-border-divider)] pb-3">
         <div className="space-y-1">
-          <h1 className="text-[1.375rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+          <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
             Order payment
           </h1>
-          <div className="flex flex-wrap items-center gap-2 text-[0.875rem]">
+          <div className="flex flex-wrap items-center gap-2 text-body">
             <span className="font-mono-code font-bold text-[var(--color-text-primary)]">
               {orderNumber}
             </span>
@@ -215,7 +215,7 @@ export function QrPaymentView({
           <div
             role="status"
             aria-live="polite"
-            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-pill)] border px-3 py-1.5 text-[0.875rem] font-bold tabular-nums ${
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-pill)] border px-3 py-1.5 text-body font-bold tabular-nums ${
               isExpired
                 ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
                 : isLowTime
@@ -233,7 +233,7 @@ export function QrPaymentView({
         {isExpired ? (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-4 text-[0.875rem] text-[var(--color-destructive-text)]"
+            className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-4 text-body text-[var(--color-destructive-text)]"
           >
             <WarningCircle size={20} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <div className="space-y-1">
@@ -246,7 +246,7 @@ export function QrPaymentView({
         ) : null}
 
         <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-4 text-center shadow-[var(--shadow-card)]">
-          <h2 className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
+          <h2 className="text-lead font-bold text-[var(--color-text-primary)]">
             Scan the QRIS to pay
           </h2>
           {staticQrisUrl ? (
@@ -262,17 +262,17 @@ export function QrPaymentView({
               <a
                 href={staticQrisUrl}
                 download={downloadFileName}
-                className="pressable inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 py-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                className="pressable inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 py-2 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <DownloadSimple size={18} weight="bold" aria-hidden="true" />
                 <span>Save QR image</span>
               </a>
             </div>
           ) : (
-            <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 text-left text-[0.875rem] text-[var(--color-warning-text)]">
+            <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 text-left text-body text-[var(--color-warning-text)]">
               <p className="font-bold">QRIS image isn't available yet</p>
               <p className="mt-1 text-[var(--color-text-primary)]">
-                The cafe owner hasn't uploaded a static QRIS code yet. Please pay at the cashier and give your order number {orderNumber}.
+                Pay at the cashier and give your order number {orderNumber}.
               </p>
             </div>
           )}
@@ -281,10 +281,10 @@ export function QrPaymentView({
         <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-4 shadow-[var(--shadow-card)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+              <p className="text-meta font-semibold text-[var(--color-text-secondary)]">
                 Exact amount to pay
               </p>
-              <p className="text-[1.75rem] font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
+              <p className="text-display font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(totalRp)}
               </p>
             </div>
@@ -305,13 +305,13 @@ export function QrPaymentView({
             <p
               role="status"
               aria-live="polite"
-              className="mt-2 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]"
+              className="mt-2 text-meta font-semibold text-[var(--color-status-online-text)]"
             >
               Amount {exactNominal} is ready to paste in your payment app.
             </p>
           ) : null}
           {copyError ? (
-            <p role="alert" className="mt-2 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]">
+            <p role="alert" className="mt-2 text-meta font-semibold text-[var(--color-destructive-text)]">
               {copyError}
             </p>
           ) : null}
@@ -321,11 +321,11 @@ export function QrPaymentView({
           <div className="space-y-2">
             <label
               htmlFor={fileInputId}
-              className="block text-[0.875rem] font-bold text-[var(--color-text-primary)]"
+              className="block text-body font-bold text-[var(--color-text-primary)]"
             >
-              Transfer proof (optional)
+              Payment proof (optional)
             </label>
-            <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+            <p className="text-meta text-[var(--color-text-secondary)]">
               Upload a screenshot of your payment so the cashier can verify it faster.
             </p>
             <input
@@ -337,12 +337,12 @@ export function QrPaymentView({
               onFocus={(e) => {
                 e.currentTarget.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
               }}
-              className="block min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface-receipt)] px-3 py-2 text-[0.875rem] text-[var(--color-text-primary)] file:mr-3 file:min-h-[32px] file:rounded-[var(--radius-sm)] file:border-0 file:bg-[var(--color-ink)] file:px-3 file:text-[0.8125rem] file:font-semibold file:text-[var(--color-on-ink)] disabled:opacity-60"
+              className="block min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface-receipt)] px-3 py-2 text-body text-[var(--color-text-primary)] file:mr-3 file:min-h-[32px] file:rounded-[var(--radius-sm)] file:border-0 file:bg-[var(--color-ink)] file:px-3 file:text-meta file:font-semibold file:text-[var(--color-on-ink)] disabled:opacity-60"
             />
             {proofError ? (
               <p
                 role="alert"
-                className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+                className="inline-flex items-center gap-1.5 text-meta font-semibold text-[var(--color-destructive-text)]"
               >
                 <WarningCircle size={16} weight="fill" aria-hidden="true" />
                 <span>{proofError}</span>
@@ -352,13 +352,13 @@ export function QrPaymentView({
               <div className="mt-2 flex items-start gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-2.5">
                 <img
                   src={proofDataUrl}
-                  alt="Transfer proof preview"
+                  alt="Payment proof preview"
                   width={96}
                   height={96}
                   className="h-24 w-24 shrink-0 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] object-cover"
                 />
                 <div className="flex flex-1 flex-col items-start gap-2">
-                  <span className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
+                  <span className="inline-flex items-center gap-1 text-meta font-semibold text-[var(--color-status-online-text)]">
                     <UploadSimple size={15} weight="bold" aria-hidden="true" />
                     Proof ready to send
                   </span>
@@ -380,7 +380,7 @@ export function QrPaymentView({
         {errorMessage ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3.5 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3.5 text-body font-semibold text-[var(--color-destructive-text)]"
           >
             <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>{errorMessage}</span>

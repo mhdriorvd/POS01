@@ -177,7 +177,7 @@ export function ShiftModal({
         {!isOnline ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body font-semibold text-[var(--color-warning-text)]"
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
@@ -188,16 +188,16 @@ export function ShiftModal({
 
         {!activeShift ? (
           <div className="space-y-4">
-            <p className="text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
+            <p className="text-body leading-relaxed text-[var(--color-text-secondary)]">
               Enter the opening cash in the drawer
               {cashierName ? ` (${cashierName})` : ''} before you start taking payments.
             </p>
 
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-3 text-center">
-              <p className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
+              <p className="text-meta font-normal text-[var(--color-text-secondary)]">
                 Opening drawer cash
               </p>
-              <p className="text-[1.375rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+              <p className="text-heading font-extrabold tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(parseNonNegativeInt(openingCashStr) ?? 0)}
               </p>
             </div>
@@ -209,7 +209,7 @@ export function ShiftModal({
                   type="button"
                   disabled={!isOnline || submitting}
                   onClick={() => setOpeningCashStr(String(amount))}
-                  className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-[0.875rem] font-semibold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)] disabled:opacity-60"
+                  className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-body font-semibold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)] disabled:opacity-60"
                 >
                   {formatRupiah(amount)}
                 </button>
@@ -249,10 +249,10 @@ export function ShiftModal({
                       setSuccessNotice('');
                       setTab(item.key);
                     }}
-                    className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-[0.875rem] leading-tight ${
+                    className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-body leading-tight ${
                       isActive
                         ? 'bg-[var(--color-surface)] font-bold text-[var(--color-text-primary)] shadow-[var(--shadow-raised)]'
-                        : 'bg-transparent font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                        : 'bg-transparent font-normal text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                     }`}
                   >
                     {item.label}
@@ -263,7 +263,7 @@ export function ShiftModal({
 
             {tab === 'summary' ? (
               <div className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-[var(--color-text-secondary)]">
                   {activeShift.openedAt ? (
                     <span>Opened: {formatDateTimeWib(activeShift.openedAt)}</span>
                   ) : null}
@@ -272,7 +272,7 @@ export function ShiftModal({
                   ) : null}
                 </div>
 
-                <dl className="space-y-2 text-[0.9375rem]">
+                <dl className="space-y-2 text-lead">
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-[var(--color-text-secondary)]">Opening cash</dt>
                     <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
@@ -310,10 +310,10 @@ export function ShiftModal({
                   />
 
                   <div className="flex items-baseline justify-between gap-2">
-                    <dt className="text-[1rem] font-bold text-[var(--color-text-primary)]">
+                    <dt className="text-lead font-bold text-[var(--color-text-primary)]">
                       Expected cash in drawer
                     </dt>
-                    <dd className="text-[1.375rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+                    <dd className="text-heading font-extrabold tabular-nums text-[var(--color-text-primary)]">
                       {formatRupiah(expectedCashRp)}
                     </dd>
                   </div>
@@ -329,7 +329,7 @@ export function ShiftModal({
                     disabled={!isOnline || submitting}
                     aria-pressed={movementType === 'CASH_IN'}
                     onClick={() => setMovementType('CASH_IN')}
-                    className={`pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] disabled:opacity-60 ${
+                    className={`pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 px-3 text-body font-semibold text-[var(--color-text-primary)] disabled:opacity-60 ${
                       movementType === 'CASH_IN'
                         ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
                         : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
@@ -343,7 +343,7 @@ export function ShiftModal({
                     disabled={!isOnline || submitting}
                     aria-pressed={movementType === 'CASH_OUT'}
                     onClick={() => setMovementType('CASH_OUT')}
-                    className={`pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 px-3 text-[0.875rem] font-semibold text-[var(--color-text-primary)] disabled:opacity-60 ${
+                    className={`pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 px-3 text-body font-semibold text-[var(--color-text-primary)] disabled:opacity-60 ${
                       movementType === 'CASH_OUT'
                         ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
                         : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
@@ -392,7 +392,7 @@ export function ShiftModal({
                 </Button>
 
                 <div className="space-y-2">
-                  <h3 className="text-[0.875rem] font-bold text-[var(--color-text-primary)]">
+                  <h3 className="text-body font-bold text-[var(--color-text-primary)]">
                     This shift's cash movements
                   </h3>
                   {cashMovements.length === 0 ? (
@@ -403,7 +403,7 @@ export function ShiftModal({
                         aria-hidden="true"
                         className="text-[var(--color-text-secondary)]"
                       />
-                      <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+                      <p className="text-body text-[var(--color-text-secondary)]">
                         No cash in or out recorded this shift yet.
                       </p>
                     </div>
@@ -414,13 +414,13 @@ export function ShiftModal({
                         return (
                           <li
                             key={mov.id}
-                            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-[0.875rem]"
+                            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-body"
                           >
                             <div className="min-w-0">
                               <p className="font-semibold text-[var(--color-text-primary)]">
                                 {isIn ? 'Cash in' : 'Cash out'}: {mov.note}
                               </p>
-                              <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                              <p className="text-meta text-[var(--color-text-secondary)]">
                                 {formatDateTimeWib(mov.createdAt)}
                                 {mov.userName ? ` | ${mov.userName}` : ''}
                               </p>
@@ -447,10 +447,10 @@ export function ShiftModal({
             {tab === 'close' ? (
               <div className="space-y-4">
                 <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-3">
-                  <p className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
+                  <p className="text-meta font-normal text-[var(--color-text-secondary)]">
                     Expected cash in drawer
                   </p>
-                  <p className="text-[1.25rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+                  <p className="text-heading font-extrabold tabular-nums text-[var(--color-text-primary)]">
                     {formatRupiah(expectedCashRp)}
                   </p>
                 </div>
@@ -472,7 +472,7 @@ export function ShiftModal({
                 {varianceRp !== null ? (
                   <div
                     role="status"
-                    className={`flex items-center gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.9375rem] font-bold tabular-nums ${
+                    className={`flex items-center gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-lead font-bold tabular-nums ${
                       varianceRp === 0
                         ? 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
                         : varianceRp > 0
@@ -502,7 +502,7 @@ export function ShiftModal({
                 <div className="flex flex-col gap-1.5">
                   <label
                     htmlFor="shift-close-notes"
-                    className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                    className="text-body font-semibold text-[var(--color-text-primary)]"
                   >
                     Shift closing note (optional)
                   </label>
@@ -513,7 +513,7 @@ export function ShiftModal({
                     value={closeNotes}
                     onChange={(event) => setCloseNotes(event.target.value)}
                     placeholder="e.g. Difference from rounding small change"
-                    className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] p-3 text-[0.9375rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
+                    className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] p-3 text-lead text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
                   />
                 </div>
 
@@ -534,7 +534,7 @@ export function ShiftModal({
         {successNotice ? (
           <div
             role="status"
-            className="flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] p-3 text-[0.875rem] font-semibold text-[var(--color-status-online-text)]"
+            className="flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] p-3 text-body font-semibold text-[var(--color-status-online-text)]"
           >
             <CheckCircle size={18} weight="fill" aria-hidden="true" className="shrink-0" />
             <span>{successNotice}</span>
@@ -544,7 +544,7 @@ export function ShiftModal({
         {error ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-body font-semibold text-[var(--color-destructive-text)]"
           >
             <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>{error}</span>

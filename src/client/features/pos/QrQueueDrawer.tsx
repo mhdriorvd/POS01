@@ -247,7 +247,7 @@ export function QrQueueDrawer({
         setActionError(
           err instanceof Error
             ? err.message
-            : "Couldn't confirm the QR order. Please try again.",
+            : "Couldn't confirm the QR order. Try again.",
         );
       }
     } finally {
@@ -276,7 +276,7 @@ export function QrQueueDrawer({
       setRejectError(
         err instanceof Error
           ? err.message
-          : "Couldn't reject the QR order. Please try again.",
+          : "Couldn't reject the QR order. Try again.",
       );
     } finally {
       setBusyOrderId(null);
@@ -361,7 +361,7 @@ export function QrQueueDrawer({
         error:
           err instanceof Error
             ? err.message
-            : "Couldn't load the payment proof. Please try again.",
+            : "Couldn't load the payment proof. Try again.",
       });
     }
   };
@@ -374,7 +374,7 @@ export function QrQueueDrawer({
       await onReleaseTable(tableId);
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : "Couldn't clear the table. Please try again.",
+        err instanceof Error ? err.message : "Couldn't clear the table. Try again.",
       );
     } finally {
       setBusyTableId(null);
@@ -398,7 +398,7 @@ export function QrQueueDrawer({
         suspendFocusTrap={subDialogOpen}
         headerContent={
           <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-            <h2 className="min-w-0 truncate text-[1.125rem] font-bold text-[var(--color-text-primary)]">
+            <h2 className="min-w-0 truncate text-title font-bold text-[var(--color-text-primary)]">
               Incoming QR queue
             </h2>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -438,11 +438,11 @@ export function QrQueueDrawer({
           {!isOnline ? (
             <div
               role="status"
-              className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3.5 py-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+              className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3.5 py-3 text-body font-semibold text-[var(--color-warning-text)]"
             >
               <Warning size={20} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <p>
-                Verifying QR orders and clearing tables need an internet connection. The cashier still works normally.
+                Offline. QR orders and tables can't be updated yet.
               </p>
             </div>
           ) : null}
@@ -450,7 +450,7 @@ export function QrQueueDrawer({
           {actionError ? (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-3.5 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+              className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-3.5 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
             >
               <WarningCircle
                 size={20}
@@ -472,7 +472,7 @@ export function QrQueueDrawer({
               role="tab"
               aria-selected={activeTab === 'pending'}
               onClick={() => setActiveTab('pending')}
-              className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-[0.8125rem] font-bold tabular-nums leading-tight ${
+              className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-meta font-bold tabular-nums leading-tight ${
                 activeTab === 'pending'
                   ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
                   : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'
@@ -485,7 +485,7 @@ export function QrQueueDrawer({
               role="tab"
               aria-selected={activeTab === 'tables'}
               onClick={() => setActiveTab('tables')}
-              className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-[0.8125rem] font-bold tabular-nums leading-tight ${
+              className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-meta font-bold tabular-nums leading-tight ${
                 activeTab === 'tables'
                   ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
                   : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'
@@ -510,7 +510,7 @@ export function QrQueueDrawer({
               <StateView
                 status="empty"
                 title="No QR orders waiting for verification."
-                description="New orders from customers' table QR codes show up here without clearing the cashier's cart."
+                description="New table QR orders show up here."
               />
             ) : (
               <div className="space-y-4">
@@ -533,10 +533,10 @@ export function QrQueueDrawer({
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--color-border-divider)] pb-3">
                         <div className="min-w-0">
-                          <p className="font-mono-code text-[1.125rem] font-extrabold text-[var(--color-text-primary)] tabular-nums">
+                          <p className="font-mono-code text-title font-extrabold text-[var(--color-text-primary)] tabular-nums">
                             {order.orderNumber}
                           </p>
-                          <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+                          <p className="text-body font-semibold text-[var(--color-text-primary)]">
                             {order.tableLabel ?? 'Table QR'}
                             {order.tableArea ? (
                               <span className="font-normal text-[var(--color-text-secondary)]">
@@ -546,20 +546,20 @@ export function QrQueueDrawer({
                             ) : null}
                           </p>
                           {order.customerName ? (
-                            <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                            <p className="text-meta text-[var(--color-text-secondary)]">
                               Guest: {order.customerName}
                             </p>
                           ) : null}
                         </div>
 
                         <div className="flex flex-col items-end gap-1.5 text-right">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-[0.8125rem] font-semibold text-[var(--color-text-primary)] tabular-nums">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-meta font-semibold text-[var(--color-text-primary)] tabular-nums">
                             <Clock size={14} weight="regular" aria-hidden="true" />
                             <span>Waiting {elapsedMin} min</span>
                           </span>
                           {remainingMs !== null ? (
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.8125rem] font-semibold tabular-nums ${
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-meta font-semibold tabular-nums ${
                                 isExpired
                                   ? 'border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
                                   : isExpiringSoon
@@ -580,7 +580,7 @@ export function QrQueueDrawer({
                         </div>
                       </div>
 
-                      <ul className="space-y-2 text-[0.875rem]">
+                      <ul className="space-y-2 text-body">
                         {order.items.map((item) => {
                           const isComboChild = item.comboParentItemId !== null;
                           const variantNames = item.variants.map((v) => v.name).join(', ');
@@ -594,7 +594,7 @@ export function QrQueueDrawer({
                               }
                             >
                               <div className="flex items-start justify-between gap-2">
-                                <span className={isComboChild ? 'font-medium' : 'font-semibold'}>
+                                <span className={isComboChild ? 'font-semibold' : 'font-semibold'}>
                                   <span className="tabular-nums">{item.qty}x</span>{' '}
                                   {item.productName}
                                 </span>
@@ -605,12 +605,12 @@ export function QrQueueDrawer({
                                 ) : null}
                               </div>
                               {variantNames ? (
-                                <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                                <p className="text-meta text-[var(--color-text-secondary)]">
                                   {variantNames}
                                 </p>
                               ) : null}
                               {item.notes ? (
-                                <p className="mt-1 inline-block rounded-[var(--radius-xs)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
+                                <p className="mt-1 inline-block rounded-[var(--radius-xs)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-meta font-semibold text-[var(--color-warning-text)]">
                                   Note: {item.notes}
                                 </p>
                               ) : null}
@@ -620,16 +620,16 @@ export function QrQueueDrawer({
                       </ul>
 
                       {order.notes ? (
-                        <div className="rounded-[var(--radius-sm)] bg-[var(--color-warning-bg)] px-3 py-2 text-[0.8125rem] font-medium text-[var(--color-warning-text)]">
+                        <div className="rounded-[var(--radius-sm)] bg-[var(--color-warning-bg)] px-3 py-2 text-meta font-semibold text-[var(--color-warning-text)]">
                           Order note: {order.notes}
                         </div>
                       ) : null}
 
                       <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] bg-[var(--color-surface-receipt)] px-3 py-2.5 border border-[var(--color-border-divider)]">
-                        <span className="text-[0.875rem] font-semibold text-[var(--color-text-secondary)]">
-                          Transfer total
+                        <span className="text-body font-semibold text-[var(--color-text-secondary)]">
+                          Total to pay
                         </span>
-                        <span className="text-[1.125rem] font-extrabold text-[var(--color-text-primary)] tabular-nums">
+                        <span className="text-title font-extrabold text-[var(--color-text-primary)] tabular-nums">
                           {formatRupiah(order.totalRp)}
                         </span>
                       </div>
@@ -688,20 +688,20 @@ export function QrQueueDrawer({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-[1rem] font-bold text-[var(--color-text-primary)]">
+                        <p className="text-lead font-bold text-[var(--color-text-primary)]">
                           {table.label}
                         </p>
-                        <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        <p className="text-meta text-[var(--color-text-secondary)]">
                           {table.area} • {countLabel(table.capacity, 'seat')}
                         </p>
                       </div>
-                      <span className="rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                      <span className="rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-meta font-semibold text-[var(--color-text-primary)]">
                         Occupied
                       </span>
                     </div>
 
                     {table.orders.length === 0 ? (
-                      <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+                      <p className="text-body text-[var(--color-text-secondary)]">
                         No active orders on this table.
                       </p>
                     ) : (
@@ -713,14 +713,14 @@ export function QrQueueDrawer({
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-2">
-                                <span className="font-mono-code text-[0.875rem] font-bold text-[var(--color-text-primary)]">
+                                <span className="font-mono-code text-body font-bold text-[var(--color-text-primary)]">
                                   {order.orderNumber}
                                 </span>
-                                <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                                <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-meta font-semibold text-[var(--color-text-primary)]">
                                   {order.source === 'QR' ? 'QR' : 'Cashier'}
                                 </span>
                               </div>
-                              <span className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                              <span className="text-meta font-semibold text-[var(--color-text-secondary)]">
                                 {ORDER_STATUS_LABELS[order.status] ?? order.status}
                               </span>
                             </div>
@@ -730,7 +730,7 @@ export function QrQueueDrawer({
                                 {order.stations.map((st) => (
                                   <span
                                     key={st.station}
-                                    className={`inline-flex items-center gap-1 rounded-[var(--radius-xs)] px-2 py-0.5 text-[0.8125rem] font-semibold ${
+                                    className={`inline-flex items-center gap-1 rounded-[var(--radius-xs)] px-2 py-0.5 text-meta font-semibold ${
                                       st.status === 'READY'
                                         ? 'border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
                                         : st.status === 'PREPARING'
@@ -773,7 +773,7 @@ export function QrQueueDrawer({
       >
         {stockDepleted ? (
           <div className="space-y-4">
-            <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]">
+            <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body font-semibold text-[var(--color-warning-text)]">
               <Warning size={20} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <p>
                 Order{' '}
@@ -783,14 +783,14 @@ export function QrQueueDrawer({
             </div>
 
             {stockDepleted.shortages.length > 0 ? (
-              <ul className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-[0.875rem]">
+              <ul className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-body">
                 {stockDepleted.shortages.map((item) => (
                   <li
                     key={item.ingredientId}
                     className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-divider)] pb-2 last:border-b-0 last:pb-0"
                   >
                     <span className="font-bold text-[var(--color-text-primary)]">{item.name}</span>
-                    <span className="text-[0.8125rem] font-medium text-[var(--color-destructive-text)] tabular-nums">
+                    <span className="text-meta font-semibold text-[var(--color-destructive-text)] tabular-nums">
                       Needs {formatQty(item.neededQty)} {item.baseUnit} • Available{' '}
                       {formatQty(item.availableQty)} {item.baseUnit}
                     </span>
@@ -798,7 +798,7 @@ export function QrQueueDrawer({
                 ))}
               </ul>
             ) : (
-              <p className="text-[0.875rem] text-[var(--color-text-primary)]">
+              <p className="text-body text-[var(--color-text-primary)]">
                 {stockDepleted.message}
               </p>
             )}
@@ -849,7 +849,7 @@ export function QrQueueDrawer({
       >
         {rejectTarget ? (
           <div className="space-y-4">
-            <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+            <p className="text-body text-[var(--color-text-secondary)]">
               Choose a rejection reason for order{' '}
               <span className="font-mono-code font-bold text-[var(--color-text-primary)]">
                 {rejectTarget.orderNumber}
@@ -858,13 +858,13 @@ export function QrQueueDrawer({
             </p>
 
             <fieldset className="space-y-2">
-              <legend className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+              <legend className="text-body font-semibold text-[var(--color-text-primary)]">
                 Rejection reason
               </legend>
               {REJECT_PRESETS.map((preset) => (
                 <label
                   key={preset}
-                  className={`flex min-h-[48px] items-center gap-3 rounded-[var(--radius-md)] border-2 px-3.5 text-[0.875rem] font-medium text-[var(--color-text-primary)] ${
+                  className={`flex min-h-[48px] items-center gap-3 rounded-[var(--radius-md)] border-2 px-3.5 text-body font-semibold text-[var(--color-text-primary)] ${
                     selectedPreset === preset
                       ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
                       : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
@@ -885,7 +885,7 @@ export function QrQueueDrawer({
                 </label>
               ))}
               <label
-                className={`flex min-h-[48px] items-center gap-3 rounded-[var(--radius-md)] border-2 px-3.5 text-[0.875rem] font-medium text-[var(--color-text-primary)] ${
+                className={`flex min-h-[48px] items-center gap-3 rounded-[var(--radius-md)] border-2 px-3.5 text-body font-semibold text-[var(--color-text-primary)] ${
                   selectedPreset === 'OTHER'
                     ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
                     : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
@@ -909,7 +909,7 @@ export function QrQueueDrawer({
             <div className="space-y-1.5">
               <label
                 htmlFor={customReasonId}
-                className="block text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                className="block text-body font-semibold text-[var(--color-text-primary)]"
               >
                 Reason note {selectedPreset === 'OTHER' ? '(required)' : '(optional)'}
               </label>
@@ -923,14 +923,14 @@ export function QrQueueDrawer({
                   setRejectError('');
                 }}
                 placeholder="e.g. The bank hasn't confirmed the transfer."
-                className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 py-2 text-[0.875rem] text-[var(--color-text-primary)]"
+                className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 py-2 text-body text-[var(--color-text-primary)]"
               />
             </div>
 
             {rejectError ? (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-3 py-2.5 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-3 py-2.5 text-body font-semibold text-[var(--color-destructive-text)]"
               >
                 <WarningCircle
                   size={18}
@@ -977,8 +977,8 @@ export function QrQueueDrawer({
       >
         {proofPreview ? (
           <div className="space-y-3">
-            <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-              Transfer proof uploaded for order{' '}
+            <p className="text-body text-[var(--color-text-secondary)]">
+              Payment proof uploaded for order{' '}
               <span className="font-mono-code font-bold text-[var(--color-text-primary)]">
                 {proofPreview.orderNumber}
               </span>
@@ -987,14 +987,14 @@ export function QrQueueDrawer({
             {proofPreview.loading ? (
               <div
                 role="status"
-                className="flex h-[min(60vh,520px)] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 text-[0.875rem] font-medium text-[var(--color-text-secondary)]"
+                className="flex h-[min(60vh,520px)] items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 text-body font-normal text-[var(--color-text-secondary)]"
               >
                 Loading payment proof...
               </div>
             ) : proofPreview.error ? (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-3.5 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-3.5 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
               >
                 <WarningCircle
                   size={18}

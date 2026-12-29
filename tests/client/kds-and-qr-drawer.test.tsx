@@ -233,9 +233,9 @@ describe('KdsTicketCard SLA and Combo tag', () => {
       />,
     );
     expect(screen.getByText('[Paket Hemat]')).toBeInTheDocument();
-    expect(screen.getByText('[Paket Hemat]').className).toContain('text-[0.8125rem]');
+    expect(screen.getByText('[Paket Hemat]').className).toContain('text-meta');
     expect(screen.getByText(/Overdue/i)).toBeInTheDocument();
-    expect(screen.getByText('Bar (drinks)').className).toContain('text-[0.8125rem]');
+    expect(screen.getByText('Bar (drinks)').className).toContain('text-meta');
     expect(screen.getByText('Less ice')).toBeInTheDocument();
     const startBtn = screen.getByRole('button', { name: 'Start making' });
     expect(startBtn.className).toContain('min-h-[56px]');
@@ -553,7 +553,7 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
         onReleaseTable={onReleaseTable}
       />,
     );
-    expect(screen.getByText(/needs? an internet connection/i)).toBeInTheDocument();
+    expect(screen.getByText(/QR orders and tables can't be updated yet/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Clear table' })).toBeDisabled();
     fireEvent.click(screen.getByRole('tab', { name: 'Awaiting verification (1)' }));
     expect(screen.getByRole('button', { name: 'Confirm paid' })).toBeDisabled();

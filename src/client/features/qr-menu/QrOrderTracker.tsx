@@ -177,13 +177,13 @@ export function QrOrderTracker({
       <div className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-[var(--color-border-divider)] pb-4">
           <div className="space-y-1">
-            <p className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+            <p className="text-meta font-semibold text-[var(--color-text-secondary)]">
               Order number
             </p>
-            <p className="font-mono-code text-[1.5rem] font-bold tracking-tight text-[var(--color-text-primary)] tabular-nums">
+            <p className="font-mono-code text-heading font-bold tracking-tight text-[var(--color-text-primary)] tabular-nums">
               {order.orderNumber}
             </p>
-            <div className="flex flex-wrap items-center gap-2 text-[0.875rem] text-[var(--color-text-secondary)]">
+            <div className="flex flex-wrap items-center gap-2 text-body text-[var(--color-text-secondary)]">
               {order.tableLabel ? (
                 <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-2 py-0.5 font-semibold text-[var(--color-text-primary)]">
                   {order.tableLabel}
@@ -200,7 +200,7 @@ export function QrOrderTracker({
           <div className="flex flex-col items-end gap-2">
             <span
               role="status"
-              className={`inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3 py-1.5 text-[0.8125rem] font-bold ${statusBadge.className}`}
+              className={`inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] px-3 py-1.5 text-meta font-bold ${statusBadge.className}`}
             >
               {statusBadge.kind === 'done' ? (
                 <CheckCircle size={16} weight="fill" aria-hidden="true" />
@@ -214,7 +214,7 @@ export function QrOrderTracker({
 
             {connected !== undefined ? (
               <span
-                className={`inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] px-2.5 py-1 text-[0.8125rem] font-semibold ${
+                className={`inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] px-2.5 py-1 text-meta font-semibold ${
                   connected
                     ? 'bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
                     : 'bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
@@ -244,10 +244,10 @@ export function QrOrderTracker({
                 className="mt-0.5 shrink-0"
               />
               <div className="space-y-1">
-                <p className="text-[0.9375rem] font-bold">
+                <p className="text-lead font-bold">
                   We couldn't process this order
                 </p>
-                <p className="text-[0.875rem] leading-relaxed text-[var(--color-text-primary)]">
+                <p className="text-body leading-relaxed text-[var(--color-text-primary)]">
                   {order.rejectionReason ??
                     'The order was cancelled or the payment time ran out.'}
                 </p>
@@ -279,7 +279,7 @@ export function QrOrderTracker({
                 <li
                   key={step.key}
                   aria-current={isCurrent ? 'step' : undefined}
-                  className={`flex min-h-[44px] items-center gap-3 rounded-[var(--radius-md)] border px-3.5 py-2.5 text-[0.875rem] ${stepTone}`}
+                  className={`flex min-h-[44px] items-center gap-3 rounded-[var(--radius-md)] border px-3.5 py-2.5 text-body ${stepTone}`}
                 >
                   {isCompleted ? (
                     <CheckCircle
@@ -303,7 +303,7 @@ export function QrOrderTracker({
                       className="shrink-0 text-[var(--color-text-secondary)]"
                     />
                   )}
-                  <span className={isCurrent || isCompleted ? 'font-bold' : 'font-medium'}>
+                  <span className={isCurrent || isCompleted ? 'font-bold' : 'font-semibold'}>
                     {step.label}
                   </span>
                 </li>
@@ -314,7 +314,7 @@ export function QrOrderTracker({
 
         {order.stations.length > 0 ? (
           <div className="mt-5 space-y-2">
-            <h2 className="text-[0.875rem] font-bold text-[var(--color-text-primary)]">
+            <h2 className="text-body font-bold text-[var(--color-text-primary)]">
               Station progress
             </h2>
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -323,7 +323,7 @@ export function QrOrderTracker({
                 return (
                   <div
                     key={st.station}
-                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-md)] border px-3.5 py-2 text-[0.875rem] font-bold ${getStationBadgeClasses(st.status)}`}
+                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-md)] border px-3.5 py-2 text-body font-bold ${getStationBadgeClasses(st.status)}`}
                   >
                     {st.station === 'BAR' ? (
                       <Coffee size={18} weight="fill" aria-hidden="true" />
@@ -339,10 +339,10 @@ export function QrOrderTracker({
         ) : null}
 
         <div className="mt-5 flex items-center justify-between border-t border-dashed border-[var(--color-border-divider)] pt-4">
-          <span className="text-[0.875rem] font-semibold text-[var(--color-text-secondary)]">
+          <span className="text-body font-semibold text-[var(--color-text-secondary)]">
             Order total
           </span>
-          <span className="text-[1.25rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+          <span className="text-heading font-extrabold tabular-nums text-[var(--color-text-primary)]">
             {formatRupiah(order.totalRp)}
           </span>
         </div>

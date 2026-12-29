@@ -1617,7 +1617,6 @@ export function PosWorkspace({
         outletName={displayOutlet}
         outletLogoUrl={outletLogoUrl}
         cashierName={displayCashier}
-        shiftOpen={Boolean(activeShift)}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         qrQueueCount={qrQueueCount}
@@ -1792,7 +1791,7 @@ export function PosWorkspace({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 flex max-w-md items-center gap-3 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-2.5 text-[0.875rem] text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
+          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 flex max-w-md items-center gap-3 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 py-2.5 text-body text-[var(--color-on-ink)] shadow-[var(--shadow-modal)]"
         >
           <span>{undoToast.item.name} removed from cart.</span>
           <button
@@ -1807,7 +1806,7 @@ export function PosWorkspace({
         <div
           role="status"
           aria-live="polite"
-          className={`fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 max-w-md rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 text-[0.875rem] font-medium text-[var(--color-on-ink)] shadow-[var(--shadow-modal)] ${
+          className={`fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-4 z-40 max-w-md rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 text-body font-semibold text-[var(--color-on-ink)] shadow-[var(--shadow-modal)] ${
             notice.action ? 'flex items-center gap-3 py-2.5' : 'py-3'
           }`}
         >
@@ -1976,7 +1975,7 @@ export function PosWorkspace({
             onShiftChanged?.();
           }
           showNotice(
-            `Shift ditutup. Ekspektasi ${formatRupiah(closed.expectedCashRp ?? 0)}, fisik ${formatRupiah(closed.actualCashRp ?? actualCashRp)}, selisih ${formatRupiah(closed.varianceRp ?? 0)}.`,
+            `Shift closed. Expected ${formatRupiah(closed.expectedCashRp ?? 0)}, counted ${formatRupiah(closed.actualCashRp ?? actualCashRp)}, difference ${formatRupiah(closed.varianceRp ?? 0)}.`,
           );
           return closed;
         }}
@@ -2156,7 +2155,7 @@ export function PosWorkspace({
               );
             } else {
               showNotice(
-                "The cashier printer's MAC address isn't set. Open Bluetooth printer in the menu to connect a printer.",
+                "No printer connected. Set one up in Bluetooth printer.",
               );
             }
             return;
@@ -2165,7 +2164,7 @@ export function PosWorkspace({
             openBrowserReceiptPrint(receipt.printData, activePrinterConfig.paperWidth);
           }
           showNotice(
-            `Reprinting receipt ${receipt.orderNumber} needs the Android Bluetooth printer bridge, which isn't connected in this browser.`,
+            `Reprinting receipt ${receipt.orderNumber} needs the Android app for Bluetooth printing.`,
           );
         }}
       />
@@ -2450,7 +2449,7 @@ export function PosPage({
       setError(
         reason instanceof ApiError
           ? reason.message
-          : 'Check your network connection, then reload the catalog.',
+          : 'Check your connection, then reload the catalog.',
       );
       setLoading(false);
     },

@@ -133,15 +133,15 @@ function ActiveShiftCard({ shift }: { shift: ShiftSummaryDto }) {
   return (
     <div className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-4 shadow-[var(--shadow-card)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-status-online-bg)] px-3 py-1 text-[0.8125rem] font-bold text-[var(--color-status-online-text)]">
+        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-status-online-bg)] px-3 py-1 text-meta font-bold text-[var(--color-status-online-text)]">
           <Clock size={16} weight="fill" aria-hidden="true" />
           <span>Current open shift</span>
         </span>
-        <span className="text-[0.875rem] text-[var(--color-text-secondary)] tabular-nums">
+        <span className="text-body text-[var(--color-text-secondary)] tabular-nums">
           Opened {formatDateTimeWib(shift.openedAt)}
         </span>
       </div>
-      <dl className="mt-3 grid grid-cols-1 gap-3 text-[0.875rem] sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="mt-3 grid grid-cols-1 gap-3 text-body sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <dt className="text-[var(--color-text-secondary)]">Opened by</dt>
           <dd className="font-semibold text-[var(--color-text-primary)]">
@@ -284,7 +284,7 @@ export function ReportsPage() {
     } catch (err) {
       setBanner({
         kind: 'error',
-        text: getErrorMessage(err, "Couldn't download the CSV file. Please try again."),
+        text: getErrorMessage(err, "Couldn't download the CSV file. Try again."),
       });
     } finally {
       setCsvDownloading(null);
@@ -299,12 +299,9 @@ export function ReportsPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div>
-          <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+          <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
             Report summary
           </h1>
-          <p className="mt-1 text-[0.875rem] text-[var(--color-text-secondary)]">
-            Net sales, delivery app commission, cost of goods, menu performance, stock, and cashier shift history.
-          </p>
         </div>
         <Button variant="secondary" onClick={() => void loadReports(activeRange)}>
           <ArrowsClockwise size={18} weight="regular" aria-hidden="true" />
@@ -358,7 +355,7 @@ export function ReportsPage() {
                   aria-pressed={pressed}
                   onClick={() => applyQuickRange(preset.key)}
                   className={[
-                    'pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] px-4 py-2 text-[0.875rem] leading-tight whitespace-nowrap transition-colors',
+                    'pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] px-4 py-2 text-body leading-tight whitespace-nowrap transition-colors',
                     pressed
                       ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
                       : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
@@ -373,7 +370,7 @@ export function ReportsPage() {
           {filterError ? (
             <p
               role="alert"
-              className="inline-flex items-center gap-1.5 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+              className="inline-flex items-center gap-1.5 text-body font-semibold text-[var(--color-destructive-text)]"
             >
               <WarningCircle size={18} weight="fill" aria-hidden="true" className="shrink-0" />
               <span>{filterError}</span>
@@ -407,7 +404,7 @@ export function ReportsPage() {
         <div
           role={banner.kind === 'error' ? 'alert' : 'status'}
           className={[
-            'flex items-center gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.875rem] font-medium',
+            'flex items-center gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-body font-semibold',
             banner.kind === 'error'
               ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
               : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
@@ -445,10 +442,10 @@ export function ReportsPage() {
               onClick={() => setActiveTab(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, index)}
               className={[
-                'pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] px-4 text-[0.875rem] transition-colors',
+                'pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] px-4 text-body transition-colors',
                 selected
                   ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
-                  : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+                  : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
               ].join(' ')}
             >
               {tab.label}
@@ -492,16 +489,16 @@ export function ReportsPage() {
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2
                       id="heading-report-pnl"
-                      className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]"
+                      className="text-title font-bold text-[var(--color-text-primary)]"
                     >
                       Profit and loss summary
                     </h2>
-                    <span className="text-[0.875rem] text-[var(--color-text-secondary)] tabular-nums">
+                    <span className="text-body text-[var(--color-text-secondary)] tabular-nums">
                       {countLabel(summary.orderCount, 'paid order')}
                       {summary.refundCount > 0 ? ` (${countLabel(summary.refundCount, 'refund')})` : ''}
                     </span>
                   </div>
-                  <dl className="mt-4 space-y-2.5 text-[0.9375rem]">
+                  <dl className="mt-4 space-y-2.5 text-lead">
                     <div className="flex justify-between gap-4">
                       <dt className="text-[var(--color-text-secondary)]">Gross sales</dt>
                       <dd className="font-semibold tabular-nums">
@@ -540,17 +537,17 @@ export function ReportsPage() {
                     </div>
                     <div className="flex justify-between gap-4">
                       <dt className="text-[var(--color-text-secondary)]">Service charge</dt>
-                      <dd className="font-medium tabular-nums">
+                      <dd className="font-semibold tabular-nums">
                         {formatRupiah(summary.serviceChargeRp)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-4">
                       <dt className="text-[var(--color-text-secondary)]">PB1 tax</dt>
-                      <dd className="font-medium tabular-nums">{formatRupiah(summary.taxRp)}</dd>
+                      <dd className="font-semibold tabular-nums">{formatRupiah(summary.taxRp)}</dd>
                     </div>
                     <div className="flex justify-between gap-4">
                       <dt className="text-[var(--color-text-secondary)]">
-                        Total COGS (at time of sale)
+                        Cost of goods (at time of sale)
                       </dt>
                       <dd className="font-semibold tabular-nums">
                         {formatRupiah(summary.totalCogsRp)}
@@ -558,20 +555,20 @@ export function ReportsPage() {
                     </div>
                     <div className="flex flex-wrap items-baseline justify-between gap-4 border-t border-dashed border-[var(--color-border-divider)] pt-3">
                       <dt>
-                        <span className="block text-[1rem] font-extrabold text-[var(--color-text-primary)]">
+                        <span className="block text-lead font-extrabold text-[var(--color-text-primary)]">
                           Gross profit
                         </span>
-                        <span className="text-[0.8125rem] text-[var(--color-text-secondary)] tabular-nums">
+                        <span className="text-meta text-[var(--color-text-secondary)] tabular-nums">
                           Gross margin {formatPct(summary.grossMarginPct)}
                         </span>
                       </dt>
-                      <dd className="text-[1.375rem] font-extrabold text-[var(--color-text-primary)] tabular-nums">
+                      <dd className="text-heading font-extrabold text-[var(--color-text-primary)] tabular-nums">
                         {formatRupiah(summary.grossProfitRp)}
                       </dd>
                     </div>
                     {summary.refundsRp > 0 &&
                     summary.refundsRp !== summary.refundedNetSubtotalRp ? (
-                      <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5 text-[0.8125rem]">
+                      <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5 text-meta">
                         <dt className="text-[var(--color-text-secondary)]">
                           Total cash refunded (incl. service &amp; PB1)
                         </dt>
@@ -590,14 +587,14 @@ export function ReportsPage() {
                 >
                   <h2
                     id="heading-report-payments"
-                    className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]"
+                    className="text-title font-bold text-[var(--color-text-primary)]"
                   >
                     Payment method breakdown
                   </h2>
                   <div className="mt-4 overflow-x-auto">
-                    <table className="w-full min-w-[320px] border-collapse text-left text-[0.875rem]">
+                    <table className="w-full min-w-[320px] border-collapse text-left text-body">
                       <thead>
-                        <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                        <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
                           <th scope="col" className="px-3 py-2">Payment method</th>
                           <th scope="col" className="px-3 py-2 text-right">Net amount</th>
                         </tr>
@@ -608,7 +605,7 @@ export function ReportsPage() {
                             key={pm.key}
                             className="border-b border-[var(--color-border-divider)] last:border-b-0"
                           >
-                            <td className="px-3 py-2.5 font-medium text-[var(--color-text-primary)]">
+                            <td className="px-3 py-2.5 font-semibold text-[var(--color-text-primary)]">
                               {pm.label}
                             </td>
                             <td className="px-3 py-2.5 text-right font-semibold text-[var(--color-text-primary)] tabular-nums">
@@ -630,14 +627,14 @@ export function ReportsPage() {
                 >
                   <h2
                     id="heading-report-order-type"
-                    className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]"
+                    className="text-title font-bold text-[var(--color-text-primary)]"
                   >
                     Sales by order type
                   </h2>
                   <div className="mt-4 overflow-x-auto">
-                    <table className="w-full min-w-[340px] border-collapse text-left text-[0.875rem]">
+                    <table className="w-full min-w-[340px] border-collapse text-left text-body">
                       <thead>
-                        <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                        <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
                           <th scope="col" className="px-3 py-2">Type</th>
                           <th scope="col" className="px-3 py-2 text-right">Orders</th>
                           <th scope="col" className="px-3 py-2 text-right">Subtotal</th>
@@ -652,7 +649,7 @@ export function ReportsPage() {
                               key={item.key}
                               className="border-b border-[var(--color-border-divider)] last:border-b-0"
                             >
-                              <td className="px-3 py-2.5 font-medium">{item.label}</td>
+                              <td className="px-3 py-2.5 font-semibold">{item.label}</td>
                               <td className="px-3 py-2.5 text-right tabular-nums">
                                 {entry.orderCount}
                               </td>
@@ -676,14 +673,14 @@ export function ReportsPage() {
                 >
                   <h2
                     id="heading-report-source"
-                    className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]"
+                    className="text-title font-bold text-[var(--color-text-primary)]"
                   >
                     Sales by order source
                   </h2>
                   <div className="mt-4 overflow-x-auto">
-                    <table className="w-full min-w-[340px] border-collapse text-left text-[0.875rem]">
+                    <table className="w-full min-w-[340px] border-collapse text-left text-body">
                       <thead>
-                        <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                        <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
                           <th scope="col" className="px-3 py-2">Source</th>
                           <th scope="col" className="px-3 py-2 text-right">Orders</th>
                           <th scope="col" className="px-3 py-2 text-right">Subtotal</th>
@@ -698,7 +695,7 @@ export function ReportsPage() {
                               key={item.key}
                               className="border-b border-[var(--color-border-divider)] last:border-b-0"
                             >
-                              <td className="px-3 py-2.5 font-medium">{item.label}</td>
+                              <td className="px-3 py-2.5 font-semibold">{item.label}</td>
                               <td className="px-3 py-2.5 text-right tabular-nums">
                                 {entry.orderCount}
                               </td>
@@ -733,18 +730,18 @@ export function ReportsPage() {
             />
           ) : (
             <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
-              <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
+              <h2 className="text-title font-bold text-[var(--color-text-primary)]">
                 Menu & combo performance
               </h2>
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[680px] border-collapse text-left text-[0.875rem]">
+                <table className="w-full min-w-[680px] border-collapse text-left text-body">
                   <thead>
-                    <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                    <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
                       <th scope="col" className="px-3 py-2.5">Menu / combo</th>
                       <th scope="col" className="px-3 py-2.5">Type</th>
                       <th scope="col" className="px-3 py-2.5 text-right">Qty sold</th>
                       <th scope="col" className="px-3 py-2.5 text-right">Sales</th>
-                      <th scope="col" className="px-3 py-2.5 text-right">Total COGS</th>
+                      <th scope="col" className="px-3 py-2.5 text-right">Cost of goods</th>
                       <th scope="col" className="px-3 py-2.5 text-right">Gross profit</th>
                       <th scope="col" className="px-3 py-2.5 text-right">Margin %</th>
                     </tr>
@@ -789,14 +786,14 @@ export function ReportsPage() {
             <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-5 shadow-[var(--shadow-card)]">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
+                  <h2 className="text-title font-bold text-[var(--color-text-primary)]">
                     Current total inventory value
                   </h2>
-                  <p className="mt-0.5 text-[0.875rem] text-[var(--color-text-secondary)]">
-                    Current stock multiplied by the weighted average cost (WAC).
+                  <p className="mt-0.5 text-body text-[var(--color-text-secondary)]">
+                    Current stock multiplied by the cost per unit.
                   </p>
                 </div>
-                <p className="text-[1.5rem] font-extrabold text-[var(--color-text-primary)] tabular-nums">
+                <p className="text-heading font-extrabold text-[var(--color-text-primary)] tabular-nums">
                   {formatRupiah(inventory.totalInventoryValuationRp)}
                 </p>
               </div>
@@ -804,18 +801,18 @@ export function ReportsPage() {
 
             {/* Bahan Menipis */}
             <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
-              <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
+              <h2 className="text-title font-bold text-[var(--color-text-primary)]">
                 Low-stock ingredients
               </h2>
               {inventory.lowStockItems.length === 0 ? (
-                <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
+                <p className="mt-3 text-body text-[var(--color-text-secondary)]">
                   Every ingredient is above its minimum stock.
                 </p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full min-w-[540px] border-collapse text-left text-[0.875rem]">
+                  <table className="w-full min-w-[540px] border-collapse text-left text-body">
                     <thead>
-                      <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                      <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
                         <th scope="col" className="px-3 py-2.5">Ingredient</th>
                         <th scope="col" className="px-3 py-2.5 text-right">Shortfall</th>
                         <th scope="col" className="px-3 py-2.5 text-right">Stock / min</th>
@@ -830,7 +827,7 @@ export function ReportsPage() {
                         >
                           <td className="px-3 py-2.5">
                             <p className="font-semibold">{item.name}</p>
-                            <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                            <p className="font-mono-code text-meta text-[var(--color-text-secondary)]">
                               {item.sku}
                             </p>
                           </td>
@@ -843,7 +840,7 @@ export function ReportsPage() {
                           <td className="px-3 py-2.5 text-right">
                             <Link
                               to={`/admin/inventory?tab=stock-in&ingredientId=${encodeURIComponent(item.id)}`}
-                              className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                              className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                             >
                               Stock in
                             </Link>
@@ -858,23 +855,23 @@ export function ReportsPage() {
 
             {/* Valuasi Bahan */}
             <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
-              <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
+              <h2 className="text-title font-bold text-[var(--color-text-primary)]">
                 Ingredient stock value
               </h2>
               {inventory.ingredientsValuation.length === 0 ? (
-                <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
+                <p className="mt-3 text-body text-[var(--color-text-secondary)]">
                   No active ingredients yet.
                 </p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full min-w-[720px] border-collapse text-left text-[0.875rem]">
+                  <table className="w-full min-w-[720px] border-collapse text-left text-body">
                     <thead>
-                      <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                      <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
                         <th scope="col" className="px-3 py-2.5">SKU</th>
                         <th scope="col" className="px-3 py-2.5">Ingredient</th>
                         <th scope="col" className="px-3 py-2.5 text-right">Stock</th>
                         <th scope="col" className="px-3 py-2.5 text-right">Min level</th>
-                        <th scope="col" className="px-3 py-2.5 text-right">WAC</th>
+                        <th scope="col" className="px-3 py-2.5 text-right">Cost per unit</th>
                         <th scope="col" className="px-3 py-2.5 text-right">Stock value</th>
                       </tr>
                     </thead>
@@ -884,7 +881,7 @@ export function ReportsPage() {
                           key={item.id}
                           className="border-b border-[var(--color-border-divider)] last:border-b-0"
                         >
-                          <td className="px-3 py-2.5 font-mono-code text-[0.8125rem]">
+                          <td className="px-3 py-2.5 font-mono-code text-meta">
                             {item.sku}
                           </td>
                           <td className="px-3 py-2.5 font-semibold">{item.name}</td>
@@ -911,23 +908,23 @@ export function ReportsPage() {
             {/* Catatan Waste */}
             <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
+                <h2 className="text-title font-bold text-[var(--color-text-primary)]">
                   Waste log
                 </h2>
-                <span className="text-[0.875rem] font-semibold text-[var(--color-text-secondary)] tabular-nums">
+                <span className="text-body font-semibold text-[var(--color-text-secondary)] tabular-nums">
                   {countLabel(inventory.wasteSummary.totalEvents, 'incident')}, total{' '}
                   {formatRupiah(inventory.wasteSummary.totalCostRp)}
                 </span>
               </div>
               {inventory.wasteSummary.items.length === 0 ? (
-                <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
+                <p className="mt-3 text-body text-[var(--color-text-secondary)]">
                   No waste recorded in this date range.
                 </p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full min-w-[680px] border-collapse text-left text-[0.875rem]">
+                  <table className="w-full min-w-[680px] border-collapse text-left text-body">
                     <thead>
-                      <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                      <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
                         <th scope="col" className="px-3 py-2.5">Ingredient</th>
                         <th scope="col" className="px-3 py-2.5">Time</th>
                         <th scope="col" className="px-3 py-2.5 text-right">Quantity</th>
@@ -967,22 +964,22 @@ export function ReportsPage() {
             {/* Catatan Stok Opname */}
             <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
+                <h2 className="text-title font-bold text-[var(--color-text-primary)]">
                   Stock count log
                 </h2>
-                <span className="text-[0.875rem] font-semibold text-[var(--color-text-secondary)] tabular-nums">
+                <span className="text-body font-semibold text-[var(--color-text-secondary)] tabular-nums">
                   {countLabel(inventory.opnameSummary.totalEvents, 'adjustment')}
                 </span>
               </div>
               {inventory.opnameSummary.items.length === 0 ? (
-                <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
+                <p className="mt-3 text-body text-[var(--color-text-secondary)]">
                   No stock counts in this date range.
                 </p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full min-w-[680px] border-collapse text-left text-[0.875rem]">
+                  <table className="w-full min-w-[680px] border-collapse text-left text-body">
                     <thead>
-                      <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                      <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
                         <th scope="col" className="px-3 py-2.5">Ingredient</th>
                         <th scope="col" className="px-3 py-2.5">Time</th>
                         <th scope="col" className="px-3 py-2.5 text-right">System</th>
@@ -1035,18 +1032,18 @@ export function ReportsPage() {
             <div className="space-y-5">
               {shifts.activeShift ? <ActiveShiftCard shift={shifts.activeShift} /> : null}
               <section className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
-                <h2 className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
+                <h2 className="text-title font-bold text-[var(--color-text-primary)]">
                   Cashier shift history
                 </h2>
                 {shifts.shifts.length === 0 ? (
-                  <p className="mt-3 text-[0.875rem] text-[var(--color-text-secondary)]">
+                  <p className="mt-3 text-body text-[var(--color-text-secondary)]">
                     No shifts were closed in this date range.
                   </p>
                 ) : (
                   <div className="mt-3 overflow-x-auto">
-                    <table className="w-full min-w-[960px] border-collapse text-left text-[0.875rem]">
+                    <table className="w-full min-w-[960px] border-collapse text-left text-body">
                       <thead>
-                        <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                        <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
                           <th scope="col" className="px-3 py-2.5">Status</th>
                           <th scope="col" className="px-3 py-2.5">Opened by</th>
                           <th scope="col" className="px-3 py-2.5">Closed by</th>
@@ -1075,7 +1072,7 @@ export function ReportsPage() {
                             <td className="px-3 py-3 tabular-nums">
                               <p>{formatDateTimeWib(shift.openedAt)}</p>
                               {shift.closedAt ? (
-                                <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                                <p className="text-meta text-[var(--color-text-secondary)]">
                                   to {formatDateTimeWib(shift.closedAt)}
                                 </p>
                               ) : null}

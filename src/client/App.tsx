@@ -48,10 +48,10 @@ function RoutePlaceholder({
   return (
     <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-8">
       <header className="mb-6 border-b border-[var(--color-border-divider)] pb-4">
-        <h1 className="text-[1.375rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+        <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
           {title}
         </h1>
-        <p className="mt-1 text-[0.875rem] text-[var(--color-text-secondary)]">
+        <p className="mt-1 text-body text-[var(--color-text-secondary)]">
           {APP_NAME} point of sale
         </p>
       </header>
@@ -61,7 +61,7 @@ function RoutePlaceholder({
           <div className="flex justify-center">
             <Link
               to="/login"
-              className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+              className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-5 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
             >
               Sign in to the admin panel
             </Link>

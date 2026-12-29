@@ -134,7 +134,7 @@ export interface CartPanelProps {
  * theme guard). Warning swaps the border and fill for the warning pair.
  */
 const FIELD_BASE =
-  'pressable inline-flex min-h-[48px] min-w-0 items-center gap-1.5 rounded-[var(--radius-md)] border px-2.5 text-left text-[0.875rem]';
+  'pressable inline-flex min-h-[48px] min-w-0 items-center gap-1.5 rounded-[var(--radius-md)] border px-2.5 text-left text-body';
 
 /** The icon inside a real select or input: where the field buttons draw theirs (1px border + 10px). */
 const INPUT_ICON_CLASS =
@@ -150,10 +150,10 @@ function fieldClass(warning: boolean): string {
 
 /** The text inside a field: ink once filled, the pale placeholder token while empty. */
 function fieldTextClass(filled: boolean, warning: boolean): string {
-  if (warning) return 'min-w-0 truncate font-medium';
+  if (warning) return 'min-w-0 truncate font-semibold';
   return `min-w-0 truncate ${
     filled
-      ? 'font-medium text-[var(--color-text-primary)]'
+      ? 'font-semibold text-[var(--color-text-primary)]'
       : 'text-[var(--color-text-muted)]'
   }`;
 }
@@ -289,13 +289,13 @@ export function CartPanel({
         {/* 1. Header: title over the pale item count, then Save, Drafts and the order menu */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-col">
-            <h2 className="truncate text-[1rem] font-bold leading-tight text-[var(--color-text-primary)]">
+            <h2 className="truncate text-lead font-bold leading-tight text-[var(--color-text-primary)]">
               {orderNumberLabel}
             </h2>
             <span
               aria-live="polite"
               aria-atomic="true"
-              className="whitespace-nowrap text-[0.8125rem] font-medium leading-tight tabular-nums text-[var(--color-text-muted)]"
+              className="whitespace-nowrap text-meta font-normal leading-tight tabular-nums text-[var(--color-text-muted)]"
             >
               {countLabel(totalQty, 'item')}
             </span>
@@ -308,7 +308,7 @@ export function CartPanel({
               variant={saveDisabled ? 'ghost' : 'secondary'}
               disabled={saveDisabled}
               onClick={onSaveDraft}
-              className={`min-w-[48px] gap-1.5! whitespace-nowrap px-3! text-[0.8125rem]! ${
+              className={`min-w-[48px] gap-1.5! whitespace-nowrap px-3! text-meta! ${
                 saveDisabled
                   ? 'text-[var(--color-text-muted)]! opacity-100! hover:bg-transparent!'
                   : ''
@@ -363,7 +363,7 @@ export function CartPanel({
                       setMenuOpen(false);
                       onOpenOrderNotes();
                     }}
-                    className="flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 text-left text-[0.875rem] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                    className="flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 text-left text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                   >
                     <NotePencil size={18} weight="regular" aria-hidden="true" />
                     <span>Order note</span>
@@ -375,7 +375,7 @@ export function CartPanel({
                       setMenuOpen(false);
                       onOpenQrTable();
                     }}
-                    className="flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 text-left text-[0.875rem] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+                    className="flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 text-left text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
                   >
                     <QrCode size={18} weight="regular" aria-hidden="true" />
                     <span>Table QR</span>
@@ -388,7 +388,7 @@ export function CartPanel({
                       setMenuOpen(false);
                       onRequestClearCart();
                     }}
-                    className="flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 text-left text-[0.875rem] font-semibold text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg)] disabled:opacity-50"
+                    className="flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 text-left text-body font-semibold text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg)] disabled:opacity-50"
                   >
                     <Trash size={18} weight="regular" aria-hidden="true" />
                     <span>Clear cart</span>
@@ -414,10 +414,10 @@ export function CartPanel({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => onOrderTypeChange(tab.value)}
-                className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-[0.875rem] leading-tight ${
+                className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-body leading-tight ${
                   isSelected
                     ? 'bg-[var(--color-surface)] font-bold text-[var(--color-text-primary)] shadow-[var(--shadow-raised)]'
-                    : 'bg-transparent font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                    : 'bg-transparent font-normal text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
                 {tab.label}
@@ -475,7 +475,7 @@ export function CartPanel({
                   onChange={(event) =>
                     onDeliveryChannelChange(event.target.value as DeliveryChannelCode)
                   }
-                  className="min-h-[48px] w-full appearance-none truncate rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-[34px] pr-8 text-[0.875rem] font-medium text-[var(--color-text-primary)]"
+                  className="min-h-[48px] w-full appearance-none truncate rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-[34px] pr-8 text-body font-semibold text-[var(--color-text-primary)]"
                 >
                   {deliveryChannels.map((channel) => (
                     <option key={channel.code} value={channel.code}>
@@ -500,8 +500,8 @@ export function CartPanel({
                   type="text"
                   value={externalOrderRef}
                   onChange={(event) => onExternalOrderRefChange(event.target.value)}
-                  placeholder="Order no…"
-                  className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-[34px] pr-2.5 text-[0.875rem] font-medium text-[var(--color-text-primary)] placeholder:font-normal placeholder:text-[var(--color-text-muted)]"
+                  placeholder="Order no..."
+                  className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-[34px] pr-2.5 text-body font-normal text-[var(--color-text-primary)] placeholder:font-normal placeholder:text-[var(--color-text-muted)]"
                 />
               </div>
             </>
@@ -511,8 +511,8 @@ export function CartPanel({
 
       {/* Order-level note indicator */}
       {orderNotes.trim().length > 0 ? (
-        <div className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-2 text-[0.8125rem] text-[var(--color-text-secondary)]">
-          Order note: <span className="font-medium text-[var(--color-text-primary)]">{orderNotes}</span>
+        <div className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-2 text-meta text-[var(--color-text-secondary)]">
+          Order note: <span className="font-semibold text-[var(--color-text-primary)]">{orderNotes}</span>
         </div>
       ) : null}
 
@@ -528,7 +528,7 @@ export function CartPanel({
           {isEmpty ? (
             <div className="flex h-full flex-col items-center justify-center gap-1.5 py-3 text-center">
               <Tray size={28} weight="regular" aria-hidden="true" className="text-[var(--color-text-secondary)]" />
-              <p className="max-w-[260px] text-[0.875rem] leading-snug text-[var(--color-text-secondary)]">
+              <p className="max-w-[260px] text-body leading-snug text-[var(--color-text-secondary)]">
                 The cart is empty. Tap a menu item to add it.
               </p>
             </div>
@@ -565,7 +565,7 @@ export function CartPanel({
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-[var(--color-surface)] to-transparent pb-2 pt-5"
           >
-            <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-3 py-1 text-[0.8125rem] font-medium text-[var(--color-text-secondary)] shadow-[var(--shadow-raised)]">
+            <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-3 py-1 text-meta font-normal text-[var(--color-text-secondary)] shadow-[var(--shadow-raised)]">
               <CaretDown size={14} weight="bold" />
               <span>Scroll to see more items</span>
             </span>
@@ -614,7 +614,7 @@ export function CartPanel({
         {couponBelowMinimum ? (
           <div
             role="status"
-            className="flex items-start gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2.5 py-2 text-[0.8125rem] font-medium text-[var(--color-warning-text)]"
+            className="flex items-start gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2.5 py-2 text-meta font-semibold text-[var(--color-warning-text)]"
           >
             <Warning size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
@@ -638,7 +638,7 @@ export function CartPanel({
         {/* The breakdown folds behind the Total row's toggle so the lines get the room; a discount
             stays in view while folded, so the cashier sees a coupon took effect. */}
         <div>
-          <dl id="pos-price-details" className="space-y-1 text-[0.8125rem]">
+          <dl id="pos-price-details" className="space-y-1 text-meta">
             {priceDetailsOpen ? (
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-[var(--color-text-secondary)]">Subtotal</dt>
@@ -690,7 +690,7 @@ export function CartPanel({
               below (2px clear of the tiles and of Pay), so the target stays 48px without a 48px row. */}
           <div className="flex min-h-[32px] items-center justify-between gap-2">
             <div className="flex min-w-0 items-center">
-              <span className="text-[1.25rem] font-bold leading-tight text-[var(--color-text-primary)]">
+              <span className="text-heading font-bold leading-tight text-[var(--color-text-primary)]">
                 Total
               </span>
               <button
@@ -712,7 +712,7 @@ export function CartPanel({
                 />
               </button>
             </div>
-            <span className="text-[1.25rem] font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
+            <span className="text-heading font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(totals.totalRp)}
             </span>
           </div>

@@ -104,12 +104,17 @@ describe('Database migrations and seed', () => {
       db.prepare('PRAGMA table_info(products)').all() as { name: string }[]
     ).map((c) => c.name);
     expect(productCols).toContain('highlight');
+    const colsOf = (table: string) =>
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    expect(colsOf('categories')).toContain('is_addon');
+    expect(colsOf('variant_groups')).toContain('addon_category_id');
+    expect(colsOf('variants')).toContain('addon_product_id');
     expect(tables).not.toContain('product_favorites');
 
     const migrationCount = (
       db.prepare('SELECT COUNT(*) as c FROM _migrations').get() as { c: number }
     ).c;
-    expect(migrationCount).toBe(7);
+    expect(migrationCount).toBe(8);
 
     db.close();
   });
@@ -144,7 +149,7 @@ describe('Database migrations and seed', () => {
       db.prepare("SELECT name FROM sqlite_master WHERE name IN ('product_favorites', 'idx_product_favorites_product')").all(),
     ).toEqual([]);
     expect((db.prepare('SELECT name FROM products WHERE id = ?').get('p1') as { name: string }).name).toBe('Latte');
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(7);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(8);
 
     // One label per menu, and only the two known labels.
     db.prepare("UPDATE products SET highlight = 'NEW_MENU' WHERE id = 'p2'").run();
@@ -152,7 +157,7 @@ describe('Database migrations and seed', () => {
 
     runMigrations(db); // a second start changes nothing
     expect(highlights()).toEqual({ p1: 'BEST_SELLER', p2: 'NEW_MENU' });
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(7);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(8);
 
     db.close();
   });

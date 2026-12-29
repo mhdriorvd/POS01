@@ -465,6 +465,48 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     );
   });
 
+  it('hides add-on categories from the public menu and refuses an add-on item as an order line', async () => {
+    const env = setupEnv();
+    openShift(env.db, env.outletId, env.ownerId, 50_000);
+    const coffee = createCategory(env.db, env.outletId, { name: 'Coffee', sortOrder: 1 });
+    const syrup = createCategory(env.db, env.outletId, { name: 'Syrup', sortOrder: 2, isAddon: true });
+    const hazelnut = createProduct(env.db, env.outletId, {
+      categoryId: syrup.id,
+      name: 'Hazelnut',
+      productType: 'REGULAR',
+      station: 'NONE',
+      priceRp: 5000,
+    });
+    const latte = createProduct(env.db, env.outletId, {
+      categoryId: coffee.id,
+      name: 'Latte',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 28000,
+      addonCategoryIds: [syrup.id],
+    });
+    const table = createTable(env.db, env.outletId, { area: 'Indoor', code: 'meja-05', label: 'Meja 05' });
+    const app = createApp(env.db, createRealtimeHub());
+
+    const menuRes = await app.request(`/api/qr/meja-05?t=${table.qrToken}`);
+    expect(menuRes.status).toBe(200);
+    const menu = (await menuRes.json()) as {
+      categories: { name: string }[];
+      products: { id: string; name: string; variantGroups: { name: string }[] }[];
+    };
+    expect(menu.categories.map((c) => c.name)).toEqual(['Coffee']);
+    expect(menu.products.map((p) => p.name)).toEqual(['Latte']);
+    expect(menu.products.find((p) => p.id === latte.id)!.variantGroups.map((g) => g.name)).toEqual(['Syrup']);
+
+    const orderRes = await app.request('/api/qr/meja-05/orders', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ qrToken: table.qrToken, items: [{ productId: hazelnut.id, qty: 1 }] }),
+    });
+    expect(orderRes.status).toBe(404);
+    expect(((await orderRes.json()) as { code: string }).code).toBe('PRODUCT_NOT_FOUND');
+  });
+
   it('serves read-only public menu when cafe is closed, blocks checkout with 503 CAFE_CLOSED, and strips COGS/internal fields', async () => {
     const env = setupEnv();
     const ing = createIngredient(env.db, env.outletId, {

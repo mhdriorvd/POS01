@@ -22,7 +22,7 @@ export function PhotoButton({
       aria-label={label}
       title={label}
       onClick={onOpen}
-      className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-[var(--radius-md)] text-[0.8125rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
+      className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-[var(--radius-md)] text-meta font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
     >
       <ImageIcon size={20} aria-hidden="true" />
       {photoIds.length > 1 ? <span aria-hidden="true">{photoIds.length}</span> : null}
@@ -59,7 +59,7 @@ export function PhotoViewer({
             >
               Previous
             </Button>
-            <span aria-live="polite" className="text-[0.875rem] tabular-nums">
+            <span aria-live="polite" className="text-body tabular-nums">
               {index + 1} of {total}
             </span>
             <Button

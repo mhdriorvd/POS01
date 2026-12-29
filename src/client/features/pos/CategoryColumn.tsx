@@ -67,7 +67,7 @@ function Tile({
       ) : null}
       <span
         title={tile.name}
-        className="relative min-w-0 flex-1 truncate text-[0.9375rem] font-semibold leading-tight"
+        className="relative min-w-0 flex-1 truncate text-lead font-semibold leading-tight"
       >
         {tile.name}
       </span>
@@ -96,7 +96,7 @@ function TileGroup({
     <div role="group" aria-labelledby={labelId} className="flex flex-col gap-2">
       <p
         id={labelId}
-        className="px-1 text-[0.8125rem] font-semibold leading-5 text-[var(--color-text-secondary)]"
+        className="px-1 text-meta font-semibold leading-5 text-[var(--color-text-secondary)]"
       >
         {name}
       </p>

@@ -156,7 +156,7 @@ export function Modal({
         <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border-divider)] px-6 py-4">
           <h2
             id={titleId}
-            className="text-[1.125rem] font-bold leading-snug text-[var(--color-text-primary)]"
+            className="text-title font-bold leading-snug text-[var(--color-text-primary)]"
           >
             {title}
           </h2>

@@ -120,10 +120,10 @@ export function HourlyOrdersChart({
         : '';
 
   const dataTable = (
-    <table className="w-full min-w-[280px] border-collapse text-left text-[0.875rem]">
+    <table className="w-full min-w-[280px] border-collapse text-left text-body">
       <caption className="sr-only">Data table {title}</caption>
       <thead>
-        <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+        <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
           <th scope="col" className="px-3 py-2.5">Hour</th>
           <th scope="col" className="px-3 py-2.5 text-right">Orders</th>
           <th scope="col" className="px-3 py-2.5 text-right">Total paid</th>
@@ -135,7 +135,7 @@ export function HourlyOrdersChart({
             key={`${bucket.hour}-${bucket.label}`}
             className="border-b border-[var(--color-border-divider)] last:border-b-0"
           >
-            <td className="px-3 py-2.5 font-medium text-[var(--color-text-primary)] tabular-nums">
+            <td className="px-3 py-2.5 font-semibold text-[var(--color-text-primary)] tabular-nums">
               {bucket.label}
             </td>
             <td className="px-3 py-2.5 text-right font-semibold text-[var(--color-text-primary)] tabular-nums">
@@ -153,7 +153,7 @@ export function HourlyOrdersChart({
   return (
     <figure className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <figcaption className="text-[1.0625rem] font-bold text-[var(--color-text-primary)]">
+        <figcaption className="text-title font-bold text-[var(--color-text-primary)]">
           {title}
         </figcaption>
         {showChart ? (
@@ -170,11 +170,11 @@ export function HourlyOrdersChart({
       </div>
 
       {buckets.length === 0 ? (
-        <p className="mt-4 text-[0.875rem] text-[var(--color-text-secondary)]">{emptyMessage}</p>
+        <p className="mt-4 text-body text-[var(--color-text-secondary)]">{emptyMessage}</p>
       ) : !showChart ? (
         <>
-          <p className="mt-3 text-[0.9375rem] text-[var(--color-text-primary)]">{fewBucketsSummary}</p>
-          <p className="mt-1 text-[0.8125rem] text-[var(--color-text-secondary)]">
+          <p className="mt-3 text-lead text-[var(--color-text-primary)]">{fewBucketsSummary}</p>
+          <p className="mt-1 text-meta text-[var(--color-text-secondary)]">
             The hourly chart appears once orders are recorded in {MIN_BUCKETS_FOR_CHART} or more hours.
           </p>
           <div className="mt-3 overflow-x-auto">{dataTable}</div>
@@ -319,24 +319,21 @@ export function DailyDecisionDashboardView({
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div>
-          <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+          <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
             Daily summary
           </h1>
-          <p className="mt-1 text-[0.875rem] text-[var(--color-text-secondary)]">
-            Today's sales, low-stock ingredients, cashier shift status, and busy hours.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/admin/reports"
-            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
           >
             <span>See full report</span>
             <ArrowRight size={18} weight="regular" aria-hidden="true" />
           </Link>
           <Link
             to="/pos"
-            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 text-[0.875rem] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)]"
+            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 text-body font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)]"
           >
             <Storefront size={18} weight="regular" aria-hidden="true" />
             <span>Open cashier screen</span>
@@ -353,12 +350,12 @@ export function DailyDecisionDashboardView({
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2
               id="heading-daily-finance"
-              className="text-[1.125rem] font-bold text-[var(--color-text-primary)]"
+              className="text-title font-bold text-[var(--color-text-primary)]"
             >
               Today's finances
             </h2>
             {hasTransactions ? (
-              <p className="text-[0.875rem] font-medium text-[var(--color-text-secondary)] tabular-nums">
+              <p className="text-body font-normal text-[var(--color-text-secondary)] tabular-nums">
                 {countLabel(summary.orderCount, 'paid order')}
                 {(summary.refundCount ?? 0) > 0
                   ? ` (${countLabel(summary.refundCount ?? 0, 'refund')})`
@@ -375,22 +372,22 @@ export function DailyDecisionDashboardView({
                 aria-hidden="true"
                 className="text-[var(--color-text-secondary)]"
               />
-              <p className="text-[0.9375rem] font-semibold text-[var(--color-text-primary)]">
+              <p className="text-lead font-semibold text-[var(--color-text-primary)]">
                 No transactions yet today.
               </p>
-              <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+              <p className="text-body text-[var(--color-text-secondary)]">
                 Open a shift on the cashier screen to start recording sales, delivery app commissions, and gross profit.
               </p>
               <Link
                 to="/pos"
-                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <span>Open cashier</span>
                 <ArrowRight size={18} weight="regular" aria-hidden="true" />
               </Link>
             </div>
           ) : (
-            <dl className="mt-4 space-y-2.5 text-[0.9375rem]">
+            <dl className="mt-4 space-y-2.5 text-lead">
               <div className="flex items-center justify-between gap-4">
                 <dt className="text-[var(--color-text-secondary)]">Gross sales</dt>
                 <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
@@ -429,19 +426,19 @@ export function DailyDecisionDashboardView({
               </div>
               <div className="flex items-center justify-between gap-4">
                 <dt className="text-[var(--color-text-secondary)]">Service charge</dt>
-                <dd className="font-medium text-[var(--color-text-primary)] tabular-nums">
+                <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                   {formatRupiah(summary.serviceChargeRp)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <dt className="text-[var(--color-text-secondary)]">PB1 tax</dt>
-                <dd className="font-medium text-[var(--color-text-primary)] tabular-nums">
+                <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                   {formatRupiah(summary.taxRp)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <dt className="text-[var(--color-text-secondary)]">
-                  Total COGS (at time of sale)
+                  Cost of goods (at time of sale)
                 </dt>
                 <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                   {formatRupiah(summary.totalCogsRp)}
@@ -449,19 +446,19 @@ export function DailyDecisionDashboardView({
               </div>
               <div className="flex flex-wrap items-baseline justify-between gap-4 border-t border-dashed border-[var(--color-border-divider)] pt-3">
                 <dt>
-                  <span className="block text-[1rem] font-extrabold text-[var(--color-text-primary)]">
+                  <span className="block text-lead font-extrabold text-[var(--color-text-primary)]">
                     Gross profit
                   </span>
-                  <span className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)] tabular-nums">
+                  <span className="text-meta font-normal text-[var(--color-text-secondary)] tabular-nums">
                     Gross margin {formatPct(summary.grossMarginPct)}
                   </span>
                 </dt>
-                <dd className="text-[1.375rem] font-extrabold text-[var(--color-text-primary)] tabular-nums">
+                <dd className="text-heading font-extrabold text-[var(--color-text-primary)] tabular-nums">
                   {formatRupiah(summary.grossProfitRp)}
                 </dd>
               </div>
               {showRefundCashNote ? (
-                <div className="flex items-center justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5 text-[0.8125rem]">
+                <div className="flex items-center justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5 text-meta">
                   <dt className="text-[var(--color-text-secondary)]">
                     Total cash refunded (incl. service &amp; PB1)
                   </dt>
@@ -481,30 +478,30 @@ export function DailyDecisionDashboardView({
         >
           <h2
             id="heading-daily-shift"
-            className="text-[1.125rem] font-bold text-[var(--color-text-primary)]"
+            className="text-title font-bold text-[var(--color-text-primary)]"
           >
             Cashier shift status
           </h2>
 
           {!latestShift ? (
             <div className="mt-4 space-y-3">
-              <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+              <p className="text-body text-[var(--color-text-secondary)]">
                 No cashier shifts recorded yet. Open a shift on the cashier screen before taking cash payments.
               </p>
               <Link
                 to="/admin/reports"
-                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <span>Shift history</span>
               </Link>
             </div>
           ) : latestShift.status === 'OPEN' ? (
             <div className="mt-4 space-y-4">
-              <div className="inline-flex items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-status-online-bg)] px-3 py-1.5 text-[0.8125rem] font-bold text-[var(--color-status-online-text)]">
+              <div className="inline-flex items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-status-online-bg)] px-3 py-1.5 text-meta font-bold text-[var(--color-status-online-text)]">
                 <Clock size={16} weight="fill" aria-hidden="true" />
                 <span>Open shift</span>
               </div>
-              <dl className="space-y-2.5 text-[0.875rem]">
+              <dl className="space-y-2.5 text-body">
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-[var(--color-text-secondary)]">Opened by</dt>
                   <dd className="font-semibold text-[var(--color-text-primary)]">
@@ -513,7 +510,7 @@ export function DailyDecisionDashboardView({
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-[var(--color-text-secondary)]">Opened at</dt>
-                  <dd className="font-medium text-[var(--color-text-primary)] tabular-nums">
+                  <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                     {formatDateTimeWib(latestShift.openedAt)}
                   </dd>
                 </div>
@@ -527,25 +524,25 @@ export function DailyDecisionDashboardView({
                   <dt className="font-bold text-[var(--color-text-primary)]">
                     Expected cash in drawer
                   </dt>
-                  <dd className="text-[1.0625rem] font-extrabold text-[var(--color-text-primary)] tabular-nums">
+                  <dd className="text-title font-extrabold text-[var(--color-text-primary)] tabular-nums">
                     {formatRupiah(latestShift.expectedCashRp)}
                   </dd>
                 </div>
               </dl>
               <Link
                 to="/admin/reports"
-                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <span>See shift history</span>
               </Link>
             </div>
           ) : (
             <div className="mt-4 space-y-4">
-              <div className="inline-flex items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-3 py-1.5 text-[0.8125rem] font-bold text-[var(--color-text-primary)]">
+              <div className="inline-flex items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-3 py-1.5 text-meta font-bold text-[var(--color-text-primary)]">
                 <CheckCircle size={16} weight="fill" aria-hidden="true" />
                 <span>Last closed shift</span>
               </div>
-              <dl className="space-y-2.5 text-[0.875rem]">
+              <dl className="space-y-2.5 text-body">
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-[var(--color-text-secondary)]">Closed by</dt>
                   <dd className="font-semibold text-[var(--color-text-primary)]">
@@ -555,7 +552,7 @@ export function DailyDecisionDashboardView({
                 {latestShift.closedAt ? (
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-[var(--color-text-secondary)]">Closed at</dt>
-                    <dd className="font-medium text-[var(--color-text-primary)] tabular-nums">
+                    <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
                       {formatDateTimeWib(latestShift.closedAt)}
                     </dd>
                   </div>
@@ -578,10 +575,10 @@ export function DailyDecisionDashboardView({
                 </div>
                 {latestShift.notes ? (
                   <div className="pt-1">
-                    <dt className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                    <dt className="text-meta font-semibold text-[var(--color-text-secondary)]">
                       Closing note
                     </dt>
-                    <dd className="mt-0.5 text-[0.875rem] text-[var(--color-text-primary)]">
+                    <dd className="mt-0.5 text-body text-[var(--color-text-primary)]">
                       {latestShift.notes}
                     </dd>
                   </div>
@@ -589,7 +586,7 @@ export function DailyDecisionDashboardView({
               </dl>
               <Link
                 to="/admin/reports"
-                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <span>See shift history</span>
               </Link>
@@ -607,16 +604,16 @@ export function DailyDecisionDashboardView({
           <div>
             <h2
               id="heading-low-stock"
-              className="text-[1.125rem] font-bold text-[var(--color-text-primary)]"
+              className="text-title font-bold text-[var(--color-text-primary)]"
             >
               Low-stock ingredients to buy today
             </h2>
-            <p className="mt-0.5 text-[0.875rem] text-[var(--color-text-secondary)]">
+            <p className="mt-0.5 text-body text-[var(--color-text-secondary)]">
               Ingredients at or below their minimum stock.
             </p>
           </div>
           {lowStockItems.length > 0 ? (
-            <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-warning-bg)] px-3 py-1.5 text-[0.8125rem] font-bold text-[var(--color-warning-text)] tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-warning-bg)] px-3 py-1.5 text-meta font-bold text-[var(--color-warning-text)] tabular-nums">
               <WarningCircle size={16} weight="fill" aria-hidden="true" />
               <span>{countLabel(lowStockItems.length, 'low-stock item')}</span>
             </span>
@@ -625,7 +622,7 @@ export function DailyDecisionDashboardView({
 
         {lowStockItems.length === 0 ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4">
-            <div className="flex items-center gap-2.5 text-[0.875rem] text-[var(--color-text-primary)]">
+            <div className="flex items-center gap-2.5 text-body text-[var(--color-text-primary)]">
               <CheckCircle
                 size={20}
                 weight="fill"
@@ -638,16 +635,16 @@ export function DailyDecisionDashboardView({
             </div>
             <Link
               to="/admin/inventory"
-              className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+              className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
             >
               Manage stock
             </Link>
           </div>
         ) : (
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[540px] border-collapse text-left text-[0.875rem]">
+            <table className="w-full min-w-[540px] border-collapse text-left text-body">
               <thead>
-                <tr className="border-b border-[var(--color-border-divider)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
                   <th scope="col" className="px-3 py-2.5">Ingredient</th>
                   <th scope="col" className="px-3 py-2.5 text-right">Shortfall</th>
                   <th scope="col" className="px-3 py-2.5 text-right">Current stock / min</th>
@@ -662,7 +659,7 @@ export function DailyDecisionDashboardView({
                   >
                     <td className="px-3 py-3">
                       <p className="font-semibold text-[var(--color-text-primary)]">{item.name}</p>
-                      <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                      <p className="font-mono-code text-meta text-[var(--color-text-secondary)]">
                         {item.sku}
                       </p>
                     </td>
@@ -675,7 +672,7 @@ export function DailyDecisionDashboardView({
                     <td className="px-3 py-3 text-right">
                       <Link
                         to={`/admin/inventory?tab=stock-in&ingredientId=${encodeURIComponent(item.id)}`}
-                        className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                        className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                       >
                         Stock in
                       </Link>
@@ -756,7 +753,7 @@ export function DailyDecisionDashboard() {
     return (
       <div className="space-y-6">
         <header className="border-b border-[var(--color-border-divider)] pb-4">
-          <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+          <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
             Daily summary
           </h1>
         </header>
@@ -769,7 +766,7 @@ export function DailyDecisionDashboard() {
     return (
       <div className="space-y-6">
         <header className="border-b border-[var(--color-border-divider)] pb-4">
-          <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+          <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
             Daily summary
           </h1>
         </header>

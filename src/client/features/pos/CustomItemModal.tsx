@@ -93,7 +93,7 @@ export function CustomItemModal({ open, onClose, onSave, initialItem }: CustomIt
         />
 
         <fieldset className="space-y-2">
-          <legend className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+          <legend className="text-body font-semibold text-[var(--color-text-primary)]">
             KDS ticket station
           </legend>
           <div className="grid grid-cols-3 gap-2">
@@ -105,7 +105,7 @@ export function CustomItemModal({ open, onClose, onSave, initialItem }: CustomIt
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setStation(option.value)}
-                  className={`pressable inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] border-2 px-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)] ${
+                  className={`pressable inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] border-2 px-2 text-body font-semibold text-[var(--color-text-primary)] ${
                     isSelected
                       ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
                       : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
@@ -154,8 +154,8 @@ export function CustomItemModal({ open, onClose, onSave, initialItem }: CustomIt
               className="tabular-nums"
             />
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-2.5 text-right">
-              <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">Price preview</p>
-              <p className="text-[1.125rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+              <p className="text-meta text-[var(--color-text-secondary)]">Price preview</p>
+              <p className="text-title font-extrabold tabular-nums text-[var(--color-text-primary)]">
                 {formatRupiah(Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : 0)}
               </p>
             </div>
@@ -173,7 +173,7 @@ export function CustomItemModal({ open, onClose, onSave, initialItem }: CustomIt
         {error ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-body font-semibold text-[var(--color-destructive-text)]"
           >
             <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>{error}</span>

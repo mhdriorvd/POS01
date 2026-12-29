@@ -56,10 +56,10 @@ export function StateView({
         />
       ) : null}
       <div className="space-y-1">
-        <p className="text-[1rem] font-semibold leading-snug">{title}</p>
+        <p className="text-lead font-semibold leading-snug">{title}</p>
         {description ? (
           <p
-            className={`text-[0.875rem] leading-relaxed ${
+            className={`text-body leading-relaxed ${
               isError ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)]'
             }`}
           >

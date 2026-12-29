@@ -176,7 +176,7 @@ export function QrCartSheet({
         {checkoutError || stockShortages.length > 0 ? (
           <div
             role="alert"
-            className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3.5 text-[0.875rem] text-[var(--color-destructive-text)]"
+            className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3.5 text-body text-[var(--color-destructive-text)]"
           >
             <div className="flex items-start gap-2">
               <WarningCircle
@@ -197,7 +197,7 @@ export function QrCartSheet({
               </div>
             </div>
             {stockShortages.length > 0 ? (
-              <ul className="list-disc space-y-1 pl-7 text-[0.8125rem] font-medium text-[var(--color-text-primary)]">
+              <ul className="list-disc space-y-1 pl-7 text-meta font-semibold text-[var(--color-text-primary)]">
                 {stockShortages.map((s) => (
                   <li key={s.ingredientId}>
                     {s.name}: needs {s.neededQty} {s.baseUnit}, available {s.availableQty} {s.baseUnit}
@@ -205,14 +205,14 @@ export function QrCartSheet({
                 ))}
               </ul>
             ) : null}
-            <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+            <p className="text-meta text-[var(--color-text-secondary)]">
               Your cart is still saved. Change the quantity or variant to continue to payment.
             </p>
           </div>
         ) : null}
 
         {items.length === 0 ? (
-          <p className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4 text-center text-[0.875rem] text-[var(--color-text-secondary)]">
+          <p className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4 text-center text-body text-[var(--color-text-secondary)]">
             Your cart is empty. Close this panel to choose from the menu.
           </p>
         ) : (
@@ -235,26 +235,26 @@ export function QrCartSheet({
                 <li key={item.lineId} className="space-y-2 py-3 first:pt-0">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="text-[0.9375rem] font-semibold text-[var(--color-text-primary)]">
+                      <p className="text-lead font-semibold text-[var(--color-text-primary)]">
                         {item.productName}
                       </p>
                       {variantSummary ? (
-                        <p className="mt-0.5 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        <p className="mt-0.5 text-meta text-[var(--color-text-secondary)]">
                           Variant: {variantSummary}
                         </p>
                       ) : null}
                       {comboSummary ? (
-                        <p className="mt-0.5 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        <p className="mt-0.5 text-meta text-[var(--color-text-secondary)]">
                           Combo includes: {comboSummary}
                         </p>
                       ) : null}
                       {item.notes ? (
-                        <p className="mt-0.5 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        <p className="mt-0.5 text-meta text-[var(--color-text-secondary)]">
                           Note: {item.notes}
                         </p>
                       ) : null}
                     </div>
-                    <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]">
+                    <p className="shrink-0 text-lead font-bold tabular-nums text-[var(--color-text-primary)]">
                       {formatRupiah(lineTotalRp)}
                     </p>
                   </div>
@@ -272,7 +272,7 @@ export function QrCartSheet({
                       </button>
                       <span
                         aria-label={`${item.productName} quantity: ${item.qty}`}
-                        className="min-w-[32px] text-center text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)]"
+                        className="min-w-[32px] text-center text-lead font-bold tabular-nums text-[var(--color-text-primary)]"
                       >
                         {item.qty}
                       </span>
@@ -307,7 +307,7 @@ export function QrCartSheet({
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor={customerNameId}
-              className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+              className="text-body font-semibold text-[var(--color-text-primary)]"
             >
               Your name (optional)
             </label>
@@ -320,14 +320,14 @@ export function QrCartSheet({
               placeholder="e.g. Raka"
               maxLength={120}
               disabled={submitting}
-              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
+              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor={orderNotesId}
-              className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+              className="text-body font-semibold text-[var(--color-text-primary)]"
             >
               Order note (optional)
             </label>
@@ -340,14 +340,14 @@ export function QrCartSheet({
               maxLength={500}
               placeholder="e.g. Bring the drinks first"
               disabled={submitting}
-              className="min-h-[68px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
+              className="min-h-[68px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor={couponId}
-              className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+              className="text-body font-semibold text-[var(--color-text-primary)]"
             >
               Coupon code (optional)
             </label>
@@ -361,7 +361,7 @@ export function QrCartSheet({
                 placeholder="Coupon code"
                 maxLength={40}
                 disabled={submitting || couponLoading}
-                className="min-h-[48px] min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] font-semibold uppercase text-[var(--color-text-primary)] placeholder:font-normal placeholder:normal-case placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
+                className="min-h-[48px] min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead font-semibold uppercase text-[var(--color-text-primary)] placeholder:font-normal placeholder:normal-case placeholder:text-[var(--color-text-secondary)] disabled:opacity-60"
               />
               <Button
                 variant="secondary"
@@ -381,14 +381,14 @@ export function QrCartSheet({
             {couponError ? (
               <p
                 role="alert"
-                className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+                className="inline-flex items-center gap-1.5 text-meta font-semibold text-[var(--color-destructive-text)]"
               >
                 <WarningCircle size={15} weight="fill" aria-hidden="true" className="shrink-0" />
                 <span>{couponError}</span>
               </p>
             ) : null}
             {appliedCoupon ? (
-              <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--color-status-online-text)]">
+              <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-3 py-2 text-meta font-semibold text-[var(--color-status-online-text)]">
                 <span>
                   Coupon {appliedCoupon.coupon.code} applied ({appliedCoupon.coupon.name}): -{formatRupiah(appliedCoupon.discountRp)}
                 </span>
@@ -408,7 +408,7 @@ export function QrCartSheet({
 
         <section
           aria-label="Price summary"
-          className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4 text-[0.875rem]"
+          className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4 text-body"
         >
           <div className="flex items-center justify-between text-[var(--color-text-primary)]">
             <span>Subtotal</span>
@@ -443,10 +443,10 @@ export function QrCartSheet({
             </div>
           ) : null}
           <div className="flex items-center justify-between border-t border-dashed border-[var(--color-border-divider)] pt-2.5">
-            <span className="text-[1rem] font-bold text-[var(--color-text-primary)]">
+            <span className="text-lead font-bold text-[var(--color-text-primary)]">
               Total
             </span>
-            <span className="text-[1.375rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+            <span className="text-heading font-extrabold tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(displayTotals.totalRp)}
             </span>
           </div>

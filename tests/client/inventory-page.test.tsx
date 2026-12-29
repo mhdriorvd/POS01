@@ -863,7 +863,7 @@ describe('InventoryBatchPage stock in form', () => {
 
     expect(
       await screen.findByText(
-        'Saved: +1.000 gram of Arabica beans. Cost per unit is now Rp283/gram.',
+        '+1.000 gram Arabica beans saved. Cost per unit: Rp283/gram.',
       ),
     ).toBeInTheDocument();
     expect(sentReceipt(fetchMock)).toEqual({
@@ -890,7 +890,7 @@ describe('InventoryBatchPage stock in form', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save stock in' }));
 
-    await screen.findByText(/^Saved: \+250 gram of Arabica beans/);
+    await screen.findByText(/^\+250 gram Arabica beans saved/);
     expect(sentReceipt(fetchMock).payload).toEqual({
       lines: [{ ingredientId: 'ing-coffee', qtyBase: 250, totalCostRp: 75000 }],
     });
@@ -915,7 +915,7 @@ describe('InventoryBatchPage stock in form', () => {
     fireEvent.submit(form);
     fireEvent.submit(form);
 
-    await screen.findByText(/^Saved: \+1\.000 gram of Arabica beans/);
+    await screen.findByText(/^\+1\.000 gram Arabica beans saved/);
     expect(stockInCalls(fetchMock)).toHaveLength(1);
     const sent = sentReceipt(fetchMock);
     expect(sent.payload).toEqual({

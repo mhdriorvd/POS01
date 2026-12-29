@@ -82,16 +82,16 @@ const ARROW_STEPS: Record<string, number> = {
 const ROW_COLUMNS = ['grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4'] as const;
 
 const SOLD_OUT_BADGE =
-  'shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]';
+  'shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-meta font-bold text-[var(--color-on-ink)]';
 
 function tileTone(selected: boolean, muted: boolean): string {
   if (muted) {
-    return 'border-transparent bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-secondary)] opacity-75';
+    return 'border-transparent bg-[var(--color-surface-subtle)] font-normal text-[var(--color-text-secondary)] opacity-75';
   }
   if (selected) {
     return 'border-[var(--color-ink)] bg-[var(--color-surface-active)] font-bold text-[var(--color-text-primary)]';
   }
-  return 'border-transparent bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]';
+  return 'border-transparent bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]';
 }
 
 /**
@@ -164,10 +164,10 @@ export function OptionGroup({
   return (
     <div className={rowClass}>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span id={labelId} className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
+        <span id={labelId} className="text-lead font-bold text-[var(--color-text-primary)]">
           {name}
         </span>
-        <span id={hintId} className="shrink-0 text-[0.8125rem] text-[var(--color-text-secondary)]">
+        <span id={hintId} className="shrink-0 text-meta text-[var(--color-text-secondary)]">
           {hint}
         </span>
       </div>
@@ -180,7 +180,7 @@ export function OptionGroup({
           aria-labelledby={`${labelId} ${valueId}`}
           aria-describedby={hintId}
           onClick={() => setOpen((value) => !value)}
-          className="pressable flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-left text-[0.9375rem] hover:bg-[var(--color-surface-subtle-hover)]"
+          className="pressable flex min-h-[48px] w-full items-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-left text-lead hover:bg-[var(--color-surface-subtle-hover)]"
         >
           <span
             id={valueId}
@@ -223,7 +223,7 @@ export function OptionGroup({
                 aria-checked={checked}
                 disabled={option.unavailable}
                 onClick={() => onToggle(option.id)}
-                className={`pressable flex min-h-[52px] w-full items-center gap-3 bg-transparent px-1 text-left text-[0.9375rem] text-[var(--color-text-primary)] enabled:hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed ${
+                className={`pressable flex min-h-[52px] w-full items-center gap-3 bg-transparent px-1 text-left text-lead text-[var(--color-text-primary)] enabled:hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed ${
                   option.unavailable ? 'opacity-75' : ''
                 }`}
               >
@@ -239,7 +239,7 @@ export function OptionGroup({
                 </span>
                 <span
                   className={`min-w-0 flex-1 break-words ${
-                    checked ? 'font-bold' : 'font-medium'
+                    checked ? 'font-bold' : 'font-semibold'
                   } ${option.unavailable ? 'text-[var(--color-text-secondary)]' : ''}`}
                 >
                   {option.name}
@@ -247,7 +247,7 @@ export function OptionGroup({
                 {option.unavailable ? (
                   <span className={SOLD_OUT_BADGE}>Sold out</span>
                 ) : deltaText ? (
-                  <span className="shrink-0 text-[0.875rem] font-semibold tabular-nums text-[var(--color-text-secondary)]">
+                  <span className="shrink-0 text-body font-normal tabular-nums text-[var(--color-text-secondary)]">
                     {deltaText}
                   </span>
                 ) : null}
@@ -281,7 +281,7 @@ export function OptionGroup({
                 tabIndex={isRadio ? (option.id === tabStopId ? 0 : -1) : undefined}
                 onKeyDown={isRadio ? (event) => handleRadioKeyDown(event, option.id) : undefined}
                 onClick={() => onToggle(option.id)}
-                className={`pressable flex min-h-[48px] w-full min-w-0 rounded-[var(--radius-md)] border-2 py-2 text-[0.9375rem] leading-snug disabled:cursor-not-allowed ${
+                className={`pressable flex min-h-[48px] w-full min-w-0 rounded-[var(--radius-md)] border-2 py-2 text-lead leading-snug disabled:cursor-not-allowed ${
                   isRow
                     ? 'flex-col items-center justify-center gap-1 px-2 text-center'
                     : 'items-center gap-3 px-4 text-left'

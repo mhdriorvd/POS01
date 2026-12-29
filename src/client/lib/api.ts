@@ -58,7 +58,7 @@ function buildHeaders(hasBody: boolean): HeadersInit {
 
 function defaultErrorMessage(status: number): string {
   if (status === 401) {
-    return 'Your session is invalid or has expired. Please sign in again.';
+    return 'Your session has expired. Sign in again.';
   }
   if (status === 403) {
     return "This account doesn't have permission to do that.";
@@ -91,7 +91,7 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     throw new ApiError(
       0,
       'NETWORK_ERROR',
-      "Can't reach the server. Check your network connection and try again.",
+      "Can't reach the server. Check your connection and try again.",
     );
   }
 
@@ -488,6 +488,8 @@ export interface CategoryDto {
   name: string;
   sortOrder: number;
   isActive: boolean;
+  /** Add-on category (syrup, topping); missing in a catalog cached before add-ons existed. */
+  isAddon?: boolean;
   createdAt: string;
 }
 
@@ -537,6 +539,8 @@ export interface VariantGroupDto {
   name: string;
   /** Set on groups made by the menu form's standard groups; null for hand-made groups. */
   preset?: StandardGroupPreset | null;
+  /** Set on groups the server copies from an add-on category (syrup, topping). */
+  addonCategoryId?: string | null;
   isRequired: boolean;
   isMultiSelect: boolean;
   sortOrder: number;
@@ -620,6 +624,8 @@ export interface SaveProductPayload {
       rules?: VariantRecipeRuleInputDto[];
     }[];
   }[];
+  /** Add-on categories this menu ticks; the server builds their option groups. */
+  addonCategoryIds?: string[];
   channelPrices?: { channelCode: DeliveryChannelCode; overridePriceRp: number | null }[];
   comboItems?: {
     productId: string;
@@ -737,6 +743,7 @@ export const catalogApi = {
     name: string;
     sortOrder?: number;
     isActive?: boolean;
+    isAddon?: boolean;
   }): Promise<{ category: CategoryDto }> {
     return apiRequest<{ category: CategoryDto }>('/api/catalog/categories', {
       method: 'POST',
@@ -745,7 +752,7 @@ export const catalogApi = {
   },
   updateCategory(
     id: string,
-    payload: { name?: string; sortOrder?: number; isActive?: boolean },
+    payload: { name?: string; sortOrder?: number; isActive?: boolean; isAddon?: boolean },
   ): Promise<{ category: CategoryDto }> {
     return apiRequest<{ category: CategoryDto }>(
       `/api/catalog/categories/${encodeURIComponent(id)}`,
@@ -1390,7 +1397,7 @@ async function publicApiRequest<T>(path: string, options: RequestOptions = {}): 
     throw new ApiError(
       0,
       'NETWORK_ERROR',
-      "Can't reach the server. Check your internet connection and try again.",
+      "Can't reach the server. Check your connection and try again.",
     );
   }
 
@@ -2118,7 +2125,7 @@ export const reportsApi = {
       throw new ApiError(
         0,
         'NETWORK_ERROR',
-        "Can't reach the server to download the CSV. Check your network connection and try again.",
+        "Couldn't download the CSV. Check your connection and try again.",
       );
     }
 

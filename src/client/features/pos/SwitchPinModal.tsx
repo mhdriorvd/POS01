@@ -78,7 +78,7 @@ export function SwitchPinModal({
       }
     >
       <div className="space-y-4">
-        <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+        <p className="text-body text-[var(--color-text-secondary)]">
           Current cashier:{' '}
           <span className="font-semibold text-[var(--color-text-primary)]">
             {activeCashierName}
@@ -88,7 +88,7 @@ export function SwitchPinModal({
         {!isOnline ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body font-semibold text-[var(--color-warning-text)]"
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>Switching cashier by PIN needs an internet connection.</span>
@@ -111,7 +111,7 @@ export function SwitchPinModal({
               ))}
             </span>
           ) : (
-            <span className="text-[0.875rem] text-[var(--color-text-secondary)]">
+            <span className="text-body text-[var(--color-text-secondary)]">
               Enter a 4 to 8 digit PIN
             </span>
           )}
@@ -132,7 +132,7 @@ export function SwitchPinModal({
         {error ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-body font-semibold text-[var(--color-destructive-text)]"
           >
             <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>{error}</span>

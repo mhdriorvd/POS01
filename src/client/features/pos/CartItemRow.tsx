@@ -111,9 +111,9 @@ export interface CartItemRowProps {
 /** Each row: the label on the left in secondary text, the value on the right in ink, both 13px. */
 const ROW_CLASS = 'flex items-baseline justify-between gap-3';
 const ROW_LABEL_CLASS =
-  'min-w-0 max-w-[55%] shrink-0 break-words text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]';
+  'min-w-0 max-w-[55%] shrink-0 break-words text-meta leading-snug text-[var(--color-text-secondary)]';
 const ROW_VALUE_CLASS =
-  'min-w-0 flex-1 text-right text-[0.8125rem] leading-snug text-[var(--color-text-primary)]';
+  'min-w-0 flex-1 text-right text-meta leading-snug text-[var(--color-text-primary)]';
 
 /**
  * A Bill line, with no thumbnail: the name with the line total, then one row per option group (or
@@ -166,11 +166,11 @@ export function CartItemRow({
         <div className="flex items-start justify-between gap-3">
           <p
             title={item.name}
-            className="line-clamp-2 min-w-0 flex-1 break-words text-[0.9375rem] font-semibold leading-snug text-[var(--color-text-primary)]"
+            className="line-clamp-2 min-w-0 flex-1 break-words text-lead font-semibold leading-snug text-[var(--color-text-primary)]"
           >
             {item.name}
           </p>
-          <span className="shrink-0 text-right text-[0.9375rem] font-bold leading-snug tabular-nums text-[var(--color-text-primary)]">
+          <span className="shrink-0 text-right text-lead font-bold leading-snug tabular-nums text-[var(--color-text-primary)]">
             {formatRupiah(lineTotalRp)}
           </span>
         </div>
@@ -178,7 +178,7 @@ export function CartItemRow({
         {summaryText ? (
           <p
             title={summaryText}
-            className="mt-1 line-clamp-2 break-words text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]"
+            className="mt-1 line-clamp-2 break-words text-meta leading-snug text-[var(--color-text-secondary)]"
           >
             {summaryText}
           </p>
@@ -229,7 +229,7 @@ export function CartItemRow({
               type="button"
               aria-label={`Change ${item.name} quantity`}
               onClick={() => onOpenQtyNumpad(item)}
-              className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-pill)] bg-transparent px-1.5 text-[0.9375rem] font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+              className="pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-pill)] bg-transparent px-1.5 text-lead font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
             >
               {item.qty}
             </button>

@@ -40,11 +40,11 @@ export function PrintErrorToast({
             className="mt-0.5 shrink-0"
           />
           <div className="min-w-0 space-y-0.5">
-            <p className="text-[0.875rem] font-bold leading-snug text-[var(--color-text-primary)]">
+            <p className="text-body font-bold leading-snug text-[var(--color-text-primary)]">
               Couldn't print: {latest.label}
               {extraCount > 0 ? ` (+${extraCount} more in queue)` : ''}
             </p>
-            <p className="break-words text-[0.8125rem] leading-snug text-[var(--color-destructive-text)]">
+            <p className="break-words text-meta leading-snug text-[var(--color-destructive-text)]">
               {latest.error}
             </p>
           </div>
@@ -64,7 +64,7 @@ export function PrintErrorToast({
           <button
             type="button"
             onClick={onDismissAll}
-            className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface)] px-4 text-[0.875rem] font-bold text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]"
+            className="pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface)] px-4 text-body font-bold text-[var(--color-destructive-text)] hover:bg-[var(--color-destructive-bg-hover)]"
           >
             Dismiss all
           </button>
@@ -72,7 +72,7 @@ export function PrintErrorToast({
         <button
           type="button"
           onClick={() => onRetry(latest.jobId)}
-          className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 text-[0.875rem] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]"
+          className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 text-body font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]"
         >
           <ArrowsClockwise size={18} weight="bold" aria-hidden="true" />
           <span>Retry print</span>

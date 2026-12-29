@@ -40,8 +40,8 @@ const disabledClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  md: 'min-h-[48px] px-4 py-2 text-[0.875rem] font-semibold',
-  lg: 'min-h-[56px] px-5 py-3 text-[1.125rem] font-bold',
+  md: 'min-h-[48px] px-4 py-2 text-body font-semibold',
+  lg: 'min-h-[56px] px-5 py-3 text-title font-bold',
 };
 
 export function Button({

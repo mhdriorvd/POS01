@@ -128,18 +128,18 @@ export function VoidRefundModal({
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-3">
           <div>
-            <p className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
+            <p className="text-meta font-normal text-[var(--color-text-secondary)]">
               Order number
             </p>
-            <p className="font-mono-code text-[1rem] font-bold text-[var(--color-text-primary)]">
+            <p className="font-mono-code text-lead font-bold text-[var(--color-text-primary)]">
               {orderNumber}
             </p>
           </div>
           <div className="text-right">
-            <p className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
+            <p className="text-meta font-normal text-[var(--color-text-secondary)]">
               Refund amount
             </p>
-            <p className="text-[1.125rem] font-extrabold tabular-nums text-[var(--color-destructive-text)]">
+            <p className="text-title font-extrabold tabular-nums text-[var(--color-destructive-text)]">
               {formatRupiah(totalRp)}
             </p>
           </div>
@@ -148,7 +148,7 @@ export function VoidRefundModal({
         {!isOnline ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body font-semibold text-[var(--color-warning-text)]"
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>Voids and refunds need an internet connection.</span>
@@ -179,7 +179,7 @@ export function VoidRefundModal({
         />
 
         <fieldset className="space-y-2" disabled={!isOnline || submitting}>
-          <legend className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+          <legend className="text-body font-semibold text-[var(--color-text-primary)]">
             Ingredient stock decision
           </legend>
 
@@ -199,10 +199,10 @@ export function VoidRefundModal({
               className="mt-1 h-5 w-5 accent-[var(--color-ink)]"
             />
             <span className="flex flex-col">
-              <span className="text-[0.9375rem] font-semibold text-[var(--color-text-primary)]">
+              <span className="text-lead font-semibold text-[var(--color-text-primary)]">
                 Not made yet (return to stock)
               </span>
-              <span className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+              <span className="text-meta text-[var(--color-text-secondary)]">
                 Ingredient stock goes back to inventory automatically.
               </span>
             </span>
@@ -224,10 +224,10 @@ export function VoidRefundModal({
               className="mt-1 h-5 w-5 accent-[var(--color-ink)]"
             />
             <span className="flex flex-col">
-              <span className="text-[0.9375rem] font-semibold text-[var(--color-text-primary)]">
+              <span className="text-lead font-semibold text-[var(--color-text-primary)]">
                 Already made (record as waste)
               </span>
-              <span className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+              <span className="text-meta text-[var(--color-text-secondary)]">
                 Used ingredients don't go back to stock and are recorded as waste.
               </span>
             </span>
@@ -237,17 +237,17 @@ export function VoidRefundModal({
         {isZeroAmount ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-[0.875rem] font-medium text-[var(--color-text-secondary)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-body font-normal text-[var(--color-text-secondary)]"
           >
             <span>
-              This order is Rp0 (100% coupon). There is no cash or non-cash refund, and no open cashier shift is needed.
+              This order is Rp0, so there is nothing to refund.
             </span>
           </div>
         ) : (
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="void-refund-method"
-              className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+              className="text-body font-semibold text-[var(--color-text-primary)]"
             >
               Refund method
             </label>
@@ -256,7 +256,7 @@ export function VoidRefundModal({
               disabled={!isOnline || submitting}
               value={refundMethod}
               onChange={(event) => setRefundMethod(event.target.value as PaymentMethod)}
-              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.9375rem] font-semibold text-[var(--color-text-primary)] disabled:opacity-60"
+              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-lead font-semibold text-[var(--color-text-primary)] disabled:opacity-60"
             >
               {REFUND_METHODS.map((method) => (
                 <option key={method} value={method}>
@@ -270,7 +270,7 @@ export function VoidRefundModal({
         {cashBlockedNoShift ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body font-semibold text-[var(--color-warning-text)]"
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
@@ -282,7 +282,7 @@ export function VoidRefundModal({
         {displayError ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-body font-semibold text-[var(--color-destructive-text)]"
           >
             <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>{displayError}</span>

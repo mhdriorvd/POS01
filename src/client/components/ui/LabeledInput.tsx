@@ -41,7 +41,7 @@ export function LabeledInput({
         className={
           srOnlyLabel
             ? 'sr-only'
-            : 'text-[0.875rem] font-semibold text-[var(--color-text-primary)]'
+            : 'text-body font-semibold text-[var(--color-text-primary)]'
         }
       >
         {label}
@@ -50,11 +50,11 @@ export function LabeledInput({
         id={id}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={describedByIds || undefined}
-        className={`min-h-[48px] w-full rounded-[var(--radius-md)] border ${borderClass} bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60 disabled:cursor-not-allowed ${className}`}
+        className={`min-h-[48px] w-full rounded-[var(--radius-md)] border ${borderClass} bg-[var(--color-surface)] px-3.5 py-2 text-lead text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] disabled:opacity-60 disabled:cursor-not-allowed ${className}`}
         {...rest}
       />
       {hint && !error ? (
-        <p id={hintId} className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+        <p id={hintId} className="text-meta text-[var(--color-text-secondary)]">
           {hint}
         </p>
       ) : null}
@@ -62,7 +62,7 @@ export function LabeledInput({
         <p
           id={errorId}
           role="alert"
-          className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+          className="inline-flex items-center gap-1.5 text-meta font-semibold text-[var(--color-destructive-text)]"
         >
           <WarningCircle size={16} weight="fill" aria-hidden="true" className="shrink-0" />
           <span>{error}</span>

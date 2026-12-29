@@ -218,6 +218,46 @@ describe('normalizeCatalog menu labels', () => {
   });
 });
 
+describe('normalizeCatalog add-on categories', () => {
+  it('leaves add-on categories and their items out of the cashier catalog', () => {
+    const product = (id: string, categoryId: string, extra: Partial<PosFixtureProduct> = {}) => ({
+      id,
+      categoryId,
+      sku: id,
+      name: id,
+      productType: 'REGULAR' as const,
+      station: 'BAR' as const,
+      priceRp: 20000,
+      isAvailable: true,
+      ...extra,
+    });
+    const syrupGroup = {
+      id: 'g-syrup',
+      name: 'Syrup',
+      preset: null,
+      addonCategoryId: 'cat-syrup',
+      isRequired: false,
+      isMultiSelect: true,
+      sortOrder: 1003,
+      variants: [],
+    };
+    const { categories, products } = normalizeCatalog({
+      categories: [
+        { id: 'cat-coffee', name: 'Coffee', sortOrder: 1 },
+        { id: 'cat-syrup', name: 'Syrup', sortOrder: 3, isAddon: true },
+      ],
+      deliveryChannels: [],
+      products: [
+        product('Latte', 'cat-coffee', { variantGroups: [syrupGroup] }),
+        product('Hazelnut', 'cat-syrup', { station: 'NONE' }),
+      ] as PosFixtureProduct[],
+    });
+    expect(categories.map((c) => c.name)).toEqual(['Coffee']);
+    expect(products.map((p) => p.name)).toEqual(['Latte']);
+    expect(products[0].variantGroups.map((g) => g.name)).toEqual(['Syrup']);
+  });
+});
+
 describe('categoryGroupOf', () => {
   const bar = (id: string) => makeProduct({ id, station: 'BAR' });
   const kitchen = (id: string) => makeProduct({ id, station: 'KITCHEN' });

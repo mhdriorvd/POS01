@@ -47,6 +47,8 @@ export interface CategoryRecord {
   name: string;
   sortOrder: number;
   isActive: boolean;
+  /** Add-on category (syrup, topping): hidden from the cashier and QR menu, its items become options. */
+  isAddon: boolean;
   createdAt: string;
 }
 
@@ -54,12 +56,14 @@ export interface CreateCategoryInput {
   name: string;
   sortOrder?: number;
   isActive?: boolean;
+  isAddon?: boolean;
 }
 
 export interface UpdateCategoryInput {
   name?: string;
   sortOrder?: number;
   isActive?: boolean;
+  isAddon?: boolean;
 }
 
 export interface RecipeLineInput {
@@ -133,6 +137,8 @@ export interface VariantGroupRecord {
   id: string;
   name: string;
   preset: StandardGroupPreset | null;
+  /** The add-on category this group is copied from; null for standard and hand-made groups. */
+  addonCategoryId: string | null;
   isRequired: boolean;
   isMultiSelect: boolean;
   sortOrder: number;
@@ -180,6 +186,8 @@ export interface CreateProductInput {
   sortOrder?: number;
   baseRecipe?: RecipeLineInput[];
   variantGroups?: VariantGroupInput[];
+  /** Add-on categories this menu ticks; the server builds their option groups. */
+  addonCategoryIds?: string[];
   channelPrices?: ChannelPriceOverrideInput[];
   comboItems?: ComboItemInput[];
 }
@@ -199,6 +207,8 @@ export interface UpdateProductInput {
   sortOrder?: number;
   baseRecipe?: RecipeLineInput[];
   variantGroups?: VariantGroupInput[];
+  /** Add-on categories this menu ticks; the server builds their option groups. */
+  addonCategoryIds?: string[];
   channelPrices?: ChannelPriceOverrideInput[];
   comboItems?: ComboItemInput[];
 }
@@ -396,6 +406,7 @@ interface CategoryRow {
   name: string;
   sort_order: number;
   is_active: number;
+  is_addon: number;
   created_at: string;
 }
 
@@ -436,6 +447,7 @@ interface VariantGroupRow {
   is_multi_select: number;
   sort_order: number;
   preset: StandardGroupPreset | null;
+  addon_category_id: string | null;
 }
 
 interface VariantRow {
@@ -715,6 +727,7 @@ function toCategoryRecord(row: CategoryRow): CategoryRecord {
     name: row.name,
     sortOrder: row.sort_order,
     isActive: row.is_active === 1,
+    isAddon: row.is_addon === 1,
     createdAt: row.created_at,
   };
 }
@@ -1153,7 +1166,8 @@ function saveProductVariantGroups(
 ): void {
   const existingGroups = db
     .prepare(
-      'SELECT id FROM variant_groups WHERE product_id = ? AND outlet_id = ?',
+      // Add-on groups belong to the server (syncAddonCategory); the hand-made list never touches them.
+      'SELECT id FROM variant_groups WHERE product_id = ? AND outlet_id = ? AND addon_category_id IS NULL',
     )
     .all(productId, outletId) as Array<{ id: string }>;
   const existingGroupIds = new Set(existingGroups.map((g) => g.id));
@@ -1163,7 +1177,7 @@ function saveProductVariantGroups(
       `SELECT v.id, v.variant_group_id
        FROM variants v
        JOIN variant_groups g ON g.id = v.variant_group_id
-       WHERE g.product_id = ? AND v.outlet_id = ? AND g.outlet_id = ?`,
+       WHERE g.product_id = ? AND v.outlet_id = ? AND g.outlet_id = ? AND g.addon_category_id IS NULL`,
     )
     .all(productId, outletId, outletId) as Array<{
     id: string;
@@ -1359,6 +1373,165 @@ function saveProductVariantGroups(
   }
 }
 
+// ============================================================================
+// Add-on categories (syrup, topping): their items become option groups on menus
+// ============================================================================
+
+const ADDON_GROUP_SORT_BASE = 1000;
+
+function isAddonCategory(db: DatabaseSync, outletId: string, categoryId: string | null): boolean {
+  if (!categoryId) return false;
+  const row = db
+    .prepare('SELECT is_addon FROM categories WHERE id = ? AND outlet_id = ?')
+    .get(categoryId, outletId) as { is_addon: number } | undefined;
+  return row?.is_addon === 1;
+}
+
+/**
+ * Rebuilds every option group copied from one add-on category: the group follows the category's
+ * name and order, and holds one option per active item (name, extra price, and an ADD rule per
+ * recipe line). Options keep their ids by item. A category that is no longer an add-on loses its
+ * groups on every menu.
+ */
+export function syncAddonCategory(db: DatabaseSync, outletId: string, categoryId: string): void {
+  withTransaction(db, () => {
+    const category = requireCategoryRow(db, outletId, categoryId);
+    const groups = db
+      .prepare('SELECT id FROM variant_groups WHERE outlet_id = ? AND addon_category_id = ?')
+      .all(outletId, categoryId) as Array<{ id: string }>;
+    if (category.is_addon !== 1) {
+      db.prepare('DELETE FROM variant_groups WHERE outlet_id = ? AND addon_category_id = ?').run(
+        outletId,
+        categoryId,
+      );
+      return;
+    }
+    if (groups.length === 0) return;
+
+    const items =
+      category.is_active === 1
+        ? (db
+            .prepare(
+              `SELECT id, name, base_price FROM products
+               WHERE outlet_id = ? AND category_id = ? AND is_active = 1 AND product_type = 'REGULAR'
+               ORDER BY sort_order ASC, name ASC`,
+            )
+            .all(outletId, categoryId) as Array<{ id: string; name: string; base_price: number }>)
+        : [];
+    const recipeStmt = db.prepare(
+      `SELECT ingredient_id, qty FROM product_recipes
+       WHERE outlet_id = ? AND product_id = ?
+       ORDER BY rowid ASC`,
+    );
+    const recipes = new Map(
+      items.map((item) => [
+        item.id,
+        recipeStmt.all(outletId, item.id) as Array<{ ingredient_id: string; qty: number }>,
+      ]),
+    );
+
+    const updateGroup = db.prepare(
+      `UPDATE variant_groups
+       SET name = ?, is_required = 0, is_multi_select = 1, sort_order = ?, preset = NULL
+       WHERE id = ? AND outlet_id = ?`,
+    );
+    const findOption = db.prepare(
+      'SELECT id FROM variants WHERE outlet_id = ? AND variant_group_id = ? AND addon_product_id = ?',
+    );
+    const updateOption = db.prepare(
+      `UPDATE variants
+       SET name = ?, price_delta = ?, is_default = 0, sort_order = ?, is_active = 1, preset_key = NULL
+       WHERE id = ? AND outlet_id = ?`,
+    );
+    const insertOption = db.prepare(
+      `INSERT INTO variants (id, outlet_id, variant_group_id, name, price_delta, is_default, sort_order, is_active, preset_key, addon_product_id)
+       VALUES (?, ?, ?, ?, ?, 0, ?, 1, NULL, ?)`,
+    );
+    const deleteRules = db.prepare('DELETE FROM variant_recipe_rules WHERE variant_id = ? AND outlet_id = ?');
+    const insertRule = db.prepare(
+      `INSERT INTO variant_recipe_rules (id, outlet_id, variant_id, rule_type, target_ingredient_id, qty)
+       VALUES (?, ?, ?, 'ADD', ?, ?)`,
+    );
+    const staleOptions = db.prepare(
+      `SELECT id, addon_product_id FROM variants WHERE outlet_id = ? AND variant_group_id = ?`,
+    );
+    const deleteOption = db.prepare('DELETE FROM variants WHERE id = ? AND outlet_id = ?');
+
+    const keep = new Set(items.map((item) => item.id));
+    for (const group of groups) {
+      updateGroup.run(category.name, ADDON_GROUP_SORT_BASE + category.sort_order, group.id, outletId);
+      for (const row of staleOptions.all(outletId, group.id) as Array<{
+        id: string;
+        addon_product_id: string | null;
+      }>) {
+        if (!row.addon_product_id || !keep.has(row.addon_product_id)) deleteOption.run(row.id, outletId);
+      }
+      items.forEach((item, index) => {
+        const existing = findOption.get(outletId, group.id, item.id) as { id: string } | undefined;
+        const optionId = existing?.id ?? randomUUID();
+        if (existing) {
+          updateOption.run(item.name, item.base_price, index, optionId, outletId);
+        } else {
+          insertOption.run(optionId, outletId, group.id, item.name, item.base_price, index, item.id);
+        }
+        deleteRules.run(optionId, outletId);
+        for (const line of recipes.get(item.id) ?? []) {
+          insertRule.run(randomUUID(), outletId, optionId, line.ingredient_id, line.qty);
+        }
+      });
+    }
+  });
+}
+
+/** Makes the menu's add-on groups match the ticked add-on categories, then fills them. */
+function setProductAddonGroups(
+  db: DatabaseSync,
+  outletId: string,
+  productId: string,
+  categoryIds: readonly string[],
+): void {
+  const wanted = [...new Set(categoryIds.map((id) => id.trim()).filter(Boolean))];
+  for (const categoryId of wanted) {
+    const category = requireCategoryRow(db, outletId, categoryId);
+    if (category.is_addon !== 1) {
+      throw new CatalogError(400, 'VALIDATION_ERROR', 'Pick an add-on category.');
+    }
+  }
+  const existing = db
+    .prepare(
+      'SELECT id, addon_category_id FROM variant_groups WHERE outlet_id = ? AND product_id = ? AND addon_category_id IS NOT NULL',
+    )
+    .all(outletId, productId) as Array<{ id: string; addon_category_id: string }>;
+  for (const group of existing) {
+    if (!wanted.includes(group.addon_category_id)) {
+      db.prepare('DELETE FROM variant_groups WHERE id = ? AND outlet_id = ?').run(group.id, outletId);
+    }
+  }
+  const have = new Set(existing.map((group) => group.addon_category_id));
+  for (const categoryId of wanted) {
+    if (!have.has(categoryId)) {
+      db.prepare(
+        `INSERT INTO variant_groups (id, outlet_id, product_id, name, is_required, is_multi_select, sort_order, preset, addon_category_id)
+         SELECT ?, ?, ?, name, 0, 1, ? + sort_order, NULL, id FROM categories WHERE id = ? AND outlet_id = ?`,
+      ).run(randomUUID(), outletId, productId, ADDON_GROUP_SORT_BASE, categoryId, outletId);
+    }
+    syncAddonCategory(db, outletId, categoryId);
+  }
+}
+
+/** Add-on items are plain items: no combo, no option groups of their own. */
+function assertAddonItemShape(
+  productType: ProductType,
+  input: { variantGroups?: VariantGroupInput[]; addonCategoryIds?: string[] },
+): void {
+  if (productType === 'COMBO') {
+    throw new CatalogError(400, 'VALIDATION_ERROR', "Add-ons can't be combos.");
+  }
+  if (input.variantGroups?.length || input.addonCategoryIds?.length) {
+    throw new CatalogError(400, 'VALIDATION_ERROR', "Add-ons can't have their own options.");
+  }
+}
+
 function saveProductComboItems(
   db: DatabaseSync,
   outletId: string,
@@ -1526,7 +1699,7 @@ function hydrateOutletProducts(
 
   const groupRows = db
     .prepare(
-      `SELECT id, product_id, name, is_required, is_multi_select, sort_order, preset
+      `SELECT id, product_id, name, is_required, is_multi_select, sort_order, preset, addon_category_id
        FROM variant_groups
        WHERE outlet_id = ?
        ORDER BY sort_order ASC, id ASC`,
@@ -1693,12 +1866,14 @@ function hydrateOutletProducts(
       channelPriceOverrides.push({ channelCode, overridePriceRp });
     }
 
-    const variantGroups: VariantGroupRecord[] = (
-      groupsByProduct.get(row.id) ?? []
-    ).map((g) => ({
+    const variantGroups: VariantGroupRecord[] = (groupsByProduct.get(row.id) ?? [])
+      // An add-on group with no items (category off or empty) stays saved but isn't offered.
+      .filter((g) => g.addon_category_id === null || (variantsByGroup.get(g.id)?.length ?? 0) > 0)
+      .map((g) => ({
       id: g.id,
       name: g.name,
       preset: g.preset,
+      addonCategoryId: g.addon_category_id,
       isRequired: g.is_required === 1,
       isMultiSelect: g.is_multi_select === 1,
       sortOrder: g.sort_order,
@@ -1810,13 +1985,14 @@ export function createCategory(
     );
   }
   const isActive = input.isActive === false ? 0 : 1;
+  const isAddon = input.isAddon ? 1 : 0;
   const id = randomUUID();
 
   try {
     db.prepare(
-      `INSERT INTO categories (id, outlet_id, name, sort_order, is_active)
-       VALUES (?, ?, ?, ?, ?)`,
-    ).run(id, outletId, name, sortOrder, isActive);
+      `INSERT INTO categories (id, outlet_id, name, sort_order, is_active, is_addon)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(id, outletId, name, sortOrder, isActive, isAddon);
   } catch (err) {
     if (isUniqueConstraintError(err)) {
       throw new CatalogError(
@@ -1837,7 +2013,22 @@ export function updateCategory(
   categoryId: string,
   input: UpdateCategoryInput,
 ): CategoryRecord {
-  requireCategoryRow(db, outletId, categoryId);
+  return withTransaction(db, () => {
+    const before = requireCategoryRow(db, outletId, categoryId);
+    const record = updateCategoryRow(db, outletId, categoryId, input);
+    if (before.is_addon === 1 || record.isAddon) {
+      syncAddonCategory(db, outletId, categoryId);
+    }
+    return record;
+  });
+}
+
+function updateCategoryRow(
+  db: DatabaseSync,
+  outletId: string,
+  categoryId: string,
+  input: UpdateCategoryInput,
+): CategoryRecord {
   const updates: string[] = [];
   const params: Array<string | number> = [];
 
@@ -1867,6 +2058,10 @@ export function updateCategory(
   if (input.isActive !== undefined) {
     updates.push('is_active = ?');
     params.push(input.isActive ? 1 : 0);
+  }
+  if (input.isAddon !== undefined) {
+    updates.push('is_addon = ?');
+    params.push(input.isAddon ? 1 : 0);
   }
 
   if (updates.length === 0) {
@@ -1974,6 +2169,10 @@ export function createProduct(
     if (categoryId) {
       requireCategoryRow(db, outletId, categoryId);
     }
+    const isAddonItem = isAddonCategory(db, outletId, categoryId);
+    if (isAddonItem) {
+      assertAddonItemShape(input.productType, input);
+    }
 
     const id = randomUUID();
     let inserted = false;
@@ -2038,8 +2237,14 @@ export function createProduct(
       if (input.variantGroups && input.variantGroups.length > 0) {
         saveProductVariantGroups(db, outletId, id, input.variantGroups);
       }
+      if (input.addonCategoryIds && input.addonCategoryIds.length > 0) {
+        setProductAddonGroups(db, outletId, id, input.addonCategoryIds);
+      }
     } else if (input.comboItems && input.comboItems.length > 0) {
       saveProductComboItems(db, outletId, id, input.comboItems);
+    }
+    if (isAddonItem && categoryId) {
+      syncAddonCategory(db, outletId, categoryId);
     }
 
     return getHydratedProductById(db, outletId, id);
@@ -2080,14 +2285,22 @@ export function updateProduct(
 
     const updates: string[] = [];
     const params: Array<string | number | null> = [];
+    const nextCategoryId =
+      input.categoryId !== undefined
+        ? input.categoryId?.trim()
+          ? input.categoryId.trim()
+          : null
+        : existing.category_id;
 
     if (input.categoryId !== undefined) {
-      const catId = input.categoryId?.trim() ? input.categoryId.trim() : null;
-      if (catId) {
-        requireCategoryRow(db, outletId, catId);
+      if (nextCategoryId) {
+        requireCategoryRow(db, outletId, nextCategoryId);
       }
       updates.push('category_id = ?');
-      params.push(catId);
+      params.push(nextCategoryId);
+    }
+    if (isAddonCategory(db, outletId, nextCategoryId)) {
+      assertAddonItemShape(nextType, input);
     }
     if (input.sku !== undefined) {
       const sku = input.sku.trim();
@@ -2160,6 +2373,7 @@ export function updateProduct(
     const hasRelationUpdate =
       input.baseRecipe !== undefined ||
       input.variantGroups !== undefined ||
+      input.addonCategoryIds !== undefined ||
       input.channelPrices !== undefined ||
       input.comboItems !== undefined;
 
@@ -2215,8 +2429,17 @@ export function updateProduct(
       if (input.variantGroups !== undefined) {
         saveProductVariantGroups(db, outletId, productId, input.variantGroups);
       }
+      if (input.addonCategoryIds !== undefined) {
+        setProductAddonGroups(db, outletId, productId, input.addonCategoryIds);
+      }
     } else if (input.comboItems !== undefined) {
       saveProductComboItems(db, outletId, productId, input.comboItems);
+    }
+    // The item may have joined, left, or changed inside an add-on category.
+    for (const categoryId of new Set([existing.category_id, nextCategoryId])) {
+      if (categoryId && isAddonCategory(db, outletId, categoryId)) {
+        syncAddonCategory(db, outletId, categoryId);
+      }
     }
 
     return getHydratedProductById(db, outletId, productId);

@@ -45,10 +45,10 @@ function OutletHeader({ branding }: { branding: LoginBrandingDto | null }) {
         <Storefront size={28} weight="regular" />
       </span>
       <div className="min-w-0">
-        <p className="truncate text-[1.0625rem] font-bold leading-snug text-[var(--color-text-primary)]">
+        <p className="truncate text-title font-bold leading-snug text-[var(--color-text-primary)]">
           {name}
         </p>
-        <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">Point of sale</p>
+        <p className="text-meta text-[var(--color-text-secondary)]">Point of sale</p>
       </div>
     </div>
   );
@@ -130,19 +130,16 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       >
         <div className="mb-6 border-b border-[var(--color-border-divider)] pb-5">
           <OutletHeader branding={branding} />
-          <h1 className="mt-5 text-[1.375rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+          <h1 className="mt-5 text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
             Sign in to your account
           </h1>
-          <p className="mt-1 text-[0.875rem] leading-relaxed text-[var(--color-text-secondary)]">
-            Use your account email and password. Owners go to the admin panel, staff go straight to the cashier screen.
-          </p>
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {serverError ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
             >
               <WarningCircle size={20} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>{serverError}</span>

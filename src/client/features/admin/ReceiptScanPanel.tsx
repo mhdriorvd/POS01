@@ -78,7 +78,7 @@ function rowCostWarning(row: ScanRow, ingredient: IngredientDto | undefined): st
 }
 
 const FIELD_CLASS =
-  'min-h-[48px] w-full min-w-0 rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] tabular-nums text-[var(--color-text-primary)]';
+  'min-h-[48px] w-full min-w-0 rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 py-2 text-lead tabular-nums text-[var(--color-text-primary)]';
 
 export function ReceiptScanPanel({ ingredients, onSaved, onEnterManually }: ReceiptScanPanelProps) {
   const baseId = useId();
@@ -267,7 +267,7 @@ export function ReceiptScanPanel({ ingredients, onSaved, onEnterManually }: Rece
   const errorBox = error ? (
     <p
       role="alert"
-      className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+      className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
     >
       <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
       <span>{error}</span>
@@ -280,11 +280,11 @@ export function ReceiptScanPanel({ ingredients, onSaved, onEnterManually }: Rece
       noValidate
       className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
     >
-      <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">Scan a receipt</h2>
+      <h2 className="text-title font-bold text-[var(--color-text-primary)]">Scan a receipt</h2>
 
       {phase.kind === 'start' ? (
         <>
-          <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+          <p className="text-body text-[var(--color-text-secondary)]">
             Take a photo of the whole receipt in good light. You check every line before anything is
             saved.
           </p>
@@ -301,7 +301,7 @@ export function ReceiptScanPanel({ ingredients, onSaved, onEnterManually }: Rece
           {saved ? (
             <p
               role="status"
-              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-status-online-text)]"
+              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-4 py-3 text-body font-semibold text-[var(--color-status-online-text)]"
             >
               <CheckCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>{saved}</span>
@@ -313,7 +313,7 @@ export function ReceiptScanPanel({ ingredients, onSaved, onEnterManually }: Rece
 
       {phase.kind === 'reading' ? (
         <div className="flex flex-wrap items-center gap-3">
-          <p role="status" className="text-[0.9375rem] font-semibold tabular-nums">
+          <p role="status" className="text-lead font-semibold tabular-nums">
             Reading the receipt... {Math.round(phase.progress * 100)}%
           </p>
           <Button type="button" variant="secondary" onClick={resetToStart}>
@@ -326,7 +326,7 @@ export function ReceiptScanPanel({ ingredients, onSaved, onEnterManually }: Rece
         <>
           <p
             role="alert"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-text-primary)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-4 py-3 text-body font-semibold text-[var(--color-text-primary)]"
           >
             <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>{NO_ITEMS_FOUND}</span>
@@ -345,7 +345,7 @@ export function ReceiptScanPanel({ ingredients, onSaved, onEnterManually }: Rece
 
       {phase.kind === 'review' ? (
         <>
-          <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+          <p className="text-body text-[var(--color-text-secondary)]">
             Tick the lines to save and pick the ingredient for each. Lines that match an ingredient
             are ticked for you.
           </p>
@@ -373,7 +373,7 @@ export function ReceiptScanPanel({ ingredients, onSaved, onEnterManually }: Rece
             </tbody>
           </table>
 
-          <p className="text-[0.9375rem] font-semibold tabular-nums text-[var(--color-text-primary)]">
+          <p className="text-lead font-semibold tabular-nums text-[var(--color-text-primary)]">
             {countLabel(ticked.length, 'item')}, {formatRupiah(tickedTotal)}
           </p>
 
@@ -484,12 +484,12 @@ function ScanRowView({
         </label>
       </td>
       <td className={`py-3 ${row.include ? '' : 'opacity-70'}`}>
-        <p className="break-words pb-2 pt-2.5 font-mono text-[0.8125rem] text-[var(--color-text-secondary)]">
+        <p className="break-words pb-2 pt-2.5 font-mono text-meta text-[var(--color-text-secondary)]">
           {row.rawText}
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5 sm:col-span-2">
-            <label htmlFor={`${idPrefix}-ingredient`} className="text-[0.8125rem] font-semibold">
+            <label htmlFor={`${idPrefix}-ingredient`} className="text-meta font-semibold">
               Ingredient<span className="sr-only"> for {row.name}</span>
             </label>
             <select
@@ -513,7 +513,7 @@ function ScanRowView({
                   mode: amount.mode,
                 });
               }}
-              className={`${FIELD_CLASS} text-[0.9375rem] ${
+              className={`${FIELD_CLASS} text-lead ${
                 errors.ingredient ? 'border-[var(--color-destructive)]' : 'border-[var(--color-border-input)]'
               }`}
             >
@@ -528,7 +528,7 @@ function ScanRowView({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${idPrefix}-qty`} className="text-[0.8125rem] font-semibold">
+            <label htmlFor={`${idPrefix}-qty`} className="text-meta font-semibold">
               {unit ? `Quantity (${unit})` : 'Quantity'}
               <span className="sr-only"> for {row.name}</span>
             </label>
@@ -555,7 +555,7 @@ function ScanRowView({
                     <label
                       key={mode}
                       className={[
-                        'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-2.5 text-[0.8125rem] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
+                        'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-2.5 text-meta font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
                         row.mode === mode
                           ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
                           : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
@@ -581,9 +581,9 @@ function ScanRowView({
             ) : qtyHint ? (
               <p
                 id={qtyHintId}
-                className={`text-[0.8125rem] tabular-nums ${
+                className={`text-meta tabular-nums ${
                   fromReceipt.pack === 'mismatch'
-                    ? 'font-medium text-[var(--color-warning-text)]'
+                    ? 'font-semibold text-[var(--color-warning-text)]'
                     : 'text-[var(--color-text-secondary)]'
                 }`}
               >
@@ -593,13 +593,13 @@ function ScanRowView({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${idPrefix}-total`} className="text-[0.8125rem] font-semibold">
+            <label htmlFor={`${idPrefix}-total`} className="text-meta font-semibold">
               Total<span className="sr-only"> in Rupiah for {row.name}</span>
             </label>
             <div className="flex min-h-[48px] items-center rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-[var(--color-focus-ring)]">
               <span
                 aria-hidden="true"
-                className="pl-3.5 text-[1rem] font-semibold text-[var(--color-text-secondary)]"
+                className="pl-3.5 text-lead font-semibold text-[var(--color-text-secondary)]"
               >
                 Rp
               </span>
@@ -613,13 +613,13 @@ function ScanRowView({
                 disabled={disabled}
                 aria-describedby={costWarning ? costWarningId : undefined}
                 onChange={(event) => onChange({ totalRp: cleanRupiahInput(event.target.value) })}
-                className="min-h-[46px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] bg-transparent py-2 pl-2 pr-3.5 text-[1rem] tabular-nums text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus-visible:outline-none"
+                className="min-h-[46px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] bg-transparent py-2 pl-2 pr-3.5 text-lead tabular-nums text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus-visible:outline-none"
               />
             </div>
             {costWarning ? (
               <p
                 id={costWarningId}
-                className="text-[0.8125rem] font-medium tabular-nums text-[var(--color-warning-text)]"
+                className="text-meta font-semibold tabular-nums text-[var(--color-warning-text)]"
               >
                 {costWarning}
               </p>
@@ -635,7 +635,7 @@ function RowError({ id, message }: { id: string; message: string }) {
   return (
     <p
       id={id}
-      className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+      className="inline-flex items-center gap-1.5 text-meta font-semibold text-[var(--color-destructive-text)]"
     >
       <WarningCircle size={16} weight="fill" aria-hidden="true" className="shrink-0" />
       <span>{message}</span>

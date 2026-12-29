@@ -155,7 +155,7 @@ export function AdminShell({
               className={
                 isCollapsed
                   ? 'sr-only'
-                  : 'px-3 text-[0.8125rem] font-semibold tracking-wide text-[var(--color-text-secondary)]'
+                  : 'px-3 text-meta font-semibold tracking-wide text-[var(--color-text-secondary)]'
               }
             >
               {group.heading}
@@ -177,7 +177,7 @@ export function AdminShell({
                         isCollapsed ? 'justify-center px-2' : 'gap-3 px-3',
                         active
                           ? 'bg-[var(--color-surface-active)] font-bold text-[var(--color-accent)]'
-                          : 'font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
+                          : 'font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]',
                       ].join(' ')}
                     >
                       <Icon
@@ -187,12 +187,12 @@ export function AdminShell({
                         className="shrink-0"
                       />
                       {!isCollapsed ? (
-                        <span className="flex flex-1 items-center justify-between gap-2 text-[0.875rem] leading-tight">
+                        <span className="flex flex-1 items-center justify-between gap-2 text-body leading-tight">
                           <span>{item.label}</span>
                           {item.badge ? (
                             <span
                               className={[
-                                'rounded-[var(--radius-xs)] px-1.5 py-0.5 text-[0.8125rem] font-semibold',
+                                'rounded-[var(--radius-xs)] px-1.5 py-0.5 text-meta font-semibold',
                                 active
                                   ? 'bg-[var(--color-surface)] text-[var(--color-accent)]'
                                   : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]',
@@ -232,10 +232,10 @@ export function AdminShell({
         >
           {!collapsed ? (
             <div className="min-w-0">
-              <p className="truncate text-[1rem] font-bold leading-tight text-[var(--color-text-primary)]">
+              <p className="truncate text-lead font-bold leading-tight text-[var(--color-text-primary)]">
                 {displayOutlet}
               </p>
-              <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+              <p className="text-meta text-[var(--color-text-secondary)]">
                 Admin panel
               </p>
             </div>
@@ -257,7 +257,7 @@ export function AdminShell({
 
         <div className="border-t border-[var(--color-border-divider)] p-3">
           {!collapsed ? (
-            <p className="mb-2 truncate px-1 text-[0.875rem] font-medium text-[var(--color-text-secondary)]">
+            <p className="mb-2 truncate px-1 text-body font-normal text-[var(--color-text-secondary)]">
               {displayUser}
             </p>
           ) : null}
@@ -266,7 +266,7 @@ export function AdminShell({
             aria-label="Sign out"
             onClick={onLogout}
             className={[
-              'pressable flex min-h-[48px] w-full items-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+              'pressable flex min-h-[48px] w-full items-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
               collapsed ? 'justify-center px-2' : 'justify-center gap-2 px-3',
             ].join(' ')}
           >
@@ -293,10 +293,10 @@ export function AdminShell({
           >
             <div className="flex min-h-[64px] items-center justify-between gap-2 border-b border-[var(--color-border-divider)] px-4">
               <div className="min-w-0">
-                <p className="truncate text-[1rem] font-bold leading-tight text-[var(--color-text-primary)]">
+                <p className="truncate text-lead font-bold leading-tight text-[var(--color-text-primary)]">
                   {displayOutlet}
                 </p>
-                <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                <p className="text-meta text-[var(--color-text-secondary)]">
                   {displayUser}
                 </p>
               </div>
@@ -320,7 +320,7 @@ export function AdminShell({
                   setMobileOpen(false);
                   onLogout();
                 }}
-                className="pressable flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                className="pressable flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <SignOut size={18} weight="regular" aria-hidden="true" />
                 <span>Sign out</span>
@@ -344,11 +344,11 @@ export function AdminShell({
             >
               <List size={22} weight="regular" aria-hidden="true" />
             </button>
-            <p className="truncate text-[1rem] font-bold text-[var(--color-text-primary)]">
+            <p className="truncate text-lead font-bold text-[var(--color-text-primary)]">
               {displayOutlet}
             </p>
           </div>
-          <span className="truncate text-[0.875rem] font-medium text-[var(--color-text-secondary)]">
+          <span className="truncate text-body font-normal text-[var(--color-text-secondary)]">
             {displayUser}
           </span>
         </header>

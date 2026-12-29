@@ -92,10 +92,10 @@ export function ProofPhotosField({ photos, onChange, disabled = false }: ProofPh
 
   return (
     <div className="flex flex-col gap-1.5">
-      <p id={labelId} className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+      <p id={labelId} className="text-body font-semibold text-[var(--color-text-primary)]">
         Proof photos (optional)
       </p>
-      <p id={hintId} className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+      <p id={hintId} className="text-meta text-[var(--color-text-secondary)]">
         Receipt or the items you bought. Up to {MAX_PROOF_PHOTOS} photos.
       </p>
       <div
@@ -170,14 +170,14 @@ export function ProofPhotosField({ photos, onChange, disabled = false }: ProofPh
         onChange={(event) => void addFiles(event)}
       />
       {busy ? (
-        <p role="status" className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+        <p role="status" className="text-meta text-[var(--color-text-secondary)]">
           Adding photo...
         </p>
       ) : null}
       {error ? (
         <p
           role="alert"
-          className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+          className="inline-flex items-center gap-1.5 text-meta font-semibold text-[var(--color-destructive-text)]"
         >
           <WarningCircle size={16} weight="fill" aria-hidden="true" className="shrink-0" />
           <span>{error}</span>

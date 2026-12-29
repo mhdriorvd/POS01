@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+/* Skala ukuran huruf: hanya 7 ukuran ini yang dipakai. Tanpa --line-height, jadi line-height tetap ikut induk atau kelas leading-* */
+@theme {
+  --text-caption: 0.75rem;  /* 12px: badge, label kecil */
+  --text-meta: 0.8125rem;   /* 13px: info tambahan, SKU, waktu */
+  --text-body: 0.875rem;    /* 14px: teks utama admin, tabel */
+  --text-lead: 1rem;        /* 16px: nama item, harga, semua kotak isian (iOS tidak zoom) */
+  --text-title: 1.125rem;   /* 18px: judul kartu dan bagian */
+  --text-heading: 1.5rem;   /* 24px: judul halaman, total */
+  --text-display: 1.75rem;  /* 28px: nominal bayar QRIS */
+}
+
 :root {
   /* Neutral Base: putih bersih di atas kanvas abu muda (tidak dihitung ke batas 2-3 warna inti per R-29) */
   --color-canvas: #F5F5F4;             /* Latar halaman, abu muda netral supaya panel putih terlihat menonjol: teks utama 15.48:1 di atasnya, teks sekunder 6.66:1 */

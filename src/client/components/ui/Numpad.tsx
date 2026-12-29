@@ -51,8 +51,8 @@ export function Numpad({
 
   const baseCellClasses =
     'pressable inline-flex min-h-[56px] min-w-[56px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)] disabled:opacity-60 disabled:cursor-not-allowed';
-  const digitCellClasses = `${baseCellClasses} text-[1.125rem] font-bold`;
-  const clearCellClasses = `${baseCellClasses} text-[0.875rem] font-semibold`;
+  const digitCellClasses = `${baseCellClasses} text-title font-bold`;
+  const clearCellClasses = `${baseCellClasses} text-body font-semibold`;
 
   return (
     <div role="group" className="flex flex-col gap-3" aria-label="Number pad">

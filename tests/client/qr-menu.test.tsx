@@ -417,7 +417,7 @@ describe('QrPaymentView', () => {
       />,
     );
 
-    const fileInput = screen.getByLabelText(/Transfer proof \(optional\)/i);
+    const fileInput = screen.getByLabelText(/Payment proof \(optional\)/i);
     const oversized = new File(['x'], 'bukti.png', { type: 'image/png' });
     Object.defineProperty(oversized, 'size', { value: 1_500_001 });
 
@@ -1060,7 +1060,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
       name: /Kopi Senja Kemang/i,
     });
     expect(heading.className).not.toContain('truncate');
-    expect(screen.getByText('Combo').className).toContain('text-[0.8125rem]');
+    expect(screen.getByText('Combo').className).toContain('text-meta');
     const tablistParent = screen.getByRole('tablist', { name: 'Menu categories' }).parentElement;
     expect(tablistParent?.innerHTML).toContain('bg-gradient-to-l');
     expect(tablistParent?.innerHTML).toContain('w-6');

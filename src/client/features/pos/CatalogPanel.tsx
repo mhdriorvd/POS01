@@ -23,11 +23,11 @@ import {
 const GRID_CLASS = 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(176px,1fr))]';
 
 const CHIP_CLASS =
-  'pressable min-h-[48px] shrink-0 whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[0.875rem]';
+  'pressable min-h-[48px] shrink-0 whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-body';
 const chipTone = (isSelected: boolean) =>
   isSelected
     ? 'bg-[var(--color-accent)] font-semibold text-[var(--color-on-accent)]'
-    : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]';
+    : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]';
 
 export interface NormalizedPosCategory {
   id: string;
@@ -162,7 +162,7 @@ export function CatalogPanel({
         <div className="-m-1 min-h-0 flex-1 overflow-y-auto p-1">
           {loading ? (
             <div role="status" aria-live="polite" className="space-y-3">
-              <p className="text-[0.875rem] font-medium text-[var(--color-text-secondary)]">
+              <p className="text-body font-normal text-[var(--color-text-secondary)]">
                 Loading menu...
               </p>
               <div className={GRID_CLASS} aria-hidden="true">
@@ -190,12 +190,12 @@ export function CatalogPanel({
             <StateView
               status="empty"
               title="No active menus yet. Add menus in Admin to start selling."
-              actionLabel={isOwner ? 'Open Admin' : undefined}
+              actionLabel={isOwner ? 'Open admin' : undefined}
               onAction={isOwner ? onOpenAdmin : undefined}
             />
           ) : products.length === 0 ? (
             <div className="space-y-3 rounded-[var(--radius-lg)] bg-[var(--color-surface)] px-6 py-8 text-center shadow-[var(--shadow-card)]">
-              <p className="text-[1rem] font-semibold text-[var(--color-text-primary)]">
+              <p className="text-lead font-semibold text-[var(--color-text-primary)]">
                 {trimmedQuery.length > 0
                   ? `No menus match "${trimmedQuery}".`
                   : 'No menus in this category yet.'}

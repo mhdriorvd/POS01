@@ -533,10 +533,10 @@ export function KdsPage({
       <header className="sticky top-0 z-20 border-b border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-3">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="truncate text-[1.25rem] font-extrabold leading-tight tracking-tight text-[var(--color-text-primary)]">
+            <h1 className="truncate text-heading font-extrabold leading-tight tracking-tight text-[var(--color-text-primary)]">
               Kitchen & bar screen
             </h1>
-            <p className="truncate text-[0.8125rem] text-[var(--color-text-secondary)]">
+            <p className="truncate text-meta text-[var(--color-text-secondary)]">
               {outletName.trim() ? `${outletName.trim()} • ` : ''}
               {currentUser.name}
             </p>
@@ -546,7 +546,7 @@ export function KdsPage({
             <span
               role="status"
               aria-live="polite"
-              className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-full px-3 text-[0.8125rem] font-semibold ${
+              className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-full px-3 text-meta font-semibold ${
                 connected
                   ? 'bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
                   : 'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
@@ -610,7 +610,7 @@ export function KdsPage({
             {canOpenPos ? (
               <Link
                 to="/pos"
-                className="pressable inline-flex min-h-[48px] items-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                className="pressable inline-flex min-h-[48px] items-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <CashRegister size={18} weight="regular" aria-hidden="true" />
                 <span>Cashier</span>
@@ -620,7 +620,7 @@ export function KdsPage({
             {isOwner ? (
               <Link
                 to="/admin/inventory"
-                className="pressable inline-flex min-h-[48px] items-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                className="pressable inline-flex min-h-[48px] items-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <ShieldCheck size={18} weight="regular" aria-hidden="true" />
                 <span>Admin</span>
@@ -657,7 +657,7 @@ export function KdsPage({
                   setActionError(null);
                   setActiveTab(tab.id);
                 }}
-                className={`pressable min-h-[48px] flex-1 basis-[140px] rounded-[var(--radius-sm)] px-4 text-[0.875rem] font-bold whitespace-nowrap ${
+                className={`pressable min-h-[48px] flex-1 basis-[140px] rounded-[var(--radius-sm)] px-4 text-body font-bold whitespace-nowrap ${
                   isActive
                     ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
                     : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'
@@ -672,7 +672,7 @@ export function KdsPage({
         {actionError ? (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+            className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
           >
             <WarningCircle
               size={20}
@@ -687,7 +687,7 @@ export function KdsPage({
         {error && tickets.length > 0 ? (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
           >
             <div className="flex items-center gap-2">
               <WarningCircle size={20} weight="fill" aria-hidden="true" className="shrink-0" />

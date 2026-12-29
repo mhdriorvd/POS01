@@ -108,36 +108,36 @@ export function KdsTicketCard({
         className={`space-y-2 border-b border-[var(--color-border-divider)] px-4 py-3 ${headerBgClass}`}
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <p className="font-mono-code text-[1.25rem] font-extrabold leading-tight tracking-tight text-[var(--color-text-primary)] tabular-nums">
+          <p className="font-mono-code text-heading font-extrabold leading-tight tracking-tight text-[var(--color-text-primary)] tabular-nums">
             {ticket.orderNumber}
           </p>
-          <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-text-primary)]">
+          <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-meta font-bold text-[var(--color-text-primary)]">
             {stationText}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+          <p className="text-body font-semibold text-[var(--color-text-primary)]">
             {ticket.locationLabel} • {sourceText}
           </p>
 
           {isReady ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-status-online-text)] tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-2.5 py-0.5 text-meta font-bold text-[var(--color-status-online-text)] tabular-nums">
               <CheckCircle size={14} weight="fill" aria-hidden="true" />
               <span>Done • {elapsedMinutes} min</span>
             </span>
           ) : isCritical ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-destructive)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-destructive-text)] tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-destructive)] bg-[var(--color-surface)] px-2.5 py-0.5 text-meta font-bold text-[var(--color-destructive-text)] tabular-nums">
               <Warning size={14} weight="fill" aria-hidden="true" />
               <span>Overdue • {elapsedMinutes} min</span>
             </span>
           ) : isWarning ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-warning-border)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-warning-text)] tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-warning-border)] bg-[var(--color-surface)] px-2.5 py-0.5 text-meta font-bold text-[var(--color-warning-text)] tabular-nums">
               <Clock size={14} weight="fill" aria-hidden="true" />
               <span>Needs attention • {elapsedMinutes} min</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)] tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2.5 py-0.5 text-meta font-semibold text-[var(--color-text-secondary)] tabular-nums">
               <Clock size={14} weight="regular" aria-hidden="true" />
               <span>{elapsedMinutes} min</span>
             </span>
@@ -155,25 +155,25 @@ export function KdsTicketCard({
           return (
             <li key={key} className="space-y-1.5 py-2.5">
               <div className="flex items-start gap-2.5">
-                <span className="min-w-[2.25rem] shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-center text-[1.125rem] font-extrabold leading-tight text-[var(--color-text-primary)] tabular-nums">
+                <span className="min-w-[2.25rem] shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-center text-title font-extrabold leading-tight text-[var(--color-text-primary)] tabular-nums">
                   {item.qty}x
                 </span>
                 <div className="min-w-0 flex-1 space-y-1">
-                  <p className="text-[1rem] font-bold leading-snug text-[var(--color-text-primary)]">
+                  <p className="text-lead font-bold leading-snug text-[var(--color-text-primary)]">
                     {item.name}
                   </p>
                   {comboBadge ? (
-                    <span className="inline-block rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[0.8125rem] font-bold text-[var(--color-text-primary)]">
+                    <span className="inline-block rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-meta font-bold text-[var(--color-text-primary)]">
                       {comboBadge}
                     </span>
                   ) : null}
                   {variantsText ? (
-                    <p className="text-[0.875rem] font-bold text-[var(--color-text-secondary)]">
+                    <p className="text-body font-bold text-[var(--color-text-secondary)]">
                       {variantsText}
                     </p>
                   ) : null}
                   {noteText ? (
-                    <p className="inline-block rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.875rem] font-bold text-[var(--color-warning-text)]">
+                    <p className="inline-block rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-body font-bold text-[var(--color-warning-text)]">
                       {noteText}
                     </p>
                   ) : null}
@@ -190,7 +190,7 @@ export function KdsTicketCard({
             type="button"
             disabled={busy}
             onClick={() => onAdvance(ticket.id, 'PREPARING')}
-            className="pressable inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-5 py-3 text-[1.125rem] font-bold leading-tight text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-60"
+            className="pressable inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-5 py-3 text-title font-bold leading-tight text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy ? 'Updating...' : 'Start making'}
           </button>
@@ -205,7 +205,7 @@ export function KdsTicketCard({
             {busy ? 'Updating...' : 'Ready to serve'}
           </Button>
         ) : orderCompleted ? (
-          <p className="flex min-h-[56px] items-center justify-center gap-2 text-[1.125rem] font-bold text-[var(--color-status-online-text)]">
+          <p className="flex min-h-[56px] items-center justify-center gap-2 text-title font-bold text-[var(--color-status-online-text)]">
             <CheckCircle size={20} weight="fill" aria-hidden="true" />
             <span>{completeLabel}</span>
           </p>

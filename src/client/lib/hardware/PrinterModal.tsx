@@ -216,10 +216,10 @@ export function PrinterModal({
         className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
+          <h3 className="text-lead font-bold text-[var(--color-text-primary)]">
             {TARGET_TITLES[key]}
           </h3>
-          <label className="inline-flex min-h-[48px] items-center gap-2 text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+          <label className="inline-flex min-h-[48px] items-center gap-2 text-body font-semibold text-[var(--color-text-primary)]">
             <input
               type="checkbox"
               checked={endpoint.enabled}
@@ -239,7 +239,7 @@ export function PrinterModal({
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor={`printer-select-${key}`}
-              className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]"
+              className="text-meta font-semibold text-[var(--color-text-secondary)]"
             >
               Choose a paired printer
             </label>
@@ -255,7 +255,7 @@ export function PrinterModal({
                   handleSelectPaired(key, event.target.value);
                 }
               }}
-              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-[0.875rem] font-medium text-[var(--color-text-primary)]"
+              className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 text-body font-semibold text-[var(--color-text-primary)]"
             >
               <option value="">Choose from the Bluetooth list</option>
               {pairedPrinters.map((p) => (
@@ -296,7 +296,7 @@ export function PrinterModal({
 
         {isStation ? (
           <div className="flex flex-col gap-1.5">
-            <span className="text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+            <span className="text-meta font-semibold text-[var(--color-text-secondary)]">
               Ticket routing
             </span>
             <div className="flex flex-wrap gap-2">
@@ -315,7 +315,7 @@ export function PrinterModal({
                         [key]: { ...prev[key], relayMode: mode },
                       }))
                     }
-                    className={`pressable min-h-[48px] flex-1 basis-[150px] rounded-[var(--radius-md)] px-3 text-[0.875rem] font-semibold ${
+                    className={`pressable min-h-[48px] flex-1 basis-[150px] rounded-[var(--radius-md)] px-3 text-body font-semibold ${
                       active
                         ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
                         : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
@@ -326,7 +326,7 @@ export function PrinterModal({
                 );
               })}
             </div>
-            <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+            <p className="text-meta text-[var(--color-text-secondary)]">
               Use the KDS tablet relay when the printer is more than 10 meters from the cashier.
             </p>
           </div>
@@ -362,7 +362,7 @@ export function PrinterModal({
         {!isNative ? (
           <div
             role="status"
-            className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+            className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body font-semibold text-[var(--color-warning-text)]"
           >
             <WarningCircle
               size={20}
@@ -371,7 +371,7 @@ export function PrinterModal({
               className="mt-0.5 shrink-0"
             />
             <span>
-              This desktop browser isn't connected to the native Android Bluetooth bridge. You can still save settings, and receipt reprints from the transaction dialog use the browser's print preview.
+              Bluetooth printing works only in the Android app. Settings still save here.
             </span>
           </div>
         ) : null}
@@ -379,7 +379,7 @@ export function PrinterModal({
         {statusMessage ? (
           <div
             role={statusMessage.kind === 'error' ? 'alert' : 'status'}
-            className={`flex items-start gap-2 rounded-[var(--radius-md)] border p-3 text-[0.875rem] font-medium ${
+            className={`flex items-start gap-2 rounded-[var(--radius-md)] border p-3 text-body font-semibold ${
               statusMessage.kind === 'error'
                 ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
                 : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
@@ -396,7 +396,7 @@ export function PrinterModal({
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4">
           <div className="space-y-1">
-            <p className="text-[0.875rem] font-bold text-[var(--color-text-primary)]">
+            <p className="text-body font-bold text-[var(--color-text-primary)]">
               Thermal paper width
             </p>
             <div className="flex gap-2">
@@ -408,7 +408,7 @@ export function PrinterModal({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setDraft((prev) => ({ ...prev, paperWidth: width }))}
-                    className={`pressable min-h-[48px] min-w-[96px] rounded-[var(--radius-md)] px-3 text-[0.875rem] font-semibold tabular-nums ${
+                    className={`pressable min-h-[48px] min-w-[96px] rounded-[var(--radius-md)] px-3 text-body font-semibold tabular-nums ${
                       active
                         ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
                         : 'bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
@@ -432,8 +432,8 @@ export function PrinterModal({
         </div>
 
         {stationsOnly ? (
-          <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-            This KDS tablet prints only bar and kitchen tickets. Choose the printer closest to this tablet, then choose KDS tablet relay. Set the same station to KDS tablet relay on the cashier tablet too, so tickets don't print twice.
+          <p className="text-body text-[var(--color-text-secondary)]">
+            Prints bar and kitchen tickets only. Choose the printer closest to this tablet, and set the same station to KDS tablet relay on the cashier tablet so tickets don't print twice.
           </p>
         ) : (
           renderEndpointSection('receipt')
@@ -444,11 +444,11 @@ export function PrinterModal({
         <section className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4">
           <div className="flex items-center gap-2">
             <ShieldCheck size={20} weight="regular" aria-hidden="true" />
-            <h3 className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
+            <h3 className="text-lead font-bold text-[var(--color-text-primary)]">
               Android tablet kiosk mode
             </h3>
           </div>
-          <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+          <p className="text-meta text-[var(--color-text-secondary)]">
             Locks the screen to {APP_NAME} and hides the Android navigation bar.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -471,7 +471,7 @@ export function PrinterModal({
 
         {failedJobs.length > 0 ? (
           <section className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-4">
-            <h3 className="text-[0.9375rem] font-bold text-[var(--color-destructive-text)]">
+            <h3 className="text-lead font-bold text-[var(--color-destructive-text)]">
               Failed print jobs ({failedJobs.length})
             </h3>
             <ul className="space-y-2">
@@ -481,10 +481,10 @@ export function PrinterModal({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-surface)] p-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-[0.875rem] font-bold text-[var(--color-text-primary)]">
+                    <p className="text-body font-bold text-[var(--color-text-primary)]">
                       {job.label}
                     </p>
-                    <p className="break-words text-[0.8125rem] text-[var(--color-destructive-text)]">
+                    <p className="break-words text-meta text-[var(--color-destructive-text)]">
                       {job.error}
                     </p>
                   </div>

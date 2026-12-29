@@ -24,7 +24,7 @@ const ROW_CLASS =
   'space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4';
 
 const ORDER_NUMBER_CLASS =
-  'font-mono-code text-[1.125rem] font-extrabold text-[var(--color-text-primary)] tabular-nums';
+  'font-mono-code text-title font-extrabold text-[var(--color-text-primary)] tabular-nums';
 
 function stationChipClass(status: ActiveOrderSummaryDto['stations'][number]['status']): string {
   if (status === 'READY') {
@@ -38,7 +38,7 @@ function stationChipClass(status: ActiveOrderSummaryDto['stations'][number]['sta
 
 function EmptyText({ children }: { children: string }) {
   return (
-    <p className="rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 py-5 text-center text-[0.875rem] text-[var(--color-text-secondary)]">
+    <p className="rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 py-5 text-center text-body text-[var(--color-text-secondary)]">
       {children}
     </p>
   );
@@ -76,7 +76,7 @@ export function ReadyOrdersDrawer({
       triggerRef={triggerRef}
       widthClass="w-[460px] max-w-[94vw]"
       headerContent={
-        <h2 className="min-w-0 flex-1 truncate text-[1.125rem] font-bold text-[var(--color-text-primary)]">
+        <h2 className="min-w-0 flex-1 truncate text-title font-bold text-[var(--color-text-primary)]">
           Ready orders
         </h2>
       }
@@ -85,7 +85,7 @@ export function ReadyOrdersDrawer({
         {offline ? (
           <div
             role="status"
-            className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3.5 py-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+            className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3.5 py-3 text-body font-semibold text-[var(--color-warning-text)]"
           >
             <Warning size={20} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <p>Offline. Showing the last update.</p>
@@ -95,7 +95,7 @@ export function ReadyOrdersDrawer({
         <section aria-labelledby={readyHeadingId} className="space-y-3">
           <h3
             id={readyHeadingId}
-            className="text-[1rem] font-bold text-[var(--color-text-primary)]"
+            className="text-lead font-bold text-[var(--color-text-primary)]"
           >
             Ready
           </h3>
@@ -112,12 +112,12 @@ export function ReadyOrdersDrawer({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className={ORDER_NUMBER_CLASS}>{order.orderNumber}</p>
-                        <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+                        <p className="text-body font-semibold text-[var(--color-text-primary)]">
                           {order.locationLabel}
                         </p>
                       </div>
                       {order.readyAt ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-[0.8125rem] font-semibold text-[var(--color-text-primary)] tabular-nums">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-meta font-semibold text-[var(--color-text-primary)] tabular-nums">
                           <Clock size={14} weight="regular" aria-hidden="true" />
                           <span>{readyAgoLabel(order.readyAt, nowMs)}</span>
                         </span>
@@ -136,7 +136,7 @@ export function ReadyOrdersDrawer({
                     {error ? (
                       <div
                         role="alert"
-                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-3 py-2.5 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-3 py-2.5 text-body font-semibold text-[var(--color-destructive-text)]"
                       >
                         <WarningCircle
                           size={18}
@@ -157,7 +157,7 @@ export function ReadyOrdersDrawer({
         <section aria-labelledby={kitchenHeadingId} className="space-y-3">
           <h3
             id={kitchenHeadingId}
-            className="text-[1rem] font-bold text-[var(--color-text-primary)]"
+            className="text-lead font-bold text-[var(--color-text-primary)]"
           >
             In the kitchen
           </h3>
@@ -169,7 +169,7 @@ export function ReadyOrdersDrawer({
                 <article key={order.id} className={ROW_CLASS}>
                   <div className="min-w-0">
                     <p className={ORDER_NUMBER_CLASS}>{order.orderNumber}</p>
-                    <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
+                    <p className="text-body font-semibold text-[var(--color-text-primary)]">
                       {order.locationLabel}
                     </p>
                   </div>
@@ -177,7 +177,7 @@ export function ReadyOrdersDrawer({
                     {order.stations.map((entry) => (
                       <span
                         key={entry.station}
-                        className={`inline-flex items-center rounded-[var(--radius-xs)] px-2 py-0.5 text-[0.8125rem] font-semibold ${stationChipClass(entry.status)}`}
+                        className={`inline-flex items-center rounded-[var(--radius-xs)] px-2 py-0.5 text-meta font-semibold ${stationChipClass(entry.status)}`}
                       >
                         {stationStatusLabel(entry)}
                       </span>

@@ -32,6 +32,8 @@ export interface StandardFormState {
   sizes: Record<StandardSizeKey, SizeDraft>;
   /** Saved ids, keyed 'TEMPERATURE' for a group and 'TEMPERATURE:HOT' for an option. */
   ids: Record<string, string>;
+  /** Ticked add-on categories (syrup, topping); the server builds their option groups. */
+  addons: string[];
 }
 
 const emptySize = (): SizeDraft => ({ enabled: false, priceDeltaRp: '', amounts: {} });
@@ -44,6 +46,7 @@ export function emptyStandardForm(): StandardFormState {
     size: false,
     sizes: { LARGE: emptySize(), JUMBO: emptySize() },
     ids: {},
+    addons: [],
   };
 }
 
@@ -66,6 +69,7 @@ export function standardFormFromGroups(
     }
     form.sizes[size.key] = { enabled: true, priceDeltaRp: String(size.priceDeltaRp), amounts };
   }
+  form.addons = groups.flatMap((group) => (group.addonCategoryId ? [group.addonCategoryId] : []));
   for (const group of groups) {
     if (!group.preset) continue;
     form.ids[group.preset] = group.id;
@@ -185,12 +189,20 @@ interface StandardGroupsPanelProps {
   /** Tags one base recipe line with the role (ice or sweet) and clears it from the others. */
   onPickRoleLine: (roleTag: string, lineKey: string) => void;
   ingredientLabel: (ingredientId: string) => { name: string; unit: string };
+  /** Active add-on categories with the names of their items, one tick each. */
+  addonCategories?: readonly AddonCategoryOption[];
+}
+
+export interface AddonCategoryOption {
+  id: string;
+  name: string;
+  optionNames: readonly string[];
 }
 
 const SELECT_CLASS =
-  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] text-[var(--color-text-primary)]';
+  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead text-[var(--color-text-primary)]';
 const CELL_INPUT_CLASS =
-  'min-h-[44px] w-full min-w-0 rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[0.9375rem] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]';
+  'min-h-[44px] w-full min-w-0 rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-2.5 py-1.5 text-lead text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]';
 
 const GROUP_TOGGLES: {
   field: 'temperature' | 'iceLevel' | 'sugarLevel' | 'size';
@@ -209,6 +221,7 @@ export function StandardGroupsPanel({
   baseRecipe,
   onPickRoleLine,
   ingredientLabel,
+  addonCategories = [],
 }: StandardGroupsPanelProps) {
   const lines = baseRecipe.filter((line) => line.ingredientId);
   const ingredientRows: { ingredientId: string; base: number }[] = [];
@@ -235,9 +248,17 @@ export function StandardGroupsPanel({
     onChange({ ...value, [field]: checked });
   };
 
+  const toggleAddon = (categoryId: string, checked: boolean) =>
+    onChange({
+      ...value,
+      addons: checked
+        ? [...value.addons.filter((id) => id !== categoryId), categoryId]
+        : value.addons.filter((id) => id !== categoryId),
+    });
+
   const roleLinePicker = (roleTag: string, label: string, id: string) => (
     <div>
-      <label htmlFor={id} className="mb-1 block text-[0.8125rem] font-semibold">
+      <label htmlFor={id} className="mb-1 block text-meta font-semibold">
         {label}
       </label>
       <select
@@ -265,10 +286,9 @@ export function StandardGroupsPanel({
   return (
     <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
       <div>
-        <h3 className="text-[1rem] font-bold">Standard options</h3>
-        <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-          Tick what this drink offers. The groups and their recipe changes are made for you from the
-          base recipe.
+        <h3 className="text-lead font-bold">Standard options</h3>
+        <p className="text-meta text-[var(--color-text-secondary)]">
+          Tick what this drink offers. Recipe changes are made for you.
         </p>
       </div>
 
@@ -285,11 +305,32 @@ export function StandardGroupsPanel({
               className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-ink)]"
             />
             <span>
-              <span className="block text-[0.9375rem] font-semibold">
+              <span className="block text-lead font-semibold">
                 {STANDARD_GROUP_NAMES[toggle.preset]}
               </span>
-              <span className="block text-[0.8125rem] text-[var(--color-text-secondary)]">
+              <span className="block text-meta text-[var(--color-text-secondary)]">
                 {toggle.options}
+              </span>
+            </span>
+          </label>
+        ))}
+        {addonCategories.map((category) => (
+          <label
+            key={category.id}
+            className="flex min-h-[48px] items-start gap-3 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 py-2.5"
+          >
+            <input
+              type="checkbox"
+              checked={value.addons.includes(category.id)}
+              onChange={(event) => toggleAddon(category.id, event.target.checked)}
+              className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-ink)]"
+            />
+            <span className="min-w-0">
+              <span className="block text-lead font-semibold">{category.name}</span>
+              <span className="block text-meta text-[var(--color-text-secondary)]">
+                {category.optionNames.length > 0
+                  ? category.optionNames.join(', ')
+                  : 'No items yet. Add them in Menus & recipes.'}
               </span>
             </span>
           </label>
@@ -308,9 +349,9 @@ export function StandardGroupsPanel({
       {value.size ? (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-4">
-            <span className="text-[0.875rem] font-semibold">Sizes</span>
+            <span className="text-body font-semibold">Sizes</span>
             {SIZE_KEYS.map((key) => (
-              <label key={key} className="flex min-h-[44px] items-center gap-2 text-[0.875rem]">
+              <label key={key} className="flex min-h-[44px] items-center gap-2 text-body">
                 <input
                   type="checkbox"
                   checked={value.sizes[key].enabled}
@@ -330,7 +371,7 @@ export function StandardGroupsPanel({
             >
               <div
                 role="row"
-                className="grid items-center gap-2 pb-1 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]"
+                className="grid items-center gap-2 pb-1 text-meta font-semibold text-[var(--color-text-secondary)]"
                 style={{
                   gridTemplateColumns: `minmax(8rem,1fr) 6rem repeat(${enabledSizes.length}, 7rem)`,
                 }}
@@ -350,10 +391,10 @@ export function StandardGroupsPanel({
                   gridTemplateColumns: `minmax(8rem,1fr) 6rem repeat(${enabledSizes.length}, 7rem)`,
                 }}
               >
-                <span role="rowheader" className="text-[0.875rem] font-medium">
+                <span role="rowheader" className="text-body font-semibold">
                   Extra price (Rp)
                 </span>
-                <span role="cell" className="text-[0.875rem] tabular-nums">
+                <span role="cell" className="text-body tabular-nums">
                   0
                 </span>
                 {enabledSizes.map((key) => (
@@ -383,10 +424,10 @@ export function StandardGroupsPanel({
                       gridTemplateColumns: `minmax(8rem,1fr) 6rem repeat(${enabledSizes.length}, 7rem)`,
                     }}
                   >
-                    <span role="rowheader" className="truncate text-[0.875rem] font-medium">
+                    <span role="rowheader" className="truncate text-body font-semibold">
                       {name} ({unit})
                     </span>
-                    <span role="cell" className="text-[0.875rem] tabular-nums">
+                    <span role="cell" className="text-body tabular-nums">
                       {row.base}
                     </span>
                     {enabledSizes.map((key) => (
@@ -413,7 +454,7 @@ export function StandardGroupsPanel({
                   </div>
                 );
               })}
-              <p className="pt-1 text-[0.8125rem] text-[var(--color-text-secondary)]">
+              <p className="pt-1 text-meta text-[var(--color-text-secondary)]">
                 Leave a box empty to use the Regular amount. 0 leaves the ingredient out of that
                 size.
               </p>

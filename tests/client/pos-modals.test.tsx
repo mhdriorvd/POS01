@@ -404,7 +404,7 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
         onConfirm={vi.fn()}
       />,
     );
-    const notice = screen.getByText(/The total is Rp0/i).parentElement as HTMLElement;
+    const notice = screen.getByText(/Total is Rp0\. No payment needed/i).parentElement as HTMLElement;
     expect(notice.className).toContain('bg-[var(--color-status-online-bg)]');
     expect(notice.className).toContain('border-[var(--color-status-online-dot)]');
     expect(notice.className).toContain('text-[var(--color-status-online-text)]');
@@ -855,7 +855,7 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       />,
     );
 
-    expect(screen.getByText(/The total is Rp0/i)).toBeInTheDocument();
+    expect(screen.getByText(/Total is Rp0\. No payment needed/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Complete Rp0 order/i }));
     expect(onConfirm).toHaveBeenCalledWith([]);
   });
@@ -1239,8 +1239,8 @@ describe('OptionsPanel', () => {
     expect(oat).toBeDisabled();
     // Operational text stays at 13px or more (the 12px exceptions do not include this badge).
     const soldOut = within(oat).getByText('Sold out');
-    expect(soldOut.className).toContain('text-[0.8125rem]');
-    expect(soldOut.className).not.toContain('text-[0.75rem]');
+    expect(soldOut.className).toContain('text-meta');
+    expect(soldOut.className).not.toContain('text-caption');
 
     const soy = () => within(panel).getByRole('radio', { name: /Soy Milk/i });
     expect(soy()).toHaveAttribute('aria-checked', 'false');
@@ -1387,7 +1387,7 @@ describe('OptionsPanel', () => {
 
     const heading = within(panel).getByRole('heading', { name: 'Caffe Latte' });
     expect(heading).toHaveAttribute('tabindex', '-1');
-    expect(heading.className).toContain('text-[1.125rem]');
+    expect(heading.className).toContain('text-title');
     expect(heading.className).toContain('font-bold');
     expect(within(panel).getByText('Rp28.000')).toBeInTheDocument();
 
@@ -1545,6 +1545,48 @@ describe('OptionsPanel', () => {
     const pairs = thirds.previousElementSibling as HTMLElement;
     expect(pairs.className).toContain('@xl:grid-cols-2');
     for (const name of ['Temperature', 'Size', 'Ice level', 'Sugar level']) {
+      expect(within(pairs).getByRole('radiogroup', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('keeps the four standard groups in a 2x2 grid, without a row of three', () => {
+    const base = sampleDrinkProduct.variantGroups[0];
+    const variant = base.variants[0];
+    const group = (
+      id: string,
+      name: string,
+      sortOrder: number,
+      preset: 'TEMPERATURE' | 'SIZE' | 'ICE_LEVEL' | 'SUGAR_LEVEL',
+    ) => ({
+      ...base,
+      id,
+      name,
+      preset,
+      isRequired: true,
+      isMultiSelect: false,
+      sortOrder,
+      variants: [
+        { ...variant, id: `${id}-a`, name: `${name} A`, priceDeltaRp: 0, isDefault: true, sortOrder: 1, isAvailable: true },
+        { ...variant, id: `${id}-b`, name: `${name} B`, priceDeltaRp: 0, isDefault: false, sortOrder: 2, isAvailable: true },
+      ],
+    });
+    const four = {
+      ...sampleDrinkProduct,
+      variantGroups: [
+        group('t', 'Temperature', 1, 'TEMPERATURE'),
+        group('s', 'Size', 2, 'SIZE'),
+        group('i', 'Ice level', 3, 'ICE_LEVEL'),
+        group('g', 'Sugar level', 4, 'SUGAR_LEVEL'),
+      ],
+    };
+    const { panel } = renderPanel({ product: four });
+    expect(panel.querySelector('[data-option-thirds]')).toBeNull();
+    const temperature = within(panel).getByRole('radiogroup', { name: 'Temperature' });
+    const pairs = Array.from(panel.querySelectorAll('div')).find(
+      (el) => el.className.includes('@xl:grid-cols-2') && el.contains(temperature),
+    ) as HTMLElement;
+    expect(pairs).toBeDefined();
+    for (const name of ['Size', 'Ice level', 'Sugar level']) {
       expect(within(pairs).getByRole('radiogroup', { name })).toBeInTheDocument();
     }
   });
@@ -3656,7 +3698,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       fireEvent.click(screen.getByRole('button', { name: /Reprint receipt/i }));
       expect(openSpy).toHaveBeenCalledTimes(1);
       expect(
-        screen.getByText(/needs the Android Bluetooth printer bridge/i),
+        screen.getByText(/needs the Android app for Bluetooth printing/i),
       ).toBeInTheDocument();
       expect(screen.queryByText(/sent to the printer queue/i)).not.toBeInTheDocument();
     } finally {
@@ -3838,7 +3880,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
         onSubmit={onSubmit}
       />,
     );
-    expect(screen.getByText(/no open cashier shift is needed/i)).toBeInTheDocument();
+    expect(screen.getByText(/nothing to refund/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Confirm void & refund/i })).not.toBeDisabled();
     fireEvent.change(screen.getByLabelText('Owner / supervisor PIN'), {
       target: { value: '1234' },

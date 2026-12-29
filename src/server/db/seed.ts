@@ -143,7 +143,7 @@ export function seedDefaultOutlet(
       ).run(
         ownerId,
         outletId,
-        'Pemilik Kafe',
+        'Owner',
         ownerEmail.trim().toLowerCase(),
         hashSecret(ownerPassword),
         hashSecret(ownerPin),

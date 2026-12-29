@@ -187,3 +187,57 @@ describe('Standard options in the menu form', () => {
     expect(again.groups[1].variants.map((v) => v.id)).toEqual(['v-REGULAR', 'v-LARGE']);
   });
 });
+
+describe('Add-on ticks in the menu form', () => {
+  const ADDONS = [
+    { id: 'cat-syrup', name: 'Syrup', optionNames: ['Hazelnut', 'Vanilla'] },
+    { id: 'cat-top', name: 'Topping', optionNames: [] },
+  ];
+
+  it('reads ticked add-on categories from the saved groups', () => {
+    const saved: VariantGroupDto[] = [
+      {
+        id: 'g-syrup',
+        name: 'Syrup',
+        preset: null,
+        addonCategoryId: 'cat-syrup',
+        isRequired: false,
+        isMultiSelect: true,
+        sortOrder: 1003,
+        variants: [],
+      },
+      { id: 'g-milk', name: 'Milk', preset: null, isRequired: true, isMultiSelect: false, sortOrder: 0, variants: [] },
+    ];
+    expect(standardFormFromGroups(saved, []).addons).toEqual(['cat-syrup']);
+    expect(emptyStandardForm().addons).toEqual([]);
+  });
+
+  it('shows one tick per add-on category with its items, and ticks it', () => {
+    let latest = emptyStandardForm();
+    function AddonHarness() {
+      const [form, setForm] = useState(emptyStandardForm);
+      latest = form;
+      return (
+        <StandardGroupsPanel
+          value={form}
+          onChange={setForm}
+          baseRecipe={LINES}
+          onPickRoleLine={() => {}}
+          ingredientLabel={(id) => NAMES[id]}
+          addonCategories={ADDONS}
+        />
+      );
+    }
+    render(<AddonHarness />);
+    const syrup = screen.getByRole('checkbox', { name: /^Syrup/ });
+    expect(syrup.closest('label')).toHaveTextContent('Hazelnut, Vanilla');
+    const topping = screen.getByRole('checkbox', { name: /^Topping/ });
+    expect(topping.closest('label')).toHaveTextContent('No items yet. Add them in Menus & recipes.');
+    fireEvent.click(syrup);
+    expect(latest.addons).toEqual(['cat-syrup']);
+    fireEvent.click(topping);
+    expect(latest.addons).toEqual(['cat-syrup', 'cat-top']);
+    fireEvent.click(syrup);
+    expect(latest.addons).toEqual(['cat-top']);
+  });
+});

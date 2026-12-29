@@ -128,7 +128,7 @@ export function DraftsModal({
         {!isOnline ? (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-body font-semibold text-[var(--color-warning-text)]"
           >
             <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>
@@ -171,31 +171,31 @@ export function DraftsModal({
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono-code text-[1rem] font-bold text-[var(--color-text-primary)]">
+                        <span className="font-mono-code text-lead font-bold text-[var(--color-text-primary)]">
                           {draft.orderNumber}
                         </span>
-                        <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                        <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-primary)]">
                           {ORDER_TYPE_LABELS[draft.orderType]}
                         </span>
                       </div>
-                      <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                      <p className="text-meta text-[var(--color-text-secondary)]">
                         {formatDateTimeWib(draft.updatedAt)}
                         {draft.customerName ? ` | ${draft.customerName}` : ''}
                         {draft.deliveryChannel ? ` | ${draft.deliveryChannel}` : ''}
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[1.0625rem] font-extrabold tabular-nums text-[var(--color-text-primary)]">
+                      <p className="text-title font-extrabold tabular-nums text-[var(--color-text-primary)]">
                         {formatRupiah(draft.totalRp)}
                       </p>
-                      <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                      <p className="text-meta text-[var(--color-text-secondary)]">
                         {countLabel(totalQty, 'item')}
                       </p>
                     </div>
                   </div>
 
                   {previewText ? (
-                    <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
+                    <p className="text-body text-[var(--color-text-secondary)]">
                       {previewText}
                       {topItems.length > 3 ? ` +${topItems.length - 3} more` : ''}
                     </p>
@@ -204,7 +204,7 @@ export function DraftsModal({
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {isConfirming ? (
                       <>
-                        <span className="mr-auto text-[0.875rem] font-medium text-[var(--color-destructive-text)]">
+                        <span className="mr-auto text-body font-semibold text-[var(--color-destructive-text)]">
                           Delete this draft permanently?
                         </span>
                         <Button
@@ -252,7 +252,7 @@ export function DraftsModal({
         {error && drafts.length > 0 ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+            className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-body font-semibold text-[var(--color-destructive-text)]"
           >
             <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
             <span>{error}</span>

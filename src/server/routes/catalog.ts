@@ -58,6 +58,7 @@ const FIELD_LABELS: Record<string, string> = {
   priceRp: 'product price',
   baseRecipe: 'base recipe',
   variantGroups: 'variant groups',
+  addonCategoryIds: 'add-on categories',
   channelPrices: 'channel prices',
   comboItems: 'combo components',
   manualOverride: 'availability override',
@@ -168,6 +169,7 @@ const createCategorySchema = z.object({
     .int('Category order must be a whole number.')
     .optional(),
   isActive: z.boolean().optional(),
+  isAddon: z.boolean().optional(),
 });
 
 const updateCategorySchema = z.object({
@@ -182,6 +184,7 @@ const updateCategorySchema = z.object({
     .int('Category order must be a whole number.')
     .optional(),
   isActive: z.boolean().optional(),
+  isAddon: z.boolean().optional(),
 });
 
 const recipeLineSchema = z.object({
@@ -340,6 +343,10 @@ const createProductSchema = z.object({
     .optional(),
   baseRecipe: z.array(recipeLineSchema).optional(),
   variantGroups: z.array(variantGroupInputSchema).optional(),
+  addonCategoryIds: z
+    .array(z.string().trim().min(1, "The add-on category can't be empty."))
+    .max(10, 'Pick at most 10 add-on categories.')
+    .optional(),
   channelPrices: z.array(channelPriceOverrideSchema).optional(),
   comboItems: z.array(comboItemInputSchema).optional(),
 });
@@ -386,6 +393,10 @@ const updateProductSchema = z.object({
     .optional(),
   baseRecipe: z.array(recipeLineSchema).optional(),
   variantGroups: z.array(variantGroupInputSchema).optional(),
+  addonCategoryIds: z
+    .array(z.string().trim().min(1, "The add-on category can't be empty."))
+    .max(10, 'Pick at most 10 add-on categories.')
+    .optional(),
   channelPrices: z.array(channelPriceOverrideSchema).optional(),
   comboItems: z.array(comboItemInputSchema).optional(),
 });

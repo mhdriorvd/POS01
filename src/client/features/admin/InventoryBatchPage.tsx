@@ -93,7 +93,7 @@ const MOVEMENT_LABELS: Record<StockMovementType, string> = {
 };
 
 const SELECT_CLASS =
-  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-[0.9375rem] text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
+  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
 
 interface IngredientFormState {
   id: string | null;
@@ -155,7 +155,7 @@ function canDeleteStockIn(mov: StockMovementDto): boolean {
 
 function DeletedBadge() {
   return (
-    <span className="inline-flex shrink-0 rounded-[var(--radius-xs)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-1.5 py-px text-[0.75rem] font-semibold text-[var(--color-destructive-text)]">
+    <span className="inline-flex shrink-0 rounded-[var(--radius-xs)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-1.5 py-px text-caption font-semibold text-[var(--color-destructive-text)]">
       Deleted
     </span>
   );
@@ -201,10 +201,10 @@ function CategoryChips({
             aria-pressed={active}
             onClick={() => onChange(chip.filter)}
             className={[
-              'pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-md)] px-3.5 text-[0.875rem]',
+              'pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-md)] px-3.5 text-body',
               active
                 ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
-                : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+                : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
             ].join(' ')}
           >
             <span>{chip.label}</span>
@@ -294,7 +294,7 @@ function CategorySelect({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-[0.875rem] font-semibold">
+      <label htmlFor={id} className="text-body font-semibold">
         Category
       </label>
       <select
@@ -478,7 +478,7 @@ export function InventoryBatchPage() {
       setIngredients(res.ingredients);
     } catch (err) {
       setIngredientsError(
-        getErrorMessage(err, 'Check your network connection, then try reloading.'),
+        getErrorMessage(err, 'Check your connection, then reload.'),
       );
     } finally {
       setLoadingIngredients(false);
@@ -916,7 +916,7 @@ export function InventoryBatchPage() {
       const ing = ingredientById.get(stockInIngredientId);
       const unit = ing?.baseUnit ?? 'unit';
       setStockInSaved(
-        `Saved: +${formatQty(saved.addedQtyBase)} ${unit} of ${ing?.name ?? 'the ingredient'}. Cost per unit is now ${formatWacPerUnit(saved.newWacMicros, unit)}.`,
+        `+${formatQty(saved.addedQtyBase)} ${unit} ${ing?.name ?? 'stock'} saved. Cost per unit: ${formatWacPerUnit(saved.newWacMicros, unit)}.`,
       );
       setStockInQty('');
       setStockInTotalCost('');
@@ -1168,12 +1168,9 @@ export function InventoryBatchPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div className="space-y-1">
-          <h1 className="text-[1.5rem] font-extrabold tracking-tight text-[var(--color-text-primary)]">
+          <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
             Stock
           </h1>
-          <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-            Manage ingredients, stock in, stock counts, waste, and the stock card.
-          </p>
         </div>
         <Button variant="primary" onClick={openCreateModal}>
           <Plus size={18} weight="regular" aria-hidden="true" />
@@ -1185,7 +1182,7 @@ export function InventoryBatchPage() {
         <div
           role={banner.kind === 'error' ? 'alert' : 'status'}
           className={[
-            'flex items-start gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-[0.875rem] font-medium',
+            'flex items-start gap-2 rounded-[var(--radius-md)] border px-4 py-3 text-body font-semibold',
             banner.kind === 'error'
               ? 'border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
               : 'border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]',
@@ -1205,7 +1202,7 @@ export function InventoryBatchPage() {
           <button
             type="button"
             onClick={() => setBanner(null)}
-            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.8125rem] font-semibold underline"
+            className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-3 text-meta font-semibold underline"
           >
             Close
           </button>
@@ -1237,10 +1234,10 @@ export function InventoryBatchPage() {
                 setBanner(null);
               }}
               className={[
-                'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-[0.875rem] transition-colors',
+                'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-body transition-colors',
                 selected
                   ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
-                  : 'bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+                  : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
               ].join(' ')}
             >
               {tab.label}
@@ -1299,15 +1296,15 @@ export function InventoryBatchPage() {
               </div>
 
               <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
-                <table className="w-full min-w-[760px] border-collapse text-left text-[0.875rem]">
+                <table className="w-full min-w-[760px] border-collapse text-left text-body">
                   <thead>
-                    <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                    <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-meta font-semibold text-[var(--color-text-secondary)]">
                       {/* The table already scrolls below ~1280px; a floor here keeps names from stacking into 4+ lines */}
                       <th className="min-w-[13rem] px-4 py-3">Ingredient</th>
                       <th className="px-4 py-3">Category</th>
                       <th className="px-4 py-3 text-right">Current stock</th>
                       <th className="px-4 py-3 text-right">Min. stock</th>
-                      <th className="px-4 py-3 text-right">Avg. cost (WAC)</th>
+                      <th className="px-4 py-3 text-right">Cost per unit</th>
                       <th className="px-2 py-1.5">
                         <HeaderFilter
                           title="Status"
@@ -1369,7 +1366,7 @@ export function InventoryBatchPage() {
                             <p className="font-semibold text-[var(--color-text-primary)]">
                               {item.name}
                             </p>
-                            <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                            <p className="text-meta text-[var(--color-text-secondary)]">
                               <span className="font-mono-code">{item.sku}</span> · Buy 1{' '}
                               {item.purchaseUnit} = {formatQty(item.purchaseConversion)}{' '}
                               {item.baseUnit}
@@ -1397,21 +1394,21 @@ export function InventoryBatchPage() {
                           </td>
                           <td className="px-4 py-3">
                             {status === 'inactive' ? (
-                              <span className="inline-flex whitespace-nowrap rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                              <span className="inline-flex whitespace-nowrap rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-secondary)]">
                                 Inactive
                               </span>
                             ) : status === 'out' ? (
-                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-xs)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-destructive-text)]">
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-xs)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-2 py-0.5 text-meta font-semibold text-[var(--color-destructive-text)]">
                                 <WarningCircle size={14} weight="fill" aria-hidden="true" />
                                 <span>Out of stock</span>
                               </span>
                             ) : status === 'low' ? (
-                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-warning-text)]">
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-meta font-semibold text-[var(--color-warning-text)]">
                                 <WarningCircle size={14} weight="fill" aria-hidden="true" />
                                 <span>Low</span>
                               </span>
                             ) : (
-                              <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+                              <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-primary)]">
                                 OK
                               </span>
                             )}
@@ -1485,7 +1482,7 @@ export function InventoryBatchPage() {
                   <label
                     key={id}
                     className={[
-                      'inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-4 text-[0.875rem] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
+                      'inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-4 text-body font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
                       stockInEntry === id
                         ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
                         : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
@@ -1519,11 +1516,11 @@ export function InventoryBatchPage() {
                     noValidate
                     className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
                   >
-                    <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
+                    <h2 className="text-title font-bold text-[var(--color-text-primary)]">
                       Record stock in
                     </h2>
-                    <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                      Record what you bought. Stock and cost per unit update automatically.
+                    <p className="text-body text-[var(--color-text-secondary)]">
+                      Stock and cost per unit update automatically.
                     </p>
 
                     <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -1534,7 +1531,7 @@ export function InventoryBatchPage() {
                         onChange={pickStockInCategory}
                       />
                       <div className="flex flex-col gap-1.5">
-                        <label htmlFor="stockin-ingredient" className="text-[0.875rem] font-semibold">
+                        <label htmlFor="stockin-ingredient" className="text-body font-semibold">
                           Choose ingredient
                         </label>
                         <select
@@ -1553,7 +1550,7 @@ export function InventoryBatchPage() {
                         {selectedStockInIng ? (
                           <p
                             id="stockin-ingredient-info"
-                            className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
+                            className="text-meta tabular-nums text-[var(--color-text-secondary)]"
                           >
                             In stock: {formatQty(selectedStockInIng.currentStock)}{' '}
                             {selectedStockInIng.baseUnit} · Cost per unit:{' '}
@@ -1572,7 +1569,7 @@ export function InventoryBatchPage() {
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="stockin-qty"
-                          className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                          className="text-body font-semibold text-[var(--color-text-primary)]"
                         >
                           {`Quantity (${
                             stockInMode === 'purchase'
@@ -1601,7 +1598,7 @@ export function InventoryBatchPage() {
                               setStockInErrors((prev) => ({ ...prev, qty: undefined, form: undefined }));
                               setStockInSaved('');
                             }}
-                            className={`min-h-[48px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] tabular-nums text-[var(--color-text-primary)] ${
+                            className={`min-h-[48px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 py-2 text-lead tabular-nums text-[var(--color-text-primary)] ${
                               stockInErrors.qty
                                 ? 'border-[var(--color-destructive)]'
                                 : 'border-[var(--color-border-input)]'
@@ -1614,7 +1611,7 @@ export function InventoryBatchPage() {
                                 <label
                                   key={mode}
                                   className={[
-                                    'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.875rem] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
+                                    'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-3 text-body font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
                                     stockInMode === mode
                                       ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
                                       : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
@@ -1640,7 +1637,7 @@ export function InventoryBatchPage() {
                           <p
                             id="stockin-qty-error"
                             role="alert"
-                            className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+                            className="inline-flex items-center gap-1.5 text-meta font-semibold text-[var(--color-destructive-text)]"
                           >
                             <WarningCircle size={16} weight="fill" aria-hidden="true" className="shrink-0" />
                             <span>{stockInErrors.qty}</span>
@@ -1648,7 +1645,7 @@ export function InventoryBatchPage() {
                         ) : stockInUnitsDiffer && selectedStockInIng && stockInMode === 'purchase' ? (
                           <p
                             id="stockin-qty-hint"
-                            className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
+                            className="text-meta tabular-nums text-[var(--color-text-secondary)]"
                           >
                             1 {selectedStockInIng.purchaseUnit} ={' '}
                             {formatQty(selectedStockInIng.purchaseConversion)}{' '}
@@ -1660,7 +1657,7 @@ export function InventoryBatchPage() {
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="stockin-total-cost"
-                          className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                          className="text-body font-semibold text-[var(--color-text-primary)]"
                         >
                           Total purchase cost<span className="sr-only"> in Rupiah</span>
                         </label>
@@ -1673,7 +1670,7 @@ export function InventoryBatchPage() {
                         >
                           <span
                             aria-hidden="true"
-                            className="pl-3.5 text-[1rem] font-semibold text-[var(--color-text-secondary)]"
+                            className="pl-3.5 text-lead font-semibold text-[var(--color-text-secondary)]"
                           >
                             Rp
                           </span>
@@ -1693,14 +1690,14 @@ export function InventoryBatchPage() {
                               setStockInErrors((prev) => ({ ...prev, cost: undefined, form: undefined }));
                               setStockInSaved('');
                             }}
-                            className="min-h-[46px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] bg-transparent py-2 pl-2 pr-3.5 text-[1rem] tabular-nums text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus-visible:outline-none"
+                            className="min-h-[46px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] bg-transparent py-2 pl-2 pr-3.5 text-lead tabular-nums text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus-visible:outline-none"
                           />
                         </div>
                         {stockInErrors.cost ? (
                           <p
                             id="stockin-total-cost-error"
                             role="alert"
-                            className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+                            className="inline-flex items-center gap-1.5 text-meta font-semibold text-[var(--color-destructive-text)]"
                           >
                             <WarningCircle size={16} weight="fill" aria-hidden="true" className="shrink-0" />
                             <span>{stockInErrors.cost}</span>
@@ -1708,7 +1705,7 @@ export function InventoryBatchPage() {
                         ) : (
                           <p
                             id="stockin-total-cost-hint"
-                            className="text-[0.8125rem] text-[var(--color-text-secondary)]"
+                            className="text-meta text-[var(--color-text-secondary)]"
                           >
                             The whole amount on the receipt. Leave empty if it was free.
                           </p>
@@ -1733,7 +1730,7 @@ export function InventoryBatchPage() {
                     {stockInErrors.form ? (
                       <p
                         role="alert"
-                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
                       >
                         <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                         <span>{stockInErrors.form}</span>
@@ -1742,7 +1739,7 @@ export function InventoryBatchPage() {
                     {stockInSaved ? (
                       <p
                         role="status"
-                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-status-online-text)]"
+                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-4 py-3 text-body font-semibold text-[var(--color-status-online-text)]"
                       >
                         <CheckCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                         <span>{stockInSaved}</span>
@@ -1752,7 +1749,7 @@ export function InventoryBatchPage() {
                     {stockInCostWarning ? (
                       <p
                         role="status"
-                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-warning-text)]"
+                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-4 py-3 text-body font-semibold text-[var(--color-warning-text)]"
                       >
                         <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                         <span>{stockInCostWarning}</span>
@@ -1776,14 +1773,14 @@ export function InventoryBatchPage() {
                     >
                       <h3
                         id="stockin-summary-title"
-                        className="text-[1rem] font-bold text-[var(--color-text-primary)]"
+                        className="text-lead font-bold text-[var(--color-text-primary)]"
                       >
                         Stock in summary
                       </h3>
-                      <p className="mt-0.5 truncate text-[0.875rem] text-[var(--color-text-secondary)]">
+                      <p className="mt-0.5 truncate text-body text-[var(--color-text-secondary)]">
                         {selectedStockInIng.name}
                       </p>
-                      <dl className="mt-3 space-y-2 text-[0.875rem] tabular-nums">
+                      <dl className="mt-3 space-y-2 text-body tabular-nums">
                         <div className="flex justify-between gap-4">
                           <dt className="text-[var(--color-text-secondary)]">In stock now</dt>
                           <dd className="font-semibold">
@@ -1839,12 +1836,12 @@ export function InventoryBatchPage() {
                           </>
                         ) : null}
                       </dl>
-                      <p className="mt-3 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                      <p className="mt-3 text-meta text-[var(--color-text-secondary)]">
                         {stockInBaseAdded <= 0
                           ? 'Enter a quantity to see the stock and cost after this purchase.'
                           : selectedStockInIng.currentStock > 0
-                            ? 'The new cost per unit is the average of the stock you have and this purchase.'
-                            : 'With no stock left, the cost per unit becomes the price of this purchase.'}
+                            ? 'New cost per unit: the average of current stock and this purchase.'
+                            : 'No stock left, so this purchase sets the cost per unit.'}
                       </p>
                     </section>
                   ) : null}
@@ -1855,12 +1852,12 @@ export function InventoryBatchPage() {
                   >
                     <h3
                       id="stockin-recent-title"
-                      className="text-[1rem] font-bold text-[var(--color-text-primary)]"
+                      className="text-lead font-bold text-[var(--color-text-primary)]"
                     >
                       Stock in history
                     </h3>
                     {recentStockInsFailed ? (
-                      <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">
+                      <p className="mt-2 text-body text-[var(--color-text-secondary)]">
                         Couldn't load the stock in history.{' '}
                         <button
                           type="button"
@@ -1871,17 +1868,17 @@ export function InventoryBatchPage() {
                         </button>
                       </p>
                     ) : recentStockIns === null ? (
-                      <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">
+                      <p className="mt-2 text-body text-[var(--color-text-secondary)]">
                         Loading...
                       </p>
                     ) : recentStockIns.length === 0 ? (
-                      <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">
+                      <p className="mt-2 text-body text-[var(--color-text-secondary)]">
                         Nothing recorded yet. Saved purchases show up here.
                       </p>
                     ) : (
                       <ul className="mt-1 divide-y divide-[var(--color-border-divider)]">
                         {recentStockIns.map((mov) => (
-                          <li key={mov.id} className="flex items-start gap-1 py-2.5 text-[0.875rem]">
+                          <li key={mov.id} className="flex items-start gap-1 py-2.5 text-body">
                             <div className="min-w-0 flex-1">
                               <div className="flex justify-between gap-3">
                                 <span className="flex min-w-0 items-center gap-2">
@@ -1899,14 +1896,14 @@ export function InventoryBatchPage() {
                                   {formatQty(mov.qtyDelta)} {mov.baseUnit}
                                 </span>
                               </div>
-                              <div className="flex justify-between gap-3 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                              <div className="flex justify-between gap-3 text-meta text-[var(--color-text-secondary)]">
                                 <span>{formatDateTimeWib(mov.createdAt)}</span>
                                 <span className="shrink-0 tabular-nums">
                                   {formatRupiah(mov.totalCostRp)}
                                 </span>
                               </div>
                               {mov.notes ? (
-                                <p className="truncate text-[0.8125rem] text-[var(--color-text-secondary)]">
+                                <p className="truncate text-meta text-[var(--color-text-secondary)]">
                                   {mov.notes}
                                 </p>
                               ) : null}
@@ -1960,12 +1957,11 @@ export function InventoryBatchPage() {
               className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
             >
               <div>
-                <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
+                <h2 className="text-title font-bold text-[var(--color-text-primary)]">
                   Stock count
                 </h2>
-                <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                  Count what is on the shelf and type it next to each ingredient. Rows left empty stay
-                  as they are. Every difference goes to the stock card.
+                <p className="text-body text-[var(--color-text-secondary)]">
+                  Type what is on the shelf. Empty rows stay as they are.
                 </p>
               </div>
 
@@ -1996,9 +1992,9 @@ export function InventoryBatchPage() {
                   />
 
                   <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)]">
-                    <table className="w-full border-collapse text-left text-[0.875rem] md:min-w-[720px]">
+                    <table className="w-full border-collapse text-left text-body md:min-w-[720px]">
                       <thead>
-                        <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                        <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-meta font-semibold text-[var(--color-text-secondary)]">
                           <th scope="col" className="px-3 py-3 sm:px-4">Ingredient</th>
                           <th scope="col" className="px-3 py-3 text-right sm:px-4">Stock</th>
                           <th scope="col" className="w-[8.5rem] px-3 py-3 sm:w-[11rem] sm:px-4">Counted</th>
@@ -2016,7 +2012,7 @@ export function InventoryBatchPage() {
                               <th
                                 scope="colgroup"
                                 colSpan={5}
-                                className="px-3 py-2 text-[0.8125rem] font-semibold text-[var(--color-text-primary)] sm:px-4"
+                                className="px-3 py-2 text-meta font-semibold text-[var(--color-text-primary)] sm:px-4"
                               >
                                 {group.label}{' '}
                                 <span className="font-normal tabular-nums text-[var(--color-text-secondary)]">
@@ -2056,7 +2052,7 @@ export function InventoryBatchPage() {
                                   <p className="font-semibold text-[var(--color-text-primary)]">
                                     {ing.name}
                                   </p>
-                                  <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                                  <p className="font-mono-code text-meta text-[var(--color-text-secondary)]">
                                     {ing.sku}
                                   </p>
                                 </th>
@@ -2074,7 +2070,7 @@ export function InventoryBatchPage() {
                                   </span>
                                   {status === 'out' || status === 'low' ? (
                                     <span
-                                      className={`block text-[0.75rem] font-semibold ${
+                                      className={`block text-caption font-semibold ${
                                         status === 'out'
                                           ? 'text-[var(--color-destructive-text)]'
                                           : 'text-[var(--color-warning-text)]'
@@ -2098,17 +2094,17 @@ export function InventoryBatchPage() {
                                           counted: formatQtyInput(event.target.value),
                                         })
                                       }
-                                      className="min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] py-2 pl-3 pr-14 text-right text-[1rem] tabular-nums text-[var(--color-text-primary)]"
+                                      className="min-h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] py-2 pl-3 pr-14 text-right text-lead tabular-nums text-[var(--color-text-primary)]"
                                     />
                                     <span
                                       aria-hidden="true"
-                                      className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[0.8125rem] text-[var(--color-text-secondary)]"
+                                      className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-meta text-[var(--color-text-secondary)]"
                                     >
                                       {ing.baseUnit}
                                     </span>
                                   </div>
                                   {diff !== null ? (
-                                    <p className="mt-1 text-right text-[0.8125rem] font-semibold tabular-nums sm:hidden">
+                                    <p className="mt-1 text-right text-meta font-semibold tabular-nums sm:hidden">
                                       {diffLabel}
                                     </p>
                                   ) : null}
@@ -2124,7 +2120,7 @@ export function InventoryBatchPage() {
                                     onChange={(event) =>
                                       updateCountDraft(ing.id, { note: event.target.value })
                                     }
-                                    className="min-h-[44px] w-full min-w-[9rem] rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 py-2 text-[0.9375rem] text-[var(--color-text-primary)]"
+                                    className="min-h-[44px] w-full min-w-[9rem] rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3 py-2 text-lead text-[var(--color-text-primary)]"
                                   />
                                 </td>
                               </tr>
@@ -2134,7 +2130,7 @@ export function InventoryBatchPage() {
                       ))}
                     </table>
                     {countRows.length === 0 ? (
-                      <p className="px-4 py-6 text-center text-[0.875rem] text-[var(--color-text-secondary)]">
+                      <p className="px-4 py-6 text-center text-body text-[var(--color-text-secondary)]">
                         {countSearch.trim()
                           ? `No ingredient matches "${countSearch.trim()}"${
                               countCategoryFilter === 'ALL'
@@ -2149,7 +2145,7 @@ export function InventoryBatchPage() {
                   {countError ? (
                     <p
                       role="alert"
-                      className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+                      className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
                     >
                       <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                       <span>{countError}</span>
@@ -2158,7 +2154,7 @@ export function InventoryBatchPage() {
                   {countSaved ? (
                     <p
                       role="status"
-                      className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-status-online-text)]"
+                      className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-4 py-3 text-body font-semibold text-[var(--color-status-online-text)]"
                     >
                       <CheckCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                       <span>{countSaved}</span>
@@ -2169,7 +2165,7 @@ export function InventoryBatchPage() {
                     <Button type="submit" variant="primary" disabled={savingOpname}>
                       <span>{savingOpname ? 'Saving...' : 'Save stock count'}</span>
                     </Button>
-                    <p className="text-[0.875rem] tabular-nums text-[var(--color-text-secondary)]">
+                    <p className="text-body tabular-nums text-[var(--color-text-secondary)]">
                       {
                         activeIngredients.filter(
                           (ing) => (countDrafts[ing.id]?.counted ?? '').trim() !== '',
@@ -2211,12 +2207,11 @@ export function InventoryBatchPage() {
                 className="min-w-0 space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
               >
                 <div>
-                  <h2 className="text-[1.125rem] font-bold text-[var(--color-text-primary)]">
+                  <h2 className="text-title font-bold text-[var(--color-text-primary)]">
                     Record waste
                   </h2>
-                  <p className="text-[0.875rem] text-[var(--color-text-secondary)]">
-                    Record spoiled, spilled, or expired ingredients. Stock goes down and the cost goes
-                    to the waste report.
+                  <p className="text-body text-[var(--color-text-secondary)]">
+                    Spoiled, spilled, or expired ingredients.
                   </p>
                 </div>
 
@@ -2236,7 +2231,7 @@ export function InventoryBatchPage() {
                         onChange={pickWasteCategory}
                       />
                       <div className="flex flex-col gap-1.5">
-                        <label htmlFor="waste-ing" className="text-[0.875rem] font-semibold">
+                        <label htmlFor="waste-ing" className="text-body font-semibold">
                           Choose ingredient
                         </label>
                         <select
@@ -2251,7 +2246,7 @@ export function InventoryBatchPage() {
                         {selectedWasteIng ? (
                           <p
                             id="waste-ing-info"
-                            className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
+                            className="text-meta tabular-nums text-[var(--color-text-secondary)]"
                           >
                             In stock: {formatQty(selectedWasteIng.currentStock)} {selectedWasteIng.baseUnit} ·
                             Cost per unit:{' '}
@@ -2267,7 +2262,7 @@ export function InventoryBatchPage() {
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="waste-qty"
-                          className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                          className="text-body font-semibold text-[var(--color-text-primary)]"
                         >
                           {`Wasted quantity (${
                             wasteUnitMode === 'purchase'
@@ -2296,7 +2291,7 @@ export function InventoryBatchPage() {
                               setWasteErrors((prev) => ({ ...prev, qty: undefined, form: undefined }));
                               setWasteSaved('');
                             }}
-                            className={`min-h-[48px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 py-2 text-[1rem] tabular-nums text-[var(--color-text-primary)] ${
+                            className={`min-h-[48px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3.5 py-2 text-lead tabular-nums text-[var(--color-text-primary)] ${
                               wasteErrors.qty
                                 ? 'border-[var(--color-destructive)]'
                                 : 'border-[var(--color-border-input)]'
@@ -2309,7 +2304,7 @@ export function InventoryBatchPage() {
                                 <label
                                   key={mode}
                                   className={[
-                                    'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.875rem] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
+                                    'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-3 text-body font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
                                     wasteMode === mode
                                       ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
                                       : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
@@ -2335,7 +2330,7 @@ export function InventoryBatchPage() {
                           <p
                             id="waste-qty-error"
                             role="alert"
-                            className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--color-destructive-text)]"
+                            className="inline-flex items-center gap-1.5 text-meta font-semibold text-[var(--color-destructive-text)]"
                           >
                             <WarningCircle size={16} weight="fill" aria-hidden="true" className="shrink-0" />
                             <span>{wasteErrors.qty}</span>
@@ -2343,7 +2338,7 @@ export function InventoryBatchPage() {
                         ) : wasteUnitMode === 'purchase' && selectedWasteIng ? (
                           <p
                             id="waste-qty-hint"
-                            className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
+                            className="text-meta tabular-nums text-[var(--color-text-secondary)]"
                           >
                             1 {selectedWasteIng.purchaseUnit} ={' '}
                             {formatQty(selectedWasteIng.purchaseConversion)} {selectedWasteIng.baseUnit}
@@ -2376,7 +2371,7 @@ export function InventoryBatchPage() {
                     {wasteErrors.form ? (
                       <p
                         role="alert"
-                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
                       >
                         <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                         <span>{wasteErrors.form}</span>
@@ -2385,7 +2380,7 @@ export function InventoryBatchPage() {
                     {wasteSaved ? (
                       <p
                         role="status"
-                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-status-online-text)]"
+                        className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] px-4 py-3 text-body font-semibold text-[var(--color-status-online-text)]"
                       >
                         <CheckCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                         <span>{wasteSaved}</span>
@@ -2407,14 +2402,14 @@ export function InventoryBatchPage() {
                   >
                     <h3
                       id="waste-current-title"
-                      className="text-[1rem] font-bold text-[var(--color-text-primary)]"
+                      className="text-lead font-bold text-[var(--color-text-primary)]"
                     >
                       Current stock
                     </h3>
-                    <p className="mt-0.5 truncate text-[0.875rem] text-[var(--color-text-secondary)]">
+                    <p className="mt-0.5 truncate text-body text-[var(--color-text-secondary)]">
                       {selectedWasteIng.name}
                     </p>
-                    <dl className="mt-3 space-y-2 text-[0.875rem] tabular-nums">
+                    <dl className="mt-3 space-y-2 text-body tabular-nums">
                       <div className="flex justify-between gap-4">
                         <dt className="text-[var(--color-text-secondary)]">In stock now</dt>
                         <dd className="font-semibold">
@@ -2463,7 +2458,7 @@ export function InventoryBatchPage() {
                         </div>
                       ) : null}
                     </dl>
-                    <p className="mt-3 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                    <p className="mt-3 text-meta text-[var(--color-text-secondary)]">
                       {wasteBase <= 0
                         ? 'Enter a quantity to see the stock and cost after this waste.'
                         : selectedWasteIng.currentStock - wasteBase < 0
@@ -2479,12 +2474,12 @@ export function InventoryBatchPage() {
                 >
                   <h3
                     id="waste-history-title"
-                    className="text-[1rem] font-bold text-[var(--color-text-primary)]"
+                    className="text-lead font-bold text-[var(--color-text-primary)]"
                   >
                     Waste history
                   </h3>
                   {recentWastesFailed ? (
-                    <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">
+                    <p className="mt-2 text-body text-[var(--color-text-secondary)]">
                       Couldn't load the waste history.{' '}
                       <button
                         type="button"
@@ -2495,15 +2490,15 @@ export function InventoryBatchPage() {
                       </button>
                     </p>
                   ) : recentWastes === null ? (
-                    <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">Loading...</p>
+                    <p className="mt-2 text-body text-[var(--color-text-secondary)]">Loading...</p>
                   ) : recentWastes.length === 0 ? (
-                    <p className="mt-2 text-[0.875rem] text-[var(--color-text-secondary)]">
+                    <p className="mt-2 text-body text-[var(--color-text-secondary)]">
                       No waste recorded yet. Recorded waste shows up here.
                     </p>
                   ) : (
                     <ul className="mt-1 divide-y divide-[var(--color-border-divider)]">
                       {recentWastes.map((mov) => (
-                        <li key={mov.id} className="py-2.5 text-[0.875rem]">
+                        <li key={mov.id} className="py-2.5 text-body">
                           <div className="flex justify-between gap-3">
                             <span className="truncate font-semibold text-[var(--color-text-primary)]">
                               {mov.ingredientName}
@@ -2512,14 +2507,14 @@ export function InventoryBatchPage() {
                               {formatQty(mov.qtyDelta)} {mov.baseUnit}
                             </span>
                           </div>
-                          <div className="flex justify-between gap-3 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                          <div className="flex justify-between gap-3 text-meta text-[var(--color-text-secondary)]">
                             <span>{formatDateTimeWib(mov.createdAt)}</span>
                             <span className="shrink-0 tabular-nums">
                               {formatRupiah(Math.abs(mov.totalCostRp))}
                             </span>
                           </div>
                           {mov.notes ? (
-                            <p className="truncate text-[0.8125rem] text-[var(--color-text-secondary)]">
+                            <p className="truncate text-meta text-[var(--color-text-secondary)]">
                               {mov.notes}
                             </p>
                           ) : null}
@@ -2545,7 +2540,7 @@ export function InventoryBatchPage() {
         >
           <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]">
             <div className="min-w-[200px] flex-1">
-              <label htmlFor="ledger-ing" className="mb-1.5 block text-[0.875rem] font-semibold">
+              <label htmlFor="ledger-ing" className="mb-1.5 block text-body font-semibold">
                 Ingredient filter
               </label>
               <select
@@ -2563,7 +2558,7 @@ export function InventoryBatchPage() {
               </select>
             </div>
             <div className="min-w-[180px]">
-              <label htmlFor="ledger-type" className="mb-1.5 block text-[0.875rem] font-semibold">
+              <label htmlFor="ledger-type" className="mb-1.5 block text-body font-semibold">
                 Movement type
               </label>
               <select
@@ -2607,9 +2602,9 @@ export function InventoryBatchPage() {
             />
           ) : (
             <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
-              <table className="w-full min-w-[820px] border-collapse text-left text-[0.875rem]">
+              <table className="w-full min-w-[820px] border-collapse text-left text-body">
                 <thead>
-                  <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-[0.8125rem] font-semibold text-[var(--color-text-secondary)]">
+                  <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-meta font-semibold text-[var(--color-text-secondary)]">
                     <th className="px-4 py-3">Time</th>
                     <th className="px-4 py-3">Ingredient</th>
                     <th className="px-4 py-3">Movement</th>
@@ -2622,18 +2617,18 @@ export function InventoryBatchPage() {
                 <tbody className="divide-y divide-[var(--color-border-divider)]">
                   {ledgerMovements.map((mov) => (
                     <tr key={mov.id}>
-                      <td className="px-4 py-3 whitespace-nowrap text-[0.8125rem] text-[var(--color-text-secondary)]">
+                      <td className="px-4 py-3 whitespace-nowrap text-meta text-[var(--color-text-secondary)]">
                         {formatDateTimeWib(mov.createdAt)}
                       </td>
                       <td className="px-4 py-3">
                         <p className="font-semibold">{mov.ingredientName}</p>
-                        <p className="font-mono-code text-[0.8125rem] text-[var(--color-text-secondary)]">
+                        <p className="font-mono-code text-meta text-[var(--color-text-secondary)]">
                           {mov.ingredientSku}
                         </p>
                       </td>
                       <td className="px-4 py-3">
                         <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[0.8125rem] font-medium">
+                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-meta font-semibold">
                             {isStockInReversal(mov) ? 'Stock in deleted' : MOVEMENT_LABELS[mov.movementType]}
                           </span>
                           {mov.deleted ? <DeletedBadge /> : null}
@@ -2656,7 +2651,7 @@ export function InventoryBatchPage() {
                       <td className="px-4 py-3 text-right tabular-nums">
                         {formatRupiah(mov.totalCostRp)}
                       </td>
-                      <td className="px-4 py-3 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                      <td className="px-4 py-3 text-meta text-[var(--color-text-secondary)]">
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <p>{mov.notes || 'No note'}</p>
@@ -2718,7 +2713,7 @@ export function InventoryBatchPage() {
           {formError ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 text-body font-semibold text-[var(--color-destructive-text)]"
             >
               <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>{formError}</span>
@@ -2768,7 +2763,7 @@ export function InventoryBatchPage() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="ing-form-category" className="text-[0.875rem] font-semibold">
+            <label htmlFor="ing-form-category" className="text-body font-semibold">
               Category
             </label>
             <select
@@ -2790,7 +2785,7 @@ export function InventoryBatchPage() {
                 </option>
               ))}
             </select>
-            <p id="ing-form-category-hint" className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+            <p id="ing-form-category-hint" className="text-meta text-[var(--color-text-secondary)]">
               {formState.category
                 ? INGREDIENT_CATEGORY_HINTS[formState.category]
                 : 'Groups the ingredient on Stock count, Waste, and Stock in, so it is quicker to find.'}
@@ -2799,7 +2794,7 @@ export function InventoryBatchPage() {
 
           <div className="grid items-start gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="ing-form-base-unit" className="text-[0.875rem] font-semibold">
+              <label htmlFor="ing-form-base-unit" className="text-body font-semibold">
                 Base unit
               </label>
               <select
@@ -2865,7 +2860,7 @@ export function InventoryBatchPage() {
           {conversionPreview ? (
             <p
               aria-live="polite"
-              className="-mt-2 rounded-[var(--radius-sm)] bg-[var(--color-surface-receipt)] px-3 py-2 text-[0.875rem] tabular-nums text-[var(--color-text-secondary)]"
+              className="-mt-2 rounded-[var(--radius-sm)] bg-[var(--color-surface-receipt)] px-3 py-2 text-body tabular-nums text-[var(--color-text-secondary)]"
             >
               {conversionPreview}
             </p>
@@ -2875,7 +2870,7 @@ export function InventoryBatchPage() {
             <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="ing-form-min-stock"
-                className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                className="text-body font-semibold text-[var(--color-text-primary)]"
               >
                 Minimum stock alert
               </label>
@@ -2896,12 +2891,12 @@ export function InventoryBatchPage() {
                     onChange={(event) =>
                       setFormState((prev) => ({ ...prev, minStock: event.target.value }))
                     }
-                    className="min-h-[46px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] bg-transparent px-3.5 py-2 text-[1rem] tabular-nums text-[var(--color-text-primary)] focus-visible:outline-none"
+                    className="min-h-[46px] w-full min-w-0 flex-1 rounded-[var(--radius-md)] bg-transparent px-3.5 py-2 text-lead tabular-nums text-[var(--color-text-primary)] focus-visible:outline-none"
                   />
                   {!minUnitsDiffer && minStockUnit ? (
                     <span
                       id="ing-form-min-stock-unit"
-                      className="shrink-0 pr-3.5 text-[0.9375rem] font-semibold text-[var(--color-text-secondary)]"
+                      className="shrink-0 pr-3.5 text-lead font-semibold text-[var(--color-text-secondary)]"
                     >
                       {minStockUnit}
                     </span>
@@ -2914,7 +2909,7 @@ export function InventoryBatchPage() {
                       <label
                         key={mode}
                         className={[
-                          'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-3 text-[0.875rem] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
+                          'inline-flex min-h-[40px] min-w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-3 text-body font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
                           formState.minStockMode === mode
                             ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
                             : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
@@ -2936,11 +2931,11 @@ export function InventoryBatchPage() {
               </div>
               <p
                 id="ing-form-min-stock-hint"
-                className="text-[0.8125rem] tabular-nums text-[var(--color-text-secondary)]"
+                className="text-meta tabular-nums text-[var(--color-text-secondary)]"
               >
                 {minStockInBase !== null
-                  ? `That is ${formatQty(minStockInBase)} ${formState.baseUnit.trim()}. Shows Low when stock reaches it. 0 turns the alert off.`
-                  : 'Shows Low when stock reaches this amount. 0 turns the alert off.'}
+                  ? `That is ${formatQty(minStockInBase)} ${formState.baseUnit.trim()}. 0 turns the alert off.`
+                  : 'Shows Low at this amount. 0 turns the alert off.'}
               </p>
             </div>
           </div>
@@ -2954,7 +2949,7 @@ export function InventoryBatchPage() {
               }
               className="h-5 w-5 accent-[var(--color-ink)]"
             />
-            <span className="text-[0.875rem] font-medium">Active in recipes and stock</span>
+            <span className="text-body font-semibold">Active in recipes and stock</span>
           </label>
         </form>
       </Modal>
@@ -2992,7 +2987,7 @@ export function InventoryBatchPage() {
           </>
         }
       >
-        <div className="space-y-3 text-[0.875rem] text-[var(--color-text-primary)]">
+        <div className="space-y-3 text-body text-[var(--color-text-primary)]">
           {deleteBlocked ? null : (
             <p>
               <strong>{deleteTarget?.name}</strong> will be deleted permanently. Only an ingredient
@@ -3002,7 +2997,7 @@ export function InventoryBatchPage() {
           {deleteError ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 font-medium text-[var(--color-destructive-text)]"
+              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 font-semibold text-[var(--color-destructive-text)]"
             >
               <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>{deleteError}</span>
@@ -3033,7 +3028,7 @@ export function InventoryBatchPage() {
         }
       >
         {stockInToDelete ? (
-          <div className="space-y-3 text-[0.875rem] text-[var(--color-text-primary)]">
+          <div className="space-y-3 text-body text-[var(--color-text-primary)]">
             <p>
               <strong className="tabular-nums">
                 +{formatQty(stockInToDelete.qtyDelta)} {stockInToDelete.baseUnit} of{' '}
@@ -3052,7 +3047,7 @@ export function InventoryBatchPage() {
               const ing = ingredientById.get(stockInToDelete.ingredientId);
               if (!ing || ing.currentStock >= stockInToDelete.qtyDelta) return null;
               return (
-                <p className="rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-4 py-3 font-medium tabular-nums text-[var(--color-warning-text)]">
+                <p className="rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-4 py-3 font-semibold tabular-nums text-[var(--color-warning-text)]">
                   Only {formatQty(ing.currentStock)} {ing.baseUnit} is in stock now, so stock will
                   show {formatQty(ing.currentStock - stockInToDelete.qtyDelta)} {ing.baseUnit} until
                   you count it.
@@ -3062,7 +3057,7 @@ export function InventoryBatchPage() {
             {deleteStockInError ? (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 font-medium text-[var(--color-destructive-text)]"
+                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 font-semibold text-[var(--color-destructive-text)]"
               >
                 <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                 <span>{deleteStockInError}</span>

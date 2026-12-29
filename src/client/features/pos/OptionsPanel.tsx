@@ -103,16 +103,16 @@ function OptionsPanelCard({
             <h2
               ref={headingRef}
               tabIndex={-1}
-              className="line-clamp-2 break-words text-[1.125rem] font-bold leading-snug text-[var(--color-text-primary)]"
+              className="line-clamp-2 break-words text-title font-bold leading-snug text-[var(--color-text-primary)]"
             >
               {product.name}
             </h2>
             {product.description.trim() ? (
-              <p className="mt-0.5 line-clamp-2 text-[0.8125rem] leading-snug text-[var(--color-text-secondary)]">
+              <p className="mt-0.5 line-clamp-2 text-meta leading-snug text-[var(--color-text-secondary)]">
                 {product.description}
               </p>
             ) : null}
-            <p className="mt-0.5 text-[0.9375rem] font-semibold tabular-nums text-[var(--color-text-primary)]">
+            <p className="mt-0.5 text-lead font-semibold tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(form.baseUnitPriceRp)}
             </p>
           </div>
@@ -146,7 +146,7 @@ function OptionsPanelCard({
               validationError ? (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-[0.875rem] font-medium text-[var(--color-destructive-text)]"
+                  className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] p-3 text-body font-semibold text-[var(--color-destructive-text)]"
                 >
                   <Warning size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
                   <span>{validationError}</span>

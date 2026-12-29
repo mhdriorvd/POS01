@@ -931,7 +931,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(within(screen.getByRole('main')).queryByRole('searchbox')).not.toBeInTheDocument();
       expect(search).toHaveAttribute('id', 'pos-search');
       expect(screen.getByText('Search menu or scan a barcode')).toHaveClass('sr-only');
-      expect(search).toHaveAttribute('placeholder', 'Search menu…');
+      expect(search).toHaveAttribute('placeholder', 'Search menu...');
       expect(search.className).toContain('placeholder:text-[var(--color-text-muted)]');
       expect(search.className).toContain('border-[var(--color-border-input)]');
       expect(search.className).toContain('min-h-[48px]');
@@ -1097,7 +1097,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         'min-h-[48px]',
         'rounded-[var(--radius-pill)]',
         'bg-[var(--color-surface-subtle)]',
-        'text-[0.875rem]',
+        'text-body',
         'font-semibold',
         'text-[var(--color-text-primary)]',
       );
@@ -1244,14 +1244,17 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     });
 
     it('shows the owner name the same way', () => {
-      renderCashier({ currentUser: makeUser('OWNER', 'Pemilik Kafe') });
+      renderCashier({ currentUser: makeUser('OWNER', 'Owner') });
 
-      const nameButton = profileButton('Pemilik Kafe');
-      expect(nameButton).toHaveTextContent('Pemilik Kafe');
-      expect(nameButton).toHaveAttribute('title', 'Pemilik Kafe');
+      const nameButton = profileButton('Owner');
+      expect(nameButton).toHaveTextContent('Owner');
+      expect(nameButton).toHaveAttribute('title', 'Owner');
+      // A profile icon before the name.
+      expect(nameButton.querySelectorAll('svg')).toHaveLength(1);
+      expect(nameButton.firstElementChild?.tagName.toLowerCase()).toBe('svg');
     });
 
-    it('shows no shift line while the shift is open, and Shift closed in the warning color', () => {
+    it('shows no shift line under the brand, whether the shift is open or closed', () => {
       const { unmount } = renderCashier({ outletName: 'Azhariv Coffee' });
       let banner = screen.getByRole('banner');
       expect(within(banner).getByRole('heading', { level: 1, name: 'Azhariv Coffee' })).toBeInTheDocument();
@@ -1261,11 +1264,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
       renderCashier({ activeShift: null });
       banner = screen.getByRole('banner');
-      expect(within(banner).queryByText(/Shift open/)).not.toBeInTheDocument();
-      const closed = within(banner).getByText('Shift closed');
-      expect(closed.textContent).toBe('Shift closed');
-      expect(closed.className).toContain('text-[var(--color-warning-text)]');
-      expect(closed.className).not.toContain('text-muted');
+      expect(within(banner).queryByText(/Shift open|Shift closed/)).not.toBeInTheDocument();
     });
 
     it('shows the outlet logo in place of the name and keeps the name as its accessible name', () => {
@@ -1275,6 +1274,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const heading = within(banner).getByRole('heading', { level: 1, name: 'Azhariv Coffee' });
       const logo = within(heading).getByRole('img', { name: 'Azhariv Coffee' });
       expect(logo).toHaveAttribute('src', '/brand/azhariv-logo-kata-espresso.svg');
+      // The wordmark fills the brand column from xl (176px wide, about 41px tall).
+      expect(logo.className).toContain('xl:w-full');
       expect(heading).not.toHaveTextContent('Azhariv Coffee');
     });
 
@@ -1429,7 +1430,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         expect(button).toHaveClass('min-h-[48px]', 'min-w-[48px]');
         const badge = within(button).getByText('12');
         expect(badge).toHaveAttribute('aria-hidden', 'true');
-        expect(badge.className).toContain('text-[0.75rem]');
+        expect(badge.className).toContain('text-caption');
         expect(badge.className).toContain('bg-[var(--color-warning-bg)]');
         expect(badge.className).toContain('text-[var(--color-warning-text)]');
       });
@@ -1480,7 +1481,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         expect(button.className).not.toContain('accent');
         const badge = within(button).getByText('2');
         expect(badge).toHaveAttribute('aria-hidden', 'true');
-        expect(badge.className).toContain('text-[0.75rem]');
+        expect(badge.className).toContain('text-caption');
         expect(badge.className).toContain('bg-[var(--color-warning-bg)]');
         expect(badge.className).toContain('text-[var(--color-warning-text)]');
         expect(badge.className).not.toContain('accent');
@@ -1681,7 +1682,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
       // Save keeps its 13px text; Drafts is a 48x48 icon that names itself in the title.
       expect(save).toHaveTextContent('Save');
-      expect(save.className).toContain('text-[0.8125rem]!');
+      expect(save.className).toContain('text-meta!');
       for (const button of [drafts]) {
         expect(button.textContent, button.getAttribute('aria-label') ?? '').toBe('');
         expect(button).toHaveAttribute('title', button.getAttribute('aria-label'));
@@ -1730,7 +1731,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const badge = within(badged).getByText('3');
       expect(badge).toHaveAttribute('aria-hidden', 'true');
       // The same 12px count badge as the top bar icons.
-      expect(badge.className).toContain('text-[0.75rem]');
+      expect(badge.className).toContain('text-caption');
       expect(badge.className).toContain('bg-[var(--color-warning-bg)]');
       expect(badge.className).not.toContain('accent');
       unmount();
@@ -1803,7 +1804,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(select.className).toContain('pr-8');
 
       const orderNo = screen.getByLabelText('External order number');
-      expect(orderNo).toHaveAttribute('placeholder', 'Order no…');
+      expect(orderNo).toHaveAttribute('placeholder', 'Order no...');
       expect(orderNo.className).toContain('placeholder:text-[var(--color-text-muted)]');
       expect(orderNo.className).toContain('pl-[34px]');
       const hash = orderNo.parentElement!.querySelector('svg')!;
@@ -1818,7 +1819,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
     it('uses one text size and the 48px height in every cart field', () => {
       renderCart();
-      const textSize = (el: HTMLElement) => el.className.match(/(?:^|\s)text-\[[\d.]+rem\]/)?.[0].trim();
+      const textSize = (el: HTMLElement) => el.className.match(/(?:^|\s)text-(?:caption|meta|body|lead|title|heading|display)(?=\s|$)/)?.[0].trim();
       const fields = [
         screen.getByRole('button', { name: 'Name / queue no.' }),
         screen.getByRole('button', { name: 'Choose table' }),
@@ -1828,7 +1829,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       fields.push(screen.getByLabelText('Delivery channel'), screen.getByLabelText('External order number'));
 
       const sizes = fields.map(textSize);
-      expect(sizes).toEqual(Array(5).fill('text-[0.875rem]'));
+      expect(sizes).toEqual(Array(5).fill('text-body'));
       for (const field of fields) {
         expect(field.className).toContain('min-h-[48px]');
       }
@@ -1954,7 +1955,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(group.className).toContain('text-[var(--color-text-secondary)]');
       expect(value.className).toContain('text-[var(--color-text-primary)]');
       for (const el of [group, value]) {
-        expect(el.className).toContain('text-[0.8125rem]');
+        expect(el.className).toContain('text-meta');
         expect(el.className).not.toContain('text-muted');
       }
 
@@ -2578,14 +2579,14 @@ describe('Bill line', () => {
     expect(value.className).toContain('text-[var(--color-text-primary)]');
     expect(value.className).toContain('text-right');
     for (const el of [group, value]) {
-      expect(el.className).toContain('text-[0.8125rem]');
+      expect(el.className).toContain('text-meta');
       expect(el.className).not.toContain('text-muted');
     }
 
     // Line 1: the name (15px semibold, two lines at most, full name in the title) and the line total
     // ((28.000 + 22.000) x 2) in bold tabular figures.
     const name = within(line).getByText('Caffe Latte');
-    expect(name.className).toContain('text-[0.9375rem]');
+    expect(name.className).toContain('text-lead');
     expect(name.className).toContain('font-semibold');
     expect(name.className).toContain('line-clamp-2');
     expect(name).toHaveAttribute('title', 'Caffe Latte');
@@ -2648,7 +2649,7 @@ describe('Bill line', () => {
     const summary = within(line).getByText('Panas, Large');
     expect(summary).toHaveAttribute('title', 'Panas, Large');
     expect(summary.className).toContain('text-[var(--color-text-secondary)]');
-    expect(summary.className).toContain('text-[0.8125rem]');
+    expect(summary.className).toContain('text-meta');
   });
 
   it('lists each combo component with its picks, or - when it has none', () => {
@@ -2953,7 +2954,7 @@ describe('category column (xl and wider)', () => {
     for (const name of ['Drinks', 'Food', 'Bundles']) {
       const heading = within(column).getByText(name);
       expect(heading.textContent).toBe(name);
-      for (const cls of ['text-[0.8125rem]', 'font-semibold', 'text-[var(--color-text-secondary)]']) {
+      for (const cls of ['text-meta', 'font-semibold', 'text-[var(--color-text-secondary)]']) {
         expect(heading.className).toContain(cls);
       }
       expect(heading.className).not.toMatch(/uppercase|tracking-/);
@@ -2993,7 +2994,7 @@ describe('category column (xl and wider)', () => {
 
     const longName = 'Non-Kopi Dengan Nama Yang Sangat Panjang';
     const label = within(tile(longName)).getByText(longName);
-    for (const cls of ['truncate', 'text-[0.9375rem]', 'font-semibold', 'min-w-0']) {
+    for (const cls of ['truncate', 'text-lead', 'font-semibold', 'min-w-0']) {
       expect(label.className).toContain(cls);
     }
     expect(label).toHaveAttribute('title', longName);

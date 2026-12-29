@@ -65,12 +65,12 @@ function TileFace({
       {icon}
       <span
         title={fullLabel}
-        className="max-w-full truncate text-[0.75rem] font-semibold leading-[0.875rem]"
+        className="max-w-full truncate text-body font-semibold leading-[1.125rem]"
       >
         {label}
       </span>
       {hint ? (
-        <span className="text-[0.75rem] font-normal leading-[0.875rem] text-[var(--color-warning-text)]">
+        <span className="text-caption font-normal leading-[0.875rem] text-[var(--color-warning-text)]">
           {hint}
         </span>
       ) : null}

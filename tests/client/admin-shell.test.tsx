@@ -1390,6 +1390,16 @@ describe('Menu label in the menu form', () => {
     return JSON.parse(String(call?.[1]?.body)) as Record<string, unknown>;
   };
 
+  it('hides the hand-made option groups for drinks and keeps them for kitchen menus', async () => {
+    await renderMenuPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Latte' }));
+    await screen.findByLabelText('KDS station');
+    expect(screen.queryByText('More option groups & recipe rules')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('KDS station'), { target: { value: 'KITCHEN' } });
+    expect(screen.getByText('More option groups & recipe rules')).toBeInTheDocument();
+    expect(screen.getByText('For choices only this menu has, like spice level or rice portion.')).toBeInTheDocument();
+  });
+
   it('leaves only Edit in the menu row: the Favorite button is gone', async () => {
     await renderMenuPage();
     const row = screen.getByText('Kopi Hitam').closest('tr') as HTMLElement;

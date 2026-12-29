@@ -365,13 +365,15 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
   const parentUnavailable = new Set(product.unavailableVariantIds);
   const sortedGroups = [...product.variantGroups].sort(bySortOrderThenName);
   // Standard groups (Temperature, Size, Ice level, Sugar level) come first and always pair up two
-  // per row, a 2x2 grid. Of the groups the admin made by hand (milk, topping, syrup), the last
-  // three share a row of three; with fewer than three they pair up too.
+  // per row. The other groups (milk type, beans, syrup, topping) follow. With an even number of
+  // groups everything pairs up (eight groups make a 2x4 grid); with an odd number and at least three
+  // other groups, the last three share a row of three so no group sits alone.
   const standardGroups = sortedGroups.filter((group) => group.preset);
   const customGroups = sortedGroups.filter((group) => !group.preset);
   const parentGroups = [...standardGroups, ...customGroups];
   const parentLocked = iceOptionsLockedByHot(product.variantGroups, form.parentSelections);
-  const thirdsFrom = customGroups.length >= 3 ? parentGroups.length - 3 : parentGroups.length;
+  const thirdsFrom =
+    customGroups.length >= 3 && parentGroups.length % 2 === 1 ? parentGroups.length - 3 : parentGroups.length;
   const renderParentGroup = (group: (typeof parentGroups)[number]) => (
     <OptionGroup
       key={group.id}
@@ -389,8 +391,8 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
 
   return (
     <div className="space-y-5">
-      {/* From 36rem of popup width the groups sit side by side: two per row, then the last three
-          hand-made groups in a row of three (the 672px popup). Narrower, they stack in one column. */}
+      {/* From 36rem of popup width the groups sit side by side: two per row, and with an odd count
+          the last three in a row of three (the 672px popup). Narrower, they stack in one column. */}
       {thirdsFrom > 0 ? (
         <div className="grid items-start gap-5 @xl:grid-cols-2">
           {parentGroups.slice(0, thirdsFrom).map(renderParentGroup)}

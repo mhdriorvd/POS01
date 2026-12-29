@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import {
   StandardGroupsPanel,
+  addonPayload,
   emptyStandardForm,
   standardFormFromGroups,
   standardGroupsPayload,
@@ -239,5 +240,64 @@ describe('Add-on ticks in the menu form', () => {
     expect(latest.addons).toEqual(['cat-syrup', 'cat-top']);
     fireEvent.click(syrup);
     expect(latest.addons).toEqual(['cat-top']);
+  });
+
+  const SWAPS = [
+    { id: 'cat-milk', name: 'Milk type', kind: 'SWAP' as const, optionNames: ['Milk', 'Oatside'], ingredientIds: ['milk', 'oat'] },
+    { id: 'cat-beans', name: 'Beans', kind: 'SWAP' as const, optionNames: ['Blend', 'Juwara'], ingredientIds: ['house', 'juwara'] },
+  ];
+
+  it('guesses the swapped recipe line when a swap category is ticked, and lets the owner change it', () => {
+    let latest = emptyStandardForm();
+    function SwapHarness() {
+      const [form, setForm] = useState(emptyStandardForm);
+      latest = form;
+      return (
+        <StandardGroupsPanel
+          value={form}
+          onChange={setForm}
+          baseRecipe={LINES}
+          onPickRoleLine={() => {}}
+          ingredientLabel={(id) => NAMES[id]}
+          addonCategories={SWAPS}
+        />
+      );
+    }
+    render(<SwapHarness />);
+    expect(screen.queryByLabelText('Milk type in the recipe')).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Milk type/ }));
+    expect(latest.addonTargets).toEqual({ 'cat-milk': 'milk' });
+    const picker = screen.getByLabelText('Milk type in the recipe') as HTMLSelectElement;
+    expect(picker.value).toBe('milk');
+    expect(within(picker).getByRole('option', { name: 'Fresh milk (150 ml)' })).toBeInTheDocument();
+
+    // No recipe line is one of the Beans items: the owner picks it.
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Beans/ }));
+    expect(latest.addonTargets['cat-beans']).toBeUndefined();
+    expect(addonPayload(latest, SWAPS, recipe(LINES))).toEqual({ error: 'Pick the recipe line that Beans swaps.' });
+    fireEvent.change(screen.getByLabelText('Beans in the recipe'), { target: { value: 'espresso' } });
+    expect(addonPayload(latest, SWAPS, recipe(LINES))).toEqual({
+      addonCategoryIds: ['cat-milk', 'cat-beans'],
+      addonTargets: { 'cat-milk': 'milk', 'cat-beans': 'espresso' },
+    });
+  });
+
+  it('reads the swapped line back from the saved group', () => {
+    const saved: VariantGroupDto[] = [
+      {
+        id: 'g-milk',
+        name: 'Milk type',
+        preset: null,
+        addonCategoryId: 'cat-milk',
+        addonTargetIngredientId: 'milk',
+        isRequired: true,
+        isMultiSelect: false,
+        sortOrder: 905,
+        variants: [],
+      },
+    ];
+    const form = standardFormFromGroups(saved, []);
+    expect(form.addons).toEqual(['cat-milk']);
+    expect(form.addonTargets).toEqual({ 'cat-milk': 'milk' });
   });
 });

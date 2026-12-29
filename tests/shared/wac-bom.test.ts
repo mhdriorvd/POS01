@@ -115,6 +115,32 @@ describe('BOM cross-variant rules (RF-1.2) and Hot removal', () => {
   });
 });
 
+describe('Swapped lines keep their size scaling', () => {
+  it('scales a swapped milk line with a Large rule that targets the base milk ingredient', () => {
+    const recipe: RecipeLine[] = [
+      { ingredientId: 'milk', qty: 150 },
+      { ingredientId: 'beans', qty: 18 },
+    ];
+    const rules: VariantRecipeRule[] = [
+      { ruleType: 'REPLACE', targetIngredientId: 'milk', replacementIngredientId: 'oat' },
+      { ruleType: 'REPLACE', targetIngredientId: 'beans', replacementIngredientId: 'juwara' },
+      { ruleType: 'SCALE', targetIngredientId: 'milk', scaleFactor: 1.5 },
+      { ruleType: 'SCALE', targetIngredientId: 'beans', scaleFactor: 2 },
+    ];
+    const usage = resolveItemIngredientUsage(recipe, rules, 1);
+    expect(Object.fromEntries(usage)).toEqual({ oat: 225, juwara: 36 });
+  });
+
+  it('does not let an ADD line pick up a rule meant for the base recipe', () => {
+    const recipe: RecipeLine[] = [{ ingredientId: 'milk', qty: 150 }];
+    const rules: VariantRecipeRule[] = [
+      { ruleType: 'ADD', ingredientId: 'milk', qty: 20 },
+      { ruleType: 'SCALE', targetIngredientId: 'milk', scaleFactor: 2 },
+    ];
+    expect(resolveItemIngredientUsage(recipe, rules, 1).get('milk')).toBe(320);
+  });
+});
+
 describe('Alternative-variant and Combo Auto-Habis (RF-1.3)', () => {
   it('keeps latte orderable when Full Cream = 0 but required variant Oat Milk has stock, disabling only Full Cream', () => {
     const res = evaluateProductAvailability(

@@ -490,6 +490,7 @@ export interface CategoryDto {
   isActive: boolean;
   /** Add-on category (syrup, topping); missing in a catalog cached before add-ons existed. */
   isAddon?: boolean;
+  addonKind?: 'ADD' | 'SWAP';
   createdAt: string;
 }
 
@@ -541,6 +542,7 @@ export interface VariantGroupDto {
   preset?: StandardGroupPreset | null;
   /** Set on groups the server copies from an add-on category (syrup, topping). */
   addonCategoryId?: string | null;
+  addonTargetIngredientId?: string | null;
   isRequired: boolean;
   isMultiSelect: boolean;
   sortOrder: number;
@@ -626,6 +628,7 @@ export interface SaveProductPayload {
   }[];
   /** Add-on categories this menu ticks; the server builds their option groups. */
   addonCategoryIds?: string[];
+  addonTargets?: Record<string, string>;
   channelPrices?: { channelCode: DeliveryChannelCode; overridePriceRp: number | null }[];
   comboItems?: {
     productId: string;
@@ -744,6 +747,7 @@ export const catalogApi = {
     sortOrder?: number;
     isActive?: boolean;
     isAddon?: boolean;
+    addonKind?: 'ADD' | 'SWAP';
   }): Promise<{ category: CategoryDto }> {
     return apiRequest<{ category: CategoryDto }>('/api/catalog/categories', {
       method: 'POST',
@@ -752,7 +756,7 @@ export const catalogApi = {
   },
   updateCategory(
     id: string,
-    payload: { name?: string; sortOrder?: number; isActive?: boolean; isAddon?: boolean },
+    payload: { name?: string; sortOrder?: number; isActive?: boolean; isAddon?: boolean; addonKind?: 'ADD' | 'SWAP' },
   ): Promise<{ category: CategoryDto }> {
     return apiRequest<{ category: CategoryDto }>(
       `/api/catalog/categories/${encodeURIComponent(id)}`,

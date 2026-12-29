@@ -191,3 +191,94 @@ describe('Add-on option groups on menus', () => {
     expect([unknown.status, unknown.body.code]).toEqual([404, 'CATEGORY_NOT_FOUND']);
   });
 });
+
+async function menuWithMilkSwap() {
+  const { db, outletId, milk } = setup();
+  const call = await client(db);
+  const oat = createIngredient(db, outletId, { name: 'Oatside', sku: 'BB-OATS', ingredientType: 'RAW', baseUnit: 'ml', minStock: 0 }).id;
+  db.prepare('UPDATE ingredients SET current_stock = 1000 WHERE id = ?').run(oat);
+  const coffeeId: string = (await call('POST', '/categories', { name: 'Coffee', sortOrder: 1 })).body.category.id;
+  const milkType = await call('POST', '/categories', { name: 'Milk type', sortOrder: 5, isAddon: true, addonKind: 'SWAP' });
+  expect(milkType.body.category).toMatchObject({ isAddon: true, addonKind: 'SWAP' });
+  const milkTypeId: string = milkType.body.category.id;
+  const item = async (name: string, priceRp: number, ingredientId: string) =>
+    (
+      await call('POST', '/products', {
+        categoryId: milkTypeId,
+        name,
+        productType: 'REGULAR',
+        station: 'NONE',
+        priceRp,
+        baseRecipe: [{ ingredientId, qty: 1 }],
+      })
+    ).body.product.id as string;
+  await item('Milk', 0, milk);
+  await item('Oatside', 5000, oat);
+  const latte = await call('POST', '/products', {
+    categoryId: coffeeId,
+    name: 'Latte',
+    productType: 'REGULAR',
+    station: 'BAR',
+    priceRp: 28000,
+    baseRecipe: [{ ingredientId: milk, qty: 150 }],
+    addonCategoryIds: [milkTypeId],
+    addonTargets: { [milkTypeId]: milk },
+  });
+  expect(latte.status).toBe(201);
+  return { db, call, milk, oat, coffeeId, milkTypeId, latteId: latte.body.product.id as string };
+}
+
+describe('Swap add-on categories (milk type, beans)', () => {
+  it('gives the menu a required single pick: the recipe milk is the free default, others replace it', async () => {
+    const { call, latteId, milkTypeId, milk, oat } = await menuWithMilkSwap();
+    const group = addonGroupOf(await latteOf(call, latteId));
+    expect(group).toMatchObject({
+      addonCategoryId: milkTypeId,
+      addonTargetIngredientId: milk,
+      name: 'Milk type',
+      isRequired: true,
+      isMultiSelect: false,
+      sortOrder: 905,
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(group.variants.map((v: any) => [v.name, v.priceDeltaRp, v.isDefault])).toEqual([
+      ['Milk', 0, true],
+      ['Oatside', 5000, false],
+    ]);
+    expect(group.variants[0].rules).toEqual([]);
+    expect(group.variants[1].rules).toMatchObject([
+      { ruleType: 'REPLACE', targetIngredientId: milk, replacementIngredientId: oat },
+    ]);
+  });
+
+  it('marks Oatside sold out when it runs out, and keeps the menu on sale', async () => {
+    const { db, call, latteId, oat } = await menuWithMilkSwap();
+    db.prepare('UPDATE ingredients SET current_stock = 0 WHERE id = ?').run(oat);
+    const latte = await latteOf(call, latteId);
+    expect(latte.isAvailable).toBe(true);
+    expect(latte.unavailableVariantIds).toEqual([addonGroupOf(latte).variants[1].id]);
+  });
+
+  it('needs the swapped line to be in the menu recipe', async () => {
+    const { call, latteId, milkTypeId, oat } = await menuWithMilkSwap();
+    const none = await call('PATCH', `/products/${latteId}`, { addonCategoryIds: [milkTypeId], addonTargets: {} });
+    expect([none.status, none.body.error]).toEqual([400, 'Pick the recipe line that Milk type swaps.']);
+    const notInRecipe = await call('PATCH', `/products/${latteId}`, {
+      addonCategoryIds: [milkTypeId],
+      addonTargets: { [milkTypeId]: oat },
+    });
+    expect(notInRecipe.status).toBe(400);
+  });
+
+  it('turns the group back into an optional add-on when the category kind goes back to ADD', async () => {
+    const { call, latteId, milkTypeId } = await menuWithMilkSwap();
+    expect((await call('PATCH', `/categories/${milkTypeId}`, { addonKind: 'ADD' })).status).toBe(200);
+    const group = addonGroupOf(await latteOf(call, latteId));
+    expect(group).toMatchObject({ isRequired: false, isMultiSelect: true, sortOrder: 1005 });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(group.variants.map((v: any) => [v.priceDeltaRp, v.isDefault])).toEqual([
+      [0, false],
+      [5000, false],
+    ]);
+  });
+});

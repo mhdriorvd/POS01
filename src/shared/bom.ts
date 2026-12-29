@@ -42,6 +42,8 @@ export interface ProductAvailabilityResult {
 
 interface WorkingRecipeLine {
   ingredientId: string;
+  /** The ingredient the line had in the base recipe, kept through REPLACE. */
+  baseIngredientId: string | null;
   qty: number;
   roleTag: string | null;
 }
@@ -50,7 +52,10 @@ function matchesRuleTarget(line: WorkingRecipeLine, rule: VariantRecipeRule): bo
   if (rule.targetRoleTag && line.roleTag === rule.targetRoleTag) {
     return true;
   }
-  if (rule.targetIngredientId && line.ingredientId === rule.targetIngredientId) {
+  if (
+    rule.targetIngredientId &&
+    (line.ingredientId === rule.targetIngredientId || line.baseIngredientId === rule.targetIngredientId)
+  ) {
     return true;
   }
   return false;
@@ -106,6 +111,7 @@ export function resolveItemIngredientUsage(
 
   let workingLines: WorkingRecipeLine[] = baseRecipe.map((line) => ({
     ingredientId: line.ingredientId,
+    baseIngredientId: line.ingredientId,
     qty: line.qty,
     roleTag: line.roleTag ?? null,
   }));
@@ -122,7 +128,8 @@ export function resolveItemIngredientUsage(
     );
   }
 
-  // 2. REPLACE (preserves roleTag so subsequent SCALE rules apply to replacement, e.g., RF-1.2)
+  // 2. REPLACE (preserves roleTag and the base ingredient id, so later SCALE rules that target the
+  //    line by role or by its base ingredient still apply to the replacement, e.g., RF-1.2)
   for (const rule of replaceRules) {
     const replacementId = rule.replacementIngredientId ?? rule.ingredientId ?? null;
     if (!replacementId) {
@@ -161,6 +168,7 @@ export function resolveItemIngredientUsage(
     }
     workingLines.push({
       ingredientId: addIngredientId,
+      baseIngredientId: null,
       qty: addQty,
       roleTag: rule.targetRoleTag ?? null,
     });

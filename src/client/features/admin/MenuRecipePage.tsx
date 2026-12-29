@@ -32,6 +32,7 @@ import type {
 import { pageTitle } from '../../../shared/brand';
 import {
   StandardGroupsPanel,
+  addonPayload,
   emptyStandardForm,
   standardFormFromGroups,
   standardGroupsPayload,
@@ -267,7 +268,8 @@ export function MenuRecipePage() {
     sortOrder: string;
     isActive: boolean;
     isAddon: boolean;
-  }>({ id: null, name: '', sortOrder: '0', isActive: true, isAddon: false });
+    addonKind: 'ADD' | 'SWAP';
+  }>({ id: null, name: '', sortOrder: '0', isActive: true, isAddon: false, addonKind: 'ADD' });
   const [catError, setCatError] = useState('');
   const [savingCat, setSavingCat] = useState(false);
   const [deleteCatTarget, setDeleteCatTarget] = useState<CategoryDto | null>(null);
@@ -373,18 +375,30 @@ export function MenuRecipePage() {
 
   // An item in an add-on category (syrup, topping) is sold only as an option inside other menus.
   const isAddonItem = categories.some((cat) => cat.id === prodForm.categoryId && cat.isAddon === true);
+  // A swap item (milk type, beans) exchanges one line of a menu's recipe for its ingredient.
+  const isSwapItem = categories.some(
+    (cat) => cat.id === prodForm.categoryId && cat.isAddon === true && cat.addonKind === 'SWAP',
+  );
+  // Drinks (Bar menus) get their choices from Standard options and the add-on categories, so the
+  // hand-made groups section is hidden for them unless the menu still has such groups.
+  const isDrinkMenu = prodForm.station === 'BAR';
+  const showManualGroups = !isDrinkMenu || prodForm.variantGroups.length > 0;
   const addonCategoryOptions = useMemo(
     () =>
       categories
         .filter((cat) => cat.isAddon === true && cat.isActive)
-        .map((cat) => ({
-          id: cat.id,
-          name: cat.name,
-          optionNames: products
+        .map((cat) => {
+          const items = products
             .filter((p) => p.categoryId === cat.id && p.isActive && p.productType === 'REGULAR')
-            .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
-            .map((p) => p.name),
-        })),
+            .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+          return {
+            id: cat.id,
+            name: cat.name,
+            kind: cat.addonKind === 'SWAP' ? ('SWAP' as const) : ('ADD' as const),
+            optionNames: items.map((p) => p.name),
+            ingredientIds: items.flatMap((p) => (p.baseRecipe[0] ? [p.baseRecipe[0].ingredientId] : [])),
+          };
+        }),
     [categories, products],
   );
 
@@ -426,6 +440,7 @@ export function MenuRecipePage() {
       sortOrder: String(categories.length),
       isActive: true,
       isAddon: false,
+      addonKind: 'ADD',
     });
     setCatError('');
     setCatModalOpen(true);
@@ -438,6 +453,7 @@ export function MenuRecipePage() {
       sortOrder: String(cat.sortOrder),
       isActive: cat.isActive,
       isAddon: cat.isAddon === true,
+      addonKind: cat.addonKind === 'SWAP' ? 'SWAP' : 'ADD',
     });
     setCatError('');
     setCatModalOpen(true);
@@ -459,6 +475,7 @@ export function MenuRecipePage() {
           sortOrder,
           isActive: catForm.isActive,
           isAddon: catForm.isAddon,
+          addonKind: catForm.addonKind,
         });
         setBanner({ kind: 'success', text: `Category "${name}" updated.` });
       } else {
@@ -467,6 +484,7 @@ export function MenuRecipePage() {
           sortOrder,
           isActive: catForm.isActive,
           isAddon: catForm.isAddon,
+          addonKind: catForm.addonKind,
         });
         setBanner({ kind: 'success', text: `Category "${name}" added.` });
       }
@@ -697,6 +715,13 @@ export function MenuRecipePage() {
       channelPrices.push({ channelCode: ch.channelCode, overridePriceRp: num });
     }
 
+    let addons: { addonCategoryIds: string[]; addonTargets: Record<string, string> } | null = null;
+    if (prodForm.productType === 'REGULAR' && !isAddonItem) {
+      const result = addonPayload(prodForm.standard, addonCategoryOptions, baseRecipe);
+      if ('error' in result) return setProdError(result.error);
+      addons = result;
+    }
+
     const payload: SaveProductPayload = {
       categoryId: prodForm.categoryId || null,
       highlight: isAddonItem ? null : prodForm.highlight || null,
@@ -711,8 +736,8 @@ export function MenuRecipePage() {
       isActive: prodForm.isActive,
       baseRecipe: prodForm.productType === 'REGULAR' ? baseRecipe : [],
       variantGroups: prodForm.productType === 'REGULAR' && !isAddonItem ? variantGroups : [],
-      addonCategoryIds:
-        prodForm.productType === 'REGULAR' && !isAddonItem ? prodForm.standard.addons : [],
+      addonCategoryIds: addons ? addons.addonCategoryIds : [],
+      addonTargets: addons ? addons.addonTargets : {},
       comboItems: prodForm.productType === 'COMBO' ? comboItems : [],
       channelPrices: isAddonItem ? [] : channelPrices,
     };
@@ -1109,7 +1134,7 @@ export function MenuRecipePage() {
                           <span>{cat.name}</span>
                           {cat.isAddon ? (
                             <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-active)] px-2 py-0.5 text-meta font-semibold text-[var(--color-ink)]">
-                              Add-on
+                              {cat.addonKind === 'SWAP' ? 'Swap' : 'Add-on'}
                             </span>
                           ) : null}
                         </span>
@@ -1221,6 +1246,44 @@ export function MenuRecipePage() {
               </span>
             </span>
           </label>
+          {catForm.isAddon ? (
+            <fieldset className="space-y-2">
+              <legend className="mb-1 text-body font-semibold">How the items work</legend>
+              {(
+                [
+                  {
+                    kind: 'ADD',
+                    title: 'Added on top',
+                    hint: 'Like syrup or topping. Customers pick any, each adds its recipe and price.',
+                  },
+                  {
+                    kind: 'SWAP',
+                    title: 'Swaps an ingredient',
+                    hint: 'Like milk type or beans. Customers pick one, it takes the place of a recipe line in the same amount.',
+                  },
+                ] as const
+              ).map((option) => (
+                <label
+                  key={option.kind}
+                  className="flex min-h-[48px] items-start gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3 py-3"
+                >
+                  <input
+                    type="radio"
+                    name="cat-addon-kind"
+                    checked={catForm.addonKind === option.kind}
+                    onChange={() => setCatForm((prev) => ({ ...prev, addonKind: option.kind }))}
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-ink)]"
+                  />
+                  <span>
+                    <span className="block text-body font-semibold">{option.title}</span>
+                    <span className="block text-meta text-[var(--color-text-secondary)]">
+                      {option.hint}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
         </form>
       </Modal>
 
@@ -1332,7 +1395,9 @@ export function MenuRecipePage() {
               </div>
               {isAddonItem ? (
                 <p className="self-end rounded-[var(--radius-sm)] bg-[var(--color-surface-active)] px-3 py-2.5 text-meta text-[var(--color-text-primary)]">
-                  Add-on item. The price is the extra charge; the recipe is what one portion uses.
+                  {isSwapItem
+                    ? 'Swap item. The price is the extra charge; the recipe names the one ingredient it swaps in.'
+                    : 'Add-on item. The price is the extra charge; the recipe is what one portion uses.'}
                 </p>
               ) : (
               <>
@@ -1539,7 +1604,9 @@ export function MenuRecipePage() {
                       {isAddonItem ? 'Recipe per portion' : 'Base recipe'}
                     </h3>
                     <p className="text-meta text-[var(--color-text-secondary)]">
-                      {isAddonItem
+                      {isSwapItem
+                        ? 'Add one ingredient. The amount is ignored: each menu keeps the amount of the line it swaps.'
+                        : isAddonItem
                         ? 'What one portion uses. It comes off stock each time a customer adds it.'
                         : 'Use role tags (e.g. MILK or SHOT) so variant rules can replace or scale amounts accurately.'}
                     </p>
@@ -1677,13 +1744,16 @@ export function MenuRecipePage() {
                 }}
               />
 
-              {/* Variant Groups */}
+              {/* Variant Groups: food only; drinks keep it only while they still have such groups */}
+              {showManualGroups ? (
               <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-lead font-bold">More option groups & recipe rules</h3>
                     <p className="text-meta text-[var(--color-text-secondary)]">
-                      For extras like milk, topping, or syrup.
+                      {isDrinkMenu
+                        ? 'Drinks use Standard options now. Remove these groups when you no longer need them.'
+                        : 'For choices only this menu has, like spice level or rice portion.'}
                     </p>
                   </div>
                   <Button
@@ -2408,6 +2478,7 @@ export function MenuRecipePage() {
                   </div>
                 ))}
               </div>
+              ) : null}
               </>
               )}
             </>

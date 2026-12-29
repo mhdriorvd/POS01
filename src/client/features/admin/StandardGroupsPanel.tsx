@@ -34,6 +34,8 @@ export interface StandardFormState {
   ids: Record<string, string>;
   /** Ticked add-on categories (syrup, topping); the server builds their option groups. */
   addons: string[];
+  /** For ticked swap categories (milk type, beans): category id to the recipe ingredient swapped. */
+  addonTargets: Record<string, string>;
 }
 
 const emptySize = (): SizeDraft => ({ enabled: false, priceDeltaRp: '', amounts: {} });
@@ -47,6 +49,7 @@ export function emptyStandardForm(): StandardFormState {
     sizes: { LARGE: emptySize(), JUMBO: emptySize() },
     ids: {},
     addons: [],
+    addonTargets: {},
   };
 }
 
@@ -70,6 +73,11 @@ export function standardFormFromGroups(
     form.sizes[size.key] = { enabled: true, priceDeltaRp: String(size.priceDeltaRp), amounts };
   }
   form.addons = groups.flatMap((group) => (group.addonCategoryId ? [group.addonCategoryId] : []));
+  for (const group of groups) {
+    if (group.addonCategoryId && group.addonTargetIngredientId) {
+      form.addonTargets[group.addonCategoryId] = group.addonTargetIngredientId;
+    }
+  }
   for (const group of groups) {
     if (!group.preset) continue;
     form.ids[group.preset] = group.id;
@@ -197,6 +205,29 @@ export interface AddonCategoryOption {
   id: string;
   name: string;
   optionNames: readonly string[];
+  /** SWAP categories exchange one recipe line; ADD (the default) put items on top. */
+  kind?: 'ADD' | 'SWAP';
+  /** For SWAP: the ingredient of each item, used to guess the recipe line when ticked. */
+  ingredientIds?: readonly string[];
+}
+
+/** The add-on ticks ready to save: swap categories keep their recipe line, or why they can't save. */
+export function addonPayload(
+  form: StandardFormState,
+  categories: readonly AddonCategoryOption[],
+  baseRecipe: readonly { ingredientId: string }[],
+): { addonCategoryIds: string[]; addonTargets: Record<string, string> } | { error: string } {
+  const addonTargets: Record<string, string> = {};
+  for (const categoryId of form.addons) {
+    const category = categories.find((cat) => cat.id === categoryId);
+    if (category?.kind !== 'SWAP') continue;
+    const target = form.addonTargets[categoryId];
+    if (!target || !baseRecipe.some((line) => line.ingredientId === target)) {
+      return { error: `Pick the recipe line that ${category.name} swaps.` };
+    }
+    addonTargets[categoryId] = target;
+  }
+  return { addonCategoryIds: [...form.addons], addonTargets };
 }
 
 const SELECT_CLASS =
@@ -248,13 +279,56 @@ export function StandardGroupsPanel({
     onChange({ ...value, [field]: checked });
   };
 
-  const toggleAddon = (categoryId: string, checked: boolean) =>
+  const toggleAddon = (category: AddonCategoryOption, checked: boolean) => {
+    const addonTargets = { ...value.addonTargets };
+    if (checked && category.kind === 'SWAP' && !addonTargets[category.id]) {
+      // Guess the line: the first recipe ingredient that is one of the category's items.
+      const guess = lines.find((line) => category.ingredientIds?.includes(line.ingredientId));
+      if (guess) addonTargets[category.id] = guess.ingredientId;
+    }
     onChange({
       ...value,
       addons: checked
-        ? [...value.addons.filter((id) => id !== categoryId), categoryId]
-        : value.addons.filter((id) => id !== categoryId),
+        ? [...value.addons.filter((id) => id !== category.id), category.id]
+        : value.addons.filter((id) => id !== category.id),
+      addonTargets,
     });
+  };
+
+  const tickedSwaps = addonCategories.filter(
+    (category) => category.kind === 'SWAP' && value.addons.includes(category.id),
+  );
+  const swapLinePicker = (category: AddonCategoryOption) => {
+    const id = `std-swap-${category.id}`;
+    return (
+      <div key={category.id}>
+        <label htmlFor={id} className="mb-1 block text-meta font-semibold">
+          {category.name} in the recipe
+        </label>
+        <select
+          id={id}
+          value={value.addonTargets[category.id] ?? ''}
+          onChange={(event) =>
+            onChange({
+              ...value,
+              addonTargets: { ...value.addonTargets, [category.id]: event.target.value },
+            })
+          }
+          className={SELECT_CLASS}
+        >
+          <option value="">Choose a recipe ingredient...</option>
+          {ingredientRows.map((row) => {
+            const { name, unit } = ingredientLabel(row.ingredientId);
+            return (
+              <option key={row.ingredientId} value={row.ingredientId}>
+                {`${name} (${row.base} ${unit})`}
+              </option>
+            );
+          })}
+        </select>
+      </div>
+    );
+  };
 
   const roleLinePicker = (roleTag: string, label: string, id: string) => (
     <div>
@@ -322,7 +396,7 @@ export function StandardGroupsPanel({
             <input
               type="checkbox"
               checked={value.addons.includes(category.id)}
-              onChange={(event) => toggleAddon(category.id, event.target.checked)}
+              onChange={(event) => toggleAddon(category, event.target.checked)}
               className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-ink)]"
             />
             <span className="min-w-0">
@@ -337,12 +411,13 @@ export function StandardGroupsPanel({
         ))}
       </div>
 
-      {needsIce || value.sugarLevel ? (
+      {needsIce || value.sugarLevel || tickedSwaps.length > 0 ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {needsIce ? roleLinePicker(ICE_ROLE_TAG, 'Ice in the recipe', 'std-ice-line') : null}
           {value.sugarLevel
             ? roleLinePicker(SUGAR_ROLE_TAG, 'Sugar in the recipe', 'std-sugar-line')
             : null}
+          {tickedSwaps.map(swapLinePicker)}
         </div>
       ) : null}
 

@@ -1549,6 +1549,47 @@ describe('OptionsPanel', () => {
     }
   });
 
+  it('pairs all eight groups in a 2x4 grid when milk type and beans join syrup and topping', () => {
+    const base = sampleDrinkProduct.variantGroups[0];
+    const variant = base.variants[0];
+    const group = (id: string, name: string, sortOrder: number, isMultiSelect = false) => ({
+      ...base,
+      id,
+      name,
+      isRequired: !isMultiSelect,
+      isMultiSelect,
+      sortOrder,
+      variants: [
+        { ...variant, id: `${id}-a`, name: `${name} A`, priceDeltaRp: 0, isDefault: true, sortOrder: 1, isAvailable: true },
+        { ...variant, id: `${id}-b`, name: `${name} B`, priceDeltaRp: 5000, isDefault: false, sortOrder: 2, isAvailable: true },
+      ],
+    });
+    const eight = {
+      ...sampleDrinkProduct,
+      variantGroups: [
+        group('g1', 'Temperature', 1),
+        group('g2', 'Size', 2),
+        group('g3', 'Ice level', 3),
+        group('g4', 'Sugar level', 4),
+        group('g5', 'Milk type', 905),
+        group('g6', 'Beans', 906),
+        group('g7', 'Syrup', 1003, true),
+        group('g8', 'Topping', 1004, true),
+      ],
+    };
+    const { panel } = renderPanel({ product: eight });
+    expect(panel.querySelector('[data-option-thirds]')).toBeNull();
+    const milk = within(panel).getByRole('radiogroup', { name: 'Milk type' });
+    const pairs = Array.from(panel.querySelectorAll('div')).find(
+      (el) => el.className.includes('@xl:grid-cols-2') && el.contains(milk),
+    ) as HTMLElement;
+    for (const name of ['Temperature', 'Size', 'Ice level', 'Sugar level', 'Beans']) {
+      expect(within(pairs).getByRole('radiogroup', { name })).toBeInTheDocument();
+    }
+    expect(within(pairs).getByRole('button', { name: /^Syrup/ })).toBeInTheDocument();
+    expect(within(pairs).getByRole('button', { name: /^Topping/ })).toBeInTheDocument();
+  });
+
   it('keeps the four standard groups in a 2x2 grid, without a row of three', () => {
     const base = sampleDrinkProduct.variantGroups[0];
     const variant = base.variants[0];

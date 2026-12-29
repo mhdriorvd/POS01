@@ -1232,7 +1232,7 @@ describe('OptionsPanel', () => {
     return { ...utils, panel, onClose, onSave };
   }
 
-  it('disables unavailable variants and supports 1-tap preset notes and combo component deltas', () => {
+  it('disables unavailable variants, keeps the typed note and counts combo component deltas', () => {
     const { panel, onSave, rerender, onClose } = renderPanel();
 
     const oat = within(panel).getByRole('radio', { name: /Oat Milk/i });
@@ -1250,14 +1250,11 @@ describe('OptionsPanel', () => {
     expect(soy().className).toContain('border-[var(--color-ink)]');
     expect(soy().className).toContain('bg-[var(--color-surface-active)]');
 
-    // Notes are pills too: the same soft fill, and solid accent once picked.
-    const lessSugar = () => within(panel).getByRole('button', { name: 'Less sugar' });
-    expect(lessSugar().className).toContain('bg-[var(--color-surface-subtle)]');
-    fireEvent.click(lessSugar());
-    expect(lessSugar()).toHaveAttribute('aria-pressed', 'true');
-    expect(lessSugar().className).toContain('bg-[var(--color-accent)]');
+    // The note is typed: there are no quick-note pills.
     expectNoBorderedControls(panel);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Sauce on the side' }));
+    fireEvent.change(within(panel).getByLabelText('Extra note (optional)'), {
+      target: { value: 'Less sugar, Sauce on the side' },
+    });
     fireEvent.click(within(panel).getByRole('button', { name: /Add to cart/i }));
 
     expect(onSave).toHaveBeenCalledWith(
@@ -1501,11 +1498,55 @@ describe('OptionsPanel', () => {
     }
   });
 
-  it('titles the quick notes Notes', () => {
+  it('has only the typed note, no quick-note pills', () => {
     const { panel } = renderPanel();
-    expect(within(panel).getByText('Notes')).toBeInTheDocument();
-    expect(within(panel).queryByText('Quick notes')).not.toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: 'Less sugar' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(panel).getByLabelText('Extra note (optional)')).toBeInTheDocument();
+    for (const gone of ['Notes', 'Quick notes']) {
+      expect(within(panel).queryByText(gone)).not.toBeInTheDocument();
+    }
+    for (const pill of ['Less sugar', 'Less ice', 'Extra hot', 'Sauce on the side']) {
+      expect(within(panel).queryByRole('button', { name: pill })).not.toBeInTheDocument();
+    }
+  });
+
+  it('pairs the groups two per row, then puts the last three in a row of three', () => {
+    const base = sampleDrinkProduct.variantGroups[0];
+    const variant = base.variants[0];
+    const group = (id: string, name: string, sortOrder: number, isMultiSelect = false) => ({
+      ...base,
+      id,
+      name,
+      isRequired: !isMultiSelect,
+      isMultiSelect,
+      sortOrder,
+      variants: [
+        { ...variant, id: `${id}-a`, name: `${name} A`, priceDeltaRp: 0, isDefault: true, sortOrder: 1, isAvailable: true },
+        { ...variant, id: `${id}-b`, name: `${name} B`, priceDeltaRp: 5000, isDefault: false, sortOrder: 2, isAvailable: true },
+      ],
+    });
+    const seven = {
+      ...sampleDrinkProduct,
+      variantGroups: [
+        group('g1', 'Temperature', 1),
+        group('g2', 'Size', 2),
+        group('g3', 'Ice level', 3),
+        group('g4', 'Sugar level', 4),
+        group('g5', 'Milk', 5),
+        group('g6', 'Topping', 6, true),
+        group('g7', 'Syrup', 7, true),
+      ],
+    };
+    const { panel } = renderPanel({ product: seven });
+    const thirds = panel.querySelector('[data-option-thirds]') as HTMLElement;
+    expect(thirds.className).toContain('@xl:grid-cols-3');
+    expect(within(thirds).getByRole('radiogroup', { name: 'Milk' })).toBeInTheDocument();
+    expect(within(thirds).getByRole('button', { name: /^Topping/ })).toBeInTheDocument();
+    expect(within(thirds).getByRole('button', { name: /^Syrup/ })).toBeInTheDocument();
+    const pairs = thirds.previousElementSibling as HTMLElement;
+    expect(pairs.className).toContain('@xl:grid-cols-2');
+    for (const name of ['Temperature', 'Size', 'Ice level', 'Sugar level']) {
+      expect(within(pairs).getByRole('radiogroup', { name })).toBeInTheDocument();
+    }
   });
 
   it('uses radio semantics with arrow keys for choose-one groups and toggle buttons for multiple choice', () => {

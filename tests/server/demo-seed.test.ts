@@ -193,12 +193,21 @@ describe('seedDemoData', () => {
       );
 
     it('names the option groups and options in English', () => {
-      expect(groupsOf('Caffe Latte')).toEqual(['Temperature', 'Size', 'Milk', 'Add-ons']);
+      // The full drink set, in the order the cashier popup lays out: 2 + 2 columns, then 3.
+      expect(groupsOf('Caffe Latte')).toEqual([
+        'Temperature', 'Size', 'Ice level', 'Sugar level', 'Milk', 'Topping', 'Syrup',
+      ]);
       expect(namesIn('Caffe Latte', 'Temperature')).toEqual(['Iced', 'Hot']);
       expect(optionsOf('Caffe Latte').find((r) => r.name === 'Iced')?.is_default).toBe(1);
+      expect(namesIn('Caffe Latte', 'Ice level')).toEqual(['Normal ice', 'Less ice', 'No ice']);
+      expect(namesIn('Caffe Latte', 'Sugar level')).toEqual(['Normal sugar', 'Less sugar', 'No sugar']);
       expect(namesIn('Caffe Latte', 'Milk')).toEqual(['Dairy milk', 'Oat milk']);
-      expect(namesIn('Caffe Latte', 'Add-ons')).toEqual(['Extra shot']);
-      expect(namesIn('Es Kopi Susu Gula Aren', 'Sweetness')).toEqual(['Normal', 'Less sweet', 'No sugar']);
+      expect(namesIn('Caffe Latte', 'Topping')).toEqual(['Extra shot', 'Whipped cream']);
+      expect(namesIn('Caffe Latte', 'Syrup')).toEqual(['Vanilla syrup', 'Hazelnut syrup', 'Caramel syrup']);
+      // Es Kopi Susu Gula Aren is always iced, so it has no Temperature group.
+      expect(groupsOf('Es Kopi Susu Gula Aren')).toEqual([
+        'Size', 'Ice level', 'Sugar level', 'Milk', 'Topping', 'Syrup',
+      ]);
       expect(namesIn('Nasi Goreng Kampung', 'Spice level')).toEqual(['Not spicy', 'Medium', 'Spicy']);
       expect(namesIn('Ayam Geprek', 'Spice level')).toEqual(['Level 1', 'Level 3', 'Level 5']);
       expect(namesIn('Nasi Goreng Kampung', 'Add-ons')).toEqual(['Fried egg', 'Grated cheese']);

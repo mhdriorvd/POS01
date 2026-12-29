@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { Check, Package } from '@phosphor-icons/react';
+import { Package } from '@phosphor-icons/react';
 import { calculateLineTotalRp, resolveUnitPriceRp } from '../../../shared/pricing';
 import type { DeliveryChannelCode, OrderType, Station } from '../../../shared/types';
 import type { VariantGroupDto } from '../../lib/api';
@@ -12,7 +12,6 @@ import type {
 } from './CartPanel';
 import type { NormalizedPosProduct } from './CatalogPanel';
 
-const PRESET_NOTES = ['Less sugar', 'Less ice', 'Extra hot', 'Sauce on the side'] as const;
 
 const STATION_LABELS: Record<Station, string> = {
   BAR: 'Bar',
@@ -139,26 +138,6 @@ function nextGroupSelection(group: VariantGroupDto, current: string[], variantId
     return [];
   }
   return [variantId];
-}
-
-function parseNoteTokens(notes: string): string[] {
-  return notes
-    .split(',')
-    .map((token) => token.trim())
-    .filter((token) => token.length > 0);
-}
-
-function togglePresetNote(currentNotes: string, preset: string): string {
-  const tokens = parseNoteTokens(currentNotes);
-  const existingIdx = tokens.findIndex(
-    (token) => token.toLowerCase() === preset.toLowerCase(),
-  );
-  if (existingIdx >= 0) {
-    tokens.splice(existingIdx, 1);
-  } else {
-    tokens.push(preset);
-  }
-  return tokens.join(', ');
 }
 
 const bySortOrderThenName = (
@@ -365,43 +344,43 @@ export function useVariantComboForm({
 
 export type VariantComboFormState = ReturnType<typeof useVariantComboForm>;
 
-const PILL_CLASS =
-  'pressable inline-flex min-h-[48px] max-w-full items-center gap-2 rounded-[var(--radius-pill)] px-4 py-2 text-left text-[0.875rem] font-semibold';
-
-/** Quick-note pills: the soft fill with ink text, solid accent with a check once picked. */
-function pillTone(isSelected: boolean): string {
-  if (isSelected) return 'bg-[var(--color-accent)] text-[var(--color-on-accent)]';
-  return 'bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]';
-}
-
 /**
- * The body of the options form: the variant groups as tiles or checklists, the combo components
- * with their own groups, then quick notes and the note field. The quantity, validation messages
+ * The body of the options form: the variant groups, the combo components with their own groups,
+ * then the note field. The quantity, validation messages
  * and the confirm button belong to the surface that hosts it.
  */
 export function VariantComboForm({ form }: { form: VariantComboFormState }) {
   const notesId = useId();
   const { product, productsById } = form;
-  const activeNoteTokens = new Set(parseNoteTokens(form.notes).map((t) => t.toLowerCase()));
   const parentUnavailable = new Set(product.unavailableVariantIds);
+  const parentGroups = [...product.variantGroups].sort(bySortOrderThenName);
+  // The last three groups (by sort order) share a row of three; the ones before pair up two per
+  // row. With fewer than three groups they all pair up.
+  const thirdsFrom = parentGroups.length >= 3 ? parentGroups.length - 3 : parentGroups.length;
+  const renderParentGroup = (group: (typeof parentGroups)[number]) => (
+    <OptionGroup
+      key={group.id}
+      name={group.name}
+      isRequired={group.isRequired}
+      isMultiSelect={group.isMultiSelect}
+      options={toOptionItems(group.variants, parentUnavailable)}
+      selectedIds={form.parentSelections[group.id] ?? []}
+      onToggle={(variantId) => form.toggleParentVariant(group, variantId)}
+    />
+  );
 
   return (
     <div className="space-y-5">
-      {/* From 36rem of popup width the groups sit side by side in two columns instead of one tall
-          column that scrolls (the 672px popup gives two). */}
-      {product.variantGroups.length > 0 ? (
-        <div className="grid gap-5 @xl:grid-cols-2">
-          {[...product.variantGroups].sort(bySortOrderThenName).map((group) => (
-            <OptionGroup
-              key={group.id}
-              name={group.name}
-              isRequired={group.isRequired}
-              isMultiSelect={group.isMultiSelect}
-              options={toOptionItems(group.variants, parentUnavailable)}
-              selectedIds={form.parentSelections[group.id] ?? []}
-              onToggle={(variantId) => form.toggleParentVariant(group, variantId)}
-            />
-          ))}
+      {/* From 36rem of popup width the groups sit side by side: two per row, then the last three
+          in a row of three (the 672px popup). Narrower, they stack in one column. */}
+      {thirdsFrom > 0 ? (
+        <div className="grid items-start gap-5 @xl:grid-cols-2">
+          {parentGroups.slice(0, thirdsFrom).map(renderParentGroup)}
+        </div>
+      ) : null}
+      {thirdsFrom < parentGroups.length ? (
+        <div data-option-thirds className="grid items-start gap-5 @xl:grid-cols-3">
+          {parentGroups.slice(thirdsFrom).map(renderParentGroup)}
         </div>
       ) : null}
 
@@ -464,26 +443,6 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
       ) : null}
 
       <div className="space-y-2.5">
-        <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">Notes</p>
-        <div className="flex flex-wrap gap-2">
-          {PRESET_NOTES.map((preset) => {
-            const isActive = activeNoteTokens.has(preset.toLowerCase());
-            return (
-              <button
-                key={preset}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => form.setNotes((prev) => togglePresetNote(prev, preset))}
-                className={`${PILL_CLASS} ${pillTone(isActive)}`}
-              >
-                {isActive ? (
-                  <Check size={16} weight="bold" aria-hidden="true" className="shrink-0" />
-                ) : null}
-                <span>{preset}</span>
-              </button>
-            );
-          })}
-        </div>
         <LabeledInput
           id={`${notesId}-notes`}
           label="Extra note (optional)"

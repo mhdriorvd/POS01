@@ -593,7 +593,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', { name: /Susu Almond/i })).toBeDisabled();
-    await user.click(within(dialog).getByRole('button', { name: 'Less sugar' }));
+    await user.type(within(dialog).getByLabelText('Extra note (optional)'), 'Less sugar');
     await user.click(within(dialog).getByRole('button', { name: /Add to cart/i }));
 
     await user.click(screen.getByRole('button', { name: /View cart/i }));
@@ -1169,10 +1169,13 @@ describe('QrMenuPage product popup options', () => {
     expect(within(dialog).getByRole('button', { name: 'Choose Suhu first' })).toBeDisabled();
   });
 
-  it('titles the quick notes Notes', async () => {
+  it('has only the typed note, no quick-note pills', async () => {
     const { dialog } = await openProduct(makeSampleMenu(), /Oat Latte/i);
-    expect(within(dialog).getByText('Notes')).toBeInTheDocument();
-    expect(within(dialog).queryByText('Quick notes')).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Extra note (optional)')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Notes')).not.toBeInTheDocument();
+    for (const pill of ['Less sugar', 'Less ice', 'Extra hot']) {
+      expect(within(dialog).queryByRole('button', { name: pill })).not.toBeInTheDocument();
+    }
   });
 
   it('draws combo component groups with the same tiles', async () => {

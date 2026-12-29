@@ -255,6 +255,10 @@ const RAW_INGREDIENTS = {
   teh: { sku: 'BB-TEH', name: 'Teh Hitam Tubruk', baseUnit: 'g', purchaseUnit: 'kg', conversion: 1000, minStock: 200, price: 80_000, opening: 1, supplier: 'Grosir bahan kering' },
   lemon: { sku: 'BB-LEMON', name: 'Lemon Lokal', baseUnit: 'pcs', purchaseUnit: 'pcs', conversion: 1, minStock: 10, price: 3_000, opening: 30, supplier: 'Pasar pagi' },
   jeruk: { sku: 'BB-JERUK', name: 'Jeruk Peras Medan', baseUnit: 'pcs', purchaseUnit: 'kg', conversion: 6, minStock: 15, price: 25_000, opening: 8, supplier: 'Pasar pagi' },
+  sirupVanila: { sku: 'BB-SIRUP-VANILA', name: 'Sirup Vanila', baseUnit: 'ml', purchaseUnit: 'botol 750 ml', conversion: 750, minStock: 375, price: 95_000, opening: 2, supplier: 'Grosir bahan kering' },
+  sirupHazelnut: { sku: 'BB-SIRUP-HAZELNUT', name: 'Sirup Hazelnut', baseUnit: 'ml', purchaseUnit: 'botol 750 ml', conversion: 750, minStock: 375, price: 95_000, opening: 2, supplier: 'Grosir bahan kering' },
+  sirupKaramel: { sku: 'BB-SIRUP-KARAMEL', name: 'Sirup Karamel', baseUnit: 'ml', purchaseUnit: 'botol 750 ml', conversion: 750, minStock: 375, price: 95_000, opening: 2, supplier: 'Grosir bahan kering' },
+  krim: { sku: 'BB-KRIM', name: 'Whipping Cream', baseUnit: 'ml', purchaseUnit: 'liter', conversion: 1000, minStock: 500, price: 65_000, opening: 3, supplier: 'Distributor susu' },
   redVelvet: { sku: 'BB-REDVELVET', name: 'Bubuk Red Velvet', baseUnit: 'g', purchaseUnit: 'pack 1 kg', conversion: 1000, minStock: 300, price: 110_000, opening: 1, supplier: 'Grosir bahan kering' },
   beras: { sku: 'BB-BERAS', name: 'Beras Pandan Wangi', baseUnit: 'g', purchaseUnit: 'kg', conversion: 1000, minStock: 5000, price: 15_000, opening: 20, supplier: 'Pasar pagi' },
   mie: { sku: 'BB-MIE', name: 'Mie Telur Kering', baseUnit: 'g', purchaseUnit: 'kg', conversion: 1000, minStock: 1000, price: 32_000, opening: 3, supplier: 'Grosir bahan kering' },
@@ -341,13 +345,24 @@ function ukuran(roleTags: string[]): GroupBuilder {
   });
 }
 
-const gulaLevel: GroupBuilder = () => ({
-  name: 'Sweetness',
+const levelEs: GroupBuilder = () => ({
+  name: 'Ice level',
   isRequired: true,
   sortOrder: 3,
   variants: [
-    { name: 'Normal', isDefault: true, sortOrder: 1 },
-    { name: 'Less sweet', sortOrder: 2, rules: [{ ruleType: 'SCALE', targetRoleTag: 'sweet', scaleFactor: 0.5 }] },
+    { name: 'Normal ice', isDefault: true, sortOrder: 1 },
+    { name: 'Less ice', sortOrder: 2, rules: [{ ruleType: 'SCALE', targetRoleTag: 'ice', scaleFactor: 0.5 }] },
+    { name: 'No ice', sortOrder: 3, rules: [{ ruleType: 'REMOVE', targetRoleTag: 'ice' }] },
+  ],
+});
+
+const gulaLevel: GroupBuilder = () => ({
+  name: 'Sugar level',
+  isRequired: true,
+  sortOrder: 4,
+  variants: [
+    { name: 'Normal sugar', isDefault: true, sortOrder: 1 },
+    { name: 'Less sugar', sortOrder: 2, rules: [{ ruleType: 'SCALE', targetRoleTag: 'sweet', scaleFactor: 0.5 }] },
     { name: 'No sugar', sortOrder: 3, rules: [{ ruleType: 'REMOVE', targetRoleTag: 'sweet' }] },
   ],
 });
@@ -355,7 +370,7 @@ const gulaLevel: GroupBuilder = () => ({
 const pilihanSusu: GroupBuilder = (ids) => ({
   name: 'Milk',
   isRequired: true,
-  sortOrder: 4,
+  sortOrder: 5,
   variants: [
     { name: 'Dairy milk', isDefault: true, sortOrder: 1 },
     {
@@ -367,16 +382,42 @@ const pilihanSusu: GroupBuilder = (ids) => ({
   ],
 });
 
-function extraShot(bean: 'arabika' | 'robusta'): GroupBuilder {
+function toppingMinuman(bean: 'arabika' | 'robusta'): GroupBuilder {
   return (ids) => ({
-    name: 'Add-ons',
+    name: 'Topping',
     isRequired: false,
     isMultiSelect: true,
-    sortOrder: 5,
+    sortOrder: 6,
     variants: [
       { name: 'Extra shot', priceDeltaRp: 6000, sortOrder: 1, rules: [{ ruleType: 'ADD', ingredientId: ids[bean], qty: 18 }] },
+      { name: 'Whipped cream', priceDeltaRp: 5000, sortOrder: 2, rules: [{ ruleType: 'ADD', ingredientId: ids.krim, qty: 30 }] },
     ],
   });
+}
+
+const sirup: GroupBuilder = (ids) => ({
+  name: 'Syrup',
+  isRequired: false,
+  isMultiSelect: true,
+  sortOrder: 7,
+  variants: [
+    { name: 'Vanilla syrup', priceDeltaRp: 5000, sortOrder: 1, rules: [{ ruleType: 'ADD', ingredientId: ids.sirupVanila, qty: 15 }] },
+    { name: 'Hazelnut syrup', priceDeltaRp: 5000, sortOrder: 2, rules: [{ ruleType: 'ADD', ingredientId: ids.sirupHazelnut, qty: 15 }] },
+    { name: 'Caramel syrup', priceDeltaRp: 5000, sortOrder: 3, rules: [{ ruleType: 'ADD', ingredientId: ids.sirupKaramel, qty: 15 }] },
+  ],
+});
+
+/** The full drink set, in the order the cashier popup lays out: 2 + 2 columns, then 3. */
+function minumanLengkap(sizeRoles: string[], bean: 'arabika' | 'robusta', withTemperature = true): GroupBuilder[] {
+  return [
+    ...(withTemperature ? [suhu] : []),
+    ukuran(sizeRoles),
+    levelEs,
+    gulaLevel,
+    pilihanSusu,
+    toppingMinuman(bean),
+    sirup,
+  ];
 }
 
 const levelPedas: GroupBuilder = () => ({
@@ -471,16 +512,16 @@ const DEMO_HIGHLIGHTS: Record<string, ProductHighlight> = {
 
 const PRODUCTS: ProductDef[] = [
   // Kopi
-  { key: 'es-kopi-susu-gula-aren', sku: 'KP-001', name: 'Es Kopi Susu Gula Aren', category: 'kopi', station: 'BAR', priceRp: 25_000, popularity: 16, description: 'Signature Rindang: espresso robusta, susu segar, sirup gula aren buatan sendiri.', recipe: [['robusta', 18, 'coffee'], ['susu', 150, 'milk'], ['sirupAren', 30, 'sweet'], ['es', 150, 'ice']], groups: [ukuran(['milk', 'sweet']), gulaLevel, pilihanSusu, extraShot('robusta')] },
-  { key: 'americano', sku: 'KP-002', name: 'Americano', category: 'kopi', station: 'BAR', priceRp: 22_000, popularity: 6, description: 'Double shot arabika Gayo dengan air, bersih dan ringan.', recipe: [['arabika', 18, 'coffee'], ['air', 180, 'water']], groups: [suhu, ukuran(['coffee', 'water']), extraShot('arabika')] },
-  { key: 'caffe-latte', sku: 'KP-003', name: 'Caffe Latte', category: 'kopi', station: 'BAR', priceRp: 30_000, popularity: 8, description: 'Espresso arabika dengan susu segar yang lembut.', recipe: [['arabika', 18, 'coffee'], ['susu', 200, 'milk']], groups: [suhu, ukuran(['coffee', 'milk']), pilihanSusu, extraShot('arabika')] },
-  { key: 'cappuccino', sku: 'KP-004', name: 'Cappuccino', category: 'kopi', station: 'BAR', priceRp: 28_000, popularity: 6, description: 'Espresso, susu, dan foam tebal dengan latte art.', recipe: [['arabika', 18, 'coffee'], ['susu', 150, 'milk']], groups: [suhu, pilihanSusu, extraShot('arabika')] },
+  { key: 'es-kopi-susu-gula-aren', sku: 'KP-001', name: 'Es Kopi Susu Gula Aren', category: 'kopi', station: 'BAR', priceRp: 25_000, popularity: 16, description: 'Signature Rindang: espresso robusta, susu segar, sirup gula aren buatan sendiri.', recipe: [['robusta', 18, 'coffee'], ['susu', 150, 'milk'], ['sirupAren', 30, 'sweet'], ['es', 150, 'ice']], groups: minumanLengkap(['milk', 'sweet'], 'robusta', false) },
+  { key: 'americano', sku: 'KP-002', name: 'Americano', category: 'kopi', station: 'BAR', priceRp: 22_000, popularity: 6, description: 'Double shot arabika Gayo dengan air, bersih dan ringan.', recipe: [['arabika', 18, 'coffee'], ['air', 180, 'water']], groups: [suhu, ukuran(['coffee', 'water']), toppingMinuman('arabika')] },
+  { key: 'caffe-latte', sku: 'KP-003', name: 'Caffe Latte', category: 'kopi', station: 'BAR', priceRp: 30_000, popularity: 8, description: 'Espresso arabika dengan susu segar yang lembut.', recipe: [['arabika', 18, 'coffee'], ['susu', 200, 'milk']], groups: minumanLengkap(['coffee', 'milk'], 'arabika') },
+  { key: 'cappuccino', sku: 'KP-004', name: 'Cappuccino', category: 'kopi', station: 'BAR', priceRp: 28_000, popularity: 6, description: 'Espresso, susu, dan foam tebal dengan latte art.', recipe: [['arabika', 18, 'coffee'], ['susu', 150, 'milk']], groups: [suhu, pilihanSusu, toppingMinuman('arabika'), sirup] },
   { key: 'espresso', sku: 'KP-005', name: 'Espresso', category: 'kopi', station: 'BAR', priceRp: 18_000, popularity: 3, description: 'Shot arabika Gayo, notes cokelat dan rempah.', recipe: [['arabika', 18, 'coffee']], groups: [shotEspresso] },
   { key: 'mocha', sku: 'KP-006', name: 'Mocha', category: 'kopi', station: 'BAR', priceRp: 32_000, popularity: 4, description: 'Perpaduan espresso, cokelat premium, dan susu.', recipe: [['arabika', 18, 'coffee'], ['cokelat', 20], ['susu', 180, 'milk']], groups: [suhu, pilihanSusu] },
   { key: 'cold-brew', sku: 'KP-007', name: 'Cold Brew', category: 'kopi', station: 'BAR', priceRp: 27_000, popularity: 4, description: 'Diseduh dingin 18 jam, rasa halus dengan keasaman rendah.', recipe: [['coldBrew', 150, 'coffee'], ['es', 150, 'ice'], ['air', 50, 'water']] },
   { key: 'kopi-tubruk', sku: 'KP-008', name: 'Kopi Tubruk', category: 'kopi', station: 'BAR', priceRp: 15_000, popularity: 3, description: 'Kopi robusta tubruk ala rumahan, disajikan panas.', recipe: [['robusta', 15, 'coffee'], ['gula', 15, 'sweet'], ['air', 200, 'water']], groups: [gulaLevel] },
   // Non-Kopi
-  { key: 'matcha-latte', sku: 'NK-001', name: 'Matcha Latte', category: 'nonKopi', station: 'BAR', priceRp: 32_000, popularity: 6, description: 'Matcha Uji dengan susu segar, manis pas.', recipe: [['matcha', 6], ['susu', 200, 'milk'], ['gula', 10, 'sweet']], groups: [suhu, gulaLevel, pilihanSusu] },
+  { key: 'matcha-latte', sku: 'NK-001', name: 'Matcha Latte', category: 'nonKopi', station: 'BAR', priceRp: 32_000, popularity: 6, description: 'Matcha Uji dengan susu segar, manis pas.', recipe: [['matcha', 6], ['susu', 200, 'milk'], ['gula', 10, 'sweet']], groups: minumanLengkap(['milk', 'sweet'], 'arabika') },
   { key: 'cokelat-rindang', sku: 'NK-002', name: 'Cokelat Rindang', category: 'nonKopi', station: 'BAR', priceRp: 28_000, popularity: 5, description: 'Cokelat pekat dengan susu, favorit yang tidak minum kopi.', recipe: [['cokelat', 30], ['susu', 200, 'milk'], ['gula', 10, 'sweet']], groups: [suhu, gulaLevel] },
   { key: 'es-lemon-tea', sku: 'NK-003', name: 'Es Lemon Tea', category: 'nonKopi', station: 'BAR', priceRp: 18_000, popularity: 7, description: 'Teh hitam seduh dengan perasan lemon segar.', recipe: [['teh', 5], ['lemon', 0.5], ['gula', 20, 'sweet'], ['es', 150, 'ice'], ['air', 200, 'water']], groups: [gulaLevel] },
   { key: 'teh-tarik', sku: 'NK-004', name: 'Teh Tarik', category: 'nonKopi', station: 'BAR', priceRp: 20_000, popularity: 4, description: 'Teh hitam dan susu kental manis, ditarik sampai berbusa.', recipe: [['teh', 8], ['skm', 40, 'sweet'], ['air', 200, 'water']], groups: [suhu, gulaLevel] },

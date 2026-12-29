@@ -41,7 +41,6 @@ import { QrOrderTracker } from './QrOrderTracker';
 import { QrPaymentView } from './QrPaymentView';
 import { APP_NAME, pageTitle } from '../../../shared/brand';
 
-const PRESET_NOTES = ['Less sugar', 'Less ice', 'Extra hot'] as const;
 
 const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   CASH: 'Cash',
@@ -193,20 +192,6 @@ function buildDefaultGroupSelections(
     }
   }
   return result;
-}
-
-function togglePresetNote(current: string, preset: string): string {
-  const tokens = current
-    .split(',')
-    .map((t) => t.trim())
-    .filter((t) => t.length > 0);
-  const idx = tokens.findIndex((t) => t.toLowerCase() === preset.toLowerCase());
-  if (idx >= 0) {
-    tokens.splice(idx, 1);
-  } else {
-    tokens.push(preset);
-  }
-  return tokens.join(', ');
 }
 
 function mapCartItemsToApi(items: QrCartItem[]): QrOrderItemInputDto[] {
@@ -1541,38 +1526,10 @@ export function QrMenuPage() {
             ) : null}
 
             <div className="space-y-2 border-t border-[var(--color-border-divider)] pt-3">
-              <p className="text-[0.875rem] font-semibold text-[var(--color-text-primary)]">
-                Notes
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {PRESET_NOTES.map((preset) => {
-                  const active = itemNotes
-                    .toLowerCase()
-                    .split(',')
-                    .map((t) => t.trim())
-                    .includes(preset.toLowerCase());
-                  return (
-                    <button
-                      key={preset}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setItemNotes((prev) => togglePresetNote(prev, preset))}
-                      className={`pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-pill)] border-2 px-3.5 text-[0.875rem] font-semibold text-[var(--color-text-primary)] ${
-                        active
-                          ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
-                          : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
-                      }`}
-                    >
-                      {active ? <Check size={14} weight="bold" aria-hidden="true" /> : null}
-                      <span>{preset}</span>
-                    </button>
-                  );
-                })}
-              </div>
 
               <label
                 htmlFor={itemNotesId}
-                className="block pt-1 text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
+                className="block text-[0.875rem] font-semibold text-[var(--color-text-primary)]"
               >
                 Extra note (optional)
               </label>

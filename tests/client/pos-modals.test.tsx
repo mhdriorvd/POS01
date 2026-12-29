@@ -1340,6 +1340,7 @@ describe('OptionsPanel', () => {
     );
     expect(within(panel).getByLabelText('Extra note (optional)')).toHaveValue('Less ice');
     expect(within(panel).queryByRole('button', { name: /Add to cart/i })).not.toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: /^Topping/, expanded: false }));
     fireEvent.click(within(panel).getByRole('checkbox', { name: /Extra Shot/i }));
     fireEvent.click(within(panel).getByRole('button', { name: /Increase quantity/i }));
     fireEvent.click(within(panel).getByRole('button', { name: /Save changes/i }));
@@ -1409,6 +1410,11 @@ describe('OptionsPanel', () => {
     expect(within(panel).getByRole('radiogroup', { name: 'Pilihan Susu' })).toHaveAccessibleDescription(
       'Select 1',
     );
+    // The optional choose-many group starts folded: a header button opens its checklist.
+    const toppingHeader = within(panel).getByRole('button', { name: /^Topping/, expanded: false });
+    expect(within(panel).queryByRole('checkbox', { name: /Extra Shot/i })).not.toBeInTheDocument();
+    fireEvent.click(toppingHeader);
+    expect(toppingHeader).toHaveAttribute('aria-expanded', 'true');
     expect(within(panel).getByRole('group', { name: 'Topping' })).toHaveAccessibleDescription(
       'Optional · Choose any',
     );
@@ -1416,10 +1422,17 @@ describe('OptionsPanel', () => {
       expect(within(panel).queryByText(gone)).not.toBeInTheDocument();
     }
 
-    // Choose-one options are 56px tiles with no price; choose-many rows carry the price.
+    // Choose-one options are full-width tiles stacked one per row with no price; choose-many
+    // rows carry the price.
     const tiles = within(panel).getAllByRole('radio');
     expect(tiles).toHaveLength(3);
-    for (const tile of tiles) expect(tile.className).toContain('min-h-[56px]');
+    for (const tile of tiles) {
+      expect(tile.className).toContain('min-h-[48px]');
+      expect(tile.className).toContain('w-full');
+    }
+    expect(within(panel).getByRole('radiogroup', { name: 'Pilihan Susu' }).className).toContain(
+      'flex-col',
+    );
     const soy = within(panel).getByRole('radio', { name: /Soy Milk/i });
     expect(within(soy).queryByText(/Rp/)).toBeNull();
     const shot = within(panel).getByRole('checkbox', { name: /Extra Shot/i });
@@ -1484,7 +1497,7 @@ describe('OptionsPanel', () => {
     const { panel } = renderPanel({ product: sampleComboProduct, productsById: drinkMap() });
     const milk = within(panel).getAllByRole('radiogroup', { name: 'Pilihan Susu' })[0];
     for (const tile of within(milk).getAllByRole('radio')) {
-      expect(tile.className).toContain('min-h-[56px]');
+      expect(tile.className).toContain('min-h-[48px]');
     }
   });
 
@@ -1528,6 +1541,7 @@ describe('OptionsPanel', () => {
     expect(fresh).toHaveAttribute('aria-checked', 'true');
 
     // Multiple choice: checkbox rows in a group named after it, not radios.
+    fireEvent.click(within(panel).getByRole('button', { name: /^Topping/, expanded: false }));
     const topping = within(panel).getByRole('group', { name: 'Topping' });
     expect(within(topping).queryAllByRole('radio')).toHaveLength(0);
     const shot = within(topping).getByRole('checkbox', { name: /Extra Shot/i });
@@ -2645,6 +2659,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     const addComboWithShot = () => {
       fireEvent.click(menuCard('Paket Pagi'));
       const panel = optionsPanel();
+      fireEvent.click(within(panel).getByRole('button', { name: /^Topping/, expanded: false }));
       fireEvent.click(within(panel).getByRole('checkbox', { name: /Extra Shot/i }));
       fireEvent.click(within(panel).getByRole('button', { name: /Add to cart/i }));
     };

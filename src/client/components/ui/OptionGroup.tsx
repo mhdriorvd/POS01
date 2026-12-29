@@ -1,5 +1,5 @@
-import { useId, useRef, type KeyboardEvent } from 'react';
-import { Check } from '@phosphor-icons/react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { CaretDown, Check } from '@phosphor-icons/react';
 import { formatRupiah } from '../../lib/format';
 
 /** One option as both option screens (cashier popup, QR product popup) hand it over. */
@@ -63,8 +63,6 @@ const ARROW_STEPS: Record<string, number> = {
   ArrowUp: -1,
 };
 
-const TILE_COLUMNS = ['grid-cols-1', 'grid-cols-2', 'grid-cols-3'] as const;
-
 const SOLD_OUT_BADGE =
   'shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]';
 
@@ -79,9 +77,11 @@ function tileTone(selected: boolean, unavailable: boolean): string {
 }
 
 /**
- * One option group. Choose-one groups are big tiles with no price (the total on the button
- * still counts it); choose-many groups are checklist rows with the price on the right. Above
- * them sit the group name and a short hint.
+ * One option group, always drawn as a vertical list. Choose-one groups are full-width tiles
+ * stacked one per row with no price (the total on the button still counts it). Choose-many
+ * groups (syrups, toppings) fold: the header is a button that opens and closes a checklist with
+ * the price on the right. It starts open when the group is required or already has a pick, and
+ * a closed header says how many are picked.
  *
  * A required choose-one group is a radiogroup named after the group: one tab stop, and the arrow
  * keys move and pick, skipping sold-out options. An optional choose-one group is a group of
@@ -98,6 +98,8 @@ export function OptionGroup({
 }: OptionGroupProps) {
   const labelId = useId();
   const hintId = useId();
+  const listId = useId();
+  const [open, setOpen] = useState(() => isRequired || selectedIds.length > 0);
   const optionRefs = useRef(new Map<string, HTMLButtonElement>());
   const selectedSet = new Set(selectedIds);
   const isRadio = !isMultiSelect && isRequired;
@@ -122,22 +124,70 @@ export function OptionGroup({
     optionRefs.current.get(next.id)?.focus();
   };
 
+  const hint = optionGroupHint(isRequired, isMultiSelect);
+  const pickedCount = isMultiSelect
+    ? options.filter((option) => !option.unavailable && selectedSet.has(option.id)).length
+    : 0;
+
   return (
     <div className="space-y-2">
-      <div className="flex items-baseline justify-between gap-3">
-        <span id={labelId} className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
-          {name}
-        </span>
-        <span id={hintId} className="shrink-0 text-[0.8125rem] text-[var(--color-text-secondary)]">
-          {optionGroupHint(isRequired, isMultiSelect)}
-        </span>
-      </div>
+      {isMultiSelect ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => setOpen((value) => !value)}
+          className="pressable flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-sm)] bg-transparent px-1 text-left hover:bg-[var(--color-surface-subtle)]"
+        >
+          <span className="min-w-0 flex-1">
+            <span
+              id={labelId}
+              className="block text-[0.9375rem] font-bold text-[var(--color-text-primary)]"
+            >
+              {name}
+            </span>
+            <span id={hintId} className="block text-[0.8125rem] text-[var(--color-text-secondary)]">
+              {hint}
+            </span>
+          </span>
+          {!open && pickedCount > 0 ? (
+            <span className="shrink-0 text-[0.8125rem] font-semibold text-[var(--color-text-primary)]">
+              {pickedCount} selected
+            </span>
+          ) : null}
+          <CaretDown
+            size={18}
+            weight="bold"
+            aria-hidden="true"
+            className={`shrink-0 text-[var(--color-text-secondary)] transition-transform ${
+              open ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+      ) : (
+        <div className="flex items-baseline justify-between gap-3">
+          <span
+            id={labelId}
+            className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]"
+          >
+            {name}
+          </span>
+          <span
+            id={hintId}
+            className="shrink-0 text-[0.8125rem] text-[var(--color-text-secondary)]"
+          >
+            {hint}
+          </span>
+        </div>
+      )}
 
       {isMultiSelect ? (
         <div
+          id={listId}
           role="group"
           aria-labelledby={labelId}
           aria-describedby={hintId}
+          hidden={!open}
           className="divide-y divide-[var(--color-border-divider)]"
         >
           {options.map((option) => {
@@ -188,7 +238,7 @@ export function OptionGroup({
           role={isRadio ? 'radiogroup' : 'group'}
           aria-labelledby={labelId}
           aria-describedby={hintId}
-          className={`grid gap-2 ${TILE_COLUMNS[Math.min(Math.max(options.length, 1), 3) - 1]}`}
+          className="flex flex-col gap-2"
         >
           {options.map((option) => {
             const selected = !option.unavailable && selectedSet.has(option.id);
@@ -204,13 +254,22 @@ export function OptionGroup({
                 tabIndex={isRadio ? (option.id === tabStopId ? 0 : -1) : undefined}
                 onKeyDown={isRadio ? (event) => handleRadioKeyDown(event, option.id) : undefined}
                 onClick={() => onToggle(option.id)}
-                className={`pressable flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-1 rounded-[var(--radius-md)] border-2 px-2 py-2 text-center text-[0.9375rem] leading-snug disabled:cursor-not-allowed ${tileTone(
+                className={`pressable flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-md)] border-2 px-4 py-2 text-left text-[0.9375rem] leading-snug disabled:cursor-not-allowed ${tileTone(
                   selected,
                   option.unavailable,
                 )}`}
               >
-                <span className="break-words">{option.name}</span>
-                {option.unavailable ? <span className={SOLD_OUT_BADGE}>Sold out</span> : null}
+                <span className="min-w-0 flex-1 break-words">{option.name}</span>
+                {option.unavailable ? (
+                  <span className={SOLD_OUT_BADGE}>Sold out</span>
+                ) : selected ? (
+                  <Check
+                    size={18}
+                    weight="bold"
+                    aria-hidden="true"
+                    className="shrink-0 text-[var(--color-ink)]"
+                  />
+                ) : null}
               </button>
             );
           })}

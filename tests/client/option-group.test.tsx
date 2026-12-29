@@ -65,7 +65,8 @@ describe('OptionGroup choose-one', () => {
     const radios = within(group).getAllByRole('radio');
     expect(radios).toHaveLength(2);
     for (const radio of radios) {
-      expect(radio.className).toContain('min-h-[56px]');
+      expect(radio.className).toContain('min-h-[48px]');
+      expect(radio.className).toContain('w-full');
       expect(radio.className).toContain('border-2');
     }
     expect(screen.queryByText(/Rp/)).toBeNull();
@@ -115,20 +116,15 @@ describe('OptionGroup choose-one', () => {
     expect(onToggle).toHaveBeenCalledWith('less');
   });
 
-  it('tiles use at most three columns', () => {
-    const counts: Array<[number, string]> = [
-      [1, 'grid-cols-1'],
-      [2, 'grid-cols-2'],
-      [3, 'grid-cols-3'],
-      [5, 'grid-cols-3'],
-    ];
-    for (const [count, cls] of counts) {
-      const options = Array.from({ length: count }, (_, i) => item(`o${i}`, `Option ${i}`));
-      const { unmount } = renderGroup({ options, selectedIds: [] });
-      const tiles = screen.getByRole('radiogroup', { name: 'Milk' });
-      expect(tiles.className).toContain(cls);
-      unmount();
-    }
+  it('stacks the tiles vertically, one per row, with no grid columns', () => {
+    const options = Array.from({ length: 5 }, (_, i) => item(`o${i}`, `Option ${i}`));
+    renderGroup({ options, selectedIds: ['o1'] });
+    const tiles = screen.getByRole('radiogroup', { name: 'Milk' });
+    expect(tiles.className).toContain('flex-col');
+    expect(tiles.className).not.toMatch(/grid-cols/);
+    // Only the picked tile shows the check mark.
+    expect(screen.getByRole('radio', { name: 'Option 1' }).querySelector('svg')).not.toBeNull();
+    expect(screen.getByRole('radio', { name: 'Option 0' }).querySelector('svg')).toBeNull();
   });
 });
 
@@ -163,11 +159,54 @@ describe('OptionGroup choose-many', () => {
     expect(onToggle).toHaveBeenCalledWith('ice');
   });
 
-  it('required choose-many shows its hint', () => {
+  it('required choose-many shows its hint and starts open', () => {
     renderGroup({ name: 'Add-ons', isMultiSelect: true, options: addOns, selectedIds: [] });
+    expect(screen.getByRole('button', { name: /^Add-ons/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('group', { name: 'Add-ons' })).toHaveAccessibleDescription(
       'Choose at least 1',
     );
+  });
+
+  it('an optional group with no pick starts folded and its header opens and closes it', () => {
+    renderGroup({
+      name: 'Syrup',
+      isRequired: false,
+      isMultiSelect: true,
+      options: addOns,
+      selectedIds: [],
+    });
+    const header = screen.getByRole('button', { name: /^Syrup/ });
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    expect(header.className).toContain('min-h-[48px]');
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    const list = document.getElementById(header.getAttribute('aria-controls') ?? '');
+    expect(list).not.toBeNull();
+    expect(list).not.toBeVisible();
+
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it('a folded group says how many are picked', () => {
+    const { rerender, props } = renderGroup({
+      name: 'Syrup',
+      isRequired: false,
+      isMultiSelect: true,
+      options: addOns,
+      selectedIds: ['shot', 'ice'],
+    });
+    const header = screen.getByRole('button', { name: /^Syrup/ });
+    // It starts open because something is picked, so no count yet.
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(within(header).queryByText('2 selected')).toBeNull();
+    fireEvent.click(header);
+    expect(within(header).getByText('2 selected')).toBeInTheDocument();
+    rerender(<OptionGroup {...props} selectedIds={[]} />);
+    expect(within(header).queryByText(/selected/)).toBeNull();
   });
 });
 

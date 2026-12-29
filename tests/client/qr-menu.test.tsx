@@ -1133,6 +1133,9 @@ describe('QrMenuPage product popup options', () => {
       ],
     };
     const { user, dialog } = await openProduct({ ...base, products: [withAddOns, ...rest] }, /Oat Latte/i);
+    const header = within(dialog).getByRole('button', { name: /^Add-ons/, expanded: false });
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+    await user.click(header);
     const syrup = within(dialog).getByRole('checkbox', { name: /Vanilla syrup/i });
     expect(syrup).toHaveAttribute('aria-checked', 'false');
     expect(within(syrup).getByText('+Rp5.000')).toBeInTheDocument();
@@ -1196,7 +1199,7 @@ describe('QrMenuPage product popup options', () => {
     const { dialog } = await openProduct({ ...base, products: [...base.products, combo] }, /Paket Pagi/i);
     const temp = within(dialog).getByRole('radiogroup', { name: 'Suhu' });
     for (const tile of within(temp).getAllByRole('radio')) {
-      expect(tile.className).toContain('min-h-[56px]');
+      expect(tile.className).toContain('min-h-[48px]');
     }
   });
 });

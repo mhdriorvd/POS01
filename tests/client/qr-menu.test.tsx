@@ -1169,6 +1169,57 @@ describe('QrMenuPage product popup options', () => {
     expect(within(dialog).getByRole('button', { name: 'Choose Suhu first' })).toBeDisabled();
   });
 
+  it('locks Ice level to No ice while Hot is picked', async () => {
+    const base = makeSampleMenu();
+    const [oat, ...rest] = base.products;
+    const opt = (id: string, name: string, presetKey: string, sortOrder: number) => ({
+      id,
+      name,
+      presetKey: presetKey as 'ICED',
+      priceDeltaRp: 0,
+      isDefault: sortOrder === 1,
+      sortOrder,
+      isAvailable: true,
+    });
+    const drink = {
+      ...oat,
+      variantGroups: [
+        {
+          id: 'vg-temp',
+          name: 'Temperature',
+          preset: 'TEMPERATURE' as const,
+          isRequired: true,
+          isMultiSelect: false,
+          sortOrder: 1,
+          variants: [opt('v-iced', 'Iced', 'ICED', 1), opt('v-hot', 'Hot', 'HOT', 2)],
+        },
+        {
+          id: 'vg-ice',
+          name: 'Ice level',
+          preset: 'ICE_LEVEL' as const,
+          isRequired: true,
+          isMultiSelect: false,
+          sortOrder: 2,
+          variants: [
+            opt('v-normal', 'Normal ice', 'NORMAL', 1),
+            opt('v-less', 'Less ice', 'LESS', 2),
+            opt('v-none', 'No ice', 'NONE', 3),
+          ],
+        },
+      ],
+    };
+    const { user, dialog } = await openProduct({ ...base, products: [drink, ...rest] }, /Oat Latte/i);
+    const ice = within(dialog).getByRole('radiogroup', { name: 'Ice level' });
+
+    await user.click(within(dialog).getByRole('radio', { name: 'Hot' }));
+    expect(within(ice).getByRole('radio', { name: 'No ice' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(ice).getByRole('radio', { name: 'Normal ice' })).toBeDisabled();
+    expect(ice).toHaveAccessibleDescription('No ice with Hot');
+
+    await user.click(within(dialog).getByRole('radio', { name: 'Iced' }));
+    expect(within(ice).getByRole('radio', { name: 'Normal ice' })).toHaveAttribute('aria-checked', 'true');
+  });
+
   it('has only the typed note, no quick-note pills', async () => {
     const { dialog } = await openProduct(makeSampleMenu(), /Oat Latte/i);
     expect(within(dialog).getByLabelText('Extra note (optional)')).toBeInTheDocument();

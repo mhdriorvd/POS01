@@ -1,6 +1,11 @@
 import { useId, useMemo, useState } from 'react';
 import { Package } from '@phosphor-icons/react';
 import { calculateLineTotalRp, resolveUnitPriceRp } from '../../../shared/pricing';
+import {
+  HOT_ICE_NOTE,
+  iceOptionsLockedByHot,
+  syncIceWithTemperature,
+} from '../../../shared/standardGroups';
 import type { DeliveryChannelCode, OrderType, Station } from '../../../shared/types';
 import type { VariantGroupDto } from '../../lib/api';
 import { LabeledInput } from '../../components/ui/LabeledInput';
@@ -63,7 +68,8 @@ function buildInitialGroupSelections(
       result[group.id] = [];
     }
   }
-  return result;
+  // A menu whose default is Hot starts on No ice.
+  return syncIceWithTemperature(groups, {}, result);
 }
 
 interface InitialFormState {
@@ -287,10 +293,12 @@ export function useVariantComboForm({
   }, [product, parentSelections, sortedComboItems, productsById, comboVariantSelections]);
 
   const toggleParentVariant = (group: VariantGroupDto, variantId: string) => {
-    setParentSelections((prev) => ({
-      ...prev,
-      [group.id]: nextGroupSelection(group, prev[group.id] ?? [], variantId),
-    }));
+    setParentSelections((prev) =>
+      syncIceWithTemperature(product.variantGroups, prev, {
+        ...prev,
+        [group.id]: nextGroupSelection(group, prev[group.id] ?? [], variantId),
+      }),
+    );
   };
 
   const toggleComboVariant = (
@@ -300,12 +308,14 @@ export function useVariantComboForm({
   ) => {
     setComboVariantSelections((prev) => {
       const compMap = prev[componentProductId] ?? {};
+      const nextCompMap = {
+        ...compMap,
+        [group.id]: nextGroupSelection(group, compMap[group.id] ?? [], variantId),
+      };
+      const compGroups = productsById.get(componentProductId)?.variantGroups ?? [];
       return {
         ...prev,
-        [componentProductId]: {
-          ...compMap,
-          [group.id]: nextGroupSelection(group, compMap[group.id] ?? [], variantId),
-        },
+        [componentProductId]: syncIceWithTemperature(compGroups, compMap, nextCompMap),
       };
     });
   };
@@ -354,6 +364,7 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
   const { product, productsById } = form;
   const parentUnavailable = new Set(product.unavailableVariantIds);
   const parentGroups = [...product.variantGroups].sort(bySortOrderThenName);
+  const parentLocked = iceOptionsLockedByHot(product.variantGroups, form.parentSelections);
   // The last three groups (by sort order) share a row of three; the ones before pair up two per
   // row. With fewer than three groups they all pair up.
   const thirdsFrom = parentGroups.length >= 3 ? parentGroups.length - 3 : parentGroups.length;
@@ -363,10 +374,12 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
       name={group.name}
       isRequired={group.isRequired}
       isMultiSelect={group.isMultiSelect}
-      options={toOptionItems(group.variants, parentUnavailable)}
+      options={toOptionItems(group.variants, parentUnavailable, parentLocked)}
       selectedIds={form.parentSelections[group.id] ?? []}
       onToggle={(variantId) => form.toggleParentVariant(group, variantId)}
       layout="row"
+      alignInRow
+      note={group.preset === 'ICE_LEVEL' && parentLocked.size > 0 ? HOT_ICE_NOTE : undefined}
     />
   );
 
@@ -400,6 +413,10 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
                   ? [...compProduct.variantGroups].sort(bySortOrderThenName)
                   : [];
               const compUnavailable = new Set(compProduct?.unavailableVariantIds ?? []);
+              const compLocked = iceOptionsLockedByHot(
+                compGroups,
+                form.comboVariantSelections[comp.productId] ?? {},
+              );
 
               return (
                 <div
@@ -423,7 +440,12 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
                           name={group.name}
                           isRequired={group.isRequired}
                           isMultiSelect={group.isMultiSelect}
-                          options={toOptionItems(group.variants, compUnavailable)}
+                          options={toOptionItems(group.variants, compUnavailable, compLocked)}
+                          note={
+                            group.preset === 'ICE_LEVEL' && compLocked.size > 0
+                              ? HOT_ICE_NOTE
+                              : undefined
+                          }
                           selectedIds={form.comboVariantSelections[comp.productId]?.[group.id] ?? []}
                           onToggle={(variantId) =>
                             form.toggleComboVariant(comp.productId, group, variantId)

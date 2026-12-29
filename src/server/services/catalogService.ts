@@ -15,6 +15,7 @@ import type {
   Station,
   TableStatus,
 } from '../../shared/types';
+import type { StandardGroupPreset, StandardOptionKey } from '../../shared/standardGroups';
 import { withTransaction } from '../db/client';
 import { recomputeProductAvailabilityForOutlet } from './inventoryService';
 
@@ -98,6 +99,7 @@ export interface VariantRecipeRuleRecord {
 export interface VariantInput {
   id?: string;
   name: string;
+  presetKey?: StandardOptionKey | null;
   priceDeltaRp?: number;
   isDefault?: boolean;
   sortOrder?: number;
@@ -108,6 +110,7 @@ export interface VariantInput {
 export interface VariantRecord {
   id: string;
   name: string;
+  presetKey: StandardOptionKey | null;
   priceDeltaRp: number;
   isDefault: boolean;
   sortOrder: number;
@@ -119,6 +122,7 @@ export interface VariantRecord {
 export interface VariantGroupInput {
   id?: string;
   name: string;
+  preset?: StandardGroupPreset | null;
   isRequired?: boolean;
   isMultiSelect?: boolean;
   sortOrder?: number;
@@ -128,6 +132,7 @@ export interface VariantGroupInput {
 export interface VariantGroupRecord {
   id: string;
   name: string;
+  preset: StandardGroupPreset | null;
   isRequired: boolean;
   isMultiSelect: boolean;
   sortOrder: number;
@@ -430,6 +435,7 @@ interface VariantGroupRow {
   is_required: number;
   is_multi_select: number;
   sort_order: number;
+  preset: StandardGroupPreset | null;
 }
 
 interface VariantRow {
@@ -440,6 +446,7 @@ interface VariantRow {
   is_default: number;
   sort_order: number;
   is_active: number;
+  preset_key: StandardOptionKey | null;
 }
 
 interface VariantRuleRow {
@@ -1173,21 +1180,21 @@ function saveProductVariantGroups(
   const seenVariantIds = new Set<string>();
 
   const insertGroupStmt = db.prepare(
-    `INSERT INTO variant_groups (id, outlet_id, product_id, name, is_required, is_multi_select, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO variant_groups (id, outlet_id, product_id, name, is_required, is_multi_select, sort_order, preset)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const updateGroupStmt = db.prepare(
     `UPDATE variant_groups
-     SET name = ?, is_required = ?, is_multi_select = ?, sort_order = ?
+     SET name = ?, is_required = ?, is_multi_select = ?, sort_order = ?, preset = ?
      WHERE id = ? AND outlet_id = ? AND product_id = ?`,
   );
   const insertVariantStmt = db.prepare(
-    `INSERT INTO variants (id, outlet_id, variant_group_id, name, price_delta, is_default, sort_order, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO variants (id, outlet_id, variant_group_id, name, price_delta, is_default, sort_order, is_active, preset_key)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const updateVariantStmt = db.prepare(
     `UPDATE variants
-     SET name = ?, price_delta = ?, is_default = ?, sort_order = ?, is_active = ?
+     SET name = ?, price_delta = ?, is_default = ?, sort_order = ?, is_active = ?, preset_key = ?
      WHERE id = ? AND outlet_id = ? AND variant_group_id = ?`,
   );
   const deleteRulesStmt = db.prepare(
@@ -1235,6 +1242,7 @@ function saveProductVariantGroups(
         group.isRequired ? 1 : 0,
         group.isMultiSelect ? 1 : 0,
         group.sortOrder ?? gIndex,
+        group.preset ?? null,
         groupId,
         outletId,
         productId,
@@ -1249,6 +1257,7 @@ function saveProductVariantGroups(
         group.isRequired ? 1 : 0,
         group.isMultiSelect ? 1 : 0,
         group.sortOrder ?? gIndex,
+        group.preset ?? null,
       );
     }
     keptGroupIds.add(groupId);
@@ -1294,6 +1303,7 @@ function saveProductVariantGroups(
           variant.isDefault ? 1 : 0,
           variant.sortOrder ?? vIndex,
           variant.isActive === false ? 0 : 1,
+          variant.presetKey ?? null,
           variantId,
           outletId,
           groupId,
@@ -1309,6 +1319,7 @@ function saveProductVariantGroups(
           variant.isDefault ? 1 : 0,
           variant.sortOrder ?? vIndex,
           variant.isActive === false ? 0 : 1,
+          variant.presetKey ?? null,
         );
       }
       keptVariantIds.add(variantId);
@@ -1515,7 +1526,7 @@ function hydrateOutletProducts(
 
   const groupRows = db
     .prepare(
-      `SELECT id, product_id, name, is_required, is_multi_select, sort_order
+      `SELECT id, product_id, name, is_required, is_multi_select, sort_order, preset
        FROM variant_groups
        WHERE outlet_id = ?
        ORDER BY sort_order ASC, id ASC`,
@@ -1530,7 +1541,7 @@ function hydrateOutletProducts(
 
   const variantRows = db
     .prepare(
-      `SELECT id, variant_group_id, name, price_delta, is_default, sort_order, is_active
+      `SELECT id, variant_group_id, name, price_delta, is_default, sort_order, is_active, preset_key
        FROM variants
        WHERE outlet_id = ?
        ORDER BY sort_order ASC, id ASC`,
@@ -1687,12 +1698,14 @@ function hydrateOutletProducts(
     ).map((g) => ({
       id: g.id,
       name: g.name,
+      preset: g.preset,
       isRequired: g.is_required === 1,
       isMultiSelect: g.is_multi_select === 1,
       sortOrder: g.sort_order,
       variants: (variantsByGroup.get(g.id) ?? []).map((v) => ({
         id: v.id,
         name: v.name,
+        presetKey: v.preset_key,
         priceDeltaRp: v.price_delta,
         isDefault: v.is_default === 1,
         sortOrder: v.sort_order,

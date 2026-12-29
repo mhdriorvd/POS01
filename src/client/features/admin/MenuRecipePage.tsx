@@ -30,6 +30,13 @@ import type {
   Station,
 } from '../../../shared/types';
 import { pageTitle } from '../../../shared/brand';
+import {
+  StandardGroupsPanel,
+  emptyStandardForm,
+  standardFormFromGroups,
+  standardGroupsPayload,
+  type StandardFormState,
+} from './StandardGroupsPanel';
 
 type MenuTab = 'products' | 'categories';
 
@@ -117,6 +124,9 @@ interface ProductFormState {
   isActive: boolean;
   manualAvailableOverride: boolean;
   baseRecipe: RecipeLineDraft[];
+  /** Temperature, Size, Ice level and Sugar level, made from the base recipe. */
+  standard: StandardFormState;
+  /** Hand-made groups, saved after the standard ones. */
   variantGroups: VariantGroupDraft[];
   comboItems: ComboItemDraft[];
   channelOverrides: Partial<Record<DeliveryChannelCode, string>>;
@@ -138,6 +148,7 @@ function emptyProductForm(): ProductFormState {
     isActive: true,
     manualAvailableOverride: false,
     baseRecipe: [],
+    standard: emptyStandardForm(),
     variantGroups: [],
     comboItems: [],
     channelOverrides: {},
@@ -169,7 +180,8 @@ function productToForm(product: CatalogProductDto): ProductFormState {
       qty: String(line.qty),
       roleTag: line.roleTag ?? '',
     })),
-    variantGroups: product.variantGroups.map((group, gi) => ({
+    standard: standardFormFromGroups(product.variantGroups, product.baseRecipe),
+    variantGroups: product.variantGroups.filter((group) => !group.preset).map((group, gi) => ({
       key: `vg-${group.id}-${gi}`,
       id: group.id,
       name: group.name,
@@ -611,11 +623,26 @@ export function MenuRecipePage() {
       variantGroups.push({
         id: group.id,
         name: group.name.trim(),
+        preset: null,
         isRequired: group.isRequired,
         isMultiSelect: group.isMultiSelect,
         sortOrder: gi,
         variants,
       });
+    }
+
+    if (prodForm.productType === 'REGULAR') {
+      const standard = standardGroupsPayload(
+        prodForm.standard,
+        baseRecipe,
+        prodForm.variantGroups.map((group) => group.name),
+      );
+      if ('error' in standard) return setProdError(standard.error);
+      const offset = standard.groups.length;
+      variantGroups.forEach((group) => {
+        group.sortOrder = (group.sortOrder ?? 0) + offset;
+      });
+      variantGroups.unshift(...standard.groups);
     }
 
     // Always send full active override array for channelPrices
@@ -1524,13 +1551,35 @@ export function MenuRecipePage() {
                 )}
               </div>
 
+              <StandardGroupsPanel
+                value={prodForm.standard}
+                onChange={(standard) => setProdForm((prev) => ({ ...prev, standard }))}
+                baseRecipe={prodForm.baseRecipe}
+                onPickRoleLine={(roleTag, lineKey) =>
+                  setProdForm((prev) => ({
+                    ...prev,
+                    baseRecipe: prev.baseRecipe.map((row) =>
+                      row.key === lineKey
+                        ? { ...row, roleTag }
+                        : row.roleTag === roleTag
+                          ? { ...row, roleTag: '' }
+                          : row,
+                    ),
+                  }))
+                }
+                ingredientLabel={(ingredientId) => {
+                  const ing = ingredientMap.get(ingredientId);
+                  return { name: ing?.name ?? 'Unknown ingredient', unit: ing?.baseUnit ?? '' };
+                }}
+              />
+
               {/* Variant Groups */}
               <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-[1rem] font-bold">Variant groups & recipe rules</h3>
+                    <h3 className="text-[1rem] font-bold">More option groups & recipe rules</h3>
                     <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
-                      Replace ingredient rules run before Scale amount rules, so milk swaps and cup sizes stay accurate.
+                      For choices like Milk, Topping or Syrup. These come after the standard options. Replace ingredient rules run before Scale amount rules.
                     </p>
                   </div>
                   <Button

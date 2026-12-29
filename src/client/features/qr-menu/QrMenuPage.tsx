@@ -12,6 +12,11 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { calculateLineTotalRp, calculateOrderTotals } from '../../../shared/pricing';
+import {
+  HOT_ICE_NOTE,
+  iceOptionsLockedByHot,
+  syncIceWithTemperature,
+} from '../../../shared/standardGroups';
 import type { OrderStatus, PaymentMethod } from '../../../shared/types';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
@@ -191,7 +196,8 @@ function buildDefaultGroupSelections(
       result[group.id] = [];
     }
   }
-  return result;
+  // A menu whose default is Hot starts on No ice.
+  return syncIceWithTemperature(groups, {}, result);
 }
 
 function mapCartItemsToApi(items: QrCartItem[]): QrOrderItemInputDto[] {
@@ -489,16 +495,20 @@ export function QrMenuPage() {
   ) => {
     setParentSelections((prev) => {
       const current = prev[group.id] ?? [];
+      let next: string[];
       if (group.isMultiSelect) {
-        const next = current.includes(variantId)
+        next = current.includes(variantId)
           ? current.filter((id) => id !== variantId)
           : [...current, variantId];
-        return { ...prev, [group.id]: next };
+      } else if (!group.isRequired && current[0] === variantId) {
+        next = [];
+      } else {
+        next = [variantId];
       }
-      if (!group.isRequired && current[0] === variantId) {
-        return { ...prev, [group.id]: [] };
-      }
-      return { ...prev, [group.id]: [variantId] };
+      return syncIceWithTemperature(selectedProduct?.variantGroups ?? [], prev, {
+        ...prev,
+        [group.id]: next,
+      });
     });
   };
 
@@ -522,13 +532,19 @@ export function QrMenuPage() {
       }
       return {
         ...prev,
-        [componentProductId]: {
-          ...compGroups,
-          [group.id]: nextGroup,
-        },
+        [componentProductId]: syncIceWithTemperature(
+          productsById.get(componentProductId)?.variantGroups ?? [],
+          compGroups,
+          { ...compGroups, [group.id]: nextGroup },
+        ),
       };
     });
   };
+
+  const parentIceLocked = iceOptionsLockedByHot(
+    selectedProduct?.variantGroups ?? [],
+    parentSelections,
+  );
 
   const selectedModalDeltaRp = useMemo(() => {
     if (!selectedProduct) return 0;
@@ -1478,9 +1494,15 @@ export function QrMenuPage() {
                 options={toOptionItems(
                   group.variants,
                   new Set(selectedProduct.unavailableVariantIds),
+                  parentIceLocked,
                 )}
                 selectedIds={parentSelections[group.id] ?? []}
                 onToggle={(variantId) => handleToggleParentVariant(group, variantId)}
+                note={
+                  group.preset === 'ICE_LEVEL' && parentIceLocked.size > 0
+                    ? HOT_ICE_NOTE
+                    : undefined
+                }
               />
             ))}
 
@@ -1511,6 +1533,10 @@ export function QrMenuPage() {
                               options={toOptionItems(
                                 group.variants,
                                 new Set(compProduct.unavailableVariantIds),
+                                iceOptionsLockedByHot(
+                                  compProduct.variantGroups,
+                                  comboSelections[comp.productId] ?? {},
+                                ),
                               )}
                               selectedIds={comboSelections[comp.productId]?.[group.id] ?? []}
                               onToggle={(variantId) =>

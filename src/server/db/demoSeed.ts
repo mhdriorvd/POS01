@@ -20,8 +20,13 @@ import {
   updateOutletProfile,
   type CatalogProductRecord,
   type VariantGroupInput,
-  type VariantRecipeRuleInput,
 } from '../services/catalogService';
+import {
+  buildStandardGroups,
+  standardGroupsProblem,
+  syncIceWithTemperature,
+  type StandardSizeKey,
+} from '../../shared/standardGroups';
 import {
   createIngredient,
   produceBatch,
@@ -314,59 +319,6 @@ type CategoryKey = (typeof CATEGORIES)[number]['key'];
 type Ids = Record<IngKey, string>;
 type GroupBuilder = (ids: Ids) => VariantGroupInput;
 
-const suhu: GroupBuilder = (ids) => ({
-  name: 'Temperature',
-  isRequired: true,
-  sortOrder: 1,
-  variants: [
-    { name: 'Iced', isDefault: true, sortOrder: 1, rules: [{ ruleType: 'ADD', ingredientId: ids.es, qty: 150 }] },
-    { name: 'Hot', sortOrder: 2 },
-  ],
-});
-
-function ukuran(roleTags: string[]): GroupBuilder {
-  return () => ({
-    name: 'Size',
-    isRequired: true,
-    sortOrder: 2,
-    variants: [
-      { name: 'Regular', isDefault: true, sortOrder: 1 },
-      {
-        name: 'Large',
-        priceDeltaRp: 6000,
-        sortOrder: 2,
-        rules: roleTags.map<VariantRecipeRuleInput>((tag) => ({
-          ruleType: 'SCALE',
-          targetRoleTag: tag,
-          scaleFactor: 1.4,
-        })),
-      },
-    ],
-  });
-}
-
-const levelEs: GroupBuilder = () => ({
-  name: 'Ice level',
-  isRequired: true,
-  sortOrder: 3,
-  variants: [
-    { name: 'Normal ice', isDefault: true, sortOrder: 1 },
-    { name: 'Less ice', sortOrder: 2, rules: [{ ruleType: 'SCALE', targetRoleTag: 'ice', scaleFactor: 0.5 }] },
-    { name: 'No ice', sortOrder: 3, rules: [{ ruleType: 'REMOVE', targetRoleTag: 'ice' }] },
-  ],
-});
-
-const gulaLevel: GroupBuilder = () => ({
-  name: 'Sugar level',
-  isRequired: true,
-  sortOrder: 4,
-  variants: [
-    { name: 'Normal sugar', isDefault: true, sortOrder: 1 },
-    { name: 'Less sugar', sortOrder: 2, rules: [{ ruleType: 'SCALE', targetRoleTag: 'sweet', scaleFactor: 0.5 }] },
-    { name: 'No sugar', sortOrder: 3, rules: [{ ruleType: 'REMOVE', targetRoleTag: 'sweet' }] },
-  ],
-});
-
 const pilihanSusu: GroupBuilder = (ids) => ({
   name: 'Milk',
   isRequired: true,
@@ -407,18 +359,24 @@ const sirup: GroupBuilder = (ids) => ({
   ],
 });
 
-/** The full drink set, in the order the cashier popup lays out: 2 + 2 columns, then 3. */
-function minumanLengkap(sizeRoles: string[], bean: 'arabika' | 'robusta', withTemperature = true): GroupBuilder[] {
-  return [
-    ...(withTemperature ? [suhu] : []),
-    ukuran(sizeRoles),
-    levelEs,
-    gulaLevel,
-    pilihanSusu,
-    toppingMinuman(bean),
-    sirup,
-  ];
+/** Milk, Topping and Syrup: the hand-made groups that follow the standard ones on a full drink. */
+function milkToppingSyrup(bean: 'arabika' | 'robusta'): GroupBuilder[] {
+  return [pilihanSusu, toppingMinuman(bean), sirup];
 }
+
+/**
+ * Temperature, Size, Ice level and Sugar level of a drink, made by the same generator as the
+ * menu form: the base recipe is the Regular, Iced, normal ice, normal sugar drink, and each size
+ * lists the amounts that change.
+ */
+interface SeedStandardGroups {
+  temperature?: boolean;
+  iceLevel?: boolean;
+  sugarLevel?: boolean;
+  sizes?: Array<{ key: StandardSizeKey; priceDeltaRp: number; amounts: Partial<Record<IngKey, number>> }>;
+}
+
+const ALL_LEVELS = { temperature: true, iceLevel: true, sugarLevel: true } as const;
 
 const levelPedas: GroupBuilder = () => ({
   name: 'Spice level',
@@ -491,6 +449,8 @@ interface ProductDef {
   /** Relative popularity inside its category. */
   popularity: number;
   recipe?: Array<[IngKey, number, string?]>;
+  /** Temperature, Size, Ice level and Sugar level; they come before `groups`. */
+  standard?: SeedStandardGroups;
   groups?: GroupBuilder[];
   combo?: Array<{ product: string; allowVariantSelection: boolean }>;
   /** Only ordered in these slots (combos). */
@@ -512,21 +472,21 @@ const DEMO_HIGHLIGHTS: Record<string, ProductHighlight> = {
 
 const PRODUCTS: ProductDef[] = [
   // Kopi
-  { key: 'es-kopi-susu-gula-aren', sku: 'KP-001', name: 'Es Kopi Susu Gula Aren', category: 'kopi', station: 'BAR', priceRp: 25_000, popularity: 16, description: 'Signature Rindang: espresso robusta, susu segar, sirup gula aren buatan sendiri.', recipe: [['robusta', 18, 'coffee'], ['susu', 150, 'milk'], ['sirupAren', 30, 'sweet'], ['es', 150, 'ice']], groups: minumanLengkap(['milk', 'sweet'], 'robusta', false) },
-  { key: 'americano', sku: 'KP-002', name: 'Americano', category: 'kopi', station: 'BAR', priceRp: 22_000, popularity: 6, description: 'Double shot arabika Gayo dengan air, bersih dan ringan.', recipe: [['arabika', 18, 'coffee'], ['air', 180, 'water']], groups: [suhu, ukuran(['coffee', 'water']), toppingMinuman('arabika')] },
-  { key: 'caffe-latte', sku: 'KP-003', name: 'Caffe Latte', category: 'kopi', station: 'BAR', priceRp: 30_000, popularity: 8, description: 'Espresso arabika dengan susu segar yang lembut.', recipe: [['arabika', 18, 'coffee'], ['susu', 200, 'milk']], groups: minumanLengkap(['coffee', 'milk'], 'arabika') },
-  { key: 'cappuccino', sku: 'KP-004', name: 'Cappuccino', category: 'kopi', station: 'BAR', priceRp: 28_000, popularity: 6, description: 'Espresso, susu, dan foam tebal dengan latte art.', recipe: [['arabika', 18, 'coffee'], ['susu', 150, 'milk']], groups: [suhu, pilihanSusu, toppingMinuman('arabika'), sirup] },
+  { key: 'es-kopi-susu-gula-aren', sku: 'KP-001', name: 'Es Kopi Susu Gula Aren', category: 'kopi', station: 'BAR', priceRp: 25_000, popularity: 16, description: 'Signature Rindang: espresso robusta, susu segar, sirup gula aren buatan sendiri.', recipe: [['robusta', 18, 'coffee'], ['susu', 150, 'milk'], ['sirupAren', 30, 'sweet'], ['es', 150, 'ice']], standard: { iceLevel: true, sugarLevel: true, sizes: [{ key: 'LARGE', priceDeltaRp: 6000, amounts: { susu: 210, sirupAren: 42, es: 200 } }, { key: 'JUMBO', priceDeltaRp: 10_000, amounts: { robusta: 27, susu: 270, sirupAren: 54, es: 250 } }] }, groups: milkToppingSyrup('robusta') },
+  { key: 'americano', sku: 'KP-002', name: 'Americano', category: 'kopi', station: 'BAR', priceRp: 22_000, popularity: 6, description: 'Double shot arabika Gayo dengan air, bersih dan ringan.', recipe: [['arabika', 18, 'coffee'], ['air', 180, 'water'], ['es', 150, 'ice']], standard: { temperature: true, sizes: [{ key: 'LARGE', priceDeltaRp: 6000, amounts: { arabika: 25, air: 250, es: 200 } }] }, groups: [toppingMinuman('arabika')] },
+  { key: 'caffe-latte', sku: 'KP-003', name: 'Caffe Latte', category: 'kopi', station: 'BAR', priceRp: 30_000, popularity: 8, description: 'Espresso arabika dengan susu segar yang lembut.', recipe: [['arabika', 18, 'coffee'], ['susu', 200, 'milk'], ['gula', 10, 'sweet'], ['es', 150, 'ice']], standard: { ...ALL_LEVELS, sizes: [{ key: 'LARGE', priceDeltaRp: 6000, amounts: { arabika: 25, susu: 280, gula: 14, es: 200 } }, { key: 'JUMBO', priceDeltaRp: 10_000, amounts: { arabika: 36, susu: 360, gula: 18, es: 250 } }] }, groups: milkToppingSyrup('arabika') },
+  { key: 'cappuccino', sku: 'KP-004', name: 'Cappuccino', category: 'kopi', station: 'BAR', priceRp: 28_000, popularity: 6, description: 'Espresso, susu, dan foam tebal dengan latte art.', recipe: [['arabika', 18, 'coffee'], ['susu', 150, 'milk'], ['es', 150, 'ice']], standard: { temperature: true }, groups: milkToppingSyrup('arabika') },
   { key: 'espresso', sku: 'KP-005', name: 'Espresso', category: 'kopi', station: 'BAR', priceRp: 18_000, popularity: 3, description: 'Shot arabika Gayo, notes cokelat dan rempah.', recipe: [['arabika', 18, 'coffee']], groups: [shotEspresso] },
-  { key: 'mocha', sku: 'KP-006', name: 'Mocha', category: 'kopi', station: 'BAR', priceRp: 32_000, popularity: 4, description: 'Perpaduan espresso, cokelat premium, dan susu.', recipe: [['arabika', 18, 'coffee'], ['cokelat', 20], ['susu', 180, 'milk']], groups: [suhu, pilihanSusu] },
+  { key: 'mocha', sku: 'KP-006', name: 'Mocha', category: 'kopi', station: 'BAR', priceRp: 32_000, popularity: 4, description: 'Perpaduan espresso, cokelat premium, dan susu.', recipe: [['arabika', 18, 'coffee'], ['cokelat', 20], ['susu', 180, 'milk'], ['es', 150, 'ice']], standard: { temperature: true }, groups: [pilihanSusu] },
   { key: 'cold-brew', sku: 'KP-007', name: 'Cold Brew', category: 'kopi', station: 'BAR', priceRp: 27_000, popularity: 4, description: 'Diseduh dingin 18 jam, rasa halus dengan keasaman rendah.', recipe: [['coldBrew', 150, 'coffee'], ['es', 150, 'ice'], ['air', 50, 'water']] },
-  { key: 'kopi-tubruk', sku: 'KP-008', name: 'Kopi Tubruk', category: 'kopi', station: 'BAR', priceRp: 15_000, popularity: 3, description: 'Kopi robusta tubruk ala rumahan, disajikan panas.', recipe: [['robusta', 15, 'coffee'], ['gula', 15, 'sweet'], ['air', 200, 'water']], groups: [gulaLevel] },
+  { key: 'kopi-tubruk', sku: 'KP-008', name: 'Kopi Tubruk', category: 'kopi', station: 'BAR', priceRp: 15_000, popularity: 3, description: 'Kopi robusta tubruk ala rumahan, disajikan panas.', recipe: [['robusta', 15, 'coffee'], ['gula', 15, 'sweet'], ['air', 200, 'water']], standard: { sugarLevel: true } },
   // Non-Kopi
-  { key: 'matcha-latte', sku: 'NK-001', name: 'Matcha Latte', category: 'nonKopi', station: 'BAR', priceRp: 32_000, popularity: 6, description: 'Matcha Uji dengan susu segar, manis pas.', recipe: [['matcha', 6], ['susu', 200, 'milk'], ['gula', 10, 'sweet']], groups: minumanLengkap(['milk', 'sweet'], 'arabika') },
-  { key: 'cokelat-rindang', sku: 'NK-002', name: 'Cokelat Rindang', category: 'nonKopi', station: 'BAR', priceRp: 28_000, popularity: 5, description: 'Cokelat pekat dengan susu, favorit yang tidak minum kopi.', recipe: [['cokelat', 30], ['susu', 200, 'milk'], ['gula', 10, 'sweet']], groups: [suhu, gulaLevel] },
-  { key: 'es-lemon-tea', sku: 'NK-003', name: 'Es Lemon Tea', category: 'nonKopi', station: 'BAR', priceRp: 18_000, popularity: 7, description: 'Teh hitam seduh dengan perasan lemon segar.', recipe: [['teh', 5], ['lemon', 0.5], ['gula', 20, 'sweet'], ['es', 150, 'ice'], ['air', 200, 'water']], groups: [gulaLevel] },
-  { key: 'teh-tarik', sku: 'NK-004', name: 'Teh Tarik', category: 'nonKopi', station: 'BAR', priceRp: 20_000, popularity: 4, description: 'Teh hitam dan susu kental manis, ditarik sampai berbusa.', recipe: [['teh', 8], ['skm', 40, 'sweet'], ['air', 200, 'water']], groups: [suhu, gulaLevel] },
-  { key: 'red-velvet-latte', sku: 'NK-005', name: 'Red Velvet Latte', category: 'nonKopi', station: 'BAR', priceRp: 30_000, popularity: 3, description: 'Red velvet creamy dengan susu segar.', recipe: [['redVelvet', 30], ['susu', 200, 'milk']], groups: [suhu, pilihanSusu] },
-  { key: 'es-jeruk-peras', sku: 'NK-006', name: 'Es Jeruk Peras', category: 'nonKopi', station: 'BAR', priceRp: 20_000, popularity: 3, description: 'Jeruk Medan diperas langsung, tanpa sirup.', recipe: [['jeruk', 3], ['gula', 15, 'sweet'], ['es', 120, 'ice']], groups: [gulaLevel] },
+  { key: 'matcha-latte', sku: 'NK-001', name: 'Matcha Latte', category: 'nonKopi', station: 'BAR', priceRp: 32_000, popularity: 6, description: 'Matcha Uji dengan susu segar, manis pas.', recipe: [['matcha', 6], ['susu', 200, 'milk'], ['gula', 10, 'sweet'], ['es', 150, 'ice']], standard: { ...ALL_LEVELS, sizes: [{ key: 'LARGE', priceDeltaRp: 6000, amounts: { matcha: 8, susu: 280, gula: 14, es: 200 } }, { key: 'JUMBO', priceDeltaRp: 10_000, amounts: { matcha: 11, susu: 360, gula: 18, es: 250 } }] }, groups: milkToppingSyrup('arabika') },
+  { key: 'cokelat-rindang', sku: 'NK-002', name: 'Cokelat Rindang', category: 'nonKopi', station: 'BAR', priceRp: 28_000, popularity: 5, description: 'Cokelat pekat dengan susu, favorit yang tidak minum kopi.', recipe: [['cokelat', 30], ['susu', 200, 'milk'], ['gula', 10, 'sweet'], ['es', 150, 'ice']], standard: { temperature: true, sugarLevel: true } },
+  { key: 'es-lemon-tea', sku: 'NK-003', name: 'Es Lemon Tea', category: 'nonKopi', station: 'BAR', priceRp: 18_000, popularity: 7, description: 'Teh hitam seduh dengan perasan lemon segar.', recipe: [['teh', 5], ['lemon', 0.5], ['gula', 20, 'sweet'], ['es', 150, 'ice'], ['air', 200, 'water']], standard: { sugarLevel: true } },
+  { key: 'teh-tarik', sku: 'NK-004', name: 'Teh Tarik', category: 'nonKopi', station: 'BAR', priceRp: 20_000, popularity: 4, description: 'Teh hitam dan susu kental manis, ditarik sampai berbusa.', recipe: [['teh', 8], ['skm', 40, 'sweet'], ['air', 200, 'water'], ['es', 150, 'ice']], standard: { temperature: true, sugarLevel: true } },
+  { key: 'red-velvet-latte', sku: 'NK-005', name: 'Red Velvet Latte', category: 'nonKopi', station: 'BAR', priceRp: 30_000, popularity: 3, description: 'Red velvet creamy dengan susu segar.', recipe: [['redVelvet', 30], ['susu', 200, 'milk'], ['es', 150, 'ice']], standard: { temperature: true }, groups: [pilihanSusu] },
+  { key: 'es-jeruk-peras', sku: 'NK-006', name: 'Es Jeruk Peras', category: 'nonKopi', station: 'BAR', priceRp: 20_000, popularity: 3, description: 'Jeruk Medan diperas langsung, tanpa sirup.', recipe: [['jeruk', 3], ['gula', 15, 'sweet'], ['es', 120, 'ice']], standard: { sugarLevel: true } },
   // Makanan
   { key: 'nasi-goreng-kampung', sku: 'MK-001', name: 'Nasi Goreng Kampung', category: 'makanan', station: 'KITCHEN', priceRp: 35_000, popularity: 9, description: 'Nasi goreng bumbu bawang merah, telur, kerupuk, dan acar.', recipe: [['beras', 150], ['telur', 1], ['bawang', 15], ['cabai', 5, 'chili'], ['kecap', 15], ['minyak', 20], ['sayur', 30]], groups: [levelPedas, toppingMakanan(true)] },
   { key: 'ayam-geprek', sku: 'MK-002', name: 'Ayam Geprek', category: 'makanan', station: 'KITCHEN', priceRp: 32_000, popularity: 7, description: 'Ayam goreng tepung digeprek sambal bawang, dengan nasi hangat.', recipe: [['ayam', 150], ['tepung', 40], ['minyak', 60], ['cabai', 20, 'chili'], ['bawang', 10], ['beras', 150]], groups: [levelGeprek, toppingMakanan(false)] },
@@ -750,6 +710,11 @@ class DemoSeeder {
     ordered.forEach((def) => {
       // Global order (Kopi first, Paket last), so the POS "Semua" tab stays grouped by category.
       const sortOrder = PRODUCTS.indexOf(def) + 1;
+      const baseRecipe = (def.recipe ?? []).map(([k, qty, roleTag]) => ({
+        ingredientId: this.ing[k],
+        qty,
+        roleTag: roleTag ?? null,
+      }));
       const record = createProduct(db, outletId, {
         categoryId: categoryIds[def.category],
         sku: def.sku,
@@ -761,12 +726,8 @@ class DemoSeeder {
         station: def.station,
         priceRp: def.priceRp,
         sortOrder,
-        baseRecipe: def.recipe?.map(([k, qty, roleTag]) => ({
-          ingredientId: this.ing[k],
-          qty,
-          roleTag: roleTag ?? null,
-        })),
-        variantGroups: def.groups?.map((g) => g(this.ing)),
+        baseRecipe,
+        variantGroups: [...this.standardGroups(def, baseRecipe), ...(def.groups ?? []).map((g) => g(this.ing))],
         comboItems: def.combo?.map((c, i) => ({
           productId: this.mustProduct(c.product).record.id,
           qty: 1,
@@ -1000,6 +961,29 @@ class DemoSeeder {
     }
   }
 
+  private standardGroups(
+    def: ProductDef,
+    baseRecipe: Array<{ ingredientId: string; qty: number; roleTag: string | null }>,
+  ): VariantGroupInput[] {
+    if (!def.standard) return [];
+    const spec = {
+      temperature: Boolean(def.standard.temperature),
+      iceLevel: Boolean(def.standard.iceLevel),
+      sugarLevel: Boolean(def.standard.sugarLevel),
+      sizes:
+        def.standard.sizes?.map((size) => ({
+          key: size.key,
+          priceDeltaRp: size.priceDeltaRp,
+          amounts: Object.fromEntries(
+            Object.entries(size.amounts).map(([k, qty]) => [this.ing[k as IngKey], qty as number]),
+          ),
+        })) ?? null,
+    };
+    const problem = standardGroupsProblem(spec, baseRecipe);
+    if (problem) throw new Error(`${def.name}: ${problem}`);
+    return buildStandardGroups(spec, baseRecipe);
+  }
+
   private defaultVariantIds(record: CatalogProductRecord): string[] {
     return record.variantGroups
       .filter((g) => g.isRequired)
@@ -1022,8 +1006,9 @@ class DemoSeeder {
   // ----- orders --------------------------------------------------------------
 
   private pickVariantIds(record: CatalogProductRecord): string[] {
-    const ids: string[] = [];
+    const picks: Record<string, string[]> = {};
     for (const group of record.variantGroups) {
+      const ids: string[] = (picks[group.id] = []);
       const variants = group.variants.filter((v) => v.isActive);
       if (variants.length === 0) continue;
       if (group.isRequired) {
@@ -1038,7 +1023,8 @@ class DemoSeeder {
         ids.push(pickOne(this.rng, variants).id);
       }
     }
-    return ids;
+    // A Hot drink is always No ice, as at the till.
+    return Object.values(syncIceWithTemperature(record.variantGroups, {}, picks)).flat();
   }
 
   private buildItems(slot: Slot, maxLines: number): OrderItemInput[] {

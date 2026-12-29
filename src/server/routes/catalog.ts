@@ -40,6 +40,8 @@ const FIELD_LABELS: Record<string, string> = {
   isDefault: 'default option',
   isRequired: 'required status',
   isMultiSelect: 'multiple choice status',
+  preset: 'standard group',
+  presetKey: 'standard option',
   variants: 'variant options',
   rules: 'rules',
   channelCode: 'channel code',
@@ -243,6 +245,10 @@ const variantInputSchema = z.object({
     .trim()
     .min(1, 'Enter a variant option name.')
     .max(80, 'The variant option name can be at most 80 characters.'),
+  presetKey: z
+    .enum(['ICED', 'HOT', 'REGULAR', 'LARGE', 'JUMBO', 'NORMAL', 'LESS', 'NONE'])
+    .nullable()
+    .optional(),
   priceDeltaRp: z
     .number()
     .int('The variant price difference must be a whole number.')
@@ -263,6 +269,7 @@ const variantGroupInputSchema = z.object({
     .trim()
     .min(1, 'Enter a variant group name.')
     .max(80, 'The variant group name can be at most 80 characters.'),
+  preset: z.enum(['TEMPERATURE', 'SIZE', 'ICE_LEVEL', 'SUGAR_LEVEL']).nullable().optional(),
   isRequired: z.boolean().optional(),
   isMultiSelect: z.boolean().optional(),
   sortOrder: z

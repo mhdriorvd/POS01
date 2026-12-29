@@ -1549,6 +1549,65 @@ describe('OptionsPanel', () => {
     }
   });
 
+  it('locks Ice level to No ice while Hot is picked, and goes back to Normal ice on Iced', () => {
+    const base = sampleDrinkProduct.variantGroups[0];
+    const variant = base.variants[0];
+    const option = (id: string, name: string, presetKey: string, sortOrder: number) => ({
+      ...variant,
+      id,
+      name,
+      presetKey: presetKey as 'ICED',
+      priceDeltaRp: 0,
+      isDefault: sortOrder === 0,
+      sortOrder,
+      isAvailable: true,
+      rules: [],
+    });
+    const drink = {
+      ...sampleDrinkProduct,
+      variantGroups: [
+        {
+          ...base,
+          id: 'temp',
+          name: 'Temperature',
+          preset: 'TEMPERATURE' as const,
+          isRequired: true,
+          isMultiSelect: false,
+          sortOrder: 0,
+          variants: [option('iced', 'Iced', 'ICED', 0), option('hot', 'Hot', 'HOT', 1)],
+        },
+        {
+          ...base,
+          id: 'ice',
+          name: 'Ice level',
+          preset: 'ICE_LEVEL' as const,
+          isRequired: true,
+          isMultiSelect: false,
+          sortOrder: 1,
+          variants: [
+            option('normal', 'Normal ice', 'NORMAL', 0),
+            option('less', 'Less ice', 'LESS', 1),
+            option('none', 'No ice', 'NONE', 2),
+          ],
+        },
+      ],
+    };
+    const { panel } = renderPanel({ product: drink });
+    const ice = within(panel).getByRole('radiogroup', { name: 'Ice level' });
+    fireEvent.click(within(ice).getByRole('radio', { name: 'Less ice' }));
+
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Hot' }));
+    expect(within(ice).getByRole('radio', { name: 'No ice' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(ice).getByRole('radio', { name: 'Normal ice' })).toBeDisabled();
+    expect(within(ice).getByRole('radio', { name: 'Less ice' })).toBeDisabled();
+    expect(ice).toHaveAccessibleDescription('No ice with Hot');
+
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Iced' }));
+    expect(within(ice).getByRole('radio', { name: 'Normal ice' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(ice).getByRole('radio', { name: 'Less ice' })).toBeEnabled();
+    expect(ice).toHaveAccessibleDescription('Select 1');
+  });
+
   it('uses radio semantics with arrow keys for choose-one groups and toggle buttons for multiple choice', () => {
     const { panel } = renderPanel();
 

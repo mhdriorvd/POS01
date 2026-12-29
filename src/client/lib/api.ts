@@ -13,6 +13,7 @@ import type {
   Station,
   TableStatus,
 } from '../../shared/types';
+import type { StandardGroupPreset, StandardOptionKey } from '../../shared/standardGroups';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -516,6 +517,8 @@ export interface VariantRecipeRuleDto {
 export interface VariantDto {
   id: string;
   name: string;
+  /** Which standard option this is (Hot, Large, Less ice…); null for hand-made options. */
+  presetKey?: StandardOptionKey | null;
   priceDeltaRp: number;
   isDefault: boolean;
   sortOrder: number;
@@ -527,6 +530,8 @@ export interface VariantDto {
 export interface VariantGroupDto {
   id: string;
   name: string;
+  /** Set on groups made by the menu form's standard groups; null for hand-made groups. */
+  preset?: StandardGroupPreset | null;
   isRequired: boolean;
   isMultiSelect: boolean;
   sortOrder: number;
@@ -595,12 +600,14 @@ export interface SaveProductPayload {
   variantGroups?: {
     id?: string;
     name: string;
+    preset?: StandardGroupPreset | null;
     isRequired?: boolean;
     isMultiSelect?: boolean;
     sortOrder?: number;
     variants: {
       id?: string;
       name: string;
+      presetKey?: StandardOptionKey | null;
       priceDeltaRp?: number;
       isDefault?: boolean;
       sortOrder?: number;
@@ -1423,6 +1430,7 @@ export interface PublicQrMenuCategoryDto {
 export interface PublicQrMenuVariantDto {
   id: string;
   name: string;
+  presetKey?: StandardOptionKey | null;
   priceDeltaRp: number;
   isDefault: boolean;
   sortOrder: number;
@@ -1432,6 +1440,7 @@ export interface PublicQrMenuVariantDto {
 export interface PublicQrMenuVariantGroupDto {
   id: string;
   name: string;
+  preset?: StandardGroupPreset | null;
   isRequired: boolean;
   isMultiSelect: boolean;
   sortOrder: number;

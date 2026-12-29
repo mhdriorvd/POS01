@@ -21,6 +21,7 @@ import type {
   Station,
   TableStatus,
 } from '../../shared/types';
+import type { StandardGroupPreset, StandardOptionKey } from '../../shared/standardGroups';
 import { afterCommit, withTransaction } from '../db/client';
 import {
   generateOpaqueToken,
@@ -127,6 +128,7 @@ export interface PublicQrMenuCategory {
 export interface PublicQrMenuVariant {
   id: string;
   name: string;
+  presetKey: StandardOptionKey | null;
   priceDeltaRp: number;
   isDefault: boolean;
   sortOrder: number;
@@ -136,6 +138,7 @@ export interface PublicQrMenuVariant {
 export interface PublicQrMenuVariantGroup {
   id: string;
   name: string;
+  preset: StandardGroupPreset | null;
   isRequired: boolean;
   isMultiSelect: boolean;
   sortOrder: number;
@@ -1440,6 +1443,7 @@ function toPublicProduct(product: CatalogProductRecord): PublicQrMenuProduct {
     variantGroups: product.variantGroups.map((g) => ({
       id: g.id,
       name: g.name,
+      preset: g.preset,
       isRequired: g.isRequired,
       isMultiSelect: g.isMultiSelect,
       sortOrder: g.sortOrder,
@@ -1448,6 +1452,7 @@ function toPublicProduct(product: CatalogProductRecord): PublicQrMenuProduct {
         .map((v) => ({
           id: v.id,
           name: v.name,
+          presetKey: v.presetKey,
           priceDeltaRp: v.priceDeltaRp,
           isDefault: v.isDefault,
           sortOrder: v.sortOrder,

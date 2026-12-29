@@ -8,6 +8,8 @@ export interface OptionItem {
   name: string;
   priceDeltaRp: number;
   unavailable: boolean;
+  /** Can't be picked with the other picks (Less ice while Hot); not sold out. */
+  locked?: boolean;
 }
 
 export interface OptionGroupProps {
@@ -22,6 +24,13 @@ export interface OptionGroupProps {
    * puts them side by side in one row of equal tiles (the cashier popup). Default `column`.
    */
   layout?: 'column' | 'row';
+  /** Replaces the Select 1 hint, e.g. why some options are locked. */
+  note?: string;
+  /**
+   * Inside a grid row of groups (the cashier popup from 36rem), shares the row's tracks through a
+   * subgrid, so a header that wraps to two lines keeps its neighbours' tiles and boxes level.
+   */
+  alignInRow?: boolean;
 }
 
 export function optionGroupHint(isRequired: boolean, isMultiSelect: boolean): string {
@@ -49,6 +58,7 @@ export function toOptionItems(
     isActive?: boolean;
   }>,
   unavailableIds: ReadonlySet<string>,
+  lockedIds: ReadonlySet<string> = new Set(),
 ): OptionItem[] {
   return variants
     .filter((variant) => variant.isActive !== false)
@@ -58,6 +68,7 @@ export function toOptionItems(
       name: variant.name,
       priceDeltaRp: variant.priceDeltaRp,
       unavailable: !variant.isAvailable || unavailableIds.has(variant.id),
+      locked: lockedIds.has(variant.id),
     }));
 }
 
@@ -73,8 +84,8 @@ const ROW_COLUMNS = ['grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4']
 const SOLD_OUT_BADGE =
   'shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-[0.8125rem] font-bold text-[var(--color-on-ink)]';
 
-function tileTone(selected: boolean, unavailable: boolean): string {
-  if (unavailable) {
+function tileTone(selected: boolean, muted: boolean): string {
+  if (muted) {
     return 'border-transparent bg-[var(--color-surface-subtle)] font-medium text-[var(--color-text-secondary)] opacity-75';
   }
   if (selected) {
@@ -103,6 +114,8 @@ export function OptionGroup({
   selectedIds,
   onToggle,
   layout = 'column',
+  note,
+  alignInRow = false,
 }: OptionGroupProps) {
   const labelId = useId();
   const hintId = useId();
@@ -112,7 +125,7 @@ export function OptionGroup({
   const optionRefs = useRef(new Map<string, HTMLButtonElement>());
   const selectedSet = new Set(selectedIds);
   const isRadio = !isMultiSelect && isRequired;
-  const pickable = options.filter((option) => !option.unavailable);
+  const pickable = options.filter((option) => !option.unavailable && !option.locked);
   const tabStopId = isRadio
     ? (pickable.find((option) => selectedSet.has(option.id)) ?? pickable[0])?.id
     : undefined;
@@ -133,7 +146,7 @@ export function OptionGroup({
     optionRefs.current.get(next.id)?.focus();
   };
 
-  const hint = optionGroupHint(isRequired, isMultiSelect);
+  const hint = note ?? optionGroupHint(isRequired, isMultiSelect);
   const pickedNames = isMultiSelect
     ? options
         .filter((option) => !option.unavailable && selectedSet.has(option.id))
@@ -141,9 +154,16 @@ export function OptionGroup({
     : [];
   const isRow = layout === 'row';
 
+  // Header + control, plus the checklist for a dropdown group: one subgrid track each.
+  const rowClass = alignInRow
+    ? `space-y-2 @xl:grid @xl:grid-rows-subgrid @xl:gap-y-2 @xl:space-y-0 ${
+        isMultiSelect ? '@xl:row-span-3' : '@xl:row-span-2'
+      }`
+    : 'space-y-2';
+
   return (
-    <div className="space-y-2">
-      <div className="flex items-baseline justify-between gap-3">
+    <div className={rowClass}>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span id={labelId} className="text-[0.9375rem] font-bold text-[var(--color-text-primary)]">
           {name}
         </span>
@@ -248,12 +268,13 @@ export function OptionGroup({
         >
           {options.map((option) => {
             const selected = !option.unavailable && selectedSet.has(option.id);
+            const muted = option.unavailable || Boolean(option.locked);
             return (
               <button
                 key={option.id}
                 ref={setRef(option.id)}
                 type="button"
-                disabled={option.unavailable}
+                disabled={muted}
                 role={isRadio ? 'radio' : undefined}
                 aria-checked={isRadio ? selected : undefined}
                 aria-pressed={isRadio ? undefined : selected}
@@ -264,7 +285,7 @@ export function OptionGroup({
                   isRow
                     ? 'flex-col items-center justify-center gap-1 px-2 text-center'
                     : 'items-center gap-3 px-4 text-left'
-                } ${tileTone(selected, option.unavailable)}`}
+                } ${tileTone(selected, muted)}`}
               >
                 <span className={isRow ? 'break-words' : 'min-w-0 flex-1 break-words'}>
                   {option.name}

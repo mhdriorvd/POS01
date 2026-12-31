@@ -74,8 +74,9 @@ export interface CategoryColumnModel {
 }
 
 /**
- * The column group of a set of menus (a category's active menus). The categories carry no group
- * yet, so it comes from the KDS station: only combos -> Bundles; otherwise the regular menus vote,
+ * The column group of a set of menus (a category's active menus). It comes from the KDS station,
+ * not the category's Drink/Food type (owner kept station grouping, 2026-12-31): only combos ->
+ * Bundles; otherwise the regular menus vote,
  * bar for Drinks and everything else (kitchen, or no station such as pastry from the display) for
  * Food, a tie going to Drinks. No menus at all -> Food.
  */

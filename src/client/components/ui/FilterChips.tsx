@@ -8,8 +8,10 @@ export interface FilterChip<T extends string> {
  * A row of filter chips with a count each, the first usually "All". The chosen chip is pressed
  * (aria-pressed), so the list above a table always shows what it is narrowed to.
  *
- * `regular` (Stock page): 44px chips, the chosen one solid brown.
- * `compact` (Menu & recipes, owner's call 2026-12-31): 36px pills, so the row reads as a filter
+ * `regular`: 44px chips, the chosen one solid brown. No page uses it since the Stock page moved to
+ * compact (2026-12-31).
+ * `compact` (every admin filter row: Menu & recipes, Add-ons, Tables & QR, Stock; owner's call
+ * 2026-12-31): 36px pills, so the row reads as a filter
  * and not as a second row of page tabs. The chosen one is a brown tint with a brown ring and brown
  * bold text; the tint alone is too faint to be the only marker. The tap area still reaches 48px.
  */

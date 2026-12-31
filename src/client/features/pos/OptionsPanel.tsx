@@ -3,7 +3,7 @@ import { Warning, X } from '@phosphor-icons/react';
 import type { DeliveryChannelCode, OrderType } from '../../../shared/types';
 import { formatRupiah } from '../../lib/format';
 import { OptionsFooter } from '../../components/ui/OptionsFooter';
-import { useModalDialog } from '../../components/ui/Modal';
+import { MODAL_BASE_Z_INDEX, useModalDialog } from '../../components/ui/Modal';
 import type { PosCartItem } from './CartPanel';
 import type { NormalizedPosProduct } from './CatalogPanel';
 import { StationPlaceholderIcon } from './ProductCard';
@@ -65,13 +65,20 @@ function OptionsPanelCard({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   // The page owns where focus goes after closing (the card can be gone or sold out by then).
-  useModalDialog(true, dialogRef, onClose, { initialFocusRef: headingRef, restoreFocus: false });
+  const layer = useModalDialog(true, dialogRef, onClose, {
+    initialFocusRef: headingRef,
+    restoreFocus: false,
+  });
 
   const validationError = form.validationErrors[0] ?? null;
   const actionLabel = existingItem ? 'Save changes' : 'Add to cart';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="presentation">
+    <div
+      className="fixed inset-0 flex items-center justify-center p-4"
+      style={{ zIndex: MODAL_BASE_Z_INDEX + layer }}
+      role="presentation"
+    >
       <div className="fixed inset-0 bg-[var(--color-overlay)]" aria-hidden="true" onClick={onClose} />
       <div
         ref={dialogRef}

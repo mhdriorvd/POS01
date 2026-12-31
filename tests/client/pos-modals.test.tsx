@@ -21,6 +21,7 @@ import { ShiftModal } from '../../src/client/features/pos/ShiftModal';
 import { SwitchPinModal } from '../../src/client/features/pos/SwitchPinModal';
 import { StandPickerModal } from '../../src/client/features/pos/StandPickerModal';
 import { OptionsPanel } from '../../src/client/features/pos/OptionsPanel';
+import { MODAL_BASE_Z_INDEX, Modal } from '../../src/client/components/ui/Modal';
 import { VoidRefundModal } from '../../src/client/features/pos/VoidRefundModal';
 import type { NormalizedPosProduct } from '../../src/client/features/pos/CatalogPanel';
 import type { PosCartItem } from '../../src/client/features/pos/CartPanel';
@@ -1227,6 +1228,34 @@ describe('OptionsPanel', () => {
     });
     return { ...utils, panel, onClose, onSave };
   }
+
+  it('sits on the modal base layer alone, and one layer above a dialog that is already open', () => {
+    const { panel, unmount } = renderPanel();
+    expect((panel.parentElement as HTMLElement).style.zIndex).toBe(String(MODAL_BASE_Z_INDEX));
+    unmount();
+
+    render(
+      <Modal open title="Another dialog" onClose={vi.fn()}>
+        <p>Open underneath</p>
+      </Modal>,
+    );
+    const other = screen.getByRole('dialog', { name: 'Another dialog' });
+    render(
+      <OptionsPanel
+        product={sampleDrinkProduct}
+        productsById={drinkMap()}
+        orderType="DINE_IN"
+        deliveryChannel={null}
+        channelMarkupPct={0}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    const stacked = screen.getByRole('dialog', { name: `Options for ${sampleDrinkProduct.name}` });
+    expect(Number((stacked.parentElement as HTMLElement).style.zIndex)).toBeGreaterThan(
+      Number((other.parentElement as HTMLElement).style.zIndex),
+    );
+  });
 
   it('disables unavailable variants, keeps the typed note and counts combo component deltas', () => {
     const { panel, onSave, rerender, onClose } = renderPanel();

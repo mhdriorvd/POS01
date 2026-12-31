@@ -34,19 +34,24 @@ export interface ModalDialogOptions {
   restoreFocus?: boolean;
 }
 
+/** The first dialog sits where every dialog used to (Tailwind z-50); each one opened over it goes one higher. */
+export const MODAL_BASE_Z_INDEX = 50;
+
 /**
- * The dialogs open right now, oldest first. A dialog can open over another one (the Delete menu?
- * confirm over the Edit menu & recipe form), so only the last one answers Escape and Tab, and the
- * page stays locked until the last one closes, whichever order they close in.
+ * The dialogs open right now, oldest first, each with its layer (0 for the first). A dialog can open
+ * over another one (the Delete menu? confirm over the Edit menu & recipe form), so only the last one
+ * answers Escape and Tab, and the page stays locked until the last one closes, whichever order they
+ * close in. A new dialog takes one more than the highest layer still open, not the number open, so it
+ * stays above a dialog that was opened before another one closed.
  */
-const openDialogs: object[] = [];
+const openDialogs: { layer: number }[] = [];
 let pageOverflowBeforeDialogs = '';
 
 /**
  * The keyboard side of a modal dialog, shared by Modal and the cashier's options popup: focus moves
  * into the dialog on open, Tab and Shift+Tab stay inside it, Escape closes it, and the page behind
- * does not scroll while it is open. Returns the dialog's place in the stack of open dialogs (0 for
- * the first), so a dialog opened over another can be drawn above it.
+ * does not scroll while it is open. Returns the dialog's layer (0 when no other dialog is open), so
+ * a dialog opened over another can be drawn above it: z-index is MODAL_BASE_Z_INDEX + layer.
  */
 export function useModalDialog(
   open: boolean,
@@ -64,13 +69,15 @@ export function useModalDialog(
       return;
     }
 
-    const entry = {};
+    const entry = {
+      layer: openDialogs.reduce((highest, dialog) => Math.max(highest, dialog.layer + 1), 0),
+    };
     if (openDialogs.length === 0) {
       pageOverflowBeforeDialogs = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
     }
     openDialogs.push(entry);
-    setLayer(openDialogs.length - 1);
+    setLayer(entry.layer);
 
     openerRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -144,9 +151,6 @@ export function useModalDialog(
 
   return layer;
 }
-
-/** The first dialog sits where every dialog used to (Tailwind z-50); each one opened over it goes one higher. */
-const MODAL_BASE_Z_INDEX = 50;
 
 export function Modal({
   open,

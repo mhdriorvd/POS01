@@ -225,6 +225,39 @@ describe('Modal accessibility', () => {
     expect(layerOf('Delete menu?')).toBeGreaterThan(layerOf('Edit menu & recipe'));
   });
 
+  it('keeps a dialog opened after an earlier one closed above the one still open', () => {
+    function ThreeModalsHarness() {
+      const [openA, setOpenA] = useState(false);
+      const [openB, setOpenB] = useState(false);
+      const [openC, setOpenC] = useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setOpenA(true)}>Open A</button>
+          <button type="button" onClick={() => setOpenB(true)}>Open B</button>
+          <button type="button" onClick={() => setOpenC(true)}>Open C</button>
+          <Modal open={openA} title="Dialog A" onClose={() => setOpenA(false)}>
+            <p>A</p>
+          </Modal>
+          <Modal open={openC} title="Dialog C" onClose={() => setOpenC(false)}>
+            <p>C</p>
+          </Modal>
+          <Modal open={openB} title="Dialog B" onClose={() => setOpenB(false)}>
+            <p>B</p>
+          </Modal>
+        </div>
+      );
+    }
+
+    render(<ThreeModalsHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open B' }));
+    // A closes while B stays open, then C opens: counting what is open would give C B's layer again.
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Dialog A' })).getByRole('button', { name: 'Close dialog' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open C' }));
+
+    expect(layerOf('Dialog C')).toBeGreaterThan(layerOf('Dialog B'));
+  });
+
   it('closes only the top dialog on Escape and gives focus back to the button that opened it', () => {
     render(<StackedModalsHarness />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit Fried Rice' }));

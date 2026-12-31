@@ -11,6 +11,7 @@ import {
   createCoupon,
   createProduct,
   createTable,
+  createTableArea,
   setManualOverride,
 } from '../../src/server/services/catalogService';
 import {
@@ -120,6 +121,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       totalCostRp: 50_000,
     });
 
+    createTableArea(db, outletId, { name: 'Indoor' });
     const table = createTable(db, outletId, {
       area: 'Indoor',
       code: 'm1',
@@ -1844,6 +1846,7 @@ describe('Number stands on POS dine-in orders', () => {
 
   it('saves the stand number on a POS dine-in checkout without a table', () => {
     const { db, outletId, ownerId, kopi } = setupStandEnv();
+    createTableArea(db, outletId, { name: 'Indoor' });
     const table = createTable(db, outletId, {
       area: 'Indoor',
       code: 'm1',
@@ -1997,6 +2000,7 @@ describe('Number stands on POS dine-in orders', () => {
 
   it('accepts offline-synced dine-in orders with or without a stand number (Review Focus 1)', () => {
     const { db, outletId, ownerId, kopi } = setupStandEnv();
+    createTableArea(db, outletId, { name: 'Indoor' });
     const table = createTable(db, outletId, {
       area: 'Indoor',
       code: 'm2',

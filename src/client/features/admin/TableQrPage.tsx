@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import {
   ArrowsClockwise,
   CheckCircle,
@@ -14,9 +22,27 @@ import { FilterChips } from '../../components/ui/FilterChips';
 import { LabeledInput } from '../../components/ui/LabeledInput';
 import { Modal } from '../../components/ui/Modal';
 import { StateView } from '../../components/ui/StateView';
-import { ApiError, catalogApi, type TableDto } from '../../lib/api';
+import { ApiError, catalogApi, type TableAreaDto, type TableDto } from '../../lib/api';
 import { pageTitle } from '../../../shared/brand';
+import {
+  TableAreaDeleteDialog,
+  TableAreaFormModal,
+  TableAreasPanel,
+} from './TableAreasPanel';
 import { buildStickerSheetHtml } from './tableStickers';
+
+type TableTab = 'tables' | 'areas';
+
+const TABLE_TABS: { id: TableTab; label: string }[] = [
+  { id: 'tables', label: 'Tables' },
+  { id: 'areas', label: 'Areas' },
+];
+
+const SELECT_CLASS =
+  'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
+
+/** The step between the orders areas start with, so the owner can slot a new one in between. */
+const AREA_ORDER_STEP = 10;
 
 interface TableFormState {
   id: string | null;
@@ -29,7 +55,7 @@ interface TableFormState {
 
 const EMPTY_TABLE_FORM: TableFormState = {
   id: null,
-  area: 'Indoor',
+  area: '',
   code: '',
   label: '',
   capacity: '4',
@@ -47,8 +73,16 @@ function getErrorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
 
+/** Area names match whatever their letter case, as the server counts them. */
+function sameArea(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
 export function TableQrPage() {
+  const [activeTab, setActiveTab] = useState<TableTab>('tables');
+  const tabRefs = useRef<Partial<Record<TableTab, HTMLButtonElement | null>>>({});
   const [tables, setTables] = useState<TableDto[]>([]);
+  const [areas, setAreas] = useState<TableAreaDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [areaFilter, setAreaFilter] = useState('ALL');
@@ -60,6 +94,10 @@ export function TableQrPage() {
   const [formState, setFormState] = useState<TableFormState>(EMPTY_TABLE_FORM);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Area form and delete confirmation: each is mounted while it is open
+  const [areaForm, setAreaForm] = useState<{ area: TableAreaDto | null } | null>(null);
+  const [deleteAreaTarget, setDeleteAreaTarget] = useState<TableAreaDto | null>(null);
 
   // QR preview modal
   const [qrTable, setQrTable] = useState<TableDto | null>(null);
@@ -88,12 +126,16 @@ export function TableQrPage() {
     document.title = pageTitle('Tables & QR');
   }, []);
 
-  const loadTables = useCallback(async () => {
+  const loadAll = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await catalogApi.listTables(true);
-      setTables(res.tables);
+      const [tableRes, areaRes] = await Promise.all([
+        catalogApi.listTables(true),
+        catalogApi.listTableAreas(),
+      ]);
+      setTables(tableRes.tables);
+      setAreas(areaRes.areas);
     } catch (err) {
       setError(getErrorMessage(err, "Couldn't load the table list from the server."));
     } finally {
@@ -102,8 +144,15 @@ export function TableQrPage() {
   }, []);
 
   useEffect(() => {
-    void loadTables();
-  }, [loadTables]);
+    void loadAll();
+  }, [loadAll]);
+
+  // An area that was deleted (or renamed elsewhere) can no longer be the filter.
+  useEffect(() => {
+    if (areaFilter !== 'ALL' && !areas.some((area) => sameArea(area.name, areaFilter))) {
+      setAreaFilter('ALL');
+    }
+  }, [areas, areaFilter]);
 
   // Clean up blob URL when changed or unmounted
   useEffect(() => {
@@ -119,38 +168,27 @@ export function TableQrPage() {
     };
   }, [qrSvgText]);
 
-  const areas = useMemo(() => {
-    const unique = new Set<string>();
-    for (const table of tables) {
-      if (table.area.trim()) {
-        unique.add(table.area.trim());
-      }
-    }
-    return Array.from(unique).sort((a, b) => a.localeCompare(b, 'id-ID'));
-  }, [tables]);
-
   const filteredTables = useMemo(() => {
     if (areaFilter === 'ALL') return tables;
-    return tables.filter((table) => table.area.trim() === areaFilter);
+    return tables.filter((table) => sameArea(table.area, areaFilter));
   }, [tables, areaFilter]);
 
-  // All, then each area, each with the tables listed under it (inactive ones included, as the
-  // list shows them). A chosen area whose last table just moved away stays as a chip, so the
-  // filter is still visible and can be changed.
-  const areaChips = useMemo(() => {
-    const names = new Set(areas);
-    if (areaFilter !== 'ALL') names.add(areaFilter);
-    return [
+  // All, then the areas in the owner's order that have a table listed under them (inactive tables
+  // included, as the list shows them). A chosen area whose last table just moved away stays as a
+  // chip, so the filter is still visible and can be changed.
+  const areaChips = useMemo(
+    () => [
       { value: 'ALL', label: 'All', count: tables.length },
-      ...Array.from(names)
-        .sort((a, b) => a.localeCompare(b, 'id-ID'))
+      ...areas
         .map((area) => ({
-          value: area,
-          label: area,
-          count: tables.filter((table) => table.area.trim() === area).length,
-        })),
-    ];
-  }, [areas, areaFilter, tables]);
+          value: area.name,
+          label: area.name,
+          count: tables.filter((table) => sameArea(table.area, area.name)).length,
+        }))
+        .filter((chip) => chip.count > 0 || sameArea(chip.value, areaFilter)),
+    ],
+    [areas, areaFilter, tables],
+  );
 
   // Print all stickers covers the active tables of the area on screen.
   const printableTables = useMemo(
@@ -162,14 +200,39 @@ export function TableQrPage() {
     ? tables.find((table) => table.id === formState.id) ?? null
     : null;
 
+  // The areas a table can be put in: the active ones, in the owner's order, plus the one the table
+  // being edited already sits in even when it is hidden (marked), so editing never drops it.
+  const areaOptions = useMemo(() => {
+    const options = areas
+      .filter((area) => area.isActive || (editingTable !== null && sameArea(area.name, editingTable.area)))
+      .map((area) => ({ value: area.name, label: area.isActive ? area.name : `${area.name} (hidden)` }));
+    if (editingTable && !options.some((option) => sameArea(option.value, editingTable.area))) {
+      options.push({ value: editingTable.area, label: editingTable.area });
+    }
+    return options;
+  }, [areas, editingTable]);
+
   function resetRegenState() {
     setRegenConfirmOpen(false);
     setRegenError('');
     setRegeneratedTable(null);
   }
 
+  function openCreateArea() {
+    setAreaForm({ area: null });
+  }
+
   function openCreateModal() {
-    setFormState(EMPTY_TABLE_FORM);
+    const activeAreas = areas.filter((area) => area.isActive);
+    // No area to put the table in yet: start with the area, like Add add-on does with no add-on category.
+    if (activeAreas.length === 0) {
+      setActiveTab('areas');
+      openCreateArea();
+      return;
+    }
+    // A new table starts in the area on screen, or the first one when that is not on offer.
+    const chosen = activeAreas.find((area) => areaFilter !== 'ALL' && sameArea(area.name, areaFilter));
+    setFormState({ ...EMPTY_TABLE_FORM, area: (chosen ?? activeAreas[0]).name });
     setFormError('');
     resetRegenState();
     setFormOpen(true);
@@ -178,7 +241,7 @@ export function TableQrPage() {
   function openEditModal(table: TableDto) {
     setFormState({
       id: table.id,
-      area: table.area,
+      area: areas.find((area) => sameArea(area.name, table.area))?.name ?? table.area,
       code: table.code,
       label: table.label,
       capacity: String(table.capacity),
@@ -200,6 +263,7 @@ export function TableQrPage() {
 
     if (!code) return setFormError('Enter a table code.');
     if (!label) return setFormError('Enter a table label.');
+    if (!area) return setFormError('Choose an area from the list.');
     if (!Number.isInteger(capacity) || capacity <= 0) {
       return setFormError('Table capacity must be a whole number greater than 0.');
     }
@@ -208,7 +272,7 @@ export function TableQrPage() {
     try {
       if (formState.id) {
         await catalogApi.updateTable(formState.id, {
-          area: area || undefined,
+          area,
           code,
           label,
           capacity,
@@ -217,7 +281,7 @@ export function TableQrPage() {
         setBanner({ kind: 'success', text: `Table "${label}" updated.` });
       } else {
         await catalogApi.createTable({
-          area: area || 'Indoor',
+          area,
           code,
           label,
           capacity,
@@ -226,12 +290,51 @@ export function TableQrPage() {
         setBanner({ kind: 'success', text: `Table "${label}" added.` });
       }
       setFormOpen(false);
-      await loadTables();
+      await loadAll();
     } catch (err) {
       setFormError(getErrorMessage(err, "Couldn't save the table."));
     } finally {
       setSaving(false);
     }
+  }
+
+  function handleAreaSaved(message: string, saved: TableAreaDto, previousName: string | null) {
+    // The filter follows a renamed area.
+    if (previousName && sameArea(areaFilter, previousName)) {
+      setAreaFilter(saved.name);
+    }
+    setBanner({ kind: 'success', text: message });
+    setAreaForm(null);
+    void loadAll();
+  }
+
+  function handleAreaDeleted(area: TableAreaDto) {
+    setBanner({ kind: 'success', text: `Area "${area.name}" deleted.` });
+    setDeleteAreaTarget(null);
+    void loadAll();
+  }
+
+  function handleAreaDeleteFailed(message: string) {
+    setBanner({ kind: 'error', text: message });
+    setDeleteAreaTarget(null);
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % TABLE_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + TABLE_TABS.length) % TABLE_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = TABLE_TABS.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const targetTab = TABLE_TABS[nextIndex];
+    setActiveTab(targetTab.id);
+    tabRefs.current[targetTab.id]?.focus();
   }
 
   const openQrPreview = useCallback(async (table: TableDto) => {
@@ -337,7 +440,7 @@ export function TableQrPage() {
       regenFocusIdRef.current = 'table-qr-regen-view';
       setRegenConfirmOpen(false);
       setRegeneratedTable(res.table);
-      await loadTables();
+      await loadAll();
     } catch (err) {
       setRegenError(getErrorMessage(err, "Couldn't update the QR token."));
     } finally {
@@ -361,20 +464,28 @@ export function TableQrPage() {
             Print a QR sticker for each table.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            disabled={printingAll || printableTables.length === 0}
-            onClick={() => void handlePrintAllStickers()}
-          >
-            <Printer size={18} weight="regular" aria-hidden="true" />
-            <span>Print all stickers</span>
-          </Button>
-          <Button variant="primary" onClick={openCreateModal}>
+        {/* The add button follows the open tab, like on Menu & recipes */}
+        {activeTab === 'tables' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              disabled={printingAll || printableTables.length === 0}
+              onClick={() => void handlePrintAllStickers()}
+            >
+              <Printer size={18} weight="regular" aria-hidden="true" />
+              <span>Print all stickers</span>
+            </Button>
+            <Button variant="primary" onClick={openCreateModal}>
+              <Plus size={18} weight="regular" aria-hidden="true" />
+              <span>Add table</span>
+            </Button>
+          </div>
+        ) : (
+          <Button variant="primary" onClick={openCreateArea}>
             <Plus size={18} weight="regular" aria-hidden="true" />
-            <span>Add table</span>
+            <span>Add area</span>
           </Button>
-        </div>
+        )}
       </header>
 
       {banner ? (
@@ -403,6 +514,36 @@ export function TableQrPage() {
         </div>
       ) : null}
 
+      <div role="tablist" aria-label="Table sections" className="flex flex-wrap gap-2">
+        {TABLE_TABS.map((tab, index) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              id={`table-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`table-panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+              onClick={() => setActiveTab(tab.id)}
+              className={[
+                'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-body',
+                selected
+                  ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
+                  : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+              ].join(' ')}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
       {loading ? (
         <StateView status="loading" title="Loading tables..." />
       ) : error ? (
@@ -411,19 +552,47 @@ export function TableQrPage() {
           title="Couldn't load the table list from the server."
           description={error}
           actionLabel="Try again"
-          onAction={() => void loadTables()}
+          onAction={() => void loadAll()}
         />
+      ) : activeTab === 'areas' ? (
+        <section
+          id="table-panel-areas"
+          role="tabpanel"
+          aria-labelledby="table-tab-areas"
+          tabIndex={0}
+          className="space-y-4"
+        >
+          <TableAreasPanel
+            areas={areas}
+            onAdd={openCreateArea}
+            onEdit={(area) => setAreaForm({ area })}
+            onDelete={setDeleteAreaTarget}
+          />
+        </section>
       ) : tables.length === 0 ? (
-        <StateView
-          status="empty"
-          title="No tables yet."
-          description="Add your first table so the system can make QR stickers for customer orders."
-          actionLabel="Add table"
-          onAction={openCreateModal}
-        />
+        <section
+          id="table-panel-tables"
+          role="tabpanel"
+          aria-labelledby="table-tab-tables"
+          tabIndex={0}
+        >
+          <StateView
+            status="empty"
+            title="No tables yet."
+            description="Add your first table so the system can make QR stickers for customer orders."
+            actionLabel="Add table"
+            onAction={openCreateModal}
+          />
+        </section>
       ) : (
-        <>
-          {areas.length > 0 ? (
+        <section
+          id="table-panel-tables"
+          role="tabpanel"
+          aria-labelledby="table-tab-tables"
+          tabIndex={0}
+          className="space-y-6"
+        >
+          {areaChips.length > 1 ? (
             <FilterChips
               label="Filter tables by area"
               chips={areaChips}
@@ -492,8 +661,28 @@ export function TableQrPage() {
               </table>
             </div>
           )}
-        </>
+        </section>
       )}
+
+      {areaForm ? (
+        <TableAreaFormModal
+          area={areaForm.area}
+          defaultOrder={
+            areas.length === 0 ? AREA_ORDER_STEP : Math.max(...areas.map((area) => area.sortOrder)) + AREA_ORDER_STEP
+          }
+          onClose={() => setAreaForm(null)}
+          onSaved={handleAreaSaved}
+        />
+      ) : null}
+
+      {deleteAreaTarget ? (
+        <TableAreaDeleteDialog
+          area={deleteAreaTarget}
+          onClose={() => setDeleteAreaTarget(null)}
+          onDeleted={handleAreaDeleted}
+          onFailed={handleAreaDeleteFailed}
+        />
+      ) : null}
 
       {/* Modal Add/Edit Table */}
       <Modal
@@ -540,13 +729,23 @@ export function TableQrPage() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <LabeledInput
-              id="table-area"
-              label="Area"
-              placeholder="Indoor, Outdoor, 2nd floor"
-              value={formState.area}
-              onChange={(event) => setFormState((prev) => ({ ...prev, area: event.target.value }))}
-            />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="table-area" className="text-body font-semibold text-[var(--color-text-primary)]">
+                Area
+              </label>
+              <select
+                id="table-area"
+                value={formState.area}
+                onChange={(event) => setFormState((prev) => ({ ...prev, area: event.target.value }))}
+                className={SELECT_CLASS}
+              >
+                {areaOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <LabeledInput
               id="table-capacity"
               label="Seats"

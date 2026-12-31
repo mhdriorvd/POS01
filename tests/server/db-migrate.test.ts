@@ -42,6 +42,7 @@ const REQUIRED_TABLES = [
   'print_jobs',
   'stock_in_receipts',
   'stock_in_photos',
+  'table_areas',
 ] as const;
 
 describe('Database migrations and seed', () => {
@@ -116,7 +117,7 @@ describe('Database migrations and seed', () => {
     const migrationCount = (
       db.prepare('SELECT COUNT(*) as c FROM _migrations').get() as { c: number }
     ).c;
-    expect(migrationCount).toBe(12);
+    expect(migrationCount).toBe(13);
 
     expect(orderCols).toContain('stand_number');
     const standCountCol = (
@@ -130,6 +131,80 @@ describe('Database migrations and seed', () => {
     expect(standCountCol?.dflt_value).toBe('30');
     expect(standCountCol?.notnull).toBe(1);
 
+    db.close();
+  });
+
+  it('backfills one area per distinct table area of a database at 012, ordered by name', () => {
+    const migrationsDir = fileURLToPath(new URL('../../src/server/db/migrations', import.meta.url));
+    const db = openDb(':memory:');
+    db.exec(`CREATE TABLE _migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')));`);
+    const before = readdirSync(migrationsDir)
+      .filter((filename) => filename.endsWith('.sql') && filename < '013')
+      .sort();
+    expect(before).toHaveLength(12);
+    for (const filename of before) {
+      db.exec(readFileSync(join(migrationsDir, filename), 'utf8'));
+      db.prepare('INSERT INTO _migrations (filename) VALUES (?)').run(filename);
+    }
+    db.prepare("INSERT INTO outlets (id, name) VALUES ('o1', 'Azhariv Coffee')").run();
+    db.prepare("INSERT INTO outlets (id, name) VALUES ('o2', 'Azhariv Dua')").run();
+    db.prepare("INSERT INTO outlets (id, name) VALUES ('o3', 'Azhariv Tiga')").run();
+    const insertTable = db.prepare(
+      'INSERT INTO tables (id, outlet_id, area, code, label, qr_token) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    let n = 0;
+    const addTable = (outlet: string, area: string) => {
+      n += 1;
+      insertTable.run(`t${n}`, outlet, area, `c${n}`, `Table ${n}`, `tok${n}`);
+    };
+    // o1: Teras twice, Indoor in two spellings, Outdoor with stray spaces.
+    for (const area of ['Teras', 'Teras', 'Indoor', 'indoor', '  Outdoor  ']) addTable('o1', area);
+    addTable('o2', 'Teras');
+    // o3 has no tables, so it gets no areas.
+
+    runMigrations(db);
+
+    const areas = (outlet: string) =>
+      db
+        .prepare(
+          'SELECT name, sort_order AS sortOrder, is_active AS isActive FROM table_areas WHERE outlet_id = ? ORDER BY sort_order',
+        )
+        .all(outlet) as Array<{ name: string; sortOrder: number; isActive: number }>;
+    expect(areas('o1').map((a) => ({ ...a }))).toEqual([
+      { name: 'Indoor', sortOrder: 10, isActive: 1 },
+      { name: 'Outdoor', sortOrder: 20, isActive: 1 },
+      { name: 'Teras', sortOrder: 30, isActive: 1 },
+    ]);
+    expect(areas('o2').map((a) => ({ ...a }))).toEqual([{ name: 'Teras', sortOrder: 10, isActive: 1 }]);
+    expect(areas('o3')).toEqual([]);
+
+    // The tables hold the area's name, as the list spells it.
+    const tableAreas = (db.prepare('SELECT area FROM tables ORDER BY rowid').all() as Array<{ area: string }>).map(
+      (row) => row.area,
+    );
+    expect(tableAreas).toEqual(['Teras', 'Teras', 'Indoor', 'Indoor', 'Outdoor', 'Teras']);
+
+    const rows = db.prepare('SELECT id, created_at, updated_at FROM table_areas').all() as Array<{
+      id: string;
+      created_at: string;
+      updated_at: string;
+    }>;
+    expect(rows).toHaveLength(4);
+    for (const row of rows) {
+      expect(row.id).toMatch(/^area-[0-9a-f]{16}$/);
+      expect(row.created_at).toBeTruthy();
+      expect(row.updated_at).toBeTruthy();
+    }
+    expect(new Set(rows.map((row) => row.id)).size).toBe(4);
+
+    // One name per outlet, whatever the letter case; another outlet may reuse it.
+    const insertArea = db.prepare('INSERT INTO table_areas (id, outlet_id, name) VALUES (?, ?, ?)');
+    expect(() => insertArea.run('x1', 'o1', 'TERAS')).toThrow();
+    insertArea.run('x2', 'o3', 'Teras');
+    expect(() => db.prepare("UPDATE table_areas SET is_active = 2 WHERE id = 'x2'").run()).toThrow();
+
+    runMigrations(db); // a second start adds nothing
+    expect((db.prepare('SELECT COUNT(*) AS c FROM table_areas').get() as { c: number }).c).toBe(5);
     db.close();
   });
 
@@ -184,7 +259,7 @@ describe('Database migrations and seed', () => {
       db.prepare("SELECT name FROM sqlite_master WHERE name IN ('product_favorites', 'idx_product_favorites_product')").all(),
     ).toEqual([]);
     expect((db.prepare('SELECT name FROM products WHERE id = ?').get('p1') as { name: string }).name).toBe('Latte');
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(12);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(13);
 
     // One label per menu, and only the two known labels.
     db.prepare("UPDATE products SET highlight = 'NEW_MENU' WHERE id = 'p2'").run();
@@ -192,7 +267,7 @@ describe('Database migrations and seed', () => {
 
     runMigrations(db); // a second start changes nothing
     expect(highlights()).toEqual({ p1: 'BEST_SELLER', p2: 'NEW_MENU' });
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(12);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(13);
 
     db.close();
   });
@@ -241,7 +316,7 @@ describe('Database migrations and seed', () => {
     expect(names('g-ice')).toEqual(['Ice 100%', 'Ice 50%', 'Ice 0%']);
     expect(names('g-sugar')).toEqual(['Sugar 100%', 'Sugar 50%', 'Sugar 0%']);
     expect(names('g-milk')).toEqual(['Oatside']);
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(12);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(13);
     db.close();
   });
 

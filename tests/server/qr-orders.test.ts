@@ -16,6 +16,7 @@ import {
   createCoupon,
   createProduct,
   createTable,
+  createTableArea,
   setManualOverride,
   updateOutletProfile,
 } from '../../src/server/services/catalogService';
@@ -157,6 +158,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       priceRp: 32000,
       baseRecipe: [{ ingredientId: oat.id, qty: 120 }],
     });
+    createTableArea(db, outletId, { name: 'Indoor' });
     const table = createTable(db, outletId, {
       area: 'Indoor',
       code: 'meja-04',
@@ -378,6 +380,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
         { productId: croissant.id, qty: 1, allowVariantSelection: false },
       ],
     });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
       code: 'meja-01',
@@ -476,6 +479,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       station: 'KITCHEN',
       priceRp: 0,
     });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, { area: 'Indoor', code: 'meja-07', label: 'Meja 07' });
     const app = createApp(env.db, createRealtimeHub());
 
@@ -509,6 +513,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       priceRp: 28000,
       addonCategoryIds: [syrup.id],
     });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, { area: 'Indoor', code: 'meja-05', label: 'Meja 05' });
     const app = createApp(env.db, createRealtimeHub());
 
@@ -570,6 +575,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       priceRp: 10000,
       isActive: false,
     });
+    createTableArea(env.db, env.outletId, { name: 'Outdoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Outdoor',
       code: 'meja-02',
@@ -655,6 +661,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       priceRp: 30000,
       baseRecipe: [],
     });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
       code: 'meja-03',
@@ -817,6 +824,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       priceRp: 20000,
       baseRecipe: [{ ingredientId: ing.id, qty: 18 }],
     });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
       code: 'meja-05',
@@ -1063,6 +1071,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       priceRp: 30000,
       baseRecipe: [{ ingredientId: ing.id, qty: 20 }],
     });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
       code: 'meja-06',
@@ -1274,6 +1283,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       priceRp: 15000,
       baseRecipe: [],
     });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
       code: 'meja-07',
@@ -1387,6 +1397,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       priceRp: 20000,
       baseRecipe: [],
     });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
       code: 'meja-08',
@@ -1530,6 +1541,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       priceRp: 25000,
       baseRecipe: [],
     });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const tableA = createTable(env.db, env.outletId, {
       area: 'Indoor',
       code: 'meja-11',

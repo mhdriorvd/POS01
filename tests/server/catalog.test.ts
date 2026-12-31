@@ -14,12 +14,14 @@ import {
   createCoupon,
   createProduct,
   createTable,
+  createTableArea,
   deleteCategory,
   generateTableQrSvg,
   getCatalogWithAvailability,
   getOutletSettings,
   listCategories,
   listCoupons,
+  listTableAreas,
   listTables,
   regenerateTableQrToken,
   setManualOverride,
@@ -29,6 +31,7 @@ import {
   updateOutletProfile,
   updateProduct,
   updateTable,
+  updateTableArea,
   updateTaxRules,
 } from '../../src/server/services/catalogService';
 
@@ -208,6 +211,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
       refreshed.products.find((p) => p.id === combo.id)?.estimatedCogsRp,
     ).toBe(13600);
 
+    createTableArea(db, outletId, { name: 'Indoor' });
     const table = createTable(db, outletId, {
       area: 'Indoor',
       code: 'MEJA-04',
@@ -541,7 +545,8 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     expect(cleared.isAvailable).toBe(false);
 
     // Cross-outlet table isolation
-    const t1 = createTable(db, outletId, { code: 'meja-01', label: 'Meja 01' });
+    createTableArea(db, outletId, { name: 'Indoor' });
+    const t1 = createTable(db, outletId, { area: 'Indoor', code: 'meja-01', label: 'Meja 01' });
     expect(() => updateTable(db, other.outletId, t1.id, { label: 'X' })).toThrow(
       /Table not found/,
     );
@@ -801,6 +806,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     };
     expect(product.isAvailable).toBe(false);
 
+    createTableArea(db, outletId, { name: 'Outdoor' });
     const tableRes = await app.request('/api/catalog/tables', {
       method: 'POST',
       headers: ownerHeaders,
@@ -1354,7 +1360,8 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
       Authorization: `Bearer ${ownerToken}`,
       'Content-Type': 'application/json',
     };
-    const table = createTable(db, outletId, { code: 'meja-01', label: 'Meja 01' });
+    createTableArea(db, outletId, { name: 'Indoor' });
+    const table = createTable(db, outletId, { area: 'Indoor', code: 'meja-01', label: 'Meja 01' });
     const storedStatus = () =>
       (db.prepare('SELECT status FROM tables WHERE id = ?').get(table.id) as { status: string })
         .status;
@@ -1424,3 +1431,303 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     expect(updateOutletProfile(db, outletId, { standCount: 99 }).standCount).toBe(99);
   });
 });
+
+describe('Table areas', () => {
+  async function setupOwnerApp() {
+    const { db, outletId } = setupDb();
+    const app = createApp(db);
+    const ownerToken = await loginAsOwner(app);
+    const headers = {
+      Authorization: `Bearer ${ownerToken}`,
+      'Content-Type': 'application/json',
+    };
+    const send = (method: string, path: string, body?: unknown) =>
+      app.request(path, {
+        method,
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    return { db, outletId, app, send };
+  }
+
+  const areaShape = (name: string, sortOrder: number, isActive: boolean, tableCount: number) => ({
+    id: expect.any(String),
+    name,
+    sortOrder,
+    isActive,
+    tableCount,
+  });
+
+  it('lists areas by order, then name, with how many tables each one holds', () => {
+    const { db, outletId } = setupDb();
+    const other = seedSecondOutlet(db);
+    createTableArea(db, outletId, { name: 'Teras', sortOrder: 20 });
+    createTableArea(db, outletId, { name: 'Indoor', sortOrder: 10 });
+    createTableArea(db, outletId, { name: 'Balkon', sortOrder: 20, isActive: false });
+    createTable(db, outletId, { area: 'Indoor', code: 'i1', label: 'Indoor 1' });
+    createTable(db, outletId, { area: 'Indoor', code: 'i2', label: 'Indoor 2', isActive: false });
+    createTable(db, outletId, { area: 'Teras', code: 't1', label: 'Teras 1' });
+    // The count ignores letter case, so a table saved as TERAS still counts.
+    db.prepare("UPDATE tables SET area = 'TERAS' WHERE code = 't1'").run();
+    // Another outlet's area of the same name is its own area.
+    createTableArea(db, other.outletId, { name: 'Indoor' });
+    createTable(db, other.outletId, { area: 'Indoor', code: 'o1', label: 'Other 1' });
+
+    expect(listTableAreas(db, outletId)).toEqual([
+      areaShape('Indoor', 10, true, 2),
+      areaShape('Balkon', 20, false, 0),
+      areaShape('Teras', 20, true, 1),
+    ]);
+    expect(listTableAreas(db, other.outletId)).toEqual([areaShape('Indoor', 0, true, 1)]);
+  });
+
+  it('creates, edits, lists and deletes areas over HTTP, for the owner only', async () => {
+    const { db, outletId, app, send } = await setupOwnerApp();
+    seedStaffUser(db, outletId, { id: 'user-cashier-1', name: 'Kasir Satu', role: 'CASHIER', pin: '1122' });
+    const cashierToken = await switchToUserByPin(app, await loginAsOwner(app), '1122');
+    const cashierHeaders = { Authorization: `Bearer ${cashierToken}`, 'Content-Type': 'application/json' };
+
+    expect((await app.request('/api/catalog/table-areas')).status).toBe(401);
+    expect((await app.request('/api/catalog/table-areas', { headers: cashierHeaders })).status).toBe(403);
+    expect(
+      (
+        await app.request('/api/catalog/table-areas', {
+          method: 'POST',
+          headers: cashierHeaders,
+          body: JSON.stringify({ name: 'Lantai 2' }),
+        })
+      ).status,
+    ).toBe(403);
+
+    const created = await send('POST', '/api/catalog/table-areas', { name: '  Teras  ' });
+    expect(created.status).toBe(201);
+    const { area } = (await created.json()) as { area: { id: string } };
+    expect(area).toEqual(areaShape('Teras', 0, true, 0));
+    const second = await send('POST', '/api/catalog/table-areas', { name: 'Indoor', sortOrder: 5, isActive: false });
+    expect(second.status).toBe(201);
+    expect(((await second.json()) as { area: unknown }).area).toEqual(areaShape('Indoor', 5, false, 0));
+
+    const listed = await send('GET', '/api/catalog/table-areas');
+    expect(listed.status).toBe(200);
+    expect(((await listed.json()) as { areas: unknown[] }).areas).toEqual([
+      areaShape('Teras', 0, true, 0),
+      areaShape('Indoor', 5, false, 0),
+    ]);
+
+    const patched = await send('PATCH', `/api/catalog/table-areas/${area.id}`, {
+      sortOrder: 9,
+      isActive: false,
+    });
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as { area: unknown }).area).toEqual(areaShape('Teras', 9, false, 0));
+
+    const empty = await send('PATCH', `/api/catalog/table-areas/${area.id}`, {});
+    expect(empty.status).toBe(400);
+    expect(((await empty.json()) as { code: string }).code).toBe('EMPTY_UPDATE');
+    const missing = await send('PATCH', '/api/catalog/table-areas/nope', { name: 'X' });
+    expect(missing.status).toBe(404);
+
+    const deleted = await send('DELETE', `/api/catalog/table-areas/${area.id}`);
+    expect(deleted.status).toBe(200);
+    expect(await deleted.json()).toEqual({ deletedId: area.id });
+    expect(listTableAreas(db, outletId).map((a) => a.name)).toEqual(['Indoor']);
+    expect((await send('DELETE', `/api/catalog/table-areas/${area.id}`)).status).toBe(404);
+  });
+
+  it('asks for a name of 1 to 40 characters', async () => {
+    const { db, outletId, send } = await setupOwnerApp();
+    for (const bad of ['', '   ']) {
+      const res = await send('POST', '/api/catalog/table-areas', { name: bad });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'Enter an area name.', code: 'VALIDATION_ERROR' });
+    }
+    const tooLong = await send('POST', '/api/catalog/table-areas', { name: 'x'.repeat(41) });
+    expect(tooLong.status).toBe(400);
+    expect(await tooLong.json()).toEqual({
+      error: 'The area name can be at most 40 characters.',
+      code: 'VALIDATION_ERROR',
+    });
+    expect((await send('POST', '/api/catalog/table-areas', { name: 'y'.repeat(40) })).status).toBe(201);
+
+    const { area } = (await (await send('POST', '/api/catalog/table-areas', { name: 'Ok' })).json()) as {
+      area: { id: string };
+    };
+    const blankRename = await send('PATCH', `/api/catalog/table-areas/${area.id}`, { name: ' ' });
+    expect(blankRename.status).toBe(400);
+    expect(((await blankRename.json()) as { error: string }).error).toBe('Enter an area name.');
+    expect(listTableAreas(db, outletId)).toHaveLength(2);
+
+    // The service says the same to callers that skip the route.
+    expect(() => createTableArea(db, outletId, { name: '  ' })).toThrow('Enter an area name.');
+    expect(() => createTableArea(db, outletId, { name: 'z'.repeat(41) })).toThrow(
+      'The area name can be at most 40 characters.',
+    );
+  });
+
+  it('refuses a second area with the same name in an outlet, whatever the letter case', async () => {
+    const { db, send } = await setupOwnerApp();
+    const other = seedSecondOutlet(db);
+    const first = await send('POST', '/api/catalog/table-areas', { name: 'Teras' });
+    const { area: teras } = (await first.json()) as { area: { id: string } };
+    const { area: indoor } = (await (await send('POST', '/api/catalog/table-areas', { name: 'Indoor' })).json()) as {
+      area: { id: string };
+    };
+
+    const dup = await send('POST', '/api/catalog/table-areas', { name: ' teras ' });
+    expect(dup.status).toBe(409);
+    expect(await dup.json()).toEqual({
+      error: 'There is already an area called Teras.',
+      code: 'AREA_NAME_TAKEN',
+    });
+
+    const renameOnto = await send('PATCH', `/api/catalog/table-areas/${indoor.id}`, { name: 'TERAS' });
+    expect(renameOnto.status).toBe(409);
+    expect(await renameOnto.json()).toEqual({
+      error: 'There is already an area called Teras.',
+      code: 'AREA_NAME_TAKEN',
+    });
+
+    // Changing only the letter case of its own name is fine.
+    const recase = await send('PATCH', `/api/catalog/table-areas/${teras.id}`, { name: 'TERAS' });
+    expect(recase.status).toBe(200);
+    expect(((await recase.json()) as { area: { name: string } }).area.name).toBe('TERAS');
+
+    // Another outlet is a separate list.
+    expect(createTableArea(db, other.outletId, { name: 'Teras' }).name).toBe('Teras');
+  });
+
+  it('moves the tables of an area along when it is renamed', () => {
+    const { db, outletId } = setupDb();
+    const other = seedSecondOutlet(db);
+    const teras = createTableArea(db, outletId, { name: 'Teras' });
+    createTableArea(db, outletId, { name: 'Indoor' });
+    createTableArea(db, other.outletId, { name: 'Teras' });
+    createTable(db, outletId, { area: 'Teras', code: 't1', label: 'Teras 1' });
+    createTable(db, outletId, { area: 'Teras', code: 't2', label: 'Teras 2', isActive: false });
+    createTable(db, outletId, { area: 'Indoor', code: 'i1', label: 'Indoor 1' });
+    createTable(db, other.outletId, { area: 'Teras', code: 'o1', label: 'Other 1' });
+
+    const renamed = updateTableArea(db, outletId, teras.id, { name: '  Outdoor ' });
+    expect(renamed).toEqual(areaShape('Outdoor', 0, true, 2));
+    const areaOf = (outlet: string) =>
+      listTables(db, outlet).map((t) => `${t.code}:${t.area}`).sort();
+    expect(areaOf(outletId)).toEqual(['i1:Indoor', 't1:Outdoor', 't2:Outdoor']);
+    expect(areaOf(other.outletId)).toEqual(['o1:Teras']);
+
+    // Order and visibility changes leave the tables alone.
+    updateTableArea(db, outletId, teras.id, { sortOrder: 40, isActive: false });
+    expect(areaOf(outletId)).toEqual(['i1:Indoor', 't1:Outdoor', 't2:Outdoor']);
+  });
+
+  it('blocks deleting an area that tables still use, and says how many', async () => {
+    const { db, outletId, send } = await setupOwnerApp();
+    const { area } = (await (await send('POST', '/api/catalog/table-areas', { name: 'Teras' })).json()) as {
+      area: { id: string };
+    };
+    await send('POST', '/api/catalog/table-areas', { name: 'Indoor' });
+    const addTable = async (code: string) =>
+      ((await (await send('POST', '/api/catalog/tables', { area: 'Teras', code, label: code })).json()) as {
+        table: { id: string };
+      }).table;
+    const first = await addTable('t1');
+
+    const one = await send('DELETE', `/api/catalog/table-areas/${area.id}`);
+    expect(one.status).toBe(409);
+    expect(await one.json()).toEqual({
+      error: 'The area still has 1 table. Move it to another area, or delete it, first.',
+      code: 'AREA_IN_USE',
+    });
+
+    const second = await addTable('t2');
+    const third = await addTable('t3');
+    const three = await send('DELETE', `/api/catalog/table-areas/${area.id}`);
+    expect(three.status).toBe(409);
+    expect(await three.json()).toEqual({
+      error: 'The area still has 3 tables. Move them to another area, or delete them, first.',
+      code: 'AREA_IN_USE',
+    });
+    expect(listTableAreas(db, outletId).map((a) => a.name)).toEqual(['Indoor', 'Teras']);
+
+    for (const table of [first, second, third]) {
+      const moved = await send('PATCH', `/api/catalog/tables/${table.id}`, { area: 'Indoor' });
+      expect(moved.status).toBe(200);
+    }
+    expect((await send('DELETE', `/api/catalog/table-areas/${area.id}`)).status).toBe(200);
+    expect(listTableAreas(db, outletId).map((a) => a.name)).toEqual(['Indoor']);
+  });
+
+  it('makes a table pick an area from the list and stores the name as the list spells it', async () => {
+    const { db, outletId, send } = await setupOwnerApp();
+    const other = seedSecondOutlet(db);
+    createTableArea(db, outletId, { name: 'Teras' });
+    createTableArea(db, outletId, { name: 'Indoor' });
+    createTableArea(db, outletId, { name: 'Lama', isActive: false });
+    createTableArea(db, other.outletId, { name: 'Patio' });
+    const choose = { error: 'Choose an area from the list.', code: 'AREA_NOT_FOUND' };
+
+    // No area, an unknown one, a blank one, a hidden one and another outlet's all fail.
+    for (const body of [
+      { code: 't1', label: 'T1' },
+      { area: 'Nowhere', code: 't1', label: 'T1' },
+      { area: '   ', code: 't1', label: 'T1' },
+      { area: 'Lama', code: 't1', label: 'T1' },
+      { area: 'Patio', code: 't1', label: 'T1' },
+    ]) {
+      const res = await send('POST', '/api/catalog/tables', body);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual(choose);
+    }
+    expect(listTables(db, outletId)).toHaveLength(0);
+
+    const created = await send('POST', '/api/catalog/tables', { area: 'teras', code: 't1', label: 'T1' });
+    expect(created.status).toBe(201);
+    const { table } = (await created.json()) as { table: { id: string; area: string } };
+    expect(table.area).toBe('Teras');
+    expect(
+      (db.prepare('SELECT area FROM tables WHERE id = ?').get(table.id) as { area: string }).area,
+    ).toBe('Teras');
+
+    const moved = await send('PATCH', `/api/catalog/tables/${table.id}`, { area: ' INDOOR ' });
+    expect(moved.status).toBe(200);
+    expect(((await moved.json()) as { table: { area: string } }).table.area).toBe('Indoor');
+
+    for (const area of ['Nowhere', '', 'Lama', 'Patio']) {
+      const res = await send('PATCH', `/api/catalog/tables/${table.id}`, { area });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual(choose);
+    }
+    expect(getTableAreaOf(db, table.id)).toBe('Indoor');
+  });
+
+  it('lets a table keep its area after the area is hidden, but never move into a hidden one', async () => {
+    const { db, outletId, send } = await setupOwnerApp();
+    const teras = createTableArea(db, outletId, { name: 'Teras' });
+    createTableArea(db, outletId, { name: 'Indoor' });
+    const inTeras = createTable(db, outletId, { area: 'Teras', code: 't1', label: 'T1' });
+    const inIndoor = createTable(db, outletId, { area: 'Indoor', code: 'i1', label: 'I1' });
+    updateTableArea(db, outletId, teras.id, { isActive: false });
+
+    // The table in the hidden area can still be edited, with or without sending its area.
+    const rename = await send('PATCH', `/api/catalog/tables/${inTeras.id}`, { label: 'Teras one' });
+    expect(rename.status).toBe(200);
+    const same = await send('PATCH', `/api/catalog/tables/${inTeras.id}`, { area: 'teras', capacity: 6 });
+    expect(same.status).toBe(200);
+    expect(((await same.json()) as { table: { area: string } }).table.area).toBe('Teras');
+
+    // Nothing else can be put there, new or existing.
+    const intoHidden = await send('PATCH', `/api/catalog/tables/${inIndoor.id}`, { area: 'Teras' });
+    expect(intoHidden.status).toBe(400);
+    expect(((await intoHidden.json()) as { code: string }).code).toBe('AREA_NOT_FOUND');
+    const newInHidden = await send('POST', '/api/catalog/tables', { area: 'Teras', code: 't2', label: 'T2' });
+    expect(newInHidden.status).toBe(400);
+    expect(getTableAreaOf(db, inIndoor.id)).toBe('Indoor');
+
+    // And it can leave, after which it cannot come back.
+    expect((await send('PATCH', `/api/catalog/tables/${inTeras.id}`, { area: 'Indoor' })).status).toBe(200);
+    expect((await send('PATCH', `/api/catalog/tables/${inTeras.id}`, { area: 'Teras' })).status).toBe(400);
+  });
+});
+
+function getTableAreaOf(db: DatabaseSync, tableId: string): string {
+  return (db.prepare('SELECT area FROM tables WHERE id = ?').get(tableId) as { area: string }).area;
+}

@@ -19,8 +19,10 @@ import {
   createCoupon,
   createProduct,
   createTable,
+  createTableArea,
   deleteCategory,
   deleteProduct,
+  deleteTableArea,
   listDeletedProducts,
   restoreProduct,
   generateTableQrSvg,
@@ -28,6 +30,7 @@ import {
   getTableById,
   listCategories,
   listCoupons,
+  listTableAreas,
   listTables,
   regenerateTableQrToken,
   setManualOverride,
@@ -35,6 +38,7 @@ import {
   updateCoupon,
   updateProduct,
   updateTable,
+  updateTableArea,
   type CatalogProductRecord,
 } from '../services/catalogService';
 
@@ -200,6 +204,24 @@ const updateCategorySchema = z.object({
   isActive: z.boolean().optional(),
   isAddon: z.boolean().optional(),
   addonKind: z.enum(['ADD', 'SWAP'], { message: 'Pick how the add-on works.' }).optional(),
+});
+
+const tableAreaNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter an area name.')
+  .max(40, 'The area name can be at most 40 characters.');
+
+const createTableAreaSchema = z.object({
+  name: tableAreaNameSchema,
+  sortOrder: z.number().int('Area order must be a whole number.').optional(),
+  isActive: z.boolean().optional(),
+});
+
+const updateTableAreaSchema = z.object({
+  name: tableAreaNameSchema.optional(),
+  sortOrder: z.number().int('Area order must be a whole number.').optional(),
+  isActive: z.boolean().optional(),
 });
 
 const recipeLineSchema = z.object({
@@ -449,12 +471,8 @@ const createTableSchema = z.object({
 });
 
 const updateTableSchema = z.object({
-  area: z
-    .string()
-    .trim()
-    .min(1, 'Enter a table area.')
-    .max(60, 'The table area can be at most 60 characters.')
-    .optional(),
+  // A blank or unknown area is the service's call (AREA_NOT_FOUND: pick one from the list).
+  area: z.string().trim().max(60, 'The table area can be at most 60 characters.').optional(),
   code: z
     .string()
     .trim()
@@ -865,6 +883,75 @@ export function createCatalogRoutes(): Hono<AppEnv> {
       }
     },
   );
+
+  // Table areas (Indoor, Teras): managed like menu categories, picked from a list in the table form
+  router.get('/table-areas', requireAuth(['OWNER']), (c) => {
+    const user = c.get('user');
+    return c.json({ areas: listTableAreas(c.get('db'), user.outletId) }, 200);
+  });
+
+  router.post('/table-areas', requireAuth(['OWNER']), async (c) => {
+    const raw = await readJsonBody(c);
+    if (!raw.ok) return raw.response;
+    const parsed = createTableAreaSchema.safeParse(raw.data);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: formatZodErrorId(parsed.error, 'Invalid area data.'),
+          code: 'VALIDATION_ERROR',
+        },
+        400,
+      );
+    }
+    try {
+      const user = c.get('user');
+      const area = createTableArea(c.get('db'), user.outletId, parsed.data);
+      return c.json({ area }, 201);
+    } catch (err) {
+      return handleCatalogError(c, err);
+    }
+  });
+
+  router.patch('/table-areas/:id', requireAuth(['OWNER']), async (c) => {
+    const raw = await readJsonBody(c);
+    if (!raw.ok) return raw.response;
+    const parsed = updateTableAreaSchema.safeParse(raw.data);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: formatZodErrorId(parsed.error, 'Invalid area data.'),
+          code: 'VALIDATION_ERROR',
+        },
+        400,
+      );
+    }
+    try {
+      const user = c.get('user');
+      const area = updateTableArea(
+        c.get('db'),
+        user.outletId,
+        c.req.param('id').trim(),
+        parsed.data,
+      );
+      return c.json({ area }, 200);
+    } catch (err) {
+      return handleCatalogError(c, err);
+    }
+  });
+
+  router.delete('/table-areas/:id', requireAuth(['OWNER']), (c) => {
+    try {
+      const user = c.get('user');
+      const result = deleteTableArea(
+        c.get('db'),
+        user.outletId,
+        c.req.param('id').trim(),
+      );
+      return c.json(result, 200);
+    } catch (err) {
+      return handleCatalogError(c, err);
+    }
+  });
 
   // Tables & QR
   router.get('/tables', requireAuth(['OWNER', 'CASHIER']), (c) => {

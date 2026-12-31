@@ -21,6 +21,7 @@ import {
   createCategory,
   createProduct,
   createTable,
+  createTableArea,
 } from '../../src/server/services/catalogService';
 import {
   advanceKdsTicket,
@@ -416,6 +417,7 @@ describe('listActiveOrders', () => {
 
   it('uses the KDS location label', () => {
     const env = setupEnv();
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
       code: 'T04',
@@ -775,6 +777,7 @@ describe('completeReadyOrder', () => {
   it('publishes order.updated to pos, kds and order:<id> after commit', () => {
     const env = setupEnv();
     const hub = createRealtimeHub();
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
       code: 'T07',

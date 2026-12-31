@@ -662,6 +662,15 @@ export interface TableDto {
   updatedAt: string;
 }
 
+/** A place tables are grouped in (Indoor, Teras). A table holds its area's name in `TableDto.area`. */
+export interface TableAreaDto {
+  id: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+  tableCount: number;
+}
+
 export type CouponDiscountType = 'PERCENT' | 'FIXED';
 export type CouponChannelScope = 'POS' | 'QR' | 'BOTH';
 
@@ -835,12 +844,45 @@ export const catalogApi = {
       },
     );
   },
+  listTableAreas(): Promise<{ areas: TableAreaDto[] }> {
+    return apiRequest<{ areas: TableAreaDto[] }>('/api/catalog/table-areas');
+  },
+  createTableArea(payload: {
+    name: string;
+    sortOrder?: number;
+    isActive?: boolean;
+  }): Promise<{ area: TableAreaDto }> {
+    return apiRequest<{ area: TableAreaDto }>('/api/catalog/table-areas', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+  updateTableArea(
+    id: string,
+    payload: { name?: string; sortOrder?: number; isActive?: boolean },
+  ): Promise<{ area: TableAreaDto }> {
+    return apiRequest<{ area: TableAreaDto }>(
+      `/api/catalog/table-areas/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: payload,
+      },
+    );
+  },
+  deleteTableArea(id: string): Promise<{ deletedId: string }> {
+    return apiRequest<{ deletedId: string }>(
+      `/api/catalog/table-areas/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      },
+    );
+  },
   listTables(includeInactive = true): Promise<{ tables: TableDto[] }> {
     const query = buildQuery({ includeInactive });
     return apiRequest<{ tables: TableDto[] }>(`/api/catalog/tables${query}`);
   },
   createTable(payload: {
-    area?: string;
+    area: string;
     code: string;
     label: string;
     capacity?: number;

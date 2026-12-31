@@ -11,6 +11,7 @@ import {
   createCategory,
   createProduct,
   createTable,
+  createTableArea,
   updateOutletProfile,
 } from '../../src/server/services/catalogService';
 import {
@@ -386,6 +387,7 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
     const { db, outletId, ownerId } = setupEnv();
     const hub = createRealtimeHub();
 
+    createTableArea(db, outletId, { name: 'Indoor' });
     const table = createTable(db, outletId, {
       area: 'Indoor',
       code: 'T04',

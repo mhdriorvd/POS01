@@ -268,6 +268,28 @@ export interface TableRecord {
   updatedAt: string;
 }
 
+/** A named place tables are grouped in (Indoor, Teras). `tables.area` holds the name, so a rename moves the tables. */
+export interface TableAreaRecord {
+  id: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+  /** Tables of this outlet whose area is this name, letter case ignored. */
+  tableCount: number;
+}
+
+export interface CreateTableAreaInput {
+  name: string;
+  sortOrder?: number;
+  isActive?: boolean;
+}
+
+export interface UpdateTableAreaInput {
+  name?: string;
+  sortOrder?: number;
+  isActive?: boolean;
+}
+
 export interface CreateTableInput {
   area?: string;
   code: string;
@@ -516,6 +538,15 @@ interface TableRow {
   is_active: number;
   created_at: string;
   updated_at: string;
+}
+
+interface TableAreaRow {
+  id: string;
+  outlet_id: string;
+  name: string;
+  sort_order: number;
+  is_active: number;
+  table_count: number;
 }
 
 interface CouponRow {
@@ -782,6 +813,16 @@ function toTableRecord(row: TableRow): TableRecord {
   };
 }
 
+function toTableAreaRecord(row: TableAreaRow): TableAreaRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    sortOrder: row.sort_order,
+    isActive: row.is_active === 1,
+    tableCount: row.table_count,
+  };
+}
+
 function toCouponRecord(row: CouponRow): CouponRecord {
   return {
     id: row.id,
@@ -907,6 +948,25 @@ function requireTableRow(
     .get(tableId, outletId) as TableRow | undefined;
   if (!row) {
     throw new CatalogError(404, 'TABLE_NOT_FOUND', 'Table not found.');
+  }
+  return row;
+}
+
+const TABLE_AREA_SELECT = `SELECT a.*,
+       (SELECT COUNT(*) FROM tables t
+        WHERE t.outlet_id = a.outlet_id AND t.area = a.name COLLATE NOCASE) AS table_count
+  FROM table_areas a`;
+
+function requireTableAreaRow(
+  db: DatabaseSync,
+  outletId: string,
+  areaId: string,
+): TableAreaRow {
+  const row = db
+    .prepare(`${TABLE_AREA_SELECT} WHERE a.id = ? AND a.outlet_id = ?`)
+    .get(areaId, outletId) as TableAreaRow | undefined;
+  if (!row) {
+    throw new CatalogError(404, 'TABLE_AREA_NOT_FOUND', 'Area not found.');
   }
   return row;
 }
@@ -2737,6 +2797,201 @@ export function getCatalogWithAvailability(
 }
 
 // ============================================================================
+// Table areas
+// ============================================================================
+
+const TABLE_AREA_NAME_MAX = 40;
+
+function normalizeTableAreaName(raw: string): string {
+  const name = raw.trim();
+  if (!name) {
+    throw new CatalogError(400, 'VALIDATION_ERROR', 'Enter an area name.');
+  }
+  if (name.length > TABLE_AREA_NAME_MAX) {
+    throw new CatalogError(
+      400,
+      'VALIDATION_ERROR',
+      `The area name can be at most ${TABLE_AREA_NAME_MAX} characters.`,
+    );
+  }
+  return name;
+}
+
+function assertTableAreaOrder(sortOrder: number): void {
+  if (!Number.isSafeInteger(sortOrder)) {
+    throw new CatalogError(
+      400,
+      'VALIDATION_ERROR',
+      'Area order must be a whole number.',
+    );
+  }
+}
+
+/** Throws when another area of the outlet already has this name, letter case ignored. */
+function assertTableAreaNameFree(
+  db: DatabaseSync,
+  outletId: string,
+  name: string,
+  exceptAreaId: string | null,
+): void {
+  const taken = db
+    .prepare(
+      `SELECT name FROM table_areas
+       WHERE outlet_id = ? AND name = ? COLLATE NOCASE AND id IS NOT ?`,
+    )
+    .get(outletId, name, exceptAreaId) as { name: string } | undefined;
+  if (taken) {
+    throw new CatalogError(
+      409,
+      'AREA_NAME_TAKEN',
+      `There is already an area called ${taken.name}.`,
+    );
+  }
+}
+
+export function listTableAreas(
+  db: DatabaseSync,
+  outletId: string,
+): TableAreaRecord[] {
+  const rows = db
+    .prepare(
+      `${TABLE_AREA_SELECT}
+       WHERE a.outlet_id = ?
+       ORDER BY a.sort_order ASC, a.name ASC`,
+    )
+    .all(outletId) as unknown as TableAreaRow[];
+  return rows.map(toTableAreaRecord);
+}
+
+export function createTableArea(
+  db: DatabaseSync,
+  outletId: string,
+  input: CreateTableAreaInput,
+): TableAreaRecord {
+  const name = normalizeTableAreaName(input.name);
+  const sortOrder = input.sortOrder ?? 0;
+  assertTableAreaOrder(sortOrder);
+  const isActive = input.isActive === false ? 0 : 1;
+  const id = randomUUID();
+
+  return withTransaction(db, () => {
+    assertTableAreaNameFree(db, outletId, name, null);
+    db.prepare(
+      `INSERT INTO table_areas (id, outlet_id, name, sort_order, is_active)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run(id, outletId, name, sortOrder, isActive);
+    return toTableAreaRecord(requireTableAreaRow(db, outletId, id));
+  });
+}
+
+/** A new name is written to the area's tables in the same transaction, so no table is left under the old one. */
+export function updateTableArea(
+  db: DatabaseSync,
+  outletId: string,
+  areaId: string,
+  input: UpdateTableAreaInput,
+): TableAreaRecord {
+  return withTransaction(db, () => {
+    const before = requireTableAreaRow(db, outletId, areaId);
+    const updates: string[] = [];
+    const params: Array<string | number> = [];
+    let renamedTo: string | null = null;
+
+    if (input.name !== undefined) {
+      const name = normalizeTableAreaName(input.name);
+      assertTableAreaNameFree(db, outletId, name, areaId);
+      updates.push('name = ?');
+      params.push(name);
+      if (name !== before.name) {
+        renamedTo = name;
+      }
+    }
+    if (input.sortOrder !== undefined) {
+      assertTableAreaOrder(input.sortOrder);
+      updates.push('sort_order = ?');
+      params.push(input.sortOrder);
+    }
+    if (input.isActive !== undefined) {
+      updates.push('is_active = ?');
+      params.push(input.isActive ? 1 : 0);
+    }
+    if (updates.length === 0) {
+      throw new CatalogError(400, 'EMPTY_UPDATE', 'Nothing was changed.');
+    }
+
+    updates.push("updated_at = datetime('now')");
+    params.push(areaId, outletId);
+    db.prepare(
+      `UPDATE table_areas SET ${updates.join(', ')} WHERE id = ? AND outlet_id = ?`,
+    ).run(...params);
+    if (renamedTo !== null) {
+      db.prepare(
+        `UPDATE tables SET area = ?, updated_at = datetime('now')
+         WHERE outlet_id = ? AND area = ? COLLATE NOCASE`,
+      ).run(renamedTo, outletId, before.name);
+    }
+    return toTableAreaRecord(requireTableAreaRow(db, outletId, areaId));
+  });
+}
+
+export function deleteTableArea(
+  db: DatabaseSync,
+  outletId: string,
+  areaId: string,
+): { deletedId: string } {
+  return withTransaction(db, () => {
+    const area = requireTableAreaRow(db, outletId, areaId);
+    if (area.table_count > 0) {
+      const one = area.table_count === 1;
+      throw new CatalogError(
+        409,
+        'AREA_IN_USE',
+        `The area still has ${one ? '1 table' : `${area.table_count} tables`}. Move ${
+          one ? 'it' : 'them'
+        } to another area, or delete ${one ? 'it' : 'them'}, first.`,
+      );
+    }
+    db.prepare('DELETE FROM table_areas WHERE id = ? AND outlet_id = ?').run(
+      areaId,
+      outletId,
+    );
+    return { deletedId: areaId };
+  });
+}
+
+/**
+ * The name of the outlet's area a table may be put in. A table is always put in a listed area, stored
+ * under the list's spelling. A hidden area is allowed only for a table that already sits in it.
+ */
+function resolveTableArea(
+  db: DatabaseSync,
+  outletId: string,
+  requested: string | undefined,
+  currentArea?: string,
+): string {
+  const wanted = (requested ?? '').trim();
+  const area = wanted
+    ? (db
+        .prepare(
+          'SELECT name, is_active FROM table_areas WHERE outlet_id = ? AND name = ? COLLATE NOCASE',
+        )
+        .get(outletId, wanted) as { name: string; is_active: number } | undefined)
+    : undefined;
+  const staysPut =
+    area !== undefined &&
+    currentArea !== undefined &&
+    area.name.toLowerCase() === currentArea.trim().toLowerCase();
+  if (!area || (area.is_active !== 1 && !staysPut)) {
+    throw new CatalogError(
+      400,
+      'AREA_NOT_FOUND',
+      'Choose an area from the list.',
+    );
+  }
+  return area.name;
+}
+
+// ============================================================================
 // Tables & QR Stickers
 // ============================================================================
 
@@ -2773,7 +3028,7 @@ export function createTable(
   outletId: string,
   input: CreateTableInput,
 ): TableRecord {
-  const area = (input.area ?? 'Main').trim() || 'Main';
+  const area = resolveTableArea(db, outletId, input.area);
   const code = normalizeTableCode(input.code);
   const label = input.label.trim();
   if (!label) {
@@ -2824,17 +3079,13 @@ export function updateTable(
   tableId: string,
   input: UpdateTableInput,
 ): TableRecord {
-  requireTableRow(db, outletId, tableId);
+  const existing = requireTableRow(db, outletId, tableId);
   const updates: string[] = [];
   const params: Array<string | number> = [];
 
   if (input.area !== undefined) {
-    const area = input.area.trim();
-    if (!area) {
-      throw new CatalogError(400, 'VALIDATION_ERROR', 'Enter a table area.');
-    }
     updates.push('area = ?');
-    params.push(area);
+    params.push(resolveTableArea(db, outletId, input.area, existing.area));
   }
   if (input.code !== undefined) {
     updates.push('code = ?');

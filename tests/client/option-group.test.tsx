@@ -30,9 +30,9 @@ function renderGroup(overrides: Partial<OptionGroupProps> = {}) {
 }
 
 describe('OptionGroup helpers', () => {
-  it('optionGroupHint returns the four hints', () => {
-    expect(optionGroupHint(true, false)).toBe('Select 1');
-    expect(optionGroupHint(false, false)).toBe('Optional · Select 1');
+  it('optionGroupHint drops Select 1 and keeps the other hints', () => {
+    expect(optionGroupHint(true, false)).toBeNull();
+    expect(optionGroupHint(false, false)).toBe('Optional');
     expect(optionGroupHint(true, true)).toBe('Choose at least 1');
     expect(optionGroupHint(false, true)).toBe('Optional · Choose any');
   });
@@ -55,34 +55,75 @@ describe('OptionGroup helpers', () => {
     expect(items.map((o) => o.id)).toEqual(['A', 'B', 'D', 'E']);
     expect(items.map((o) => o.unavailable)).toEqual([false, false, true, true]);
   });
+
+  it('toOptionItems gives Iced, Hot and the Size options a cup picture, and nothing else', () => {
+    const variant = (id: string, presetKey: string | null, sortOrder: number) => ({
+      id, name: id, priceDeltaRp: 0, sortOrder, isAvailable: true, presetKey: presetKey as never,
+    });
+    const items = toOptionItems(
+      [
+        variant('iced', 'ICED', 0), variant('hot', 'HOT', 1), variant('reg', 'REGULAR', 2),
+        variant('lg', 'LARGE', 3), variant('jb', 'JUMBO', 4), variant('less', 'LESS', 5), variant('oat', null, 6),
+      ],
+      new Set(),
+    );
+    expect(items.map((o) => o.icon)).toEqual(['ICED', 'HOT', 'REGULAR', 'LARGE', 'JUMBO', undefined, undefined]);
+  });
+});
+
+describe('OptionGroup cup pictures', () => {
+  it('draws the cup above the name in a row and beside it in a column, hidden from screen readers', () => {
+    const options: OptionItem[] = [
+      { ...item('iced', 'Iced'), icon: 'ICED' },
+      { ...item('hot', 'Hot'), icon: 'HOT' },
+    ];
+    const { unmount } = renderGroup({ name: 'Temperature', options, selectedIds: ['iced'], layout: 'row' });
+    for (const [name, kind] of [['Iced', 'ICED'], ['Hot', 'HOT']] as const) {
+      const radio = screen.getByRole('radio', { name });
+      const icon = radio.querySelector(`svg[data-option-icon="${kind}"]`);
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      expect(icon).toHaveAttribute('width', '32');
+      expect(radio.firstElementChild).toBe(icon);
+    }
+    unmount();
+
+    renderGroup({ name: 'Temperature', options, selectedIds: ['iced'] });
+    expect(screen.getByRole('radio', { name: 'Hot' }).querySelector('svg[data-option-icon="HOT"]')).toHaveAttribute('width', '28');
+  });
+
+  it('draws no picture on an option without one', () => {
+    renderGroup({ layout: 'row' });
+    expect(screen.getByRole('radio', { name: 'Dairy milk' }).querySelector('[data-option-icon]')).toBeNull();
+  });
 });
 
 describe('OptionGroup choose-one', () => {
-  it('required choose-one renders radio tiles without prices', () => {
+  it('required choose-one renders borderless radio segments without prices', () => {
     renderGroup();
     const group = screen.getByRole('radiogroup', { name: 'Milk' });
-    expect(group).toHaveAccessibleDescription('Select 1');
+    expect(group).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText('Select 1')).toBeNull();
     const radios = within(group).getAllByRole('radio');
     expect(radios).toHaveLength(2);
     for (const radio of radios) {
       expect(radio.className).toContain('min-h-[48px]');
       expect(radio.className).toContain('w-full');
-      expect(radio.className).toContain('border-2');
     }
+    expectNoBorderedControls(group);
     expect(screen.queryByText(/Rp/)).toBeNull();
 
     const dairy = screen.getByRole('radio', { name: 'Dairy milk' });
     expect(dairy).toHaveAttribute('aria-checked', 'true');
     expect(dairy).toHaveAttribute('tabindex', '0');
-    expect(dairy.className).toContain('border-[var(--color-ink)]');
-    expect(dairy.className).toContain('bg-[var(--color-surface-active)]');
+    expect(dairy.className).toContain('bg-[var(--color-ink)]');
+    expect(dairy.className).toContain('text-[var(--color-on-ink)]');
     expect(dairy.className).toContain('font-bold');
 
     const oat = screen.getByRole('radio', { name: 'Oat milk' });
     expect(oat).toHaveAttribute('aria-checked', 'false');
     expect(oat).toHaveAttribute('tabindex', '-1');
-    expect(oat.className).toContain('border-transparent');
-    expect(oat.className).toContain('bg-[var(--color-surface-subtle)]');
+    expect(oat.className).toContain('bg-transparent');
+    expect(oat.className).toContain('font-semibold');
   });
 
   it('arrow keys move and pick, skipping sold out and wrapping', () => {
@@ -107,7 +148,7 @@ describe('OptionGroup choose-one', () => {
       selectedIds: ['less'],
     });
     const group = screen.getByRole('group', { name: 'Sweetness' });
-    expect(group).toHaveAccessibleDescription('Optional · Select 1');
+    expect(group).toHaveAccessibleDescription('Optional');
     expect(screen.queryAllByRole('radio')).toHaveLength(0);
     const less = within(group).getByRole('button', { name: 'Less sweet' });
     expect(less).toHaveAttribute('aria-pressed', 'true');
@@ -116,27 +157,113 @@ describe('OptionGroup choose-one', () => {
     expect(onToggle).toHaveBeenCalledWith('less');
   });
 
-  it('row layout puts the tiles side by side in one row, centred, without a check', () => {
+  it('row layout is a segmented track: one row, 14px in 56px segments, the pick filled brown, without a check', () => {
     const options = Array.from({ length: 3 }, (_, i) => item(`o${i}`, `Option ${i}`));
     renderGroup({ options, selectedIds: ['o1'], layout: 'row' });
-    const tiles = screen.getByRole('radiogroup', { name: 'Milk' });
-    expect(tiles.className).toContain('grid-cols-3');
-    expect(tiles.className).not.toContain('flex-col');
+    const track = screen.getByRole('radiogroup', { name: 'Milk' });
+    // The group name (16px) is 2px bigger than its options (14px), not the same size.
+    const label = screen.getByText('Milk');
+    expect(label.className).toContain('text-lead');
+    expect(track.className).toContain('grid-flow-col');
+    expect(track.className).toContain('auto-cols-fr');
+    expect(track.className).toContain('bg-[var(--color-surface-subtle)]');
+    expect(track.className).not.toContain('flex-col');
+    expect(track.style.width).toBe('');
     const picked = screen.getByRole('radio', { name: 'Option 1' });
     expect(picked.className).toContain('text-center');
-    expect(picked.className).toContain('border-[var(--color-ink)]');
+    expect(picked.className).toContain('text-body');
+    expect(picked.className).not.toContain('text-lead');
+    expect(picked.className).toContain('min-h-[56px]');
+    expect(picked.className).toContain('bg-[var(--color-ink)]');
+    expect(picked.className).toContain('text-[var(--color-on-ink)]');
+    expect(screen.getByRole('radio', { name: 'Option 0' }).className).toContain('bg-transparent');
     expect(picked.querySelector('svg')).toBeNull();
+  });
+
+  it('keeps segments the same width when a row has only two options', () => {
+    renderGroup({ options: [item('a', 'Iced'), item('b', 'Hot')], selectedIds: ['a'], layout: 'row' });
+    const track = screen.getByRole('radiogroup', { name: 'Milk' });
+    // calc(2 / 3 * 100% + 2px): two thirds of the column plus the gap a third segment would take.
+    expect(track.style.width).toBe('calc(66.6667% + 2px)');
   });
 
   it('stacks the tiles vertically, one per row, with no grid columns', () => {
     const options = Array.from({ length: 5 }, (_, i) => item(`o${i}`, `Option ${i}`));
     renderGroup({ options, selectedIds: ['o1'] });
     const tiles = screen.getByRole('radiogroup', { name: 'Milk' });
+    // The QR menu (column layout) keeps 16px for the group name and the options.
+    expect(screen.getByText('Milk').className).toContain('text-lead');
+    expect(screen.getByRole('radio', { name: 'Option 0' }).className).toContain('text-lead');
     expect(tiles.className).toContain('flex-col');
     expect(tiles.className).not.toMatch(/grid-cols/);
     // Only the picked tile shows the check mark.
     expect(screen.getByRole('radio', { name: 'Option 1' }).querySelector('svg')).not.toBeNull();
     expect(screen.getByRole('radio', { name: 'Option 0' }).querySelector('svg')).toBeNull();
+  });
+});
+
+describe('OptionGroup percent labels and dropdowns', () => {
+  it('shows Ice and Sugar options as 100%, 50%, 0% with a small Normal, Less, None caption', () => {
+    const variants = [
+      { id: 'n', name: 'Ice 100%', presetKey: 'NORMAL' as const, priceDeltaRp: 0, sortOrder: 1, isAvailable: true },
+      { id: 'l', name: 'Ice 50%', presetKey: 'LESS' as const, priceDeltaRp: 0, sortOrder: 2, isAvailable: true },
+      { id: 'z', name: 'Ice 0%', presetKey: 'NONE' as const, priceDeltaRp: 0, sortOrder: 3, isAvailable: true },
+    ];
+    const options = toOptionItems(variants, new Set(), new Set(), 'ICE_LEVEL');
+    expect(options.map((o) => [o.label, o.caption])).toEqual([
+      ['100%', 'Normal'],
+      ['50%', 'Less'],
+      ['0%', 'None'],
+    ]);
+    // Other groups keep their names and get no caption.
+    const plain = toOptionItems(
+      [{ id: 'iced', name: 'Iced', presetKey: 'ICED' as const, priceDeltaRp: 0, sortOrder: 1, isAvailable: true }],
+      new Set(),
+      new Set(),
+      'TEMPERATURE',
+    );
+    expect(plain.map((o) => [o.label, o.caption])).toEqual([['Iced', undefined]]);
+
+    renderGroup({ name: 'Ice level', options, selectedIds: ['l'], layout: 'row' });
+    const less = screen.getByRole('radio', { name: '50% Less' });
+    expect(less).toHaveAttribute('aria-checked', 'true');
+    const caption = within(less).getByText('Less');
+    expect(caption.className).toContain('text-caption');
+    expect(within(less).getByText('50%')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '0% None' })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('turns a choose-one group into a dropdown: a box with the pick, a list cheapest first with prices, closing on a pick', () => {
+    const options = [item('oatside', 'Oatside', 5000), item('milk', 'Milk'), item('evap', 'Evaporated', 3000)];
+    const { onToggle } = renderGroup({ name: 'Milk', options, selectedIds: ['milk'], dropdown: true, layout: 'row' });
+    const box = screen.getByRole('button', { name: 'Milk Milk', expanded: false });
+    expect(box.className).toContain('text-body');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+
+    fireEvent.click(box);
+    expect(box).toHaveAttribute('aria-expanded', 'true');
+    const list = screen.getByRole('radiogroup', { name: 'Milk' });
+    expect(within(list).getAllByRole('radio').map((row) => row.textContent)).toEqual([
+      'Milk',
+      'Evaporated+Rp3.000',
+      'Oatside+Rp5.000',
+    ]);
+    fireEvent.click(within(list).getByRole('radio', { name: /Oatside/ }));
+    expect(onToggle).toHaveBeenCalledWith('oatside');
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+
+    // Tapping the picked option of a required group keeps it and just closes the list.
+    onToggle.mockClear();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole('radio', { name: /^Milk/ }));
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('opens a required dropdown with nothing picked, so the cashier sees the choices', () => {
+    renderGroup({ name: 'Beans', options: [item('a', 'Blend'), item('b', 'Juwara', 5000)], selectedIds: [], dropdown: true });
+    expect(screen.getByRole('button', { name: 'Beans None', expanded: true })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Beans' })).toBeVisible();
   });
 });
 

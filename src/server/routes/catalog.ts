@@ -1,5 +1,17 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
+import {
+  MAX_PHOTO_BYTES,
+  MENU_PHOTO_FILE,
+  MENU_PHOTO_SUBDIR,
+  MIME_BY_EXTENSION,
+  detectImageType,
+  photoFilePath,
+  writePhoto,
+} from '../lib/photoStore';
 import { requireAuth, type AppEnv } from '../middleware/auth';
 import {
   CatalogError,
@@ -8,6 +20,9 @@ import {
   createProduct,
   createTable,
   deleteCategory,
+  deleteProduct,
+  listDeletedProducts,
+  restoreProduct,
   generateTableQrSvg,
   getCatalogWithAvailability,
   getTableById,
@@ -687,6 +702,59 @@ export function createCatalogRoutes(): Hono<AppEnv> {
   });
 
   // Products
+  // Menu photo: one image in the `photo` field. Returns the address to save as the menu's imageUrl.
+  router.post(
+    '/menu-photos',
+    requireAuth(['OWNER']),
+    bodyLimit({
+      maxSize: 6 * 1024 * 1024,
+      onError: (c) =>
+        c.json({ error: 'The photo must be 5 MB or less.', code: 'PHOTO_TOO_LARGE' }, 413),
+    }),
+    async (c) => {
+      let form: Record<string, string | File | (string | File)[]>;
+      try {
+        form = await c.req.parseBody({ all: true });
+      } catch {
+        return c.json({ error: 'Invalid form data.', code: 'INVALID_FORM' }, 400);
+      }
+      const file = form['photo'];
+      if (!(file instanceof File)) {
+        return c.json({ error: 'Choose a photo.', code: 'PHOTO_MISSING' }, 400);
+      }
+      if (file.size > MAX_PHOTO_BYTES) {
+        return c.json({ error: 'The photo must be 5 MB or less.', code: 'PHOTO_TOO_LARGE' }, 400);
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const mime = detectImageType(bytes);
+      if (!mime) {
+        return c.json({ error: 'The photo must be JPG, PNG, or WebP.', code: 'PHOTO_TYPE' }, 400);
+      }
+      const fileName = writePhoto(c.get('uploadsDir'), randomUUID(), mime, bytes, MENU_PHOTO_SUBDIR);
+      return c.json({ imageUrl: `/api/catalog/menu-photos/${fileName}` }, 201);
+    },
+  );
+
+  // Public on purpose: the cashier and the guests' QR menu show these photos.
+  router.get('/menu-photos/:fileName', (c) => {
+    const fileName = c.req.param('fileName');
+    if (!MENU_PHOTO_FILE.test(fileName)) {
+      return c.json({ error: 'Photo not found.', code: 'PHOTO_NOT_FOUND' }, 404);
+    }
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(photoFilePath(c.get('uploadsDir'), fileName, MENU_PHOTO_SUBDIR));
+    } catch {
+      return c.json({ error: 'Photo not found.', code: 'PHOTO_NOT_FOUND' }, 404);
+    }
+    const extension = fileName.slice(fileName.lastIndexOf('.') + 1);
+    return c.body(new Uint8Array(bytes), 200, {
+      'Content-Type': MIME_BY_EXTENSION[extension],
+      // The name is a new uuid per upload, so the file at an address never changes.
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+  });
+
   router.post('/products', requireAuth(['OWNER']), async (c) => {
     const raw = await readJsonBody(c);
     if (!raw.ok) return raw.response;
@@ -704,6 +772,31 @@ export function createCatalogRoutes(): Hono<AppEnv> {
       const user = c.get('user');
       const product = createProduct(c.get('db'), user.outletId, parsed.data);
       return c.json({ product }, 201);
+    } catch (err) {
+      return handleCatalogError(c, err);
+    }
+  });
+
+  // Deleted menus (owner's call 2026-12-31): kept, hidden everywhere, restorable at any time.
+  router.get('/products/deleted', requireAuth(['OWNER']), (c) => {
+    const user = c.get('user');
+    return c.json({ products: listDeletedProducts(c.get('db'), user.outletId) }, 200);
+  });
+
+  router.delete('/products/:id', requireAuth(['OWNER']), (c) => {
+    try {
+      const user = c.get('user');
+      return c.json(deleteProduct(c.get('db'), user.outletId, c.req.param('id').trim()), 200);
+    } catch (err) {
+      return handleCatalogError(c, err);
+    }
+  });
+
+  router.post('/products/:id/restore', requireAuth(['OWNER']), (c) => {
+    try {
+      const user = c.get('user');
+      const product = restoreProduct(c.get('db'), user.outletId, c.req.param('id').trim());
+      return c.json({ product }, 200);
     } catch (err) {
       return handleCatalogError(c, err);
     }

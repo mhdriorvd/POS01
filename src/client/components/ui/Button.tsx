@@ -5,7 +5,7 @@ import type { ButtonHTMLAttributes } from 'react';
  * add to the bill). `primary` is ink for every other main action. No variant has a border:
  * the tiers are told apart by fill alone.
  */
-export type ButtonVariant = 'primary' | 'pay' | 'secondary' | 'danger' | 'ghost';
+export type ButtonVariant = 'primary' | 'pay' | 'payConfirm' | 'secondary' | 'danger' | 'ghost';
 export type ButtonSize = 'md' | 'lg';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -19,6 +19,11 @@ const variantClasses: Record<ButtonVariant, string> = {
     'bg-[var(--color-ink)] text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)]',
   pay:
     'bg-[var(--color-accent)] text-[var(--color-on-accent)] enabled:hover:bg-[var(--color-accent-pressed)] enabled:active:bg-[var(--color-accent-pressed)]',
+  // The cashier Bill's Pay button: dark green, a shade darker than the Cash tile, with a soft top-to-bottom
+  // gradient and a thin gloss (owner's calls 2026-12-30). Hover and press drop the gradient for the flat
+  // pressed green.
+  payConfirm:
+    'bg-[var(--color-pay-confirm)] bg-[image:var(--gradient-pay-confirm)] text-[var(--color-on-pay)] shadow-[var(--shadow-pay-gloss)] enabled:hover:bg-none enabled:hover:bg-[var(--color-pay-confirm-pressed)] enabled:active:bg-none enabled:active:bg-[var(--color-pay-confirm-pressed)]',
   secondary:
     'bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
   danger:
@@ -34,6 +39,8 @@ const variantClasses: Record<ButtonVariant, string> = {
 const disabledClasses: Record<ButtonVariant, string> = {
   primary: 'disabled:opacity-60',
   pay: 'disabled:bg-[var(--color-surface-subtle)] disabled:text-[var(--color-text-secondary)]',
+  payConfirm:
+    'disabled:bg-none disabled:bg-[var(--color-surface-subtle)] disabled:text-[var(--color-text-secondary)] disabled:shadow-none',
   secondary: 'disabled:opacity-60',
   danger: 'disabled:opacity-60',
   ghost: 'disabled:opacity-60',

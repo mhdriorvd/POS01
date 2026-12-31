@@ -7,6 +7,15 @@ export const MAX_PHOTOS_PER_SAVE = 3;
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
 const PHOTO_SUBDIR = 'stock-in';
+/** Menu photos live apart from the private stock-in proof photos: anyone may load them. */
+export const MENU_PHOTO_SUBDIR = 'menu';
+/** Menu photo file names are `<uuid>.<ext>`; anything else is refused before touching the disk. */
+export const MENU_PHOTO_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
+export const MIME_BY_EXTENSION: Record<string, PhotoMime> = {
+  jpg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+};
 const EXTENSION: Record<PhotoMime, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -30,8 +39,8 @@ export function detectImageType(bytes: Uint8Array): PhotoMime | null {
   return null;
 }
 
-export function photoFilePath(uploadsDir: string, fileName: string): string {
-  return join(uploadsDir, PHOTO_SUBDIR, fileName);
+export function photoFilePath(uploadsDir: string, fileName: string, subdir = PHOTO_SUBDIR): string {
+  return join(uploadsDir, subdir, fileName);
 }
 
 /** Writes the photo as `<photoId>.<ext>` and returns that file name. */
@@ -40,8 +49,9 @@ export function writePhoto(
   photoId: string,
   mime: PhotoMime,
   bytes: Uint8Array,
+  subdir = PHOTO_SUBDIR,
 ): string {
-  const dir = join(uploadsDir, PHOTO_SUBDIR);
+  const dir = join(uploadsDir, subdir);
   mkdirSync(dir, { recursive: true });
   const fileName = `${photoId}.${EXTENSION[mime]}`;
   writeFileSync(join(dir, fileName), bytes);

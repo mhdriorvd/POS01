@@ -11,10 +11,11 @@ export class PhotoReadError extends Error {
 }
 
 /**
- * Shrinks a camera photo to at most 1600 px on its longest side and re-encodes it as JPEG 0.8,
- * so a 4 MB phone photo uploads as roughly 300 KB. Never enlarges a small photo.
+ * Shrinks a camera photo to at most `maxSide` px (1600 by default) on its longest side and
+ * re-encodes it as JPEG 0.8, so a 4 MB phone photo uploads as roughly 300 KB. Never enlarges a
+ * small photo.
  */
-export async function compressPhoto(file: Blob): Promise<Blob> {
+export async function compressPhoto(file: Blob, maxSide = PHOTO_MAX_SIDE): Promise<Blob> {
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
@@ -22,7 +23,7 @@ export async function compressPhoto(file: Blob): Promise<Blob> {
     throw new PhotoReadError();
   }
   try {
-    const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
     const canvas = document.createElement('canvas');

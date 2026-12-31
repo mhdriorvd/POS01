@@ -2,14 +2,18 @@ import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import {
-  StandardGroupsPanel,
+  AddonSections,
+  RecipeRolePickers,
+  StandardOptionsPanel,
   addonPayload,
   emptyStandardForm,
+  enabledSizeKeys,
   standardFormFromGroups,
   standardGroupsPayload,
   type StandardFormState,
   type StandardRecipeLineView,
 } from '../../src/client/features/admin/StandardGroupsPanel';
+import { RecipeTable } from '../../src/client/features/admin/RecipeTable';
 import type { VariantGroupDto } from '../../src/client/lib/api';
 import { buildStandardGroups } from '../../src/shared/standardGroups';
 
@@ -19,6 +23,9 @@ const NAMES: Record<string, { name: string; unit: string }> = {
   syrup: { name: 'Palm sugar syrup', unit: 'ml' },
   ice: { name: 'Ice cubes', unit: 'g' },
 };
+// Cost of one base unit in micro-Rupiah: espresso Rp200/g, milk Rp20/ml, syrup Rp30/ml, ice free.
+const COST_MICROS: Record<string, number> = { espresso: 200_000, milk: 20_000, syrup: 30_000, ice: 0 };
+const ingredientLabel = (id: string) => NAMES[id];
 
 const LINES: StandardRecipeLineView[] = [
   { key: 'l1', ingredientId: 'espresso', qty: '18', roleTag: 'coffee' },
@@ -43,23 +50,39 @@ function Harness({
   const [lines, setLines] = useState(LINES);
   onState(form, lines);
   return (
-    <StandardGroupsPanel
-      value={form}
-      onChange={setForm}
-      baseRecipe={lines}
-      onPickRoleLine={(roleTag, lineKey) =>
-        setLines((prev) =>
-          prev.map((row) =>
-            row.key === lineKey
-              ? { ...row, roleTag }
-              : row.roleTag === roleTag
-                ? { ...row, roleTag: '' }
-                : row,
-          ),
-        )
-      }
-      ingredientLabel={(id) => NAMES[id]}
-    />
+    <>
+      <StandardOptionsPanel value={form} onChange={setForm} />
+      <RecipeTable
+        lines={lines}
+        onLinesChange={(update) => setLines(update)}
+        ingredientOptions={Object.entries(NAMES).map(([id, info]) => ({ id, label: info.name }))}
+        ingredientInfo={(id) => NAMES[id] && { ...NAMES[id], wacCostMicros: COST_MICROS[id] }}
+        sizes={enabledSizeKeys(form)}
+        sizeDrafts={form.sizes}
+        onSizeChange={(key, next) =>
+          setForm((prev) => ({ ...prev, sizes: { ...prev.sizes, [key]: { ...prev.sizes[key], ...next } } }))
+        }
+        showRoleTag={false}
+        priceRp={25000}
+        emptyText="No ingredients yet."
+      />
+      <RecipeRolePickers
+        value={form}
+        baseRecipe={lines}
+        onPickRoleLine={(roleTag, lineKey) =>
+          setLines((prev) =>
+            prev.map((row) =>
+              row.key === lineKey
+                ? { ...row, roleTag }
+                : row.roleTag === roleTag
+                  ? { ...row, roleTag: '' }
+                  : row,
+            ),
+          )
+        }
+        ingredientLabel={ingredientLabel}
+      />
+    </>
   );
 }
 
@@ -76,32 +99,38 @@ describe('Standard options in the menu form', () => {
     fireEvent.change(screen.getByLabelText('Ice in the recipe'), { target: { value: 'l4' } });
     fireEvent.change(screen.getByLabelText('Sugar in the recipe'), { target: { value: 'l3' } });
 
-    // Ticking Size turns Large on and lists every recipe ingredient with its Regular amount.
+    // Ticking Size turns Large on and adds a Large column next to Regular in the recipe table.
     expect(screen.getByRole('checkbox', { name: 'Large' })).toBeChecked();
-    const table = screen.getByRole('table', { name: 'Size amounts' });
-    expect(
-      within(table)
-        .getAllByRole('rowheader')
-        .map((cell) => cell.textContent),
-    ).toEqual([
-      'Extra price (Rp)',
-      'Espresso (g)',
-      'Fresh milk (ml)',
-      'Palm sugar syrup (ml)',
-      'Ice cubes (g)',
+    const table = screen.getByRole('table', { name: 'Recipe' });
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+      'Ingredient',
+      'Regular',
+      'Large',
+      'Remove',
     ]);
+    expect(screen.getByLabelText('Regular amount of Fresh milk')).toHaveValue(150);
     expect(screen.getByLabelText('Large amount of Fresh milk')).toHaveAttribute(
       'placeholder',
       '150',
     );
 
     fireEvent.change(screen.getByLabelText('Large extra price'), { target: { value: '6000' } });
+    expect(screen.getByLabelText('Large extra price')).toHaveValue('6.000');
     fireEvent.change(screen.getByLabelText('Large amount of Fresh milk'), {
       target: { value: '220' },
     });
     fireEvent.change(screen.getByLabelText('Large amount of Ice cubes'), {
       target: { value: '200' },
     });
+
+    // Footer: price, cost and margin per column. Regular costs 18*200 + 150*20 + 30*30 = Rp7.500.
+    const footer = (label: string) =>
+      within(within(table).getByRole('rowheader', { name: label }).closest('[role="row"]') as HTMLElement)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent)
+        .filter(Boolean);
+    expect(footer('Price')).toEqual(['Rp25.000', 'Rp31.000']);
+    expect(footer('Cost of goods')).toEqual(['Rp7.500', 'Rp8.900']);
 
     const { form, lines } = latest!;
     expect(lines.map((line) => line.roleTag)).toEqual(['coffee', 'milk', 'sweet', 'ice']);
@@ -189,6 +218,43 @@ describe('Standard options in the menu form', () => {
   });
 });
 
+describe('Recipe table footer', () => {
+  const renderTable = (showSummary?: boolean) =>
+    render(
+      <RecipeTable
+        lines={[{ key: 'l1', ingredientId: 'milk', qty: '1', roleTag: '' }]}
+        onLinesChange={() => {}}
+        ingredientOptions={[{ id: 'milk', label: 'Fresh milk' }]}
+        ingredientInfo={(id) => NAMES[id] && { ...NAMES[id], wacCostMicros: COST_MICROS[id] }}
+        sizes={[]}
+        sizeDrafts={emptyStandardForm().sizes}
+        onSizeChange={() => {}}
+        showRoleTag={false}
+        priceRp={5000}
+        priceLabel="Extra price"
+        showSummary={showSummary}
+        emptyText="No ingredients yet."
+      />,
+    );
+
+  it('shows price, cost and margin for an add-on item', () => {
+    renderTable();
+    const table = screen.getByRole('table', { name: 'Recipe' });
+    expect(within(table).getAllByRole('rowheader').map((cell) => cell.textContent)).toEqual([
+      'Extra price',
+      'Cost of goods',
+      'Margin',
+    ]);
+  });
+
+  it('hides them for a swap item, whose amount is ignored', () => {
+    renderTable(false);
+    const table = screen.getByRole('table', { name: 'Recipe' });
+    expect(within(table).queryAllByRole('rowheader')).toEqual([]);
+    expect(screen.getByLabelText('Amount of Fresh milk')).toHaveValue(1);
+  });
+});
+
 describe('Add-on ticks in the menu form', () => {
   const ADDONS = [
     { id: 'cat-syrup', name: 'Syrup', optionNames: ['Hazelnut', 'Vanilla'] },
@@ -219,17 +285,22 @@ describe('Add-on ticks in the menu form', () => {
       const [form, setForm] = useState(emptyStandardForm);
       latest = form;
       return (
-        <StandardGroupsPanel
+        <AddonSections
           value={form}
           onChange={setForm}
           baseRecipe={LINES}
-          onPickRoleLine={() => {}}
-          ingredientLabel={(id) => NAMES[id]}
+          ingredientLabel={ingredientLabel}
           addonCategories={ADDONS}
         />
       );
     }
     render(<AddonHarness />);
+    const section = screen.getByRole('button', { name: /^Additional/ });
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+    expect(section).toHaveTextContent('None');
+    expect(screen.queryByRole('checkbox', { name: /^Syrup/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Base/ })).toBeNull();
+    fireEvent.click(section);
     const syrup = screen.getByRole('checkbox', { name: /^Syrup/ });
     expect(syrup.closest('label')).toHaveTextContent('Hazelnut, Vanilla');
     const topping = screen.getByRole('checkbox', { name: /^Topping/ });
@@ -240,6 +311,9 @@ describe('Add-on ticks in the menu form', () => {
     expect(latest.addons).toEqual(['cat-syrup', 'cat-top']);
     fireEvent.click(syrup);
     expect(latest.addons).toEqual(['cat-top']);
+    fireEvent.click(section);
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+    expect(section).toHaveTextContent('Topping');
   });
 
   const SWAPS = [
@@ -253,17 +327,18 @@ describe('Add-on ticks in the menu form', () => {
       const [form, setForm] = useState(emptyStandardForm);
       latest = form;
       return (
-        <StandardGroupsPanel
+        <AddonSections
           value={form}
           onChange={setForm}
           baseRecipe={LINES}
-          onPickRoleLine={() => {}}
-          ingredientLabel={(id) => NAMES[id]}
+          ingredientLabel={ingredientLabel}
           addonCategories={SWAPS}
         />
       );
     }
     render(<SwapHarness />);
+    const base = screen.getByRole('button', { name: /^Base/ });
+    fireEvent.click(base);
     expect(screen.queryByLabelText('Milk type in the recipe')).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: /^Milk type/ }));
     expect(latest.addonTargets).toEqual({ 'cat-milk': 'milk' });
@@ -275,11 +350,17 @@ describe('Add-on ticks in the menu form', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /^Beans/ }));
     expect(latest.addonTargets['cat-beans']).toBeUndefined();
     expect(addonPayload(latest, SWAPS, recipe(LINES))).toEqual({ error: 'Pick the recipe line that Beans swaps.' });
+    // Without its line, Base can't fold away.
+    fireEvent.click(base);
+    expect(base).toHaveAttribute('aria-expanded', 'true');
     fireEvent.change(screen.getByLabelText('Beans in the recipe'), { target: { value: 'espresso' } });
     expect(addonPayload(latest, SWAPS, recipe(LINES))).toEqual({
       addonCategoryIds: ['cat-milk', 'cat-beans'],
       addonTargets: { 'cat-milk': 'milk', 'cat-beans': 'espresso' },
     });
+    fireEvent.click(base);
+    expect(base).toHaveAttribute('aria-expanded', 'false');
+    expect(base).toHaveTextContent('Milk type (Fresh milk), Beans (Espresso)');
   });
 
   it('reads the swapped line back from the saved group', () => {

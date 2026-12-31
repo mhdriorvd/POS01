@@ -973,6 +973,15 @@ function resolveQrOrderContext(
       );
     }
 
+    // A menu still at Rp0 (price not set in admin yet) is not for sale, like on the cashier.
+    if (product.base_price <= 0) {
+      throw new QrOrderError(
+        409,
+        'PRODUCT_NO_PRICE',
+        `"${product.name}" isn't available yet.`,
+      );
+    }
+
     // Strict server-side DINE_IN pricing; client-supplied price/total fields are never read.
     const unitPriceRp = resolveUnitPriceRp(
       { priceRp: product.base_price },

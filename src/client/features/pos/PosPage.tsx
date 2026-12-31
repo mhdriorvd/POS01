@@ -82,9 +82,11 @@ import {
   buildCategoryColumn,
   createLineId,
   findMergeableLineIndex,
+  hasNoPrice,
   hasVariantChoices,
   HIGHLIGHT_CHIPS,
   normalizeCatalog,
+  orderAllMenus,
   orderRecordToCartItems,
   repriceCartItems,
   toOrderItemInputs,
@@ -432,15 +434,6 @@ export function PosWorkspace({
     }
     return map;
   }, [normalizedCatalog.products]);
-
-  // Bill lines name an option group the line did not store from its menu's groups.
-  const variantGroupsByProductId = useMemo(() => {
-    const map = new Map<string, NormalizedPosProduct['variantGroups']>();
-    for (const [id, product] of productsById) {
-      map.set(id, product.variantGroups);
-    }
-    return map;
-  }, [productsById]);
 
   // Bill lines show a combo component's quantity from the catalog combo when the line stored none.
   const comboComponentQtysByProductId = useMemo(() => {
@@ -904,7 +897,7 @@ export function PosWorkspace({
 
   const handleSelectProduct = useCallback(
     (product: NormalizedPosProduct, trigger?: HTMLElement) => {
-      if (!product.isAvailable) return;
+      if (!product.isAvailable || hasNoPrice(product)) return;
       // A menu with options opens its popup (Add to cart is in it); a plain menu goes straight in.
       if (hasVariantChoices(product)) {
         openOptionsPanel(product, undefined, trigger);
@@ -1049,6 +1042,10 @@ export function PosWorkspace({
         showNotice(`"${matched.name}" is sold out.`);
         return;
       }
+      if (hasNoPrice(matched)) {
+        showNotice(`"${matched.name}" has no price yet. Set it in admin first.`);
+        return;
+      }
       handleSelectProduct(matched);
     },
   });
@@ -1159,7 +1156,17 @@ export function PosWorkspace({
   const filteredProducts = useMemo(() => {
     const activeChip = HIGHLIGHT_CHIPS.find((chip) => chip.id === activeCategoryId);
     const query = searchQuery.trim().toLowerCase();
-    return normalizedCatalog.products.filter((product) => {
+    // All lists Best Seller, New Menu, Drinks, then Food, one block after another.
+    const source =
+      activeCategoryId === null
+        ? orderAllMenus(
+            normalizedCatalog.products,
+            normalizedCatalog.categories,
+            normalizedCatalog.products,
+            highlightChips,
+          )
+        : normalizedCatalog.products;
+    return source.filter((product) => {
       if (activeChip && product.highlight !== activeChip.highlight) return false;
       if (!activeChip && activeCategoryId !== null && product.categoryId !== activeCategoryId) {
         return false;
@@ -1171,7 +1178,13 @@ export function PosWorkspace({
         (product.barcode?.toLowerCase().includes(query) ?? false)
       );
     });
-  }, [normalizedCatalog.products, activeCategoryId, searchQuery]);
+  }, [
+    normalizedCatalog.products,
+    normalizedCatalog.categories,
+    highlightChips,
+    activeCategoryId,
+    searchQuery,
+  ]);
 
   const qtyByProductId = useMemo(() => {
     const map = new Map<string, number>();
@@ -1221,13 +1234,16 @@ export function PosWorkspace({
       items: cartItems,
     };
 
+    // A saved draft leaves the Bill: the cart starts over like after a payment (owner's call
+    // 2026-12-30: "saat setelah save keranjang, harusnya mengulang dari awal"); Drafts brings it back.
     if (onSaveDraft) {
       setSavingDraft(true);
       try {
         const result = await onSaveDraft(payload);
-        if (result && 'id' in result) {
-          setActiveDraftId(result.id);
-        }
+        resetCartState();
+        showNotice(
+          result && 'orderNumber' in result ? `Draft ${result.orderNumber} saved.` : 'Draft saved.',
+        );
         onDraftsChanged?.();
       } finally {
         setSavingDraft(false);
@@ -1253,7 +1269,7 @@ export function PosWorkspace({
         notes: payload.notes,
         items: toOrderItemInputs(payload.items),
       });
-      setActiveDraftId(response.draft.id);
+      resetCartState();
       showNotice(`Draft ${response.draft.orderNumber} saved.`);
       onDraftsChanged?.();
     } catch (err) {
@@ -1274,6 +1290,7 @@ export function PosWorkspace({
     onSaveDraft,
     orderNotes,
     orderType,
+    resetCartState,
     savingDraft,
     selectedTable?.id,
     showNotice,
@@ -1698,7 +1715,6 @@ export function PosWorkspace({
           }}
           onRequestClearCart={() => setClearConfirmOpen(true)}
           items={cartItems}
-          variantGroupsByProductId={variantGroupsByProductId}
           comboComponentQtysByProductId={comboComponentQtysByProductId}
           productImageById={productImageById}
           onDecrementQty={handleDecrementQty}

@@ -458,15 +458,15 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     await user.click(oatCard);
     const dialog = await screen.findByRole('dialog');
 
-    // Selected option: ink border plus tint; unselected: transparent border on a soft fill.
+    // Selected option: filled ink segment with white text; unselected: transparent on the soft track.
     const hot = within(dialog).getByRole('radio', { name: /Panas/i });
     await user.click(hot);
     expect(hot).toHaveAttribute('aria-checked', 'true');
-    expect(hot.className).toContain('border-[var(--color-ink)]');
-    expect(hot.className).toContain('bg-[var(--color-surface-active)]');
+    expect(hot.className).toContain('bg-[var(--color-ink)]');
+    expect(hot.className).toContain('text-[var(--color-on-ink)]');
     const cold = within(dialog).getByRole('radio', { name: /Dingin/i });
-    expect(cold.className).toContain('border-transparent');
-    expect(cold.className).toContain('bg-[var(--color-surface-subtle)]');
+    expect(cold.className).toContain('bg-transparent');
+    expect((cold.parentElement as HTMLElement).className).toContain('bg-[var(--color-surface-subtle)]');
 
     const addToCart = within(dialog).getByRole('button', { name: /Add to cart/i });
     expect(addToCart.className).toContain('bg-[var(--color-accent)]');
@@ -550,6 +550,29 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     const soldOutCard = screen.getByRole('button', { name: /Croissant Butter/i });
     expect(soldOutCard).toBeDisabled();
     expect(within(soldOutCard).getByText('Sold out')).toBeInTheDocument();
+  });
+
+  it('locks a menu still at Rp0: no price shown, the card says Not available yet and opens nothing', async () => {
+    const base = makeSampleMenu();
+    const noPrice = { ...base.products[0], id: 'prod-fried-rice', name: 'Fried Rice', priceRp: 0, imageUrl: null };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ ...base, products: [...base.products, noPrice] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+
+    renderQrRoute();
+
+    const card = await screen.findByRole('button', { name: /Fried Rice/i });
+    expect(card).toBeDisabled();
+    expect(within(card).getByText('Not available yet')).toBeInTheDocument();
+    expect(within(card).queryByText('Rp0')).not.toBeInTheDocument();
+    fireEvent.click(card);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('preserves cart and names short ingredient when checkout returns 409 INSUFFICIENT_STOCK', async () => {
@@ -1150,6 +1173,33 @@ describe('QrMenuPage product popup options', () => {
     expect(within(dialog).getByRole('button', { name: 'Add to cart • Rp41.000' })).toBeInTheDocument();
   });
 
+  it('puts choose-many add-ons after every choose-one group, whatever their sort order', async () => {
+    const base = makeSampleMenu();
+    const [oat, ...rest] = base.products;
+    const addonsFirst = {
+      ...oat,
+      variantGroups: [
+        {
+          id: 'vg-addons',
+          name: 'Add-ons',
+          isRequired: false,
+          isMultiSelect: true,
+          sortOrder: 0,
+          variants: [
+            { id: 'v-syrup', name: 'Vanilla syrup', priceDeltaRp: 5000, isDefault: false, sortOrder: 1, isAvailable: true },
+          ],
+        },
+        ...oat.variantGroups,
+      ],
+    };
+    const { dialog } = await openProduct({ ...base, products: [addonsFirst, ...rest] }, /Oat Latte/i);
+    const addons = within(dialog).getByRole('button', { name: /^Add-ons/ });
+    const tiles = [...within(dialog).getAllByRole('radio'), within(dialog).getByRole('button', { name: /Extra Shot/i })];
+    for (const tile of tiles) {
+      expect(tile.compareDocumentPosition(addons) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
   it('blocks adding while a required group is all sold out', async () => {
     const base = makeSampleMenu();
     const [oat, ...rest] = base.products;
@@ -1201,9 +1251,9 @@ describe('QrMenuPage product popup options', () => {
           isMultiSelect: false,
           sortOrder: 2,
           variants: [
-            opt('v-normal', 'Normal ice', 'NORMAL', 1),
-            opt('v-less', 'Less ice', 'LESS', 2),
-            opt('v-none', 'No ice', 'NONE', 3),
+            opt('v-normal', 'Ice 100%', 'NORMAL', 1),
+            opt('v-less', 'Ice 50%', 'LESS', 2),
+            opt('v-none', 'Ice 0%', 'NONE', 3),
           ],
         },
       ],
@@ -1212,12 +1262,12 @@ describe('QrMenuPage product popup options', () => {
     const ice = within(dialog).getByRole('radiogroup', { name: 'Ice level' });
 
     await user.click(within(dialog).getByRole('radio', { name: 'Hot' }));
-    expect(within(ice).getByRole('radio', { name: 'No ice' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(ice).getByRole('radio', { name: 'Normal ice' })).toBeDisabled();
+    expect(within(ice).getByRole('radio', { name: '0% None' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(ice).getByRole('radio', { name: '100% Normal' })).toBeDisabled();
     expect(ice).toHaveAccessibleDescription('No ice with Hot');
 
     await user.click(within(dialog).getByRole('radio', { name: 'Iced' }));
-    expect(within(ice).getByRole('radio', { name: 'Normal ice' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(ice).getByRole('radio', { name: '100% Normal' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('has only the typed note, no quick-note pills', async () => {

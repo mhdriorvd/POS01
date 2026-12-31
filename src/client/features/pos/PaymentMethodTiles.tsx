@@ -39,13 +39,36 @@ function tileLabels(method: PaymentMethod): { label: string; fullLabel: string }
 const TILE_CLASS =
   'pressable flex min-h-[56px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-md)] border-2 px-0.5 text-center';
 
-function tileTone(selected: boolean, disabled: boolean): string {
+/**
+ * Cash green, QRIS red, Card blue (owner's call 2026-12-30): a light tint with dark text of the same
+ * hue, and the picked tile filled with white text. Both carry a soft top-to-bottom gradient (owner:
+ * "warna terlalu polos"), the plain colour stays as the fallback; hover drops the idle gradient for the
+ * flat hover tint. Other methods (In app) keep the neutral look.
+ */
+const METHOD_TONES: Partial<Record<PaymentMethod, { idle: string; picked: string }>> = {
+  CASH: {
+    idle: 'border-transparent bg-[var(--color-pay-cash-tint)] bg-[image:var(--gradient-pay-cash-tint)] text-[var(--color-pay-cash-text)] hover:bg-none hover:bg-[var(--color-pay-cash-tint-hover)]',
+    picked: 'border-[var(--color-pay-cash)] bg-[var(--color-pay-cash)] bg-[image:var(--gradient-pay-cash)] text-[var(--color-on-pay)] shadow-[var(--shadow-pay-gloss)]',
+  },
+  QRIS_POS: {
+    idle: 'border-transparent bg-[var(--color-pay-qris-tint)] bg-[image:var(--gradient-pay-qris-tint)] text-[var(--color-pay-qris-text)] hover:bg-none hover:bg-[var(--color-pay-qris-tint-hover)]',
+    picked: 'border-[var(--color-pay-qris)] bg-[var(--color-pay-qris)] bg-[image:var(--gradient-pay-qris)] text-[var(--color-on-pay)] shadow-[var(--shadow-pay-gloss)]',
+  },
+  CARD: {
+    idle: 'border-transparent bg-[var(--color-pay-card-tint)] bg-[image:var(--gradient-pay-card-tint)] text-[var(--color-pay-card-text)] hover:bg-none hover:bg-[var(--color-pay-card-tint-hover)]',
+    picked: 'border-[var(--color-pay-card)] bg-[var(--color-pay-card)] bg-[image:var(--gradient-pay-card)] text-[var(--color-on-pay)] shadow-[var(--shadow-pay-gloss)]',
+  },
+};
+
+function tileTone(method: PaymentMethod, selected: boolean, disabled: boolean): string {
+  const tone = METHOD_TONES[method];
   if (selected) {
-    return 'border-[var(--color-accent)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]';
+    return tone?.picked ?? 'border-[var(--color-accent)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]';
   }
   if (disabled) {
     return 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]';
   }
+  if (tone) return tone.idle;
   return 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]';
 }
 
@@ -109,7 +132,7 @@ export function PaymentMethodTiles({
             disabled={blocked}
             aria-pressed={selected === method}
             onClick={() => onSelect(method)}
-            className={`${TILE_CLASS} ${tileTone(selected === method, blocked)}`}
+            className={`${TILE_CLASS} ${tileTone(method, selected === method, blocked)}`}
           >
             <TileFace
               icon={renderMethodIcon(method)}

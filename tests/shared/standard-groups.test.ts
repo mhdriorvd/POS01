@@ -55,11 +55,11 @@ describe('buildStandardGroups', () => {
       ['Regular', 0],
       ['Large', 6000],
     ]);
-    expect(groups[2].variants.map((v) => v.name)).toEqual(['Normal ice', 'Less ice', 'No ice']);
+    expect(groups[2].variants.map((v) => v.name)).toEqual(['Ice 100%', 'Ice 50%', 'Ice 0%']);
     expect(groups[3].variants.map((v) => v.name)).toEqual([
-      'Normal sugar',
-      'Less sugar',
-      'No sugar',
+      'Sugar 100%',
+      'Sugar 50%',
+      'Sugar 0%',
     ]);
   });
 

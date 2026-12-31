@@ -1235,20 +1235,26 @@ describe('OptionsPanel', () => {
   it('disables unavailable variants, keeps the typed note and counts combo component deltas', () => {
     const { panel, onSave, rerender, onClose } = renderPanel();
 
-    const oat = within(panel).getByRole('radio', { name: /Oat Milk/i });
+    const oat = within(panel).getByRole('radio', { name: /Oat Milk/i, hidden: true });
     expect(oat).toBeDisabled();
     // Operational text stays at 13px or more (the 12px exceptions do not include this badge).
     const soldOut = within(oat).getByText('Sold out');
     expect(soldOut.className).toContain('text-meta');
     expect(soldOut.className).not.toContain('text-caption');
 
-    const soy = () => within(panel).getByRole('radio', { name: /Soy Milk/i });
+    // A base swap is a dropdown in the cashier: the box names the pick, the list opens on tap and
+    // closes on a pick.
+    const milkBox = within(panel).getByRole('button', { name: /^Pilihan Susu/, expanded: false });
+    expect(milkBox).toHaveTextContent('Fresh Milk');
+    fireEvent.click(milkBox);
+    expect(milkBox).toHaveAttribute('aria-expanded', 'true');
+    const soy = () => within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true });
     expect(soy()).toHaveAttribute('aria-checked', 'false');
-    expect(soy().className).toContain('bg-[var(--color-surface-subtle)]');
     fireEvent.click(soy());
     expect(soy()).toHaveAttribute('aria-checked', 'true');
-    expect(soy().className).toContain('border-[var(--color-ink)]');
-    expect(soy().className).toContain('bg-[var(--color-surface-active)]');
+    expect(within(soy()).getByText('Soy Milk').className).toContain('font-bold');
+    expect(milkBox).toHaveAttribute('aria-expanded', 'false');
+    expect(milkBox).toHaveTextContent('Soy Milk');
 
     // The note is typed: there are no quick-note pills.
     expectNoBorderedControls(panel);
@@ -1281,8 +1287,8 @@ describe('OptionsPanel', () => {
     const combo = screen.getByRole('dialog', { name: 'Options for Paket Pagi' });
     expect(within(combo).getByText('Bar')).toBeInTheDocument();
     expect(within(combo).getByText('Kitchen')).toBeInTheDocument();
-    expect(within(combo).getByRole('radio', { name: /Oat Milk/i })).toBeDisabled();
-    fireEvent.click(within(combo).getByRole('radio', { name: /Soy Milk/i }));
+    expect(within(combo).getByRole('radio', { name: /Oat Milk/i, hidden: true })).toBeDisabled();
+    fireEvent.click(within(combo).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.click(within(combo).getByRole('button', { name: /Add to cart/i }));
 
     // Combo qty of Caffe Latte is 2, so +Rp4.000 * 2 = +Rp8.000
@@ -1327,11 +1333,11 @@ describe('OptionsPanel', () => {
       },
     });
 
-    expect(within(panel).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute(
+    expect(within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true })).toHaveAttribute(
       'aria-checked',
       'true',
     );
-    expect(within(panel).getByRole('radio', { name: /Fresh Milk/i })).toHaveAttribute(
+    expect(within(panel).getByRole('radio', { name: /Fresh Milk/i, hidden: true })).toHaveAttribute(
       'aria-checked',
       'false',
     );
@@ -1403,10 +1409,11 @@ describe('OptionsPanel', () => {
       expect(button.className).toContain('min-w-[48px]');
     }
 
-    // Each group is described by its short hint; the old badges are gone.
-    expect(within(panel).getByRole('radiogroup', { name: 'Pilihan Susu' })).toHaveAccessibleDescription(
-      'Select 1',
+    // A required choose-one group has no hint (the box shows the pick); the old badges are gone.
+    expect(within(panel).getByRole('button', { name: /^Pilihan Susu/ })).not.toHaveAttribute(
+      'aria-describedby',
     );
+    expect(within(panel).queryByText('Select 1')).not.toBeInTheDocument();
     // The optional choose-many group starts folded: a header button opens its checklist.
     const toppingHeader = within(panel).getByRole('button', { name: /^Topping/, expanded: false });
     expect(within(panel).queryByRole('checkbox', { name: /Extra Shot/i })).not.toBeInTheDocument();
@@ -1419,25 +1426,25 @@ describe('OptionsPanel', () => {
       expect(within(panel).queryByText(gone)).not.toBeInTheDocument();
     }
 
-    // In the cashier, choose-one options sit side by side in one row with no price; choose-many
-    // rows carry the price.
+    // In the cashier, a base swap (milk) is a dropdown list like the choose-many add-ons: full-width
+    // rows with the extra price, cheapest first.
+    fireEvent.click(within(panel).getByRole('button', { name: /^Pilihan Susu/, expanded: false }));
     const tiles = within(panel).getAllByRole('radio');
-    expect(tiles).toHaveLength(3);
+    expect(tiles.map((tile) => tile.textContent)).toEqual([
+      'Fresh Milk',
+      'Soy Milk+Rp4.000',
+      'Oat MilkSold out',
+    ]);
     for (const tile of tiles) {
-      expect(tile.className).toContain('min-h-[48px]');
+      expect(tile.className).toContain('min-h-[52px]');
       expect(tile.className).toContain('w-full');
     }
-    expect(within(panel).getByRole('radiogroup', { name: 'Pilihan Susu' }).className).toContain(
-      'grid-cols-3',
-    );
-    const soy = within(panel).getByRole('radio', { name: /Soy Milk/i });
-    expect(within(soy).queryByText(/Rp/)).toBeNull();
     const shot = within(panel).getByRole('checkbox', { name: /Extra Shot/i });
     expect(shot.className).toContain('min-h-[52px]');
     expect(shot).toHaveTextContent('+Rp5.000');
     const fresh = within(panel).getByRole('radio', { name: /Fresh Milk/i });
-    expect(fresh.className).toContain('border-[var(--color-ink)]');
-    expect(fresh.className).toContain('bg-[var(--color-surface-active)]');
+    expect(fresh).toHaveAttribute('aria-checked', 'true');
+    expect(within(fresh).getByText('Fresh Milk').className).toContain('font-bold');
 
     // The options scroll inside the panel; the header and the footer stay put.
     const body = within(panel).getByRole('radiogroup', { name: 'Pilihan Susu' }).closest('.overflow-y-auto')!;
@@ -1483,18 +1490,20 @@ describe('OptionsPanel', () => {
     expect(heading.parentElement!.querySelectorAll('p')).toHaveLength(1);
   });
 
-  it('hides a choose-one price on the tile but still counts it in the total', () => {
+  it('shows a base swap price in its dropdown and counts it in the total', () => {
     const { panel } = renderPanel();
-    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
+    const soy = within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true });
+    expect(soy).toHaveTextContent('+Rp4.000');
+    fireEvent.click(soy);
     expect(within(panel).getByRole('button', { name: 'Add to cart • Rp32.000' })).toBeInTheDocument();
-    expect(within(panel).queryByText('+Rp4.000')).not.toBeInTheDocument();
   });
 
-  it('draws combo component groups with the same tiles', () => {
+  it('draws combo component groups as plain segments, not dropdowns', () => {
     const { panel } = renderPanel({ product: sampleComboProduct, productsById: drinkMap() });
     const milk = within(panel).getAllByRole('radiogroup', { name: 'Pilihan Susu' })[0];
+    expect(milk).toBeVisible();
     for (const tile of within(milk).getAllByRole('radio')) {
-      expect(tile.className).toContain('min-h-[48px]');
+      expect(tile.className).toContain('min-h-[56px]');
     }
   });
 
@@ -1509,88 +1518,137 @@ describe('OptionsPanel', () => {
     }
   });
 
-  it('pairs the groups two per row, then puts the last three in a row of three', () => {
+  const layoutGroup = (
+    id: string,
+    name: string,
+    sortOrder: number,
+    kind: 'TEMPERATURE' | 'SIZE' | 'ICE_LEVEL' | 'SUGAR_LEVEL' | 'base' | 'addon',
+    prices: number[] = [0, 5000],
+  ) => {
     const base = sampleDrinkProduct.variantGroups[0];
     const variant = base.variants[0];
-    const group = (id: string, name: string, sortOrder: number, isMultiSelect = false) => ({
+    const isAddon = kind === 'addon';
+    return {
       ...base,
       id,
       name,
-      isRequired: !isMultiSelect,
-      isMultiSelect,
+      ...(kind === 'base' || isAddon ? {} : { preset: kind }),
+      isRequired: !isAddon,
+      isMultiSelect: isAddon,
       sortOrder,
-      variants: [
-        { ...variant, id: `${id}-a`, name: `${name} A`, priceDeltaRp: 0, isDefault: true, sortOrder: 1, isAvailable: true },
-        { ...variant, id: `${id}-b`, name: `${name} B`, priceDeltaRp: 5000, isDefault: false, sortOrder: 2, isAvailable: true },
-      ],
-    });
-    const seven = {
-      ...sampleDrinkProduct,
-      variantGroups: [
-        group('g1', 'Temperature', 1),
-        group('g2', 'Size', 2),
-        group('g3', 'Ice level', 3),
-        group('g4', 'Sugar level', 4),
-        group('g5', 'Milk', 5),
-        group('g6', 'Topping', 6, true),
-        group('g7', 'Syrup', 7, true),
-      ],
+      variants: prices.map((priceDeltaRp, index) => ({
+        ...variant,
+        id: `${id}-${index}`,
+        name: `${name} ${String.fromCharCode(65 + index)}`,
+        priceDeltaRp,
+        isDefault: !isAddon && index === 0,
+        sortOrder: index + 1,
+        isAvailable: true,
+      })),
     };
-    const { panel } = renderPanel({ product: seven });
-    const thirds = panel.querySelector('[data-option-thirds]') as HTMLElement;
-    expect(thirds.className).toContain('@xl:grid-cols-3');
-    expect(within(thirds).getByRole('radiogroup', { name: 'Milk' })).toBeInTheDocument();
-    expect(within(thirds).getByRole('button', { name: /^Topping/ })).toBeInTheDocument();
-    expect(within(thirds).getByRole('button', { name: /^Syrup/ })).toBeInTheDocument();
-    const pairs = thirds.previousElementSibling as HTMLElement;
-    expect(pairs.className).toContain('@xl:grid-cols-2');
-    for (const name of ['Temperature', 'Size', 'Ice level', 'Sugar level']) {
-      expect(within(pairs).getByRole('radiogroup', { name })).toBeInTheDocument();
-    }
-  });
+  };
 
-  it('pairs all eight groups in a 2x4 grid when milk type and beans join syrup and topping', () => {
-    const base = sampleDrinkProduct.variantGroups[0];
-    const variant = base.variants[0];
-    const group = (id: string, name: string, sortOrder: number, isMultiSelect = false) => ({
-      ...base,
-      id,
-      name,
-      isRequired: !isMultiSelect,
-      isMultiSelect,
-      sortOrder,
-      variants: [
-        { ...variant, id: `${id}-a`, name: `${name} A`, priceDeltaRp: 0, isDefault: true, sortOrder: 1, isAvailable: true },
-        { ...variant, id: `${id}-b`, name: `${name} B`, priceDeltaRp: 5000, isDefault: false, sortOrder: 2, isAvailable: true },
-      ],
-    });
-    const eight = {
+  it('pairs the standard groups, then base swaps as dropdowns two per row, then syrup and topping two per row', () => {
+    const product = {
       ...sampleDrinkProduct,
+      unavailableVariantIds: [],
       variantGroups: [
-        group('g1', 'Temperature', 1),
-        group('g2', 'Size', 2),
-        group('g3', 'Ice level', 3),
-        group('g4', 'Sugar level', 4),
-        group('g5', 'Milk type', 905),
-        group('g6', 'Beans', 906),
-        group('g7', 'Syrup', 1003, true),
-        group('g8', 'Topping', 1004, true),
+        layoutGroup('g1', 'Temperature', 1, 'TEMPERATURE'),
+        layoutGroup('g2', 'Size', 2, 'SIZE'),
+        layoutGroup('g3', 'Ice level', 3, 'ICE_LEVEL'),
+        layoutGroup('g4', 'Sugar level', 4, 'SUGAR_LEVEL'),
+        layoutGroup('g5', 'Milk type', 905, 'base'),
+        layoutGroup('g6', 'Beans', 906, 'base'),
+        layoutGroup('g7', 'Syrup', 1003, 'addon'),
+        layoutGroup('g8', 'Topping', 1004, 'addon'),
       ],
     };
-    const { panel } = renderPanel({ product: eight });
-    expect(panel.querySelector('[data-option-thirds]')).toBeNull();
-    const milk = within(panel).getByRole('radiogroup', { name: 'Milk type' });
+    const { panel } = renderPanel({ product, productsById: new Map([[product.id, product]]) });
+    const temperature = within(panel).getByRole('radiogroup', { name: 'Temperature' });
     const pairs = Array.from(panel.querySelectorAll('div')).find(
-      (el) => el.className.includes('@xl:grid-cols-2') && el.contains(milk),
+      (el) => el.className.includes('@xl:grid-cols-2') && el.contains(temperature),
     ) as HTMLElement;
-    for (const name of ['Temperature', 'Size', 'Ice level', 'Sugar level', 'Beans']) {
-      expect(within(pairs).getByRole('radiogroup', { name })).toBeInTheDocument();
+    const baseGrid = panel.querySelector('[data-option-base]') as HTMLElement;
+    const addons = panel.querySelector('[data-option-addons]') as HTMLElement;
+    expect(pairs.nextElementSibling).toBe(baseGrid);
+    expect(baseGrid.nextElementSibling).toBe(addons);
+    for (const grid of [pairs, baseGrid, addons]) {
+      expect(grid.className).toContain('@xl:grid-cols-2');
     }
-    expect(within(pairs).getByRole('button', { name: /^Syrup/ })).toBeInTheDocument();
-    expect(within(pairs).getByRole('button', { name: /^Topping/ })).toBeInTheDocument();
+
+    for (const name of ['Size', 'Ice level', 'Sugar level']) {
+      expect(within(pairs).getByRole('radiogroup', { name })).toBeVisible();
+    }
+    expect(within(pairs).queryByRole('button', { expanded: false })).toBeNull();
+
+    // Milk and beans: closed boxes side by side, their lists hidden until a tap.
+    const milk = within(baseGrid).getByRole('button', { name: /^Milk type/, expanded: false });
+    const beans = within(baseGrid).getByRole('button', { name: /^Beans/, expanded: false });
+    expect(milk.compareDocumentPosition(beans) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(milk).toHaveTextContent('Milk type A');
+    expect(within(baseGrid).queryByRole('radiogroup')).toBeNull();
+
+    // Syrup then topping, side by side below.
+    const syrup = within(addons).getByRole('button', { name: /^Syrup/, expanded: false });
+    const topping = within(addons).getByRole('button', { name: /^Topping/, expanded: false });
+    expect(syrup.compareDocumentPosition(topping) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(addons).getAllByRole('button')).toHaveLength(2);
   });
 
-  it('keeps the four standard groups in a 2x2 grid, without a row of three', () => {
+  it('keeps syrup and topping in their own row, even when a single base swap leaves a gap beside it', () => {
+    const product = {
+      ...sampleDrinkProduct,
+      unavailableVariantIds: [],
+      variantGroups: [
+        layoutGroup('g5', 'Milk', 905, 'base'),
+        layoutGroup('g7', 'Syrup', 1003, 'addon'),
+        layoutGroup('g8', 'Topping', 1004, 'addon'),
+      ],
+    };
+    const { panel } = renderPanel({ product, productsById: new Map([[product.id, product]]) });
+    const baseGrid = panel.querySelector('[data-option-base]') as HTMLElement;
+    const addons = panel.querySelector('[data-option-addons]') as HTMLElement;
+    expect(within(baseGrid).getAllByRole('button')).toHaveLength(1);
+    expect(within(baseGrid).getByRole('button', { name: /^Milk/ })).toBeInTheDocument();
+    expect(baseGrid.nextElementSibling).toBe(addons);
+    expect(within(addons).getByRole('button', { name: /^Syrup/ })).toBeInTheDocument();
+    expect(within(addons).getByRole('button', { name: /^Topping/ })).toBeInTheDocument();
+  });
+
+  it('lists dropdown options cheapest first with their extra price, and closes a base list on a pick', () => {
+    const product = {
+      ...sampleDrinkProduct,
+      priceRp: 28000,
+      unavailableVariantIds: [],
+      variantGroups: [
+        layoutGroup('milk', 'Milk', 905, 'base', [0, 5000, 3000]),
+        layoutGroup('syrup', 'Syrup', 1003, 'addon', [5000, 4000]),
+      ],
+    };
+    const { panel } = renderPanel({ product, productsById: new Map([[product.id, product]]) });
+
+    const milkBox = within(panel).getByRole('button', { name: /^Milk/, expanded: false });
+    fireEvent.click(milkBox);
+    const milk = within(panel).getByRole('radiogroup', { name: 'Milk' });
+    expect(within(milk).getAllByRole('radio').map((row) => row.textContent)).toEqual([
+      'Milk A',
+      'Milk C+Rp3.000',
+      'Milk B+Rp5.000',
+    ]);
+    fireEvent.click(within(milk).getByRole('radio', { name: /Milk B/ }));
+    expect(milkBox).toHaveAttribute('aria-expanded', 'false');
+    expect(milkBox).toHaveTextContent('Milk B');
+    expect(within(panel).getByRole('button', { name: 'Add to cart • Rp33.000' })).toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole('button', { name: /^Syrup/, expanded: false }));
+    const syrup = within(panel).getByRole('group', { name: 'Syrup' });
+    expect(within(syrup).getAllByRole('checkbox').map((row) => row.textContent)).toEqual([
+      'Syrup B+Rp4.000',
+      'Syrup A+Rp5.000',
+    ]);
+  });
+
+  it('keeps the four standard groups in a 2x2 grid, with no add-on rows', () => {
     const base = sampleDrinkProduct.variantGroups[0];
     const variant = base.variants[0];
     const group = (
@@ -1621,7 +1679,7 @@ describe('OptionsPanel', () => {
       ],
     };
     const { panel } = renderPanel({ product: four });
-    expect(panel.querySelector('[data-option-thirds]')).toBeNull();
+    expect(panel.querySelector('[data-option-addons]')).toBeNull();
     const temperature = within(panel).getByRole('radiogroup', { name: 'Temperature' });
     const pairs = Array.from(panel.querySelectorAll('div')).find(
       (el) => el.className.includes('@xl:grid-cols-2') && el.contains(temperature),
@@ -1668,32 +1726,33 @@ describe('OptionsPanel', () => {
           isMultiSelect: false,
           sortOrder: 1,
           variants: [
-            option('normal', 'Normal ice', 'NORMAL', 0),
-            option('less', 'Less ice', 'LESS', 1),
-            option('none', 'No ice', 'NONE', 2),
+            option('normal', 'Ice 100%', 'NORMAL', 0),
+            option('less', 'Ice 50%', 'LESS', 1),
+            option('none', 'Ice 0%', 'NONE', 2),
           ],
         },
       ],
     };
     const { panel } = renderPanel({ product: drink });
     const ice = within(panel).getByRole('radiogroup', { name: 'Ice level' });
-    fireEvent.click(within(ice).getByRole('radio', { name: 'Less ice' }));
+    fireEvent.click(within(ice).getByRole('radio', { name: '50% Less' }));
 
     fireEvent.click(within(panel).getByRole('radio', { name: 'Hot' }));
-    expect(within(ice).getByRole('radio', { name: 'No ice' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(ice).getByRole('radio', { name: 'Normal ice' })).toBeDisabled();
-    expect(within(ice).getByRole('radio', { name: 'Less ice' })).toBeDisabled();
+    expect(within(ice).getByRole('radio', { name: '0% None' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(ice).getByRole('radio', { name: '100% Normal' })).toBeDisabled();
+    expect(within(ice).getByRole('radio', { name: '50% Less' })).toBeDisabled();
     expect(ice).toHaveAccessibleDescription('No ice with Hot');
 
     fireEvent.click(within(panel).getByRole('radio', { name: 'Iced' }));
-    expect(within(ice).getByRole('radio', { name: 'Normal ice' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(ice).getByRole('radio', { name: 'Less ice' })).toBeEnabled();
-    expect(ice).toHaveAccessibleDescription('Select 1');
+    expect(within(ice).getByRole('radio', { name: '100% Normal' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(ice).getByRole('radio', { name: '50% Less' })).toBeEnabled();
+    expect(ice).not.toHaveAttribute('aria-describedby');
   });
 
   it('uses radio semantics with arrow keys for choose-one groups and toggle buttons for multiple choice', () => {
     const { panel } = renderPanel();
 
+    fireEvent.click(within(panel).getByRole('button', { name: /^Pilihan Susu/, expanded: false }));
     const milk = within(panel).getByRole('radiogroup', { name: 'Pilihan Susu' });
     const fresh = within(milk).getByRole('radio', { name: /Fresh Milk/i });
     const oat = within(milk).getByRole('radio', { name: /Oat Milk/i });
@@ -1703,7 +1762,7 @@ describe('OptionsPanel', () => {
     expect(fresh).toHaveAttribute('tabindex', '0');
     expect(soy).toHaveAttribute('tabindex', '-1');
 
-    // ArrowRight skips the sold-out Oat Milk and picks Soy Milk.
+    // ArrowRight picks Soy Milk; the sold-out Oat Milk is never picked.
     fresh.focus();
     fireEvent.keyDown(fresh, { key: 'ArrowRight' });
     expect(soy).toHaveAttribute('aria-checked', 'true');
@@ -1780,7 +1839,11 @@ describe('OptionsPanel', () => {
       productsById: new Map([[iced.id, iced]]),
     });
 
-    // Optional choose one: a labelled group of toggles, no radiogroup and no radios.
+    // Optional choose one: a dropdown list of toggles, no radiogroup and no radios. A pick closes
+    // the list; the toggles keep working the same way.
+    const iceBox = within(panel).getByRole('button', { name: /^Ice Level/, expanded: false });
+    expect(iceBox).toHaveTextContent('None');
+    fireEvent.click(iceBox);
     expect(within(panel).queryByRole('radiogroup', { name: 'Ice Level' })).not.toBeInTheDocument();
     const ice = within(panel).getByRole('group', { name: 'Ice Level' });
     expect(within(ice).queryAllByRole('radio')).toHaveLength(0);
@@ -1794,6 +1857,8 @@ describe('OptionsPanel', () => {
     // Exclusive: picking another option moves the pick.
     fireEvent.click(less);
     expect(less).toHaveAttribute('aria-pressed', 'true');
+    expect(iceBox).toHaveAttribute('aria-expanded', 'false');
+    expect(iceBox).toHaveTextContent('Less Ice');
     fireEvent.click(none);
     expect(none).toHaveAttribute('aria-pressed', 'true');
     expect(less).toHaveAttribute('aria-pressed', 'false');
@@ -1813,6 +1878,7 @@ describe('OptionsPanel', () => {
     );
 
     // The required choose-one group of the same menu stays a radiogroup.
+    fireEvent.click(within(panel).getByRole('button', { name: /^Pilihan Susu/, expanded: false }));
     expect(within(panel).getByRole('radiogroup', { name: 'Pilihan Susu' })).toBeInTheDocument();
   });
 
@@ -1883,7 +1949,7 @@ describe('OptionsPanel', () => {
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(add);
 
-    fireEvent.keyDown(within(panel).getByRole('radio', { name: /Soy Milk/i }), { key: 'Escape' });
+    fireEvent.keyDown(within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true }), { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.click(close);
@@ -1921,7 +1987,7 @@ describe('OptionsPanel', () => {
     const { panel, rerender, onClose, onSave } = renderPanel({ existingItem: line });
     const amount = () => within(panel).getByRole('group', { name: 'Quantity' });
 
-    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.change(within(panel).getByLabelText('Extra note (optional)'), {
       target: { value: 'Tanpa sedotan' },
     });
@@ -1940,7 +2006,7 @@ describe('OptionsPanel', () => {
     );
 
     expect(within(amount()).getByText('4')).toBeInTheDocument();
-    expect(within(panel).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute('aria-checked', 'true');
+    expect(within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true })).toHaveAttribute('aria-checked', 'true');
     expect(within(panel).getByLabelText('Extra note (optional)')).toHaveValue('Tanpa sedotan');
     fireEvent.click(within(panel).getByRole('button', { name: /Save changes/i }));
     expect(onSave).toHaveBeenCalledWith(
@@ -1953,7 +2019,7 @@ describe('OptionsPanel', () => {
     const confirm = () => within(panel).getByRole('button', { name: /^Add to cart • / });
 
     expect(confirm()).toHaveTextContent('Add to cart • Rp28.000');
-    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     expect(confirm()).toHaveTextContent('Add to cart • Rp32.000');
     fireEvent.click(within(panel).getByRole('button', { name: 'Increase quantity' }));
     // (28.000 + 4.000) x 2.
@@ -1968,7 +2034,7 @@ describe('OptionsPanel', () => {
       productsById: new Map([[sampleDrinkProduct.id, sampleDrinkProduct]]),
     });
 
-    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.click(within(panel).getByRole('button', { name: 'Increase quantity' }));
     fireEvent.change(within(panel).getByLabelText('Extra note (optional)'), {
       target: { value: 'Tanpa sedotan' },
@@ -1987,7 +2053,7 @@ describe('OptionsPanel', () => {
     );
 
     const refreshed = screen.getByRole('dialog', { name: 'Options for Caffe Latte' });
-    expect(within(refreshed).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute(
+    expect(within(refreshed).getByRole('radio', { name: /Soy Milk/i, hidden: true })).toHaveAttribute(
       'aria-checked',
       'true',
     );
@@ -2281,11 +2347,9 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       name: new RegExp(`^(\\d+ in cart )?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*Rp\\d`),
     });
   const cartRows = () => within(screen.getByLabelText('Order cart')).queryAllByRole('listitem');
-  /** A Bill line's label and value rows (options, combo components, note) as "Label: Value". */
-  const lineRows = (row: HTMLElement) =>
-    Array.from(row.querySelectorAll('dt')).map(
-      (label) => `${label.textContent}: ${label.nextElementSibling?.textContent ?? ''}`,
-    );
+  /** A Bill line's short summary under its name (options, combo contents, note), or null. */
+  const lineSummary = (row: HTMLElement) =>
+    row.querySelector('[data-bill-summary]')?.textContent ?? null;
 
   const EMPTY_CART_COPY = 'The cart is empty. Tap a menu item to add it.';
 
@@ -2314,7 +2378,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     const add = within(panel).getByRole('button', { name: /Add to cart/i });
     expect(add.className).toContain('bg-[var(--color-ink)]');
 
-    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.click(add);
 
     expect(queryOptionsPanel()).not.toBeInTheDocument();
@@ -2364,7 +2428,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     // Escape with focus inside the panel closes it without adding.
     fireEvent.click(card);
-    fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(queryOptionsPanel()).not.toBeInTheDocument();
     expect(document.activeElement).toBe(card);
@@ -2378,7 +2442,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     renderCashier([sampleDrinkProduct, sampleSnackProduct, sampleComboProduct]);
 
     fireEvent.click(menuCard('Caffe Latte'));
-    fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.click(within(optionsPanel()).getByRole('button', { name: 'Close options' }));
 
     fireEvent.click(menuCard('Paket Pagi'));
@@ -2391,9 +2455,11 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     // Back on Caffe Latte the defaults are picked again: the Soy Milk choice was dropped.
     fireEvent.click(menuCard('Caffe Latte'));
+    expect(within(optionsPanel()).getByRole('button', { name: /^Pilihan Susu/ })).toHaveTextContent('Fresh Milk');
+    fireEvent.click(within(optionsPanel()).getByRole('button', { name: /^Pilihan Susu/, expanded: false }));
     const milk = within(optionsPanel()).getByRole('radiogroup', { name: 'Pilihan Susu' });
-    expect(within(milk).getByRole('radio', { name: /Fresh Milk/i })).toHaveAttribute('aria-checked', 'true');
-    expect(within(milk).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute('aria-checked', 'false');
+    expect(within(milk).getByRole('radio', { name: /Fresh Milk/i, hidden: true })).toHaveAttribute('aria-checked', 'true');
+    expect(within(milk).getByRole('radio', { name: /Soy Milk/i, hidden: true })).toHaveAttribute('aria-checked', 'false');
     expect(cartRows()).toHaveLength(0);
   });
 
@@ -2403,7 +2469,8 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     addWithDefaults('Caffe Latte');
     expect(queryOptionsPanel()).not.toBeInTheDocument();
     expect(cartRows()).toHaveLength(1);
-    expect(within(cartRows()[0]).getByText('Fresh Milk')).toBeInTheDocument();
+    // Fresh Milk is the default pick, so the line has no summary.
+    expect(cartRows()[0].querySelector('[data-bill-summary]')).toBeNull();
 
     addWithDefaults('Caffe Latte');
     expect(cartRows()).toHaveLength(1);
@@ -2429,7 +2496,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     // Another milk is another line.
     fireEvent.click(menuCard('Caffe Latte'));
     panel = optionsPanel();
-    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.click(within(panel).getByRole('button', { name: /Add to cart/i }));
     expect(cartRows()).toHaveLength(2);
     expect(within(cartRows()[1]).getByText('Soy Milk')).toBeInTheDocument();
@@ -2446,7 +2513,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(qty(rows[0])).toHaveTextContent('4');
     expect(qty(rows[1])).toHaveTextContent('1');
     expect(qty(rows[2])).toHaveTextContent('1');
-    expect(lineRows(rows[2])).toEqual(['Pilihan Susu: Fresh Milk', 'Note: no sugar']);
+    expect(lineSummary(rows[2])).toBe('Note: no sugar');
   });
 
   it('keeps an edited line separate from the next add', () => {
@@ -2460,7 +2527,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Caffe Latte' }));
     const editPanel = optionsPanel();
-    fireEvent.click(within(editPanel).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(editPanel).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.click(within(editPanel).getByRole('button', { name: /Save changes/i }));
     expect(queryOptionsPanel()).not.toBeInTheDocument();
     expect(cartRows()).toHaveLength(1);
@@ -2470,7 +2537,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     const rows = cartRows();
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText('Soy Milk')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Fresh Milk')).toBeInTheDocument();
+    expect(rows[1].querySelector('[data-bill-summary]')).toBeNull();
     expect(
       within(rows[1]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
     ).toHaveTextContent('1');
@@ -2481,7 +2548,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     addWithDefaults('Caffe Latte');
     fireEvent.click(menuCard('Caffe Latte'));
-    fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.click(within(optionsPanel()).getByRole('button', { name: /Add to cart/i }));
     expect(cartRows()).toHaveLength(2);
 
@@ -2490,20 +2557,20 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     fireEvent.click(edit);
     const panel = screen.getByRole('dialog', { name: 'Options for Caffe Latte' });
     expect(document.activeElement).toBe(within(panel).getByRole('heading', { name: 'Caffe Latte' }));
-    expect(within(panel).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute('aria-checked', 'true');
+    expect(within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true })).toHaveAttribute('aria-checked', 'true');
     expect(within(panel).queryByRole('button', { name: /Add to cart/i })).not.toBeInTheDocument();
     const save = within(panel).getByRole('button', { name: /Save changes/i });
     expect(save.className).toContain('bg-[var(--color-ink)]');
     expect(save.className).toContain('flex-1');
 
-    fireEvent.click(within(panel).getByRole('radio', { name: /Fresh Milk/i }));
+    fireEvent.click(within(panel).getByRole('radio', { name: /Fresh Milk/i, hidden: true }));
     fireEvent.click(save);
 
     expect(queryOptionsPanel()).not.toBeInTheDocument();
     const rows = cartRows();
     expect(rows).toHaveLength(2);
     for (const row of rows) {
-      expect(within(row).getByText('Fresh Milk')).toBeInTheDocument();
+      expect(row.querySelector('[data-bill-summary]')).toBeNull();
       expect(within(row).getByRole('button', { name: 'Change Caffe Latte quantity' })).toHaveTextContent('1');
     }
     expect(document.activeElement).toBe(edit);
@@ -2520,14 +2587,14 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       addWithDefaults('Caffe Latte');
 
       fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
-      fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i }));
+      fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
       fireEvent.click(
         within(cartRows()[0]).getByRole('button', { name: 'Increase Caffe Latte quantity' }),
       );
 
       // The panel shows the cart line's quantity, and the Soy Milk pick made in it stays.
       expect(within(panelQuantity()).getByText('2')).toBeInTheDocument();
-      expect(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute(
+      expect(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i, hidden: true })).toHaveAttribute(
         'aria-checked',
         'true',
       );
@@ -2602,7 +2669,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     const paymentDialog = () => screen.queryByRole('dialog', { name: 'Order payment' });
     const ADD_NOTICE = '"Caffe Latte" is not in the order yet. Add it or close its options.';
     const EDIT_NOTICE = 'Changes to "Caffe Latte" are not saved yet. Save or close its options.';
-    const soy = () => within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i });
+    const soy = () => within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i, hidden: true });
 
     it('keeps Pay from proceeding in add mode: notice, panel and picks stay, and Pay works once it is closed', () => {
       renderCashier([sampleDrinkProduct, sampleSnackProduct]);
@@ -2666,7 +2733,9 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       fireEvent.click(within(optionsPanel()).getByRole('button', { name: 'Close options' }));
       fireEvent.click(saveButton());
       await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(1));
-      await waitFor(() => expect(saveButton()).toBeEnabled());
+      // The saved draft leaves the Bill: the cart starts over, so Save waits for a new item.
+      await waitFor(() => expect(cartRows()).toHaveLength(0));
+      expect(saveButton()).toBeDisabled();
     });
 
     it('keeps Save draft from saving in edit mode with the edit notice', async () => {
@@ -2685,7 +2754,9 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       fireEvent.click(within(optionsPanel()).getByRole('button', { name: /Save changes/i }));
       fireEvent.click(saveButton());
       await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(1));
-      await waitFor(() => expect(saveButton()).toBeEnabled());
+      // The saved draft leaves the Bill: the cart starts over, so Save waits for a new item.
+      await waitFor(() => expect(cartRows()).toHaveLength(0));
+      expect(saveButton()).toBeDisabled();
     });
   });
 
@@ -2709,7 +2780,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     const rows = cartRows();
     expect(rows).toHaveLength(1);
-    expect(lineRows(rows[0])).toEqual(['Pilihan Susu: Fresh Milk', 'Note: less sugar']);
+    expect(lineSummary(rows[0])).toBe('Note: less sugar');
     expect(
       within(rows[0]).getByRole('button', { name: 'Change Caffe Latte quantity' }),
     ).toHaveTextContent('2');
@@ -2756,13 +2827,13 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     it('shows the live menu: a new price reaches the header, the button and the added line, and the picks stay', () => {
       const { rerender } = renderCashier([sampleDrinkProduct, sampleSnackProduct]);
       fireEvent.click(menuCard('Caffe Latte'));
-      fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i }));
+      fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
 
       rerender(cashier([{ ...sampleDrinkProduct, priceRp: 30000 }, sampleSnackProduct]));
 
       const panel = optionsPanel();
       expect(within(panel).getByText('Rp30.000')).toBeInTheDocument();
-      expect(within(panel).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute('aria-checked', 'true');
+      expect(within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true })).toHaveAttribute('aria-checked', 'true');
       const add = within(panel).getByRole('button', { name: /^Add to cart • / });
       expect(add).toHaveTextContent('Add to cart • Rp34.000');
       fireEvent.click(add);
@@ -2855,15 +2926,15 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
       addWithDefaults('Paket Pagi');
       expect(cartRows()).toHaveLength(1);
-      expect(lineRows(cartRows()[0])).toEqual(['2x Caffe Latte: -', 'Roti Bakar: -']);
+      expect(lineSummary(cartRows()[0])).toBe('2x Caffe Latte, Roti Bakar');
 
       addComboWithShot();
       const rows = cartRows();
       expect(rows).toHaveLength(2);
       expect(qtyOf(rows[0])).toHaveTextContent('1');
-      expect(lineRows(rows[0])).toEqual(['2x Caffe Latte: -', 'Roti Bakar: -']);
+      expect(lineSummary(rows[0])).toBe('2x Caffe Latte, Roti Bakar');
       expect(qtyOf(rows[1])).toHaveTextContent('1');
-      expect(lineRows(rows[1])).toEqual(['2x Caffe Latte: Extra Shot', 'Roti Bakar: -']);
+      expect(lineSummary(rows[1])).toBe('2x Caffe Latte (Extra Shot), Roti Bakar');
     });
 
     it('does not merge the same pick added twice either: a combo with component picks is always a new line', () => {
@@ -2875,7 +2946,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       expect(rows).toHaveLength(2);
       for (const row of rows) {
         expect(qtyOf(row)).toHaveTextContent('1');
-        expect(lineRows(row)).toEqual(['2x Caffe Latte: Extra Shot', 'Roti Bakar: -']);
+        expect(lineSummary(row)).toBe('2x Caffe Latte (Extra Shot), Roti Bakar');
       }
     });
   });
@@ -2893,7 +2964,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     addWithDefaults('Paket Pagi');
     expect(queryOptionsPanel()).not.toBeInTheDocument();
     expect(cartRows()).toHaveLength(1);
-    expect(lineRows(cartRows()[0])).toEqual(['2x Caffe Latte: -', 'Roti Bakar: -']);
+    expect(lineSummary(cartRows()[0])).toBe('2x Caffe Latte, Roti Bakar');
 
     addWithDefaults('Paket Pagi');
     expect(cartRows()).toHaveLength(1);
@@ -2957,10 +3028,21 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       expect(
         within(tileGroup()).queryByRole('button', { name: /Transfer|More/ }),
       ).not.toBeInTheDocument();
-      expect(tile('Cash').className).toContain('border-[var(--color-accent)]');
-      expect(tile('Cash').className).toContain('bg-[var(--color-surface-active)]');
+      // Cash green, QRIS red, Card blue: the picked tile filled solid with white text, the others a
+      // light tint with dark text of their own hue.
+      expect(tile('Cash').className).toContain('bg-[var(--color-pay-cash)]');
+      expect(tile('Cash').className).toContain('text-[var(--color-on-pay)]');
       expect(tile('QRIS').className).toContain('border-transparent');
-      expect(tile('QRIS').className).toContain('bg-[var(--color-surface-subtle)]');
+      expect(tile('QRIS').className).toContain('bg-[var(--color-pay-qris-tint)]');
+      expect(tile('QRIS').className).toContain('text-[var(--color-pay-qris-text)]');
+      expect(tile('Card').className).toContain('bg-[var(--color-pay-card-tint)]');
+      expect(tile('Card').className).toContain('text-[var(--color-pay-card-text)]');
+      // A soft gradient over each colour (owner: "warna terlalu polos"), the flat colour kept as the
+      // fallback; the picked tile adds the thin gloss.
+      expect(tile('Cash').className).toContain('bg-[image:var(--gradient-pay-cash)]');
+      expect(tile('Cash').className).toContain('shadow-[var(--shadow-pay-gloss)]');
+      expect(tile('QRIS').className).toContain('bg-[image:var(--gradient-pay-qris-tint)]');
+      expect(tile('Card').className).toContain('bg-[image:var(--gradient-pay-card-tint)]');
       expectNoBorderedControls(screen.getByLabelText('Order cart'));
 
       fireEvent.click(tile('QRIS'));
@@ -2978,17 +3060,17 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       );
     });
 
-    it('lists the tiles between the coupon field and the breakdown, above Pay', () => {
+    it('lists the tiles above the folded coupon field and breakdown, above Pay', () => {
       startTakeaway();
       const cart = screen.getByLabelText('Order cart');
+      fireEvent.click(within(cart).getByRole('button', { name: 'Show price details and coupon' }));
       const coupon = within(cart).getByRole('button', { name: 'Coupon code' });
-      fireEvent.click(within(cart).getByRole('button', { name: 'Show price details' }));
       const subtotal = within(cart).getByText('Subtotal');
       const pay = within(cart).getByRole('button', { name: /Pay •/i });
       const follows = (a: Node, b: Node) =>
         Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(follows(coupon, tileGroup())).toBe(true);
-      expect(follows(tileGroup(), subtotal)).toBe(true);
+      expect(follows(tileGroup(), coupon)).toBe(true);
+      expect(follows(coupon, subtotal)).toBe(true);
       expect(follows(subtotal, pay)).toBe(true);
     });
 
@@ -3019,8 +3101,10 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
       fireEvent.click(tile('QRIS'));
       expect(tiles().map(pressed)).toEqual([false, false, true]);
-      expect(tile('QRIS').className).toContain('border-[var(--color-accent)]');
-      expect(tile('QRIS').className).toContain('bg-[var(--color-surface-active)]');
+      expect(tile('QRIS').className).toContain('bg-[var(--color-pay-qris)]');
+      expect(tile('QRIS').className).toContain('text-[var(--color-on-pay)]');
+      // In app keeps the neutral look.
+      expect(tile(/In app|Paid in/).className).toContain('bg-[var(--color-surface-subtle)]');
     });
 
     it('offers exactly Cash and QRIS on a cafe courier delivery, Cash selected', () => {
@@ -3253,7 +3337,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(queryOptionsPanel()).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Edit Caffe Latte' }));
     const variantPanel = optionsPanel();
-    expect(within(variantPanel).getByRole('radio', { name: /Oat Milk/i })).toBeDisabled();
+    expect(within(variantPanel).getByRole('radio', { name: /Oat Milk/i, hidden: true })).toBeDisabled();
     fireEvent.click(within(variantPanel).getByRole('button', { name: /Save changes/i }));
 
     pickTableFromCart('Meja 01');
@@ -3324,7 +3408,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Paket Pagi/i }));
     const comboPanel = screen.getByRole('dialog', { name: 'Options for Paket Pagi' });
-    fireEvent.click(within(comboPanel).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(comboPanel).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.click(within(comboPanel).getByRole('button', { name: /Add to cart/i }));
 
     pickTableFromCart('Meja 01');
@@ -3588,7 +3672,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Paket Pagi/i }));
     const comboPanel = screen.getByRole('dialog', { name: 'Options for Paket Pagi' });
-    fireEvent.click(within(comboPanel).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(comboPanel).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.click(within(comboPanel).getByRole('button', { name: /Add to cart/i }));
 
     pickTableFromCart('Meja 01');
@@ -3705,6 +3789,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     addWithDefaults('Caffe Latte');
     addWithDefaults('Caffe Latte');
 
+    fireEvent.click(screen.getByRole('button', { name: 'Show price details and coupon' }));
     fireEvent.click(screen.getByRole('button', { name: 'Coupon code' }));
     fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'MIN50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use coupon' }));
@@ -3772,6 +3857,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
 
     addWithDefaults('Caffe Latte');
     addWithDefaults('Caffe Latte');
+    // The price details are still open from the online run (a rerender keeps the cart panel's state).
     fireEvent.click(screen.getByRole('button', { name: 'Coupon code' }));
     fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'MIN50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use coupon' }));

@@ -10,8 +10,11 @@ import {
   categoryGroupOf,
   findMergeableLineIndex,
   HIGHLIGHT_CHIPS,
+  hasNoPrice,
   hasVariantChoices,
+  markQuietPicks,
   normalizeCatalog,
+  orderAllMenus,
   orderRecordToCartItems,
   type PosFixtureProduct,
 } from '../../src/client/features/pos/posCatalog';
@@ -364,6 +367,37 @@ describe('buildCategoryColumn', () => {
     ]);
   });
 
+  it('lists All as Best Seller, New Menu, Drinks, Food, Bundles, then menus with no category', () => {
+    // The incoming order is the catalog order (sort order, then name), as normalizeCatalog leaves it.
+    const sorted = [...products].sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'id-ID'),
+    );
+    const ids = orderAllMenus(sorted, categories, products, HIGHLIGHT_CHIPS).map((p) => p.id);
+    expect(ids).toEqual([
+      'espresso', 'latte', // Best Seller
+      'paket', // New Menu
+      'americano', 'teh', // Drinks: Kopi, Teh
+      'mie', 'nasi', 'croissant', // Food: Makanan, Pastry
+      'loose', // no category
+    ]);
+    // Without labels in use, the blocks start at Drinks.
+    expect(orderAllMenus(sorted, categories, products, []).map((p) => p.id).slice(0, 3)).toEqual([
+      'espresso',
+      'americano',
+      'latte',
+    ]);
+  });
+
+  it('puts an All tile on top with the photo of the first menu in the All order that has one', () => {
+    expect(buildCategoryColumn(categories, products, HIGHLIGHT_CHIPS).allTile).toEqual({
+      id: 'all-menus',
+      name: 'All',
+      imageUrl: '/latte.webp',
+      group: 'Drinks',
+    });
+    expect(buildCategoryColumn([], [], []).allTile).toBeNull();
+  });
+
   it('gives a tile its group, which picks the placeholder icon when there is no photo', () => {
     const tiles = buildCategoryColumn(categories, products, []).groups.flatMap((group) => group.tiles);
     expect(tiles.find((tile) => tile.id === 'c-pastry')).toEqual({
@@ -421,5 +455,78 @@ describe('orderRecordToCartItems', () => {
       ['Caffe Latte', 2],
       ['Roti Bakar', 1],
     ]);
+  });
+});
+
+describe('hasNoPrice', () => {
+  it('flags a menu still at Rp0 and passes a priced one', () => {
+    expect(hasNoPrice(makeProduct({ priceRp: 0 }))).toBe(true);
+    expect(hasNoPrice(makeProduct({ priceRp: 18000 }))).toBe(false);
+  });
+});
+
+describe('markQuietPicks', () => {
+  const temperature = makeGroup(
+    'g-temp',
+    'Temperature',
+    [
+      makeVariant('v-iced', 'Iced', { presetKey: 'ICED', isDefault: true }),
+      makeVariant('v-hot', 'Hot', { presetKey: 'HOT' }),
+    ],
+    { preset: 'TEMPERATURE', isRequired: true },
+  );
+  const size = makeGroup(
+    'g-size',
+    'Size',
+    [makeVariant('v-reg', 'Regular', { isDefault: true }), makeVariant('v-large', 'Large')],
+    { preset: 'SIZE', isRequired: true },
+  );
+  const ice = makeGroup(
+    'g-ice',
+    'Ice level',
+    [
+      makeVariant('v-ice-100', 'Ice 100%', { presetKey: 'NORMAL', isDefault: true }),
+      makeVariant('v-ice-0', 'Ice 0%', { presetKey: 'NONE' }),
+    ],
+    { preset: 'ICE_LEVEL', isRequired: true },
+  );
+  const milk = makeGroup('g-milk', 'Milk', [
+    makeVariant('v-fresh', 'Fresh Milk', { isDefault: true }),
+    makeVariant('v-oat', 'Oatside'),
+  ]);
+  const groups = [temperature, size, ice, milk];
+  const pick = (group: VariantGroupDto, variantId: string): SelectedCartVariant => ({
+    groupId: group.id,
+    groupName: group.name,
+    variantId,
+    name: group.variants.find((v) => v.id === variantId)!.name,
+    priceDeltaRp: 0,
+  });
+  const shown = (picks: SelectedCartVariant[]) =>
+    markQuietPicks(groups, picks)
+      .filter((p) => !p.isQuiet)
+      .map((p) => p.name);
+
+  it('leaves out default picks but always keeps Temperature', () => {
+    expect(
+      shown([pick(temperature, 'v-iced'), pick(size, 'v-reg'), pick(ice, 'v-ice-100'), pick(milk, 'v-fresh')]),
+    ).toEqual(['Iced']);
+  });
+
+  it('keeps every pick that differs from the default', () => {
+    expect(
+      shown([pick(temperature, 'v-iced'), pick(size, 'v-large'), pick(ice, 'v-ice-0'), pick(milk, 'v-oat')]),
+    ).toEqual(['Iced', 'Large', 'Ice 0%', 'Oatside']);
+  });
+
+  it('leaves out the No ice that Hot forces', () => {
+    expect(
+      shown([pick(temperature, 'v-hot'), pick(size, 'v-reg'), pick(ice, 'v-ice-0'), pick(milk, 'v-fresh')]),
+    ).toEqual(['Hot']);
+  });
+
+  it('keeps a pick whose group is not in the catalog', () => {
+    const stray: SelectedCartVariant = { groupId: '', groupName: 'Old', variantId: 'v-x', name: 'Old pick', priceDeltaRp: 0 };
+    expect(shown([stray])).toEqual(['Old pick']);
   });
 });

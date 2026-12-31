@@ -23,7 +23,7 @@ import type {
   PaymentMethod,
   Station,
 } from '../../../shared/types';
-import { formatPct, type TableDto, type VariantGroupDto } from '../../lib/api';
+import { formatPct, type TableDto } from '../../lib/api';
 import { countLabel, formatRupiah } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 import { CartItemRow } from './CartItemRow';
@@ -36,6 +36,8 @@ export interface SelectedCartVariant {
   variantId: string;
   name: string;
   priceDeltaRp: number;
+  /** A default pick (or the No ice Hot forces); the Bill summary leaves it out. See `markQuietPicks`. */
+  isQuiet?: boolean;
 }
 
 export interface SelectedComboComponent {
@@ -90,11 +92,6 @@ export interface CartPanelProps {
   onOpenOrderNotes: () => void;
   onRequestClearCart: () => void;
   items: PosCartItem[];
-  /**
-   * The catalog menus' option groups by product id, to name an option group a line did not store.
-   * A menu that left the catalog is missing here.
-   */
-  variantGroupsByProductId: ReadonlyMap<string, readonly VariantGroupDto[]>;
   /**
    * The catalog combos' component quantities (combo product id, then component product id), for a
    * line that stored none. A menu that left the catalog is missing here.
@@ -189,7 +186,6 @@ export function CartPanel({
   onOpenOrderNotes,
   onRequestClearCart,
   items,
-  variantGroupsByProductId,
   comboComponentQtysByProductId,
   productImageById,
   onDecrementQty,
@@ -217,6 +213,7 @@ export function CartPanel({
 }: CartPanelProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [hasMoreBelow, setHasMoreBelow] = useState(false);
+  const [hasMoreAbove, setHasMoreAbove] = useState(false);
   // Folded to start; the cashier's choice then holds through cart changes (state, not derived).
   const [priceDetailsOpen, setPriceDetailsOpen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -231,9 +228,11 @@ export function CartPanel({
     const el = listRef.current;
     if (!el) {
       setHasMoreBelow(false);
+      setHasMoreAbove(false);
       return;
     }
     setHasMoreBelow(el.scrollHeight > el.clientHeight && el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+    setHasMoreAbove(el.scrollTop > 4);
   }, []);
 
   useEffect(() => {
@@ -523,7 +522,7 @@ export function CartPanel({
         <div
           ref={listRef}
           onScroll={updateScrollCue}
-          className={`min-h-0 flex-1 px-4 ${isEmpty ? 'overflow-hidden' : 'overflow-y-auto'}`}
+          className={`thin-scroll min-h-0 flex-1 px-4 ${isEmpty ? 'overflow-hidden' : 'overflow-y-auto'}`}
         >
           {isEmpty ? (
             <div className="flex h-full flex-col items-center justify-center gap-1.5 py-3 text-center">
@@ -538,9 +537,6 @@ export function CartPanel({
                 <CartItemRow
                   key={item.lineId}
                   item={item}
-                  variantGroups={
-                    item.productId ? (variantGroupsByProductId.get(item.productId) ?? null) : null
-                  }
                   comboComponentQtys={
                     item.productId
                       ? (comboComponentQtysByProductId?.get(item.productId) ?? null)
@@ -558,6 +554,15 @@ export function CartPanel({
           )}
         </div>
 
+        {/* A thin shade under the top edge once the list has scrolled: a line is cut off above. */}
+        {!isEmpty && hasMoreAbove ? (
+          <div
+            aria-hidden="true"
+            data-scroll-shade-top=""
+            className="pointer-events-none absolute inset-x-0 top-0 h-3 bg-gradient-to-b from-[var(--color-scroll-shade)] to-transparent"
+          />
+        ) : null}
+
         {/* Lies over the bottom of the list (no row of its own) and lets taps through; it goes away
             at the end of the list, so it never covers the last line's controls. */}
         {showScrollHint ? (
@@ -573,60 +578,11 @@ export function CartPanel({
         ) : null}
       </div>
 
-      {/* 5. Bottom area, never scrolls: coupon field, payment method tiles, receipt-style summary
+      {/* 5. Bottom area, never scrolls: payment method tiles, the folded coupon field and receipt-style summary
           (AUD-12) and Pay, with a safe-area bottom >= 20px above safe-area-inset-bottom (AUD-01, AUD-02, AUD-08) */}
       <div className="space-y-2 border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 pb-[calc(20px+env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-sticky)]">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            data-input-field
-            aria-label={appliedCouponCode ? `Coupon ${appliedCouponCode}` : undefined}
-            onClick={onOpenCoupon}
-            className={`${fieldClass(couponBelowMinimum)} flex-1`}
-          >
-            {couponBelowMinimum ? (
-              <Warning size={18} weight="fill" aria-hidden="true" className="shrink-0" />
-            ) : (
-              <Tag size={18} weight="regular" aria-hidden="true" className="shrink-0" />
-            )}
-            {appliedCouponCode ? (
-              <span className="min-w-0 truncate rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-2.5 py-0.5 font-semibold text-[var(--color-text-primary)]">
-                {appliedCouponCode}
-              </span>
-            ) : (
-              <span className={fieldTextClass(false, false)}>Coupon code</span>
-            )}
-          </button>
-
-          {/* Taking a coupon off deletes no data, so this is a plain ghost button, not a danger one. */}
-          {appliedCouponCode ? (
-            <button
-              type="button"
-              aria-label={`Remove coupon ${appliedCouponCode}`}
-              onClick={onRemoveCoupon}
-              className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
-            >
-              <X size={18} weight="bold" aria-hidden="true" />
-            </button>
-          ) : null}
-        </div>
-
-        {couponBelowMinimum ? (
-          <div
-            role="status"
-            className="flex items-start gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2.5 py-2 text-meta font-semibold text-[var(--color-warning-text)]"
-          >
-            <Warning size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
-            <span>
-              Coupon {appliedCouponCode} isn't active yet (min. spend{' '}
-              {formatRupiah(appliedCouponMinSubtotalRp ?? 0)})
-            </span>
-          </div>
-        ) : null}
-
-        {/* The footer stacks 8px apart; 4px more above and below makes the tiles sit 12px from the
-            coupon field and from Subtotal alike. */}
-        <div className="py-1">
+        {/* The footer stacks 8px apart; 4px more below makes the tiles sit 12px from what follows. */}
+        <div className="pb-1">
           <PaymentMethodTiles
             methods={paymentMethods}
             selected={selectedPaymentMethod}
@@ -635,54 +591,109 @@ export function CartPanel({
           />
         </div>
 
-        {/* The breakdown folds behind the Total row's toggle so the lines get the room; a discount
-            stays in view while folded, so the cashier sees a coupon took effect. */}
+        {/* The breakdown and the coupon field fold behind the Total row's toggle so the lines get the
+            room (owner's call 2026-12-30: coupons are rare). An applied coupon stays in view while
+            folded, with its discount and its min. spend warning, so the cashier sees it took effect
+            and can take it off. */}
         <div>
-          <dl id="pos-price-details" className="space-y-1 text-meta">
-            {priceDetailsOpen ? (
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-[var(--color-text-secondary)]">Subtotal</dt>
-                <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
-                  {formatRupiah(totals.subtotalRp)}
-                </dd>
+          <div id="pos-price-details" className="space-y-2">
+            {priceDetailsOpen || appliedCouponCode ? (
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-input-field
+                    aria-label={appliedCouponCode ? `Coupon ${appliedCouponCode}` : undefined}
+                    onClick={onOpenCoupon}
+                    className={`${fieldClass(couponBelowMinimum)} flex-1`}
+                  >
+                    {couponBelowMinimum ? (
+                      <Warning size={18} weight="fill" aria-hidden="true" className="shrink-0" />
+                    ) : (
+                      <Tag size={18} weight="regular" aria-hidden="true" className="shrink-0" />
+                    )}
+                    {appliedCouponCode ? (
+                      <span className="min-w-0 truncate rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-2.5 py-0.5 font-semibold text-[var(--color-text-primary)]">
+                        {appliedCouponCode}
+                      </span>
+                    ) : (
+                      <span className={fieldTextClass(false, false)}>Coupon code</span>
+                    )}
+                  </button>
+
+                  {/* Taking a coupon off deletes no data, so this is a plain ghost button, not a danger one. */}
+                  {appliedCouponCode ? (
+                    <button
+                      type="button"
+                      aria-label={`Remove coupon ${appliedCouponCode}`}
+                      onClick={onRemoveCoupon}
+                      className="pressable inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
+                    >
+                      <X size={18} weight="bold" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+
+                {couponBelowMinimum ? (
+                  <div
+                    role="status"
+                    className="flex items-start gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2.5 py-2 text-meta font-semibold text-[var(--color-warning-text)]"
+                  >
+                    <Warning size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+                    <span>
+                      Coupon {appliedCouponCode} isn't active yet (min. spend{' '}
+                      {formatRupiah(appliedCouponMinSubtotalRp ?? 0)})
+                    </span>
+                  </div>
+                ) : null}
               </div>
             ) : null}
+            <dl className="space-y-1 text-meta empty:hidden">
+              {priceDetailsOpen ? (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-[var(--color-text-secondary)]">Subtotal</dt>
+                  <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
+                    {formatRupiah(totals.subtotalRp)}
+                  </dd>
+                </div>
+              ) : null}
 
-            {totals.discountRp > 0 ? (
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-[var(--color-text-secondary)]">
-                  Discount{appliedCouponCode ? ` (${appliedCouponCode})` : ''}
-                </dt>
-                <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
-                  -{formatRupiah(totals.discountRp)}
-                </dd>
-              </div>
-            ) : null}
+              {totals.discountRp > 0 ? (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-[var(--color-text-secondary)]">
+                    Discount{appliedCouponCode ? ` (${appliedCouponCode})` : ''}
+                  </dt>
+                  <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
+                    -{formatRupiah(totals.discountRp)}
+                  </dd>
+                </div>
+              ) : null}
 
-            {priceDetailsOpen && totals.serviceChargeRp > 0 ? (
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-[var(--color-text-secondary)]">
-                  Service ({formatPct(taxRule.serviceChargePct)})
-                </dt>
-                <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
-                  {formatRupiah(totals.serviceChargeRp)}
-                </dd>
-              </div>
-            ) : null}
+              {priceDetailsOpen && totals.serviceChargeRp > 0 ? (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-[var(--color-text-secondary)]">
+                    Service ({formatPct(taxRule.serviceChargePct)})
+                  </dt>
+                  <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
+                    {formatRupiah(totals.serviceChargeRp)}
+                  </dd>
+                </div>
+              ) : null}
 
-            {priceDetailsOpen && totals.taxRp > 0 ? (
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-[var(--color-text-secondary)]">
-                  PB1 tax ({formatPct(taxRule.taxPct)})
-                </dt>
-                <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
-                  {formatRupiah(totals.taxRp)}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
+              {priceDetailsOpen && totals.taxRp > 0 ? (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-[var(--color-text-secondary)]">
+                    PB1 tax ({formatPct(taxRule.taxPct)})
+                  </dt>
+                  <dd className="font-semibold tabular-nums text-[var(--color-text-primary)]">
+                    {formatRupiah(totals.taxRp)}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </div>
 
-          {priceDetailsOpen || totals.discountRp > 0 ? (
+          {priceDetailsOpen || totals.discountRp > 0 || appliedCouponCode ? (
             <div aria-hidden="true" className="my-1.5 border-t border-[var(--color-border-divider)]" />
           ) : null}
 
@@ -697,8 +708,8 @@ export function CartPanel({
                 type="button"
                 aria-expanded={priceDetailsOpen}
                 aria-controls="pos-price-details"
-                aria-label={priceDetailsOpen ? 'Hide price details' : 'Show price details'}
-                title={priceDetailsOpen ? 'Hide price details' : 'Show price details'}
+                aria-label={priceDetailsOpen ? 'Hide price details and coupon' : 'Show price details and coupon'}
+                title={priceDetailsOpen ? 'Hide price details and coupon' : 'Show price details and coupon'}
                 onClick={() => setPriceDetailsOpen((prev) => !prev)}
                 className="pressable -mb-1.5 -mt-2.5 inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
               >
@@ -725,7 +736,7 @@ export function CartPanel({
         ) : null}
 
         <Button
-          variant="pay"
+          variant="payConfirm"
           size="lg"
           fullWidth
           disabled={items.length === 0}

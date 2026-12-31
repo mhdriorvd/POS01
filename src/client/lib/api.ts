@@ -563,6 +563,18 @@ export interface ComboItemDto {
   sortOrder: number;
 }
 
+/** A menu in Deleted menus (owner's call 2026-12-31): hidden everywhere, restorable at any time. */
+export interface DeletedProductDto {
+  id: string;
+  categoryId: string | null;
+  name: string;
+  imageUrl: string | null;
+  productType: ProductType;
+  priceRp: number;
+  /** SQLite UTC time, `YYYY-MM-DD HH:MM:SS`. */
+  deletedAt: string;
+}
+
 export interface CatalogProductDto {
   id: string;
   outletId: string;
@@ -734,6 +746,12 @@ export interface CatalogResponseDto {
 }
 
 export const catalogApi = {
+  /** Stores a menu photo and returns the address to save as the menu's imageUrl. */
+  uploadMenuPhoto(photo: Blob): Promise<{ imageUrl: string }> {
+    const form = new FormData();
+    form.append('photo', photo, 'menu.jpg');
+    return apiRequest<{ imageUrl: string }>('/api/catalog/menu-photos', { method: 'POST', body: form });
+  },
   getCatalog(includeInactive = true): Promise<CatalogResponseDto> {
     const query = buildQuery({ includeInactive });
     return apiRequest<CatalogResponseDto>(`/api/catalog${query}`);
@@ -779,6 +797,20 @@ export const catalogApi = {
       method: 'POST',
       body: payload,
     });
+  },
+  deleteProduct(id: string): Promise<{ deletedId: string }> {
+    return apiRequest<{ deletedId: string }>(`/api/catalog/products/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+  restoreProduct(id: string): Promise<{ product: CatalogProductDto }> {
+    return apiRequest<{ product: CatalogProductDto }>(
+      `/api/catalog/products/${encodeURIComponent(id)}/restore`,
+      { method: 'POST' },
+    );
+  },
+  listDeletedProducts(): Promise<{ products: DeletedProductDto[] }> {
+    return apiRequest<{ products: DeletedProductDto[] }>('/api/catalog/products/deleted');
   },
   updateProduct(
     id: string,

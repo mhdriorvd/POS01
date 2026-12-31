@@ -137,6 +137,14 @@ describe('Add-on option groups on menus', () => {
     expect(optionNames(addonGroupOf(await latteOf(call, latteId)))).toEqual(['Hazelnut']);
   });
 
+  it('drops an option when its add-on item is deleted, and brings it back on restore', async () => {
+    const { call, latteId, vanillaItem } = await menuWithSyrup();
+    expect((await call('DELETE', `/products/${vanillaItem}`)).status).toBe(200);
+    expect(optionNames(addonGroupOf(await latteOf(call, latteId)))).toEqual(['Hazelnut']);
+    expect((await call('POST', `/products/${vanillaItem}/restore`)).status).toBe(200);
+    expect(optionNames(addonGroupOf(await latteOf(call, latteId)))).toEqual(['Hazelnut', 'Vanilla']);
+  });
+
   it('marks the option sold out when the add-on ingredient runs out', async () => {
     const { db, call, latteId, hazelnut } = await menuWithSyrup();
     db.prepare('UPDATE ingredients SET current_stock = 0 WHERE id = ?').run(hazelnut);

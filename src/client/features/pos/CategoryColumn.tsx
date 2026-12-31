@@ -36,17 +36,20 @@ function Tile({
   tile,
   isSelected,
   onSelect,
+  isAll = false,
 }: {
   tile: CategoryColumnTile;
   isSelected: boolean;
   onSelect: (id: string | null) => void;
+  /** The All tile selects every menu (null); any other tile toggles back to All when tapped again. */
+  isAll?: boolean;
 }) {
   const hasPhoto = tile.imageUrl !== null;
   return (
     <button
       type="button"
       aria-pressed={isSelected}
-      onClick={() => onSelect(isSelected ? null : tile.id)}
+      onClick={() => onSelect(isAll || isSelected ? null : tile.id)}
       // Same as the menu cards: a long touch on the photo must not open Android's image menu.
       onContextMenu={(event) => event.preventDefault()}
       className={`${TILE_CLASS} ${tileTone(isSelected, hasPhoto)}`}
@@ -108,10 +111,11 @@ function TileGroup({
 }
 
 /**
- * The category column at xl (1280px) and wider: label tiles first, then the categories under the
- * Drinks, Food and Bundles headings. Below xl it is hidden and the chip row in the catalog takes its
+ * The category column at xl (1280px) and wider: the All tile on top (every menu, Best Seller, New
+ * Menu, Drinks, Food in that order; owner's call 2026-12-30), then the label tiles, then the
+ * categories under the Drinks, Food and Bundles headings. Below xl it is hidden and the chip row in the catalog takes its
  * place on the same selection (at 1024-1279 the 208px column would leave the grid only two
- * columns). Tapping the active tile clears the selection (every menu shows).
+ * columns). Tapping the active tile goes back to All.
  */
 export function CategoryColumn({ model, selectedId, onSelect }: CategoryColumnProps) {
   // While the menu loads, after a load error, or with no menus there is nothing to pick: no empty
@@ -122,6 +126,9 @@ export function CategoryColumn({ model, selectedId, onSelect }: CategoryColumnPr
   return (
     <div className="hidden w-[208px] shrink-0 overflow-y-auto border-r border-[var(--color-border-divider)] bg-[var(--color-surface)] xl:block">
       <div role="group" aria-label="Menu categories" className="flex flex-col gap-4 p-3">
+        {model.allTile ? (
+          <Tile tile={model.allTile} isSelected={selectedId === null} onSelect={onSelect} isAll />
+        ) : null}
         {model.labelTiles.length > 0 ? (
           <div className="flex flex-col gap-2">
             {model.labelTiles.map((tile) => (

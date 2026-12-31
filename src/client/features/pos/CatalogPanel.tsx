@@ -124,7 +124,7 @@ export function CatalogPanel({
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-4 pb-5 pt-3">
         {/* Below xl the chip row stands in for the column, on the same selection: label chips first,
-            then the categories, at their natural width, swiping sideways under a right fade when
+            then the categories, after an All chip (every menu, owner's call 2026-12-30), at their natural width, swiping sideways under a right fade when
             they overflow (zero < > arrows, AUD-10). The search lives in the top bar. With nothing
             selected every menu shows; tapping the active chip again clears the selection. */}
         <div className="relative min-w-0 xl:hidden">
@@ -134,13 +134,14 @@ export function CatalogPanel({
             className="flex items-center gap-2 overflow-x-auto pb-1 pr-6"
           >
             {[
+              { id: null, name: 'All' },
               ...highlightChips.map((chip) => ({ id: chip.id, name: chip.label })),
               ...categories,
             ].map((category) => {
               const isSelected = selectedCategoryId === category.id;
               return (
                 <button
-                  key={category.id}
+                  key={category.id ?? 'all'}
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => onSelectCategory(isSelected ? null : category.id)}

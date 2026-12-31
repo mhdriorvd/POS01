@@ -445,11 +445,12 @@ describe('PosWorkspace ready orders', () => {
   });
 
   describe('top bar icon', () => {
-    it('counts the ready orders in its name and badge', () => {
+    it('turns into a brown "Ready 2" pill with the count in its name while orders wait', () => {
       render(workspaceElement({ activeOrders: lists([A012, A013]) }));
       const icon = readyIcon('Ready orders (2)');
       expect(icon).toHaveAttribute('title', 'Ready orders (2)');
-      expect(within(icon).getByText('2')).toBeInTheDocument();
+      expect(icon).toHaveTextContent('Ready 2');
+      expect(icon.className).toContain('bg-[var(--color-ink)]');
       expect(icon.className).toContain('min-h-[48px]');
     });
 

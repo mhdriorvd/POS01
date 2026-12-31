@@ -1,3 +1,4 @@
+import { FoldSection } from './FoldSection';
 import type { VariantGroupDto } from '../../lib/api';
 import {
   ICE_ROLE_TAG,
@@ -190,17 +191,6 @@ export interface StandardRecipeLineView {
   roleTag: string;
 }
 
-interface StandardGroupsPanelProps {
-  value: StandardFormState;
-  onChange: (next: StandardFormState) => void;
-  baseRecipe: readonly StandardRecipeLineView[];
-  /** Tags one base recipe line with the role (ice or sweet) and clears it from the others. */
-  onPickRoleLine: (roleTag: string, lineKey: string) => void;
-  ingredientLabel: (ingredientId: string) => { name: string; unit: string };
-  /** Active add-on categories with the names of their items, one tick each. */
-  addonCategories?: readonly AddonCategoryOption[];
-}
-
 export interface AddonCategoryOption {
   id: string;
   name: string;
@@ -232,8 +222,6 @@ export function addonPayload(
 
 const SELECT_CLASS =
   'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead text-[var(--color-text-primary)]';
-const CELL_INPUT_CLASS =
-  'min-h-[44px] w-full min-w-0 rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-2.5 py-1.5 text-lead text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]';
 
 const GROUP_TOGGLES: {
   field: 'temperature' | 'iceLevel' | 'sugarLevel' | 'size';
@@ -241,32 +229,19 @@ const GROUP_TOGGLES: {
   options: string;
 }[] = [
   { field: 'temperature', preset: 'TEMPERATURE', options: 'Iced or Hot. Hot leaves out the ice.' },
-  { field: 'size', preset: 'SIZE', options: 'Regular, Large, Jumbo. You enter the amounts.' },
-  { field: 'iceLevel', preset: 'ICE_LEVEL', options: 'Normal, Less (half), No ice.' },
-  { field: 'sugarLevel', preset: 'SUGAR_LEVEL', options: 'Normal, Less (half), No sugar.' },
+  { field: 'size', preset: 'SIZE', options: 'Regular, Large, Jumbo. Amounts and extra prices go in the recipe table.' },
+  { field: 'iceLevel', preset: 'ICE_LEVEL', options: 'Ice 100%, 50% (half), 0%.' },
+  { field: 'sugarLevel', preset: 'SUGAR_LEVEL', options: 'Sugar 100%, 50% (half), 0%.' },
 ];
 
-export function StandardGroupsPanel({
+/** Ticks the standard groups; with Size, also which sizes above Regular the menu sells. */
+export function StandardOptionsPanel({
   value,
   onChange,
-  baseRecipe,
-  onPickRoleLine,
-  ingredientLabel,
-  addonCategories = [],
-}: StandardGroupsPanelProps) {
-  const lines = baseRecipe.filter((line) => line.ingredientId);
-  const ingredientRows: { ingredientId: string; base: number }[] = [];
-  for (const line of lines) {
-    const qty = Number(line.qty);
-    const existing = ingredientRows.find((row) => row.ingredientId === line.ingredientId);
-    const add = Number.isFinite(qty) ? qty : 0;
-    if (existing) existing.base += add;
-    else ingredientRows.push({ ingredientId: line.ingredientId, base: add });
-  }
-
-  const setSize = (key: StandardSizeKey, next: Partial<SizeDraft>) =>
-    onChange({ ...value, sizes: { ...value.sizes, [key]: { ...value.sizes[key], ...next } } });
-
+}: {
+  value: StandardFormState;
+  onChange: (next: StandardFormState) => void;
+}) {
   const toggleGroup = (field: (typeof GROUP_TOGGLES)[number]['field'], checked: boolean) => {
     if (field === 'size' && checked && !value.sizes.LARGE.enabled && !value.sizes.JUMBO.enabled) {
       onChange({
@@ -278,84 +253,8 @@ export function StandardGroupsPanel({
     }
     onChange({ ...value, [field]: checked });
   };
-
-  const toggleAddon = (category: AddonCategoryOption, checked: boolean) => {
-    const addonTargets = { ...value.addonTargets };
-    if (checked && category.kind === 'SWAP' && !addonTargets[category.id]) {
-      // Guess the line: the first recipe ingredient that is one of the category's items.
-      const guess = lines.find((line) => category.ingredientIds?.includes(line.ingredientId));
-      if (guess) addonTargets[category.id] = guess.ingredientId;
-    }
-    onChange({
-      ...value,
-      addons: checked
-        ? [...value.addons.filter((id) => id !== category.id), category.id]
-        : value.addons.filter((id) => id !== category.id),
-      addonTargets,
-    });
-  };
-
-  const tickedSwaps = addonCategories.filter(
-    (category) => category.kind === 'SWAP' && value.addons.includes(category.id),
-  );
-  const swapLinePicker = (category: AddonCategoryOption) => {
-    const id = `std-swap-${category.id}`;
-    return (
-      <div key={category.id}>
-        <label htmlFor={id} className="mb-1 block text-meta font-semibold">
-          {category.name} in the recipe
-        </label>
-        <select
-          id={id}
-          value={value.addonTargets[category.id] ?? ''}
-          onChange={(event) =>
-            onChange({
-              ...value,
-              addonTargets: { ...value.addonTargets, [category.id]: event.target.value },
-            })
-          }
-          className={SELECT_CLASS}
-        >
-          <option value="">Choose a recipe ingredient...</option>
-          {ingredientRows.map((row) => {
-            const { name, unit } = ingredientLabel(row.ingredientId);
-            return (
-              <option key={row.ingredientId} value={row.ingredientId}>
-                {`${name} (${row.base} ${unit})`}
-              </option>
-            );
-          })}
-        </select>
-      </div>
-    );
-  };
-
-  const roleLinePicker = (roleTag: string, label: string, id: string) => (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-meta font-semibold">
-        {label}
-      </label>
-      <select
-        id={id}
-        value={lines.find((line) => line.roleTag === roleTag)?.key ?? ''}
-        onChange={(event) => onPickRoleLine(roleTag, event.target.value)}
-        className={SELECT_CLASS}
-      >
-        <option value="">Choose a recipe ingredient...</option>
-        {lines.map((line) => {
-          const { name, unit } = ingredientLabel(line.ingredientId);
-          return (
-            <option key={line.key} value={line.key}>
-              {`${name} (${line.qty || 0} ${unit})`}
-            </option>
-          );
-        })}
-      </select>
-    </div>
-  );
-
-  const needsIce = value.temperature || value.iceLevel;
-  const enabledSizes = SIZE_KEYS.filter((key) => value.sizes[key].enabled);
+  const setSizeEnabled = (key: StandardSizeKey, enabled: boolean) =>
+    onChange({ ...value, sizes: { ...value.sizes, [key]: { ...value.sizes[key], enabled } } });
 
   return (
     <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
@@ -388,155 +287,210 @@ export function StandardGroupsPanel({
             </span>
           </label>
         ))}
-        {addonCategories.map((category) => (
-          <label
-            key={category.id}
-            className="flex min-h-[48px] items-start gap-3 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 py-2.5"
-          >
-            <input
-              type="checkbox"
-              checked={value.addons.includes(category.id)}
-              onChange={(event) => toggleAddon(category, event.target.checked)}
-              className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-ink)]"
-            />
-            <span className="min-w-0">
-              <span className="block text-lead font-semibold">{category.name}</span>
-              <span className="block text-meta text-[var(--color-text-secondary)]">
-                {category.optionNames.length > 0
-                  ? category.optionNames.join(', ')
-                  : 'No items yet. Add them in Menus & recipes.'}
-              </span>
-            </span>
-          </label>
-        ))}
       </div>
 
-      {needsIce || value.sugarLevel || tickedSwaps.length > 0 ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {needsIce ? roleLinePicker(ICE_ROLE_TAG, 'Ice in the recipe', 'std-ice-line') : null}
-          {value.sugarLevel
-            ? roleLinePicker(SUGAR_ROLE_TAG, 'Sugar in the recipe', 'std-sugar-line')
-            : null}
-          {tickedSwaps.map(swapLinePicker)}
-        </div>
-      ) : null}
-
       {value.size ? (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="text-body font-semibold">Sizes</span>
-            {SIZE_KEYS.map((key) => (
-              <label key={key} className="flex min-h-[44px] items-center gap-2 text-body">
-                <input
-                  type="checkbox"
-                  checked={value.sizes[key].enabled}
-                  onChange={(event) => setSize(key, { enabled: event.target.checked })}
-                  className="h-4 w-4 accent-[var(--color-ink)]"
-                />
-                <span>{STANDARD_SIZE_NAMES[key]}</span>
-              </label>
-            ))}
-          </div>
-
-          {enabledSizes.length > 0 ? (
-            <div
-              role="table"
-              aria-label="Size amounts"
-              className="overflow-x-auto rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-3"
-            >
-              <div
-                role="row"
-                className="grid items-center gap-2 pb-1 text-meta font-semibold text-[var(--color-text-secondary)]"
-                style={{
-                  gridTemplateColumns: `minmax(8rem,1fr) 6rem repeat(${enabledSizes.length}, 7rem)`,
-                }}
-              >
-                <span role="columnheader">Ingredient</span>
-                <span role="columnheader">Regular</span>
-                {enabledSizes.map((key) => (
-                  <span key={key} role="columnheader">
-                    {STANDARD_SIZE_NAMES[key]}
-                  </span>
-                ))}
-              </div>
-              <div
-                role="row"
-                className="grid items-center gap-2 py-1"
-                style={{
-                  gridTemplateColumns: `minmax(8rem,1fr) 6rem repeat(${enabledSizes.length}, 7rem)`,
-                }}
-              >
-                <span role="rowheader" className="text-body font-semibold">
-                  Extra price (Rp)
-                </span>
-                <span role="cell" className="text-body tabular-nums">
-                  0
-                </span>
-                {enabledSizes.map((key) => (
-                  <span key={key} role="cell">
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      inputMode="numeric"
-                      aria-label={`${STANDARD_SIZE_NAMES[key]} extra price`}
-                      placeholder="0"
-                      value={value.sizes[key].priceDeltaRp}
-                      onChange={(event) => setSize(key, { priceDeltaRp: event.target.value })}
-                      className={CELL_INPUT_CLASS}
-                    />
-                  </span>
-                ))}
-              </div>
-              {ingredientRows.map((row) => {
-                const { name, unit } = ingredientLabel(row.ingredientId);
-                return (
-                  <div
-                    key={row.ingredientId}
-                    role="row"
-                    className="grid items-center gap-2 py-1"
-                    style={{
-                      gridTemplateColumns: `minmax(8rem,1fr) 6rem repeat(${enabledSizes.length}, 7rem)`,
-                    }}
-                  >
-                    <span role="rowheader" className="truncate text-body font-semibold">
-                      {name} ({unit})
-                    </span>
-                    <span role="cell" className="text-body tabular-nums">
-                      {row.base}
-                    </span>
-                    {enabledSizes.map((key) => (
-                      <span key={key} role="cell">
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          aria-label={`${STANDARD_SIZE_NAMES[key]} amount of ${name}`}
-                          placeholder={String(row.base)}
-                          value={value.sizes[key].amounts[row.ingredientId] ?? ''}
-                          onChange={(event) =>
-                            setSize(key, {
-                              amounts: {
-                                ...value.sizes[key].amounts,
-                                [row.ingredientId]: event.target.value,
-                              },
-                            })
-                          }
-                          className={CELL_INPUT_CLASS}
-                        />
-                      </span>
-                    ))}
-                  </div>
-                );
-              })}
-              <p className="pt-1 text-meta text-[var(--color-text-secondary)]">
-                Leave a box empty to use the Regular amount. 0 leaves the ingredient out of that
-                size.
-              </p>
-            </div>
-          ) : null}
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="text-body font-semibold">Sizes</span>
+          {SIZE_KEYS.map((key) => (
+            <label key={key} className="flex min-h-[44px] items-center gap-2 text-body">
+              <input
+                type="checkbox"
+                checked={value.sizes[key].enabled}
+                onChange={(event) => setSizeEnabled(key, event.target.checked)}
+                className="h-4 w-4 accent-[var(--color-ink)]"
+              />
+              <span>{STANDARD_SIZE_NAMES[key]}</span>
+            </label>
+          ))}
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** The sizes the recipe table shows a column for: none unless Size is ticked. */
+export function enabledSizeKeys(value: StandardFormState): StandardSizeKey[] {
+  return value.size ? SIZE_KEYS.filter((key) => value.sizes[key].enabled) : [];
+}
+
+/** "Ice in the recipe" and "Sugar in the recipe": which recipe line the ice and sugar groups act on. */
+export function RecipeRolePickers({
+  value,
+  baseRecipe,
+  onPickRoleLine,
+  ingredientLabel,
+}: {
+  value: StandardFormState;
+  baseRecipe: readonly StandardRecipeLineView[];
+  /** Tags one base recipe line with the role (ice or sweet) and clears it from the others. */
+  onPickRoleLine: (roleTag: string, lineKey: string) => void;
+  ingredientLabel: (ingredientId: string) => { name: string; unit: string };
+}) {
+  const lines = baseRecipe.filter((line) => line.ingredientId);
+  const needsIce = value.temperature || value.iceLevel;
+  if (!needsIce && !value.sugarLevel) return null;
+
+  const picker = (roleTag: string, label: string, id: string) => (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-meta font-semibold">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={lines.find((line) => line.roleTag === roleTag)?.key ?? ''}
+        onChange={(event) => onPickRoleLine(roleTag, event.target.value)}
+        className={SELECT_CLASS}
+      >
+        <option value="">Choose a recipe ingredient...</option>
+        {lines.map((line) => {
+          const { name, unit } = ingredientLabel(line.ingredientId);
+          return (
+            <option key={line.key} value={line.key}>
+              {`${name} (${line.qty || 0} ${unit})`}
+            </option>
+          );
+        })}
+      </select>
+    </div>
+  );
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {needsIce ? picker(ICE_ROLE_TAG, 'Ice in the recipe', 'std-ice-line') : null}
+      {value.sugarLevel ? picker(SUGAR_ROLE_TAG, 'Sugar in the recipe', 'std-sugar-line') : null}
+    </div>
+  );
+}
+
+/** The folded Base (swap) and Additional (add) sections with one tick per add-on category. */
+export function AddonSections({
+  value,
+  onChange,
+  baseRecipe,
+  ingredientLabel,
+  addonCategories = [],
+}: {
+  value: StandardFormState;
+  onChange: (next: StandardFormState) => void;
+  baseRecipe: readonly StandardRecipeLineView[];
+  ingredientLabel: (ingredientId: string) => { name: string; unit: string };
+  /** Active add-on categories with the names of their items, one tick each. */
+  addonCategories?: readonly AddonCategoryOption[];
+}) {
+  const lines = baseRecipe.filter((line) => line.ingredientId);
+  const ingredientRows: { ingredientId: string; base: number }[] = [];
+  for (const line of lines) {
+    const qty = Number(line.qty);
+    const existing = ingredientRows.find((row) => row.ingredientId === line.ingredientId);
+    const add = Number.isFinite(qty) ? qty : 0;
+    if (existing) existing.base += add;
+    else ingredientRows.push({ ingredientId: line.ingredientId, base: add });
+  }
+  const toggleAddon = (category: AddonCategoryOption, checked: boolean) => {
+    const addonTargets = { ...value.addonTargets };
+    if (checked && category.kind === 'SWAP' && !addonTargets[category.id]) {
+      // Guess the line: the first recipe ingredient that is one of the category's items.
+      const guess = lines.find((line) => category.ingredientIds?.includes(line.ingredientId));
+      if (guess) addonTargets[category.id] = guess.ingredientId;
+    }
+    onChange({
+      ...value,
+      addons: checked
+        ? [...value.addons.filter((id) => id !== category.id), category.id]
+        : value.addons.filter((id) => id !== category.id),
+      addonTargets,
+    });
+  };
+
+  const baseCategories = addonCategories.filter((category) => category.kind === 'SWAP');
+  const additionalCategories = addonCategories.filter((category) => category.kind !== 'SWAP');
+  const tickedSwaps = baseCategories.filter((category) => value.addons.includes(category.id));
+  // A ticked Base category without its recipe line can't be saved, so its section stays open.
+  const baseNeedsLine = tickedSwaps.some((category) => {
+    const target = value.addonTargets[category.id];
+    return !target || !lines.some((line) => line.ingredientId === target);
+  });
+  const summaryOf = (categories: readonly AddonCategoryOption[], withLine: boolean) => {
+    const ticked = categories
+      .filter((category) => value.addons.includes(category.id))
+      .map((category) => {
+        const target = value.addonTargets[category.id];
+        return withLine && target ? `${category.name} (${ingredientLabel(target).name})` : category.name;
+      });
+    return ticked.length > 0 ? ticked.join(', ') : 'None';
+  };
+  const addonRow = (category: AddonCategoryOption) => {
+    const items =
+      category.optionNames.length > 0
+        ? category.optionNames.join(', ')
+        : 'No items yet. Add them in Menus & recipes.';
+    return (
+      <label key={category.id} className="flex min-h-[44px] min-w-0 items-center gap-3 py-1" title={items}>
+        <input
+          type="checkbox"
+          checked={value.addons.includes(category.id)}
+          onChange={(event) => toggleAddon(category, event.target.checked)}
+          className="h-4 w-4 shrink-0 accent-[var(--color-ink)]"
+        />
+        <span className="shrink-0 text-body font-semibold">{category.name}</span>
+        <span className="min-w-0 truncate text-meta text-[var(--color-text-secondary)]">{items}</span>
+      </label>
+    );
+  };
+  const swapLinePicker = (category: AddonCategoryOption) => {
+    const id = `std-swap-${category.id}`;
+    return (
+      <div key={category.id}>
+        <label htmlFor={id} className="mb-1 block text-meta font-semibold">
+          {category.name} in the recipe
+        </label>
+        <select
+          id={id}
+          value={value.addonTargets[category.id] ?? ''}
+          onChange={(event) =>
+            onChange({
+              ...value,
+              addonTargets: { ...value.addonTargets, [category.id]: event.target.value },
+            })
+          }
+          className={SELECT_CLASS}
+        >
+          <option value="">Choose a recipe ingredient...</option>
+          {ingredientRows.map((row) => {
+            const { name, unit } = ingredientLabel(row.ingredientId);
+            return (
+              <option key={row.ingredientId} value={row.ingredientId}>
+                {`${name} (${row.base} ${unit})`}
+              </option>
+            );
+          })}
+        </select>
+      </div>
+    );
+  };
+
+
+  if (baseCategories.length === 0 && additionalCategories.length === 0) return null;
+  return (
+    <>
+      {baseCategories.length > 0 ? (
+        <FoldSection
+          title="Base"
+          summary={summaryOf(baseCategories, true)}
+          forceOpen={baseNeedsLine}
+        >
+          <div className="grid gap-x-4 sm:grid-cols-2">{baseCategories.map(addonRow)}</div>
+          {tickedSwaps.length > 0 ? (
+            <div className="grid gap-3 pt-2 sm:grid-cols-2">{tickedSwaps.map(swapLinePicker)}</div>
+          ) : null}
+        </FoldSection>
+      ) : null}
+      {additionalCategories.length > 0 ? (
+        <FoldSection title="Additional" summary={summaryOf(additionalCategories, false)}>
+          <div className="grid gap-x-4 sm:grid-cols-2">{additionalCategories.map(addonRow)}</div>
+        </FoldSection>
+      ) : null}
+    </>
   );
 }

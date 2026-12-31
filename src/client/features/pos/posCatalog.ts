@@ -18,6 +18,7 @@ import type {
   VariantGroupDto,
 } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
+import { isIceLockedByHot } from '../../../shared/standardGroups';
 import type {
   NormalizedDeliveryChannel,
   PosCartItem,
@@ -29,6 +30,8 @@ import type { NormalizedPosCategory, NormalizedPosProduct } from './CatalogPanel
 /** Selection values of the menu-label chips. They sit beside the category ids, which are never these. */
 const BEST_SELLER_CATEGORY_ID = 'best-seller';
 const NEW_MENU_CATEGORY_ID = 'new-menu';
+/** The key of the All tile and chip. The page keeps null as the selection for every menu. */
+export const ALL_MENUS_ID = 'all-menus';
 
 export interface HighlightChip {
   id: string;
@@ -63,6 +66,8 @@ export interface CategoryColumnGroup {
 }
 
 export interface CategoryColumnModel {
+  /** The All tile at the top (every menu); null when there are no menus. Its selection value is null. */
+  allTile: CategoryColumnTile | null;
   labelTiles: CategoryColumnTile[];
   /** Only the groups that have tiles, in Drinks, Food, Bundles order. */
   groups: CategoryColumnGroup[];
@@ -96,9 +101,55 @@ function toTile(id: string, name: string, products: readonly NormalizedPosProduc
 }
 
 /**
- * The category column: the label tiles (only the chips passed in, which are those with menus), then
- * every category grouped as Drinks, Food and Bundles. Categories keep their given order inside a
- * group; a group without categories is left out.
+ * Every menu in the order the All view lists them (owner's call 2026-12-30: "best seller, new, drink,
+ * food, berurutan saja"): Best Seller menus, then New Menu, then the categories in the column's order
+ * (Drinks, Food, Bundles, category order inside each), then menus with no category. Each menu shows
+ * once, in its first block; inside a block the incoming order (sort order, then name) stays.
+ */
+export function orderAllMenus<P extends Pick<NormalizedPosProduct, 'categoryId' | 'highlight'>>(
+  products: readonly P[],
+  categories: readonly NormalizedPosCategory[],
+  allProducts: readonly NormalizedPosProduct[],
+  highlightChips: readonly HighlightChip[],
+): P[] {
+  const categoryRank = new Map<string, number>();
+  buildCategoryGroups(categories, allProducts)
+    .flatMap((group) => group.tiles)
+    .forEach((tile, index) => categoryRank.set(tile.id, index));
+  const rank = (product: P): number => {
+    const chip = highlightChips.findIndex((c) => c.highlight === product.highlight);
+    if (chip >= 0) return chip;
+    const category = product.categoryId === null ? undefined : categoryRank.get(product.categoryId);
+    return highlightChips.length + (category ?? categoryRank.size);
+  };
+  return products
+    .map((product, index) => ({ product, index, rank: rank(product) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((entry) => entry.product);
+}
+
+function buildCategoryGroups(
+  categories: readonly NormalizedPosCategory[],
+  products: readonly NormalizedPosProduct[],
+): CategoryColumnGroup[] {
+  const categoryTiles = categories.map((category) =>
+    toTile(
+      category.id,
+      category.name,
+      products.filter((product) => product.categoryId === category.id),
+    ),
+  );
+  return CATEGORY_GROUP_ORDER.map((name) => ({
+    name,
+    tiles: categoryTiles.filter((tile) => tile.group === name),
+  })).filter((group) => group.tiles.length > 0);
+}
+
+/**
+ * The category column: the All tile, the label tiles (only the chips passed in, which are those
+ * with menus), then every category grouped as Drinks, Food and Bundles. Categories keep their given
+ * order inside a group; a group without categories is left out. The All tile shows the photo of the
+ * first menu in the All order that has one.
  */
 export function buildCategoryColumn(
   categories: readonly NormalizedPosCategory[],
@@ -112,18 +163,18 @@ export function buildCategoryColumn(
       products.filter((product) => product.highlight === chip.highlight),
     ),
   );
-  const categoryTiles = categories.map((category) =>
-    toTile(
-      category.id,
-      category.name,
-      products.filter((product) => product.categoryId === category.id),
-    ),
-  );
-  const groups = CATEGORY_GROUP_ORDER.map((name) => ({
-    name,
-    tiles: categoryTiles.filter((tile) => tile.group === name),
-  })).filter((group) => group.tiles.length > 0);
-  return { labelTiles, groups };
+  const groups = buildCategoryGroups(categories, products);
+  const ordered = orderAllMenus(products, categories, products, highlightChips);
+  const allTile: CategoryColumnTile | null =
+    products.length === 0
+      ? null
+      : {
+          id: ALL_MENUS_ID,
+          name: 'All',
+          imageUrl: ordered.find((product) => Boolean(product.imageUrl))?.imageUrl ?? null,
+          group: categoryGroupOf(products),
+        };
+  return { allTile, labelTiles, groups };
 }
 
 export interface PosFixtureDeliveryChannel {
@@ -355,6 +406,37 @@ export function hasVariantChoices(product: NormalizedPosProduct): boolean {
   return product.variantGroups.length > 0 || product.productType === 'COMBO';
 }
 
+/**
+ * A menu whose price is still Rp0 (set up in admin, price not filled in yet). The cashier can't add
+ * it, so it never goes out at Rp0 by mistake.
+ */
+export function hasNoPrice(product: Pick<NormalizedPosProduct, 'priceRp'>): boolean {
+  return product.priceRp <= 0;
+}
+
+/**
+ * Marks the picks the Bill summary leaves out: a group's default pick (Regular, Ice 100%,
+ * Sugar 100%, the default beans) and the No ice that Hot forces. Temperature always shows. A line
+ * whose menu is no longer in the catalog keeps every pick in view.
+ */
+export function markQuietPicks(
+  groups: readonly VariantGroupDto[],
+  picks: SelectedCartVariant[],
+): SelectedCartVariant[] {
+  const selections: Record<string, string[]> = {};
+  for (const pick of picks) (selections[pick.groupId] ??= []).push(pick.variantId);
+  const hot = isIceLockedByHot(groups, selections);
+  return picks.map((pick) => {
+    const group = groups.find((g) => g.id === pick.groupId);
+    const variant = group?.variants.find((v) => v.id === pick.variantId);
+    if (!group || !variant) return pick;
+    const isQuiet =
+      group.preset !== 'TEMPERATURE' &&
+      (variant.isDefault || (hot && group.preset === 'ICE_LEVEL' && variant.presetKey === 'NONE'));
+    return isQuiet ? { ...pick, isQuiet: true } : pick;
+  });
+}
+
 export function findMergeableLineIndex(
   lines: PosCartItem[],
   productId: string,
@@ -489,6 +571,7 @@ export function orderRecordToCartItems(
         name: v.name,
         priceDeltaRp: v.priceDeltaRp,
       }));
+    const summaryPicks = product ? markQuietPicks(product.variantGroups, selectedVariants) : selectedVariants;
 
     const children = childrenByParent.get(item.id) ?? [];
     const comboSelections: SelectedComboComponent[] = children.map((child) => {
@@ -517,7 +600,7 @@ export function orderRecordToCartItems(
       baseUnitPriceRp: product?.priceRp ?? item.unitPriceRp,
       unitPriceRp: item.unitPriceRp,
       qty: item.qty,
-      selectedVariants,
+      selectedVariants: summaryPicks,
       comboSelections,
       variantsDeltaRp: item.variantTotalDeltaRp,
       notes: item.notes,

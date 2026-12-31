@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { useSearchParams } from 'react-router-dom';
 import {
   CheckCircle,
-  FunnelSimple,
   PencilSimple,
   Plus,
   Receipt,
@@ -10,6 +9,9 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/Button';
+import { ExpandingSearch } from '../../components/ui/ExpandingSearch';
+import { FilterChips } from '../../components/ui/FilterChips';
+import { HeaderFilter } from '../../components/ui/HeaderFilter';
 import { LabeledInput } from '../../components/ui/LabeledInput';
 import { Modal } from '../../components/ui/Modal';
 import { StateView } from '../../components/ui/StateView';
@@ -191,30 +193,12 @@ function CategoryChips({
   // One chip besides All means every ingredient is in the same group: nothing to filter
   if (chips.length <= 2) return null;
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
-      {chips.map((chip) => {
-        const active = chip.filter === value;
-        return (
-          <button
-            key={chip.filter}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(chip.filter)}
-            className={[
-              'pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-md)] px-3.5 text-body',
-              active
-                ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
-                : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
-            ].join(' ')}
-          >
-            <span>{chip.label}</span>
-            <span className={`tabular-nums ${active ? 'opacity-80' : 'text-[var(--color-text-secondary)]'}`}>
-              {chip.count}
-            </span>
-          </button>
-        );
-      })}
-    </div>
+    <FilterChips
+      label={label}
+      value={value}
+      onChange={onChange}
+      chips={chips.map((chip) => ({ value: chip.filter, label: chip.label, count: chip.count }))}
+    />
   );
 }
 
@@ -224,61 +208,6 @@ const STATUS_FILTER_LABELS: Record<StockStatus, string> = {
   out: 'Out of stock',
   inactive: 'Inactive',
 };
-
-/**
- * A table column title that is also a filter: tapping it opens the native dropdown.
- * The select sits invisibly over the title, so keyboard, screen readers, and phones get a real select.
- */
-function HeaderFilter<T extends string>({
-  title,
-  label,
-  value,
-  allValue,
-  options,
-  onChange,
-}: {
-  title: string;
-  label: string;
-  value: T;
-  allValue: T;
-  options: { value: T; label: string }[];
-  onChange: (value: T) => void;
-}) {
-  const active = value !== allValue;
-  const activeLabel = options.find((option) => option.value === value)?.label ?? '';
-  return (
-    <span className="relative inline-flex min-h-[40px] items-center">
-      <span
-        aria-hidden="true"
-        className={[
-          'inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-sm)] px-2 py-1',
-          active
-            ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
-            : 'text-[var(--color-text-secondary)]',
-        ].join(' ')}
-      >
-        <span>{active ? `${title}: ${activeLabel.replace(/ \(\d+\)$/, '')}` : title}</span>
-        <FunnelSimple size={16} weight="bold" />
-      </span>
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(event) => onChange(event.target.value as T)}
-        className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -inset-0.5 rounded-[var(--radius-sm)] peer-focus-visible:outline peer-focus-visible:outline-[3px] peer-focus-visible:outline-[var(--color-focus-ring)]"
-      />
-    </span>
-  );
-}
 
 /** First step of the Stock in and Waste forms: pick a category, then the ingredient in the next dropdown. */
 function CategorySelect({
@@ -1275,17 +1204,18 @@ export function InventoryBatchPage() {
             />
           ) : (
             <>
-              <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]">
-                <div className="min-w-[220px] flex-1">
-                  <LabeledInput
-                    id="ing-search"
-                    label="Search ingredient or SKU"
-                    placeholder="e.g. milk, coffee, SUSFC"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                  />
-                </div>
-                <div className="basis-full empty:hidden">
+              {/* One row straight on the page: the search, then the category chips, which slide along as it opens */}
+              <div className="flex flex-wrap items-center gap-3">
+                <ExpandingSearch
+                  id="ing-search"
+                  label="Search ingredient or SKU"
+                  placeholder="Ingredient name or SKU"
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  layout="inline"
+                  openWidth="max(40%, 16rem)"
+                />
+                <div className="min-w-0 flex-1 empty:hidden">
                   <CategoryChips
                     items={ingredients}
                     value={ingCategoryFilter}
@@ -1974,13 +1904,14 @@ export function InventoryBatchPage() {
               ) : (
                 <>
                   {activeIngredients.length >= STOCK_IN_SEARCH_FROM ? (
-                    <div className="max-w-sm">
-                      <LabeledInput
+                    <div className="flex">
+                      <ExpandingSearch
                         id="count-search"
                         label="Find ingredient"
                         placeholder="Name or SKU"
                         value={countSearch}
-                        onChange={(event) => setCountSearch(event.target.value)}
+                        onChange={setCountSearch}
+                        openWidth="min(100%, 24rem)"
                       />
                     </div>
                   ) : null}

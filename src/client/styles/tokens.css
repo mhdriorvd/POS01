@@ -35,6 +35,7 @@
   --color-scrim-solid: #241B16;        /* Latar solid badge "Sold out" di atas foto dan di pil opsi habis: 16.89:1 dgn #FFF (PASS) */
   --color-overlay: rgba(36, 27, 22, 0.5); /* Scrim modal dan drawer, tinta gelap pada 50% */
   --color-overlay-photo: rgba(36, 27, 22, 0.65); /* Lapisan gelap di atas foto tile kategori kasir. Di atas piksel foto putih murni hasilnya #716B68, nama putih 5.24:1 (PASS); 50% hanya 3.28:1 */
+  --color-scroll-shade: rgba(36, 27, 22, 0.10); /* Bayangan tipis di tepi atas daftar Bill yang sudah di-scroll: tanda ada item di atas, dekoratif */
 
   /* 1 Deliberate Accent: Cokelat (hanya 7 peran: chip atau tile kategori aktif, kartu di keranjang, + di kartu, nav aktif, tombol uang, tile bayar terpilih, pil opsi terpilih di panel pilihan kasir). Nilainya sama dengan tinta; yang membedakan adalah peran, bukan warna */
   --color-accent: #6F4A33;             /* 7.77:1 dgn #FFF, 7.12:1 di kanvas, 6.65:1 di tint dan di isian lembut (PASS, juga >= 3:1 sebagai ring dan penanda). Hampir sama terang dgn crimson (1.24:1): pembedanya rona, ikon dan label */
@@ -50,6 +51,35 @@
   --color-destructive-bg: #FFF1F2;
   --color-destructive-bg-hover: #FFE4E6; /* Hover tombol bahaya: teks crimson 5.24:1 (PASS) */
   --color-destructive-text: #BE123C;   /* 5.72:1 di #FFF1F2 (PASS) */
+
+  /* Metode bayar di Bill kasir (permintaan pemilik 2026-12-30: Cash hijau, QRIS merah, Card biru, Pay hijau lebih tua dari Cash; QRIS sempat abu tua, dikembalikan merah atas permintaan pemilik hari yang sama).
+     Tile tak terpilih: tint + teks gelap rona sama; tile terpilih: isi solid + teks putih. Selalu berpasangan dengan ikon dan label */
+  --color-pay-cash: #15803D;           /* 5.02:1 dgn #FFF (PASS) */
+  --color-pay-cash-tint: #F0FDF4;
+  --color-pay-cash-tint-hover: #DCFCE7;
+  --color-pay-cash-text: #166534;      /* 6.81:1 di tint, 6.49:1 di hover tint (PASS) */
+  --color-pay-qris: #B91C1C;           /* 6.47:1 dgn #FFF (PASS) */
+  --color-pay-qris-tint: #FEF2F2;
+  --color-pay-qris-tint-hover: #FEE2E2;
+  --color-pay-qris-text: #991B1B;      /* 7.60:1 di tint, 6.80:1 di hover tint (PASS) */
+  --color-pay-card: #1D4ED8;           /* 6.70:1 dgn #FFF (PASS) */
+  --color-pay-card-tint: #EFF6FF;
+  --color-pay-card-tint-hover: #DBEAFE;
+  --color-pay-card-text: #1E40AF;      /* 8.01:1 di tint, 7.15:1 di hover tint (PASS) */
+  --color-on-pay: #FFFFFF;             /* Teks di atas tile terpilih dan tombol Pay hijau (kontras per warna tercatat di baris masing-masing) */
+  --color-pay-confirm: #14532D;        /* Tombol Pay di Bill: hijau lebih tua dari Cash, 9.11:1 dgn #FFF (PASS) */
+  --color-pay-confirm-pressed: #0F3F22; /* 11.97:1 dgn #FFF (PASS) */
+  /* Gradasi lembut (permintaan pemilik 2026-12-30: "warna terlalu polos, buat sedikit gradasi"): atas warna
+     dasar, bawah satu tingkat lebih tua, jadi teks putih tidak pernah di bawah kontras warna dasarnya. Tile tak
+     terpilih: tint ke tint-hover (teks gelap minimal 6.49:1). Warna dasar tetap dipasang sebagai cadangan */
+  --gradient-pay-cash: linear-gradient(180deg, #15803D 0%, #166534 100%);    /* 5.02:1 sampai 7.13:1 */
+  --gradient-pay-qris: linear-gradient(180deg, #B91C1C 0%, #991B1B 100%);    /* 6.47:1 sampai 8.31:1 */
+  --gradient-pay-card: linear-gradient(180deg, #1D4ED8 0%, #1E40AF 100%);    /* 6.70:1 sampai 8.72:1 */
+  --gradient-pay-confirm: linear-gradient(180deg, #166534 0%, #14532D 100%); /* 7.13:1 sampai 9.11:1 */
+  --gradient-pay-cash-tint: linear-gradient(180deg, #F0FDF4 0%, #DCFCE7 100%);
+  --gradient-pay-qris-tint: linear-gradient(180deg, #FEF2F2 0%, #FEE2E2 100%);
+  --gradient-pay-card-tint: linear-gradient(180deg, #EFF6FF 0%, #DBEAFE 100%);
+  --shadow-pay-gloss: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(36, 27, 22, 0.16); /* Kilap tipis di tepi atas dan bayangan pendek pada tile terpilih dan Pay */
 
   --color-warning-bg: #FEF3C7;
   --color-warning-text: #92400E;       /* 6.37:1 di #FEF3C7, 6.50:1 di kanvas baru (PASS) */
@@ -111,6 +141,23 @@
     outline: 3px solid var(--color-focus-ring);
     outline-offset: 2px;
   }
+}
+
+/* Scrollbar tipis tanpa tombol panah untuk daftar yang di-scroll (daftar Bill). Thumb memakai garis input
+   (3.77:1 di #FFF, PASS >= 3:1). Chrome 121+ memakai properti standar; ::-webkit-scrollbar untuk WebView lama */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-input) transparent;
+}
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--color-border-input);
+  border-radius: 9999px;
+}
+.thin-scroll::-webkit-scrollbar-button {
+  display: none;
 }
 
 /* Motion fungsional mengikuti DIAL MOTION 1 (R-19, R-39) */

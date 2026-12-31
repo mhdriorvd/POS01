@@ -267,9 +267,10 @@ export function buildStandardGroups(
       })),
     ]);
   }
-  if (spec.iceLevel) group('ICE_LEVEL', level('Normal ice', 'Less ice', 'No ice', ICE_ROLE_TAG));
+  // Owner's call (2026-12-30): percentages, with the noun kept because tickets print names alone.
+  if (spec.iceLevel) group('ICE_LEVEL', level('Ice 100%', 'Ice 50%', 'Ice 0%', ICE_ROLE_TAG));
   if (spec.sugarLevel) {
-    group('SUGAR_LEVEL', level('Normal sugar', 'Less sugar', 'No sugar', SUGAR_ROLE_TAG));
+    group('SUGAR_LEVEL', level('Sugar 100%', 'Sugar 50%', 'Sugar 0%', SUGAR_ROLE_TAG));
   }
   return groups;
 }
@@ -362,6 +363,33 @@ export function syncIceWithTemperature(
 
 /** Shown on the Ice level group while Hot is picked. */
 export const HOT_ICE_NOTE = 'No ice with Hot';
+
+/**
+ * The short label an option shows inside its group on the option popups: Ice level and Sugar level
+ * read 100%, 50%, 0% under their group name. Every other option shows its own name.
+ */
+export function optionDisplayName(
+  preset: StandardGroupPreset | null | undefined,
+  variant: { name: string; presetKey?: StandardOptionKey | null },
+): string {
+  if (preset !== 'ICE_LEVEL' && preset !== 'SUGAR_LEVEL') return variant.name;
+  if (variant.presetKey === 'NORMAL') return '100%';
+  if (variant.presetKey === 'LESS') return '50%';
+  if (variant.presetKey === 'NONE') return '0%';
+  return variant.name;
+}
+
+/** The very small word under 100%, 50%, 0% on the option popups: Normal, Less, None. */
+export function optionCaption(
+  preset: StandardGroupPreset | null | undefined,
+  presetKey: StandardOptionKey | null | undefined,
+): string | undefined {
+  if (preset !== 'ICE_LEVEL' && preset !== 'SUGAR_LEVEL') return undefined;
+  if (presetKey === 'NORMAL') return 'Normal';
+  if (presetKey === 'LESS') return 'Less';
+  if (presetKey === 'NONE') return 'None';
+  return undefined;
+}
 
 /** The Ice level options that can't be picked while Hot is chosen: all but No ice. */
 export function iceOptionsLockedByHot(

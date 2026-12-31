@@ -29,10 +29,10 @@ export const INGREDIENT_CATEGORY_LABELS: Record<IngredientCategory, string> = {
 
 /** Short hint shown under the category select, so the owner knows what goes where. */
 export const INGREDIENT_CATEGORY_HINTS: Record<IngredientCategory, string> = {
-  BASE: 'Coffee beans, tea, matcha, and other drink bases.',
+  BASE: 'Coffee beans, tea, matcha, chocolate, and other drink bases.',
   DAILY: 'Milk, cream, fruit, and other items bought fresh.',
   SYRUP: 'Syrups, sauces, and liquid sweeteners.',
-  POWDER: 'Chocolate, flavor, and other drink powders.',
+  POWDER: 'Flavor and other drink powders.',
   FOOD: 'Bread, pastry, and kitchen ingredients.',
   PACKAGING: 'Cups, lids, straws, and bags.',
   OFFICE: 'Receipt paper, pens, and other office items.',

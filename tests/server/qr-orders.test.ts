@@ -465,6 +465,30 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     );
   });
 
+  it('refuses a menu still at Rp0 as an order line with 409 PRODUCT_NO_PRICE', async () => {
+    const env = setupEnv();
+    openShift(env.db, env.outletId, env.ownerId, 50_000);
+    const food = createCategory(env.db, env.outletId, { name: 'Food', sortOrder: 1 });
+    const friedRice = createProduct(env.db, env.outletId, {
+      categoryId: food.id,
+      name: 'Fried Rice',
+      productType: 'REGULAR',
+      station: 'KITCHEN',
+      priceRp: 0,
+    });
+    const table = createTable(env.db, env.outletId, { area: 'Indoor', code: 'meja-07', label: 'Meja 07' });
+    const app = createApp(env.db, createRealtimeHub());
+
+    const orderRes = await app.request('/api/qr/meja-07/orders', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ qrToken: table.qrToken, items: [{ productId: friedRice.id, qty: 1 }] }),
+    });
+    expect(orderRes.status).toBe(409);
+    const body = (await orderRes.json()) as { code: string; message?: string; error?: string };
+    expect(body.code).toBe('PRODUCT_NO_PRICE');
+  });
+
   it('hides add-on categories from the public menu and refuses an add-on item as an order line', async () => {
     const env = setupEnv();
     openShift(env.db, env.outletId, env.ownerId, 50_000);

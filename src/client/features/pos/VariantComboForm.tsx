@@ -9,13 +9,14 @@ import {
 import type { DeliveryChannelCode, OrderType, Station } from '../../../shared/types';
 import type { VariantGroupDto } from '../../lib/api';
 import { LabeledInput } from '../../components/ui/LabeledInput';
-import { OptionGroup, toOptionItems } from '../../components/ui/OptionGroup';
+import { OptionGroup, splitAddonGroups, toOptionItems } from '../../components/ui/OptionGroup';
 import type {
   PosCartItem,
   SelectedCartVariant,
   SelectedComboComponent,
 } from './CartPanel';
 import type { NormalizedPosProduct } from './CatalogPanel';
+import { markQuietPicks } from './posCatalog';
 
 
 const STATION_LABELS: Record<Station, string> = {
@@ -289,7 +290,12 @@ export function useVariantComboForm({
       }
     }
 
-    return { selectedVariants, comboSelections, variantsDeltaRp, validationErrors };
+    return {
+      selectedVariants: markQuietPicks(product.variantGroups, selectedVariants),
+      comboSelections,
+      variantsDeltaRp,
+      validationErrors,
+    };
   }, [product, parentSelections, sortedComboItems, productsById, comboVariantSelections]);
 
   const toggleParentVariant = (group: VariantGroupDto, variantId: string) => {
@@ -364,43 +370,46 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
   const { product, productsById } = form;
   const parentUnavailable = new Set(product.unavailableVariantIds);
   const sortedGroups = [...product.variantGroups].sort(bySortOrderThenName);
-  // Standard groups (Temperature, Size, Ice level, Sugar level) come first and always pair up two
-  // per row. The other groups (milk type, beans, syrup, topping) follow. With an even number of
-  // groups everything pairs up (eight groups make a 2x4 grid); with an odd number and at least three
-  // other groups, the last three share a row of three so no group sits alone.
-  const standardGroups = sortedGroups.filter((group) => group.preset);
-  const customGroups = sortedGroups.filter((group) => !group.preset);
-  const parentGroups = [...standardGroups, ...customGroups];
+  // Owner's rules (2026-12-30): the standard groups (Temperature, Size, Ice level, Sugar level) are
+  // segments, two per row. Below them the base swaps (milk type, beans, ...) are dropdowns, two per
+  // row, and the choose-many add-ons (syrup, topping) are dropdowns two per row at the very bottom,
+  // even when a base row has room beside it. An odd last group sits alone with the space left empty.
+  const { choiceGroups, addonGroups } = splitAddonGroups(sortedGroups);
+  const pairedGroups = choiceGroups.filter((group) => group.preset);
+  const baseGroups = choiceGroups.filter((group) => !group.preset);
   const parentLocked = iceOptionsLockedByHot(product.variantGroups, form.parentSelections);
-  const thirdsFrom =
-    customGroups.length >= 3 && parentGroups.length % 2 === 1 ? parentGroups.length - 3 : parentGroups.length;
-  const renderParentGroup = (group: (typeof parentGroups)[number]) => (
+  const renderParentGroup = (group: (typeof pairedGroups)[number], dropdown = false) => (
     <OptionGroup
       key={group.id}
       name={group.name}
       isRequired={group.isRequired}
       isMultiSelect={group.isMultiSelect}
-      options={toOptionItems(group.variants, parentUnavailable, parentLocked)}
+      options={toOptionItems(group.variants, parentUnavailable, parentLocked, group.preset)}
       selectedIds={form.parentSelections[group.id] ?? []}
       onToggle={(variantId) => form.toggleParentVariant(group, variantId)}
       layout="row"
       alignInRow
+      dropdown={dropdown}
       note={group.preset === 'ICE_LEVEL' && parentLocked.size > 0 ? HOT_ICE_NOTE : undefined}
     />
   );
 
   return (
     <div className="space-y-5">
-      {/* From 36rem of popup width the groups sit side by side: two per row, and with an odd count
-          the last three in a row of three (the 672px popup). Narrower, they stack in one column. */}
-      {thirdsFrom > 0 ? (
+      {/* From 36rem of popup width the choose-one groups sit two per row; narrower, they stack. */}
+      {pairedGroups.length > 0 ? (
         <div className="grid items-start gap-5 @xl:grid-cols-2">
-          {parentGroups.slice(0, thirdsFrom).map(renderParentGroup)}
+          {pairedGroups.map((group) => renderParentGroup(group))}
         </div>
       ) : null}
-      {thirdsFrom < parentGroups.length ? (
-        <div data-option-thirds className="grid items-start gap-5 @xl:grid-cols-3">
-          {parentGroups.slice(thirdsFrom).map(renderParentGroup)}
+      {baseGroups.length > 0 ? (
+        <div data-option-base className="grid items-start gap-5 @xl:grid-cols-2">
+          {baseGroups.map((group) => renderParentGroup(group, true))}
+        </div>
+      ) : null}
+      {addonGroups.length > 0 ? (
+        <div data-option-addons className="grid items-start gap-5 @xl:grid-cols-2">
+          {addonGroups.map((group) => renderParentGroup(group))}
         </div>
       ) : null}
 
@@ -446,7 +455,7 @@ export function VariantComboForm({ form }: { form: VariantComboFormState }) {
                           name={group.name}
                           isRequired={group.isRequired}
                           isMultiSelect={group.isMultiSelect}
-                          options={toOptionItems(group.variants, compUnavailable, compLocked)}
+                          options={toOptionItems(group.variants, compUnavailable, compLocked, group.preset)}
                           note={
                             group.preset === 'ICE_LEVEL' && compLocked.size > 0
                               ? HOT_ICE_NOTE

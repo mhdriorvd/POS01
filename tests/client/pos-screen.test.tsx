@@ -21,7 +21,6 @@ import {
   type OrderRecordDto,
   type PublicUserDto,
   type TableDto,
-  type VariantGroupDto,
 } from '../../src/client/lib/api';
 import {
   cacheCatalogSnapshot,
@@ -38,8 +37,10 @@ const queryOptionsPanel = () => screen.queryByRole('dialog', { name: /^Options f
  * Tap a menu that has options and confirm. Its options panel opens with the default options
  * picked, so the common order is the tap and Add to cart.
  */
-const addWithDefaults = (menu: RegExp) => {
+/** Adds the menu with Soy Milk, a pick that differs from the default, so its Bill line has a summary. */
+const addWithSoyMilk = (menu: RegExp) => {
   fireEvent.click(screen.getByRole('button', { name: menu }));
+  fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
   fireEvent.click(within(optionsPanel()).getByRole('button', { name: /Add to cart/i }));
 };
 
@@ -344,7 +345,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(within(cart).getAllByRole('listitem')).toHaveLength(1);
     expect(cart.querySelectorAll('img')).toHaveLength(1);
     expect(cart.querySelector('img')!.className).toContain('h-12');
-    fireEvent.click(within(cart).getByRole('button', { name: 'Show price details' }));
+    fireEvent.click(within(cart).getByRole('button', { name: 'Show price details and coupon' }));
     expect(within(cart).getByText(/Service \(5%\)/i)).toBeInTheDocument();
     expect(within(cart).getByText(/PB1 tax \(10%\)/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Pay • Rp23\.100/i })).toBeInTheDocument();
@@ -376,6 +377,42 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(screen.getByText('"Croissant Butter" is sold out.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Pay • Rp46\.200/i })).toBeInTheDocument();
+  });
+
+  it('blocks a menu still at Rp0 on its card and from the scanner, so it never sells at Rp0', () => {
+    const noPriceCatalog = {
+      ...sampleCatalog,
+      products: [
+        ...sampleCatalog.products,
+        {
+          ...sampleCatalog.products[0],
+          id: 'p-fried-rice',
+          categoryId: 'c2',
+          name: 'Fried Rice',
+          sku: 'FRIER',
+          barcode: null,
+          station: 'KITCHEN' as const,
+          priceRp: 0,
+          channelPrices: {},
+          imageUrl: null,
+        },
+      ],
+    };
+    render(
+      <MemoryRouter>
+        <PosWorkspace initialCatalog={noPriceCatalog} activeShift={{ id: 's1' } as any} />
+      </MemoryRouter>,
+    );
+    const card = screen.getByRole('button', { name: /Fried Rice/i });
+    expect(card).toBeDisabled();
+    expect(within(card).getByText('No price')).toBeInTheDocument();
+    expect(within(card).getByText('Set the price in admin')).toBeInTheDocument();
+    expect(within(card).queryByText('Rp0')).not.toBeInTheDocument();
+
+    for (const ch of 'FRIER') fireEvent.keyDown(window, { key: ch });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(screen.getByText('"Fried Rice" has no price yet. Set it in admin first.')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Order cart')).queryAllByRole('listitem')).toHaveLength(0);
   });
 
   it('opens the options panel for a scanned menu with variant groups and adds nothing until Add to cart', () => {
@@ -449,21 +486,21 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
     // The popup is a dialog, so the scanner pauses while it is open, as it does for every dialog: a
     // scan adds nothing and the choice made in the popup stays.
-    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i }));
+    fireEvent.click(within(panel).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(within(cart).queryAllByRole('listitem')).toHaveLength(0);
-    expect(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i })).toHaveAttribute('aria-checked', 'true');
+    expect(within(optionsPanel()).getByRole('radio', { name: /Soy Milk/i, hidden: true })).toHaveAttribute('aria-checked', 'true');
 
     // Closed without adding, the same scan opens it afresh, defaults picked.
     fireEvent.click(within(optionsPanel()).getByRole('button', { name: 'Close options' }));
     for (const ch of 'LAT-01') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
-    expect(within(optionsPanel()).getByRole('radio', { name: /Fresh Milk/i })).toHaveAttribute('aria-checked', 'true');
+    expect(within(optionsPanel()).getByRole('radio', { name: /Fresh Milk/i, hidden: true })).toHaveAttribute('aria-checked', 'true');
 
     fireEvent.click(within(optionsPanel()).getByRole('button', { name: /Add to cart/i }));
     expect(queryOptionsPanel()).not.toBeInTheDocument();
-    expect(within(cart).getByText('Fresh Milk')).toBeInTheDocument();
+    expect(within(cart).getByText('Caffe Latte')).toBeInTheDocument();
 
     // With the popup gone the scanner works again: a plain menu goes straight in.
     for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
@@ -500,14 +537,14 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
     expect(optionsPanel()).toHaveAccessibleName('Options for Es Kopi Susu');
-    fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Panas/ }));
+    fireEvent.click(within(optionsPanel()).getByRole('radio', { name: /Panas/, hidden: true }));
 
     // The scanner pauses under the popup: the combo's scan changes nothing.
     for (const ch of 'CMB-01') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(screen.getAllByRole('dialog', { name: /^Options for / })).toHaveLength(1);
     expect(optionsPanel()).toHaveAccessibleName('Options for Es Kopi Susu');
-    expect(within(optionsPanel()).getByRole('radio', { name: /Panas/ })).toHaveAttribute('aria-checked', 'true');
+    expect(within(optionsPanel()).getByRole('radio', { name: /Panas/, hidden: true })).toHaveAttribute('aria-checked', 'true');
 
     // Escape closes it without adding; now the same scan opens the combo.
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
@@ -521,7 +558,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(optionsPanel()).toHaveAccessibleName('Options for Es Kopi Susu');
-    expect(within(optionsPanel()).getByRole('radio', { name: /Dingin/ })).toHaveAttribute('aria-checked', 'true');
+    expect(within(optionsPanel()).getByRole('radio', { name: /Dingin/, hidden: true })).toHaveAttribute('aria-checked', 'true');
     expect(within(screen.getByLabelText('Order cart')).queryAllByRole('listitem')).toHaveLength(0);
   });
 
@@ -663,7 +700,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(within(control).queryByRole('button', { name: /^[<>]$/ })).not.toBeInTheDocument();
     }
 
-    // AUD-08 secondary actions: the coupon field above the totals, Save in the header, Table QR in the menu
+    // AUD-08 secondary actions: the coupon field folded behind the Total row's toggle (coupons are
+    // rare), Save in the header, Table QR in the menu
+    expect(screen.queryByRole('button', { name: 'Coupon code' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show price details and coupon' }));
     expect(screen.getByRole('button', { name: 'Coupon code' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Table QR' })).not.toBeInTheDocument();
@@ -679,11 +719,16 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       </MemoryRouter>,
     );
 
-    // No category is selected on load, so no tile or chip wears the accent fill yet.
+    // All is selected on load, so only the All tile and chip wear the accent fill.
     for (const tile of within(categoryColumn()).getAllByRole('button')) {
-      expect(tile.className).not.toContain('bg-[var(--color-accent)]');
+      if (tile.textContent === 'All') expect(tile.className).toContain('bg-[var(--color-accent)]');
+      else expect(tile.className).not.toContain('bg-[var(--color-accent)]');
     }
     for (const chip of within(chipRow()).getAllByRole('button')) {
+      if (chip.textContent === 'All') {
+        expect(chip.className).toContain('bg-[var(--color-accent)]');
+        continue;
+      }
       expect(chip.className).toContain('bg-[var(--color-surface-subtle)]');
       expect(chip.className).not.toContain('bg-[var(--color-accent)]');
     }
@@ -713,7 +758,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(scroller.className).toContain('p-1');
     expect(scroller.className).toContain('-m-1');
     expect(scroller.className).not.toContain('pr-0.5');
-    expect(screen.getByRole('button', { name: /Pay • Rp/ }).className).toContain('bg-[var(--color-accent)]');
+    // The Bill's Pay is dark green, a shade darker than the Cash tile (owner's call 2026-12-30).
+    expect(screen.getByRole('button', { name: /Pay • Rp/ }).className).toContain('bg-[var(--color-pay-confirm)]');
     expectNoBorderedControls(document.body);
   });
 
@@ -839,25 +885,36 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       }
     });
 
-    it('has no All tile or chip: with nothing selected every menu shows', () => {
+    it('leads with an All tile and chip, pressed on load, that show every menu', () => {
       renderCatalog();
 
       const tiles = within(categoryColumn()).getAllByRole('button');
-      expect(tiles.map((tile) => tile.textContent)).toEqual(['Kopi', 'Makanan']);
+      expect(tiles.map((tile) => tile.textContent)).toEqual(['All', 'Kopi', 'Makanan']);
       for (const tile of tiles) {
-        expect(tile).toHaveAttribute('aria-pressed', 'false');
+        expect(tile).toHaveAttribute('aria-pressed', tile.textContent === 'All' ? 'true' : 'false');
         expect(tile.className).toContain('h-16');
       }
       const chips = within(chipRow()).getAllByRole('button');
-      expect(chips.map((chip) => chip.textContent)).toEqual(['Kopi', 'Makanan']);
+      expect(chips.map((chip) => chip.textContent)).toEqual(['All', 'Kopi', 'Makanan']);
       for (const chip of chips) {
-        expect(chip).toHaveAttribute('aria-pressed', 'false');
+        expect(chip).toHaveAttribute('aria-pressed', chip.textContent === 'All' ? 'true' : 'false');
         expect(chip.className).toContain('min-h-[48px]');
       }
-      for (const control of categoryControls()) {
-        expect(within(control).queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
-      }
       expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Croissant Butter/i })).toBeInTheDocument();
+
+      // A category narrows the grid; All (tile or chip) brings every menu back, and a second tap keeps it.
+      const allTile = within(categoryColumn()).getByRole('button', { name: 'All' });
+      fireEvent.click(within(categoryColumn()).getByRole('button', { name: 'Makanan' }));
+      expect(allTile).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.queryByRole('button', { name: /Es Kopi Susu/i })).not.toBeInTheDocument();
+      fireEvent.click(allTile);
+      expect(allTile).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(allTile);
+      expect(allTile).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: /Es Kopi Susu/i })).toBeInTheDocument();
+      fireEvent.click(within(chipRow()).getByRole('button', { name: 'Kopi' }));
+      fireEvent.click(within(chipRow()).getByRole('button', { name: 'All' }));
       expect(screen.getByRole('button', { name: /Croissant Butter/i })).toBeInTheDocument();
     });
 
@@ -932,9 +989,32 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(search).toHaveAttribute('id', 'pos-search');
       expect(screen.getByText('Search menu or scan a barcode')).toHaveClass('sr-only');
       expect(search).toHaveAttribute('placeholder', 'Search menu...');
+      expect(search.className).toContain('min-h-[48px]');
+      // At rest it is a 48px magnifier at the left of the middle; focus widens it to the right.
+      const box = within(banner).getByRole('search');
+      expect(box).toHaveAttribute('data-open', 'false');
+      expect(box.style.width).toBe('48px');
+      expect(box.parentElement).toHaveClass('justify-start');
+      expect(search).toHaveAttribute('title', 'Search menu or scan a barcode');
+      expect(search.className).toContain('placeholder:text-transparent');
+      fireEvent.focus(search);
+      expect(box).toHaveAttribute('data-open', 'true');
+      expect(box.style.width).toBe('100%');
+      expect(box.className).toContain('transition-[width]');
+      expect(box.className).toContain('motion-reduce:transition-none');
       expect(search.className).toContain('placeholder:text-[var(--color-text-muted)]');
       expect(search.className).toContain('border-[var(--color-border-input)]');
-      expect(search.className).toContain('min-h-[48px]');
+      // With a query it stays open after focus leaves; Esc clears it, a second Esc closes it.
+      fireEvent.change(search, { target: { value: 'kopi' } });
+      fireEvent.blur(search);
+      expect(box).toHaveAttribute('data-open', 'true');
+      search.focus();
+      fireEvent.keyDown(search, { key: 'Escape' });
+      expect(search).toHaveValue('');
+      expect(box).toHaveAttribute('data-open', 'true');
+      fireEvent.keyDown(search, { key: 'Escape' });
+      expect(document.activeElement).not.toBe(search);
+      expect(box).toHaveAttribute('data-open', 'false');
       // Chromium's own cancel x would sit beside the Clear search button, so it is hidden.
       expect(search.className).toContain('[&::-webkit-search-cancel-button]:appearance-none');
       expect((search.parentElement as HTMLElement).querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
@@ -1085,8 +1165,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       }
     });
 
-    it('opens a profile menu from the user name with Switch cashier, Shift, Printer and a crimson Sign out', () => {
-      renderCashier();
+    it('opens a profile menu from the user name with Switch cashier, Shift, Printer settings, Offline queue and a crimson Sign out', () => {
+      renderCashier({ isOnlineOverride: true });
 
       const button = profileButton();
       expect(button).toHaveTextContent('Sari Dewi');
@@ -1114,13 +1194,15 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(items.map((item) => item.textContent)).toEqual([
         'Switch cashier',
         'Shift',
+        'Printer settings',
+        'Offline queue',
         'Sign out',
       ]);
       for (const item of items) {
         expect(item.className, item.textContent ?? '').toContain('min-h-[48px]');
         expect(item.querySelector('svg'), item.textContent ?? '').not.toBeNull();
       }
-      expect(items[2].className).toContain('text-[var(--color-destructive-text)]');
+      expect(items[4].className).toContain('text-[var(--color-destructive-text)]');
       expect(items[0].className).not.toContain('destructive');
       // Opening moves focus to the first item, as a menu button does.
       expect(items[0]).toHaveFocus();
@@ -1169,7 +1251,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         within(openProfileMenu())
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Switch cashier', 'Shift']);
+      ).toEqual(['Switch cashier', 'Shift', 'Printer settings', 'Offline queue']);
     });
 
     it('moves through the profile menu with arrows, Home and End, and closes on Escape, Tab, a tap outside or a second tap', () => {
@@ -1188,12 +1270,12 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       fireEvent.keyDown(items[1], { key: 'ArrowUp' });
       expect(items[0]).toHaveFocus();
       fireEvent.keyDown(items[0], { key: 'ArrowUp' });
-      expect(items[2]).toHaveFocus();
-      fireEvent.keyDown(items[2], { key: 'ArrowDown' });
+      expect(items[4]).toHaveFocus();
+      fireEvent.keyDown(items[4], { key: 'ArrowDown' });
       expect(items[0]).toHaveFocus();
       fireEvent.keyDown(items[0], { key: 'End' });
-      expect(items[2]).toHaveFocus();
-      fireEvent.keyDown(items[2], { key: 'Home' });
+      expect(items[4]).toHaveFocus();
+      fireEvent.keyDown(items[4], { key: 'Home' });
       expect(items[0]).toHaveFocus();
 
       fireEvent.keyDown(items[0], { key: 'Escape' });
@@ -1204,10 +1286,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       // ArrowUp on the name opens the menu on its last item.
       fireEvent.keyDown(button, { key: 'ArrowUp' });
       const reopened = within(screen.getByRole('menu')).getAllByRole('menuitem');
-      expect(reopened[2]).toHaveFocus();
+      expect(reopened[4]).toHaveFocus();
 
       // Tab leaves the menu from the name, so focus moves on from there.
-      fireEvent.keyDown(reopened[2], { key: 'Tab' });
+      fireEvent.keyDown(reopened[4], { key: 'Tab' });
       expect(screen.queryByRole('menu')).not.toBeInTheDocument();
       expect(button).toHaveFocus();
 
@@ -1243,15 +1325,20 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(search).toHaveFocus();
     });
 
-    it('shows the owner name the same way', () => {
-      renderCashier({ currentUser: makeUser('OWNER', 'Owner') });
+    it('shows the owner name the same way, and drops the name while the Offline warning needs the room', () => {
+      const { unmount } = renderCashier({ currentUser: makeUser('OWNER', 'Owner') });
+      expect(profileButton('Owner')).not.toHaveTextContent('Owner');
+      expect(profileButton('Owner')).toHaveAttribute('title', 'Owner');
+      unmount();
 
+      renderCashier({ currentUser: makeUser('OWNER', 'Owner'), isOnlineOverride: true });
       const nameButton = profileButton('Owner');
       expect(nameButton).toHaveTextContent('Owner');
       expect(nameButton).toHaveAttribute('title', 'Owner');
-      // A profile icon before the name.
-      expect(nameButton.querySelectorAll('svg')).toHaveLength(1);
+      // A profile icon before the name, a small connection icon after it.
       expect(nameButton.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+      expect(nameButton.lastElementChild).toHaveAttribute('data-connection-icon');
+      expect(nameButton.querySelectorAll('svg')).toHaveLength(2);
     });
 
     it('shows no shift line under the brand, whether the shift is open or closed', () => {
@@ -1293,25 +1380,18 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(heading).toHaveTextContent('Azhariv Coffee');
     });
 
-    it('opens the printer settings from the printer icon and returns focus to it', () => {
+    it('opens the printer settings from the profile menu and returns focus to the name', () => {
       renderCashier();
-      const banner = screen.getByRole('banner');
-      const printer = within(banner).getByRole('button', { name: 'Printer settings' });
-      expect(printer).toHaveAttribute('title', 'Printer settings');
-      expect(printer.className).toContain('min-h-[48px]');
-      expect(printer.className).toContain('bg-[var(--color-surface-subtle)]');
-      expect(printer.querySelector('svg')).not.toBeNull();
-      expectNoBorderedControls(printer);
+      expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Printer settings' })).toBeNull();
 
-      printer.focus();
-      fireEvent.click(printer);
+      fireEvent.click(within(openProfileMenu()).getByRole('menuitem', { name: 'Printer settings' }));
       const dialog = screen.getByRole('dialog', { name: 'Bluetooth printer settings' });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(printer).toHaveFocus();
+      expect(profileButton()).toHaveFocus();
     });
 
-    it('keeps the top bar on one row at lg: outlet, search, connection icon, printer icon, history icon, QR icon, ready orders icon, profile', () => {
+    it('keeps the top bar on one row at lg: outlet, search, QR queue, ready orders, history, profile', () => {
       renderCashier({ isOnlineOverride: true, qrQueueCount: 2, outletName: 'Azhariv Coffee' });
 
       const banner = screen.getByRole('banner');
@@ -1326,13 +1406,13 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const sequence = [
         outlet,
         search,
-        within(banner).getByRole('button', { name: 'Online. View offline queue' }),
-        within(banner).getByRole('button', { name: 'Printer settings' }),
-        within(banner).getByRole('button', { name: 'History' }),
         within(banner).getByRole('button', { name: 'Incoming QR orders (2)' }),
         within(banner).getByRole('button', { name: 'Ready orders' }),
+        within(banner).getByRole('button', { name: 'History' }),
         within(banner).getByRole('button', { name: 'Profile (Sari Dewi)' }),
       ];
+      // All synced: no connection button and no printer icon in the bar.
+      expect(within(banner).getAllByRole('button')).toHaveLength(4);
       for (let i = 1; i < sequence.length; i += 1) {
         expect(
           sequence[i - 1].compareDocumentPosition(sequence[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1350,7 +1430,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       // the 208px category column (xl) and the icons block matches the cart width.
       const searchBox = within(banner).getByRole('search');
       expect(searchBox).toContainElement(search);
-      expect(searchBox).toHaveClass(
+      const searchColumn = searchBox.parentElement!.parentElement!;
+      expect(searchColumn).toHaveClass(
         'flex-1',
         'max-w-[560px]',
         'min-w-[160px]',
@@ -1362,7 +1443,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const brand = within(banner).getByRole('heading', { level: 1 }).parentElement!;
       expect(brand).toHaveClass('xl:w-[208px]', 'lg:px-4');
       const icons = within(banner).getByRole('button', { name: 'Profile (Sari Dewi)' }).closest('div.shrink-0')!;
-      expect(icons).toHaveClass('lg:w-[31.5%]', 'lg:min-w-[360px]', 'lg:max-w-[440px]', 'lg:justify-end');
+      // At least the cart's width (31.5% held between 360 and 440px); it may grow when busy.
+      expect(icons).toHaveClass('lg:min-w-[clamp(360px,31.5%,440px)]', 'lg:justify-end');
+      // A QR pill is showing, so the profile drops the name and keeps it in its label.
+      expect(within(banner).getByRole('button', { name: 'Profile (Sari Dewi)' })).not.toHaveTextContent('Sari Dewi');
 
       // The bar spans the page above one row holding the catalog and the cart.
       const row = banner.nextElementSibling as HTMLElement;
@@ -1371,25 +1455,18 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(row.className).toContain('lg:flex-row');
     });
 
-    describe('connection icon', () => {
+    describe('connection status', () => {
       const connectionButton = (name: string) =>
         within(screen.getByRole('banner')).getByRole('button', { name });
+      const smallIcon = () =>
+        profileButton().querySelector('[data-connection-icon]') as HTMLElement;
 
-      it('shows only a wifi icon when online, in the status green on its soft fill, with no badge', () => {
+      it('shows only a small green wifi icon in the profile button when everything is synced', () => {
         renderCashier({ isOnlineOverride: true, pendingOfflineCount: 0 });
 
-        const button = connectionButton('Online. View offline queue');
-        expect(button).toHaveTextContent('');
-        expect(button.querySelector('svg')).not.toBeNull();
-        expect(button).toHaveClass(
-          'min-h-[48px]',
-          'min-w-[48px]',
-          'rounded-[var(--radius-pill)]',
-          'bg-[var(--color-status-online-bg)]',
-        );
-        expect(button.className).not.toContain('border');
-        expect(button.className).not.toContain('accent');
-        expect(within(button).queryByText(/\d/)).not.toBeInTheDocument();
+        expect(within(screen.getByRole('banner')).queryByRole('button', { name: /offline queue/i })).toBeNull();
+        expect(smallIcon().className).toContain('text-[var(--color-status-online-dot)]');
+        expect(smallIcon().querySelector('svg')).toHaveAttribute('width', '16');
       });
 
       it('announces the connection through a polite sr-only status that changes when the tablet goes offline', () => {
@@ -1411,80 +1488,80 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
         const status = within(banner).getByRole('status');
         expect(status).toHaveClass('sr-only');
         expect(status).toHaveTextContent('Offline queue (2 waiting to sync)');
-        // The button keeps its accessible name and shows only the badge.
-        expect(connectionButton('Offline queue (2 waiting to sync)').textContent).toBe('2');
+        // The button keeps its full accessible name; on screen it says what is wrong in two words.
+        expect(connectionButton('Offline queue (2 waiting to sync)')).toHaveTextContent('Not synced · 2');
 
         rerender(cashier(false));
         expect(within(banner).getByRole('status')).toHaveTextContent('Offline (2 queued). View offline queue');
-        expect(connectionButton('Offline (2 queued). View offline queue').textContent).toBe('2');
+        expect(connectionButton('Offline (2 queued). View offline queue')).toHaveTextContent('Offline · 2');
       });
 
-      it('shows a slashed wifi icon and the queue count when offline, in warning colors with the warning border', () => {
+      it('shows an Offline warning button with the queue count, in warning colors with the warning border', () => {
         renderCashier({ isOnlineOverride: false, pendingOfflineCount: 12 });
 
         const button = connectionButton('Offline (12 queued). View offline queue');
-        expect(button.textContent).toBe('12');
+        expect(button).toHaveTextContent('Offline · 12');
         expect(button.className).toContain('border-[var(--color-warning-border)]');
         expect(button.className).toContain('bg-[var(--color-warning-bg)]');
         expect(button.className).toContain('text-[var(--color-warning-text)]');
         expect(button).toHaveClass('min-h-[48px]', 'min-w-[48px]');
-        const badge = within(button).getByText('12');
-        expect(badge).toHaveAttribute('aria-hidden', 'true');
-        expect(badge.className).toContain('text-caption');
-        expect(badge.className).toContain('bg-[var(--color-warning-bg)]');
-        expect(badge.className).toContain('text-[var(--color-warning-text)]');
+        // It sits first on the right, before the order queues.
+        const qr = within(screen.getByRole('banner')).getByRole('button', { name: /Incoming QR orders/ });
+        expect(button.compareDocumentPosition(qr) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(smallIcon().className).toContain('text-[var(--color-warning-text)]');
       });
 
-      it('shows no badge when offline with an empty queue', () => {
+      it('says only Offline when offline with an empty queue', () => {
         renderCashier({ isOnlineOverride: false, pendingOfflineCount: 0 });
 
-        const button = connectionButton('Offline (0 queued). View offline queue');
-        expect(button).toHaveTextContent('');
-        expect(button.className).toContain('bg-[var(--color-warning-bg)]');
+        expect(connectionButton('Offline (0 queued). View offline queue')).toHaveTextContent(/^Offline$/);
       });
 
       it('keeps a still refresh icon in warning colors when online with orders waiting, also while syncing', () => {
         const { unmount } = renderCashier({ isOnlineOverride: true, pendingOfflineCount: 3 });
 
         const waiting = connectionButton('Offline queue (3 waiting to sync)');
-        expect(waiting.textContent).toBe('3');
+        expect(waiting).toHaveTextContent('Not synced · 3');
         expect(waiting.className).toContain('bg-[var(--color-warning-bg)]');
-        expect(waiting.querySelector('svg')).not.toBeNull();
         expect(waiting.querySelector('svg')?.getAttribute('class') ?? '').not.toContain('animate-spin');
         unmount();
 
         renderCashier({ isOnlineOverride: true, pendingOfflineCount: 3, syncingOutbox: true });
         const syncing = connectionButton('Offline queue (3 waiting to sync). Syncing now');
-        expect(syncing.textContent).toBe('3');
-        // MOTION dial 1: no repeating animation; the name already says "Syncing now".
+        expect(syncing).toHaveTextContent('Syncing · 3');
+        // MOTION dial 1: no repeating animation; the words already say "Syncing".
         expect(syncing.querySelector('svg')?.getAttribute('class') ?? '').not.toContain('animate');
       });
 
-      it('opens the offline queue when tapped', () => {
-        renderCashier({ isOnlineOverride: true });
+      it('opens the offline queue from the warning button, and from the profile menu when all is synced', () => {
+        const { unmount } = renderCashier({ isOnlineOverride: false, pendingOfflineCount: 1 });
+        fireEvent.click(connectionButton('Offline (1 queued). View offline queue'));
+        expect(screen.getByRole('dialog', { name: 'Offline queue' })).toBeInTheDocument();
+        unmount();
 
-        fireEvent.click(connectionButton('Online. View offline queue'));
+        renderCashier({ isOnlineOverride: true });
+        fireEvent.click(within(openProfileMenu()).getByRole('menuitem', { name: 'Offline queue' }));
         expect(screen.getByRole('dialog', { name: 'Offline queue' })).toBeInTheDocument();
       });
     });
 
     describe('QR icon', () => {
-      it('shows only a QR icon with the count in its name and a badge when orders are waiting', () => {
+      it('turns into a brown "QR 2" pill with the count in its name when orders are waiting', () => {
         renderCashier({ qrQueueCount: 2 });
 
         const button = within(screen.getByRole('banner')).getByRole('button', {
           name: 'Incoming QR orders (2)',
         });
-        expect(button.textContent).toBe('2');
+        expect(button).toHaveTextContent('QR 2');
+        expect(within(button).getByText('QR 2')).toHaveAttribute('aria-hidden', 'true');
         expect(button.querySelector('svg')).not.toBeNull();
-        expect(button).toHaveClass('min-h-[48px]', 'min-w-[48px]', 'bg-[var(--color-surface-subtle)]');
+        expect(button).toHaveClass(
+          'min-h-[48px]',
+          'min-w-[48px]',
+          'bg-[var(--color-ink)]',
+          'text-[var(--color-on-ink)]',
+        );
         expect(button.className).not.toContain('accent');
-        const badge = within(button).getByText('2');
-        expect(badge).toHaveAttribute('aria-hidden', 'true');
-        expect(badge.className).toContain('text-caption');
-        expect(badge.className).toContain('bg-[var(--color-warning-bg)]');
-        expect(badge.className).toContain('text-[var(--color-warning-text)]');
-        expect(badge.className).not.toContain('accent');
       });
 
       it('shows no badge and no count when nothing is waiting', () => {
@@ -1551,6 +1628,16 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
               priceDeltaRp: 0,
               isDefault: true,
               sortOrder: 1,
+              isActive: true,
+              isAvailable: true,
+              rules: [],
+            },
+            {
+              id: 'v-soy',
+              name: 'Soy Milk',
+              priceDeltaRp: 4000,
+              isDefault: false,
+              sortOrder: 2,
               isActive: true,
               isAvailable: true,
               rules: [],
@@ -1719,7 +1806,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(save).toBeDisabled();
       await act(async () => finishSave());
       await waitFor(() => expect(save).toHaveTextContent('Save'));
-      expect(save).toBeEnabled();
+      // Saved, the cart starts over like after a payment: no lines, Save waits for an item again.
+      expect(within(header).getByText('0 items')).toBe(count);
+      expect(save).toBeDisabled();
+      expect(screen.getByText('Draft saved.')).toBeInTheDocument();
     });
 
     it('badges Drafts with the saved draft count and opens the drafts and the history from the Bill header', () => {
@@ -1820,6 +1910,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     it('uses one text size and the 48px height in every cart field', () => {
       renderCart();
       const textSize = (el: HTMLElement) => el.className.match(/(?:^|\s)text-(?:caption|meta|body|lead|title|heading|display)(?=\s|$)/)?.[0].trim();
+      fireEvent.click(screen.getByRole('button', { name: 'Show price details and coupon' }));
       const fields = [
         screen.getByRole('button', { name: 'Name / queue no.' }),
         screen.getByRole('button', { name: 'Choose table' }),
@@ -1857,19 +1948,24 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(pay.className).toContain('disabled:bg-[var(--color-surface-subtle)]');
       expect(pay.className).toContain('disabled:text-[var(--color-text-secondary)]');
       expect(pay.className).not.toContain('opacity');
-      // Enabled it is the brown accent money button again.
-      expect(pay.className).toContain('bg-[var(--color-accent)]');
+      // The gradient and gloss drop while disabled, so the soft fill shows.
+      expect(pay.className).toContain('disabled:bg-none');
+      expect(pay.className).toContain('disabled:shadow-none');
+      // Enabled it is the dark green Pay button with a soft gradient.
+      expect(pay.className).toContain('bg-[var(--color-pay-confirm)]');
+      expect(pay.className).toContain('bg-[image:var(--gradient-pay-confirm)]');
+      expect(pay.className).toContain('text-[var(--color-on-pay)]');
     });
 
-    it('spaces the payment tiles 12px from the coupon field and from Subtotal', () => {
+    it('puts the payment tiles first in the footer, 12px from what follows them', () => {
       renderCart();
       const cart = screen.getByLabelText('Order cart');
       const tiles = within(cart).getByRole('group', { name: 'Payment method' });
-      const footer = within(cart).getByRole('button', { name: 'Coupon code' }).parentElement!.parentElement!;
-      // The footer stacks its parts 8px apart; the tiles' wrapper adds 4px above and below them.
+      const footer = tiles.parentElement!.parentElement!;
+      // The footer stacks its parts 8px apart; the tiles' wrapper adds 4px below them.
       expect(footer.className).toContain('space-y-2');
-      expect(tiles.parentElement!.parentElement).toBe(footer);
-      expect(tiles.parentElement!.className).toContain('py-1');
+      expect(footer.firstElementChild).toBe(tiles.parentElement);
+      expect(tiles.parentElement!.className).toContain('pb-1');
     });
 
     it('draws the name and table as input-style fields with a warning when a table is needed', () => {
@@ -1931,12 +2027,12 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(screen.queryByRole('button', { name: 'Choose table' })).not.toBeInTheDocument();
     });
 
-    it('draws a small photo or the station icon on each line and lists the options as group and value rows', async () => {
+    it('draws a small photo or the station icon on each line and sums up the options in one short line', async () => {
       renderCart();
 
       await resumeDraftWithCustomLine();
       fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
-      addWithDefaults(/Caffe Latte/i);
+      addWithSoyMilk(/Caffe Latte/i);
 
       const cart = screen.getByLabelText('Order cart');
       const rows = within(cart).getAllByRole('listitem');
@@ -1949,26 +2045,24 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(photoRow.querySelector('img')).not.toBeNull();
       expect(cart.querySelector('[class*="radius-thumb"]')).toBeNull();
 
-      // The option row: the group name in secondary text, the value in ink, never the pale token.
-      const group = within(variantRow).getByText('Pilihan Susu');
-      const value = within(variantRow).getByText('Fresh Milk');
-      expect(group.className).toContain('text-[var(--color-text-secondary)]');
-      expect(value.className).toContain('text-[var(--color-text-primary)]');
-      for (const el of [group, value]) {
-        expect(el.className).toContain('text-meta');
-        expect(el.className).not.toContain('text-muted');
-      }
+      // The options: one short line of values in secondary text, no group names, never the pale token.
+      const summary = within(variantRow).getByText('Soy Milk');
+      expect(summary).toHaveAttribute('data-bill-summary');
+      expect(summary.className).toContain('text-[var(--color-text-secondary)]');
+      expect(summary.className).toContain('text-meta');
+      expect(summary.className).not.toContain('text-muted');
+      expect(within(variantRow).queryByText('Pilihan Susu')).not.toBeInTheDocument();
 
-      // A plain menu and a custom item have no option rows.
+      // A plain menu and a custom item have no summary.
       for (const row of [customRow, photoRow]) {
-        expect(row.querySelector('dt')).toBeNull();
+        expect(row.querySelector('[data-bill-summary]')).toBeNull();
       }
 
       // Names and prices stay in ink.
       expect(within(variantRow).getByText('Caffe Latte').className).toContain(
         'text-[var(--color-text-primary)]',
       );
-      expect(within(variantRow).getByText('Rp28.000').className).toContain(
+      expect(within(variantRow).getByText('Rp32.000').className).toContain(
         'text-[var(--color-text-primary)]',
       );
     });
@@ -2007,43 +2101,39 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(within(tiles()).getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'false');
     });
 
-    it('puts the name and total on line 1, each option on its own row, then the stepper and Edit', () => {
+    it('puts the name and total on line 1, the short summary under it, then the stepper and Edit', () => {
       renderCart();
 
-      addWithDefaults(/Caffe Latte/i);
+      addWithSoyMilk(/Caffe Latte/i);
       const row = within(screen.getByLabelText('Order cart')).getByRole('listitem');
       const name = within(row).getByText('Caffe Latte');
-      const price = within(row).getByText('Rp28.000');
-      const group = within(row).getByText('Pilihan Susu');
-      const value = within(row).getByText('Fresh Milk');
+      const price = within(row).getByText('Rp32.000');
+      const summary = within(row).getByText('Soy Milk');
       const edit = within(row).getByRole('button', { name: 'Edit Caffe Latte' });
       const stepper = within(row).getByRole('button', { name: 'Change Caffe Latte quantity' });
 
-      // Line 1 pairs the name with the total; the option row pairs the group with its value; the
-      // controls row holds the stepper and Edit. None of them shares a box with another.
+      // Line 1 pairs the name with the total; the summary is its own line; the controls row holds the
+      // stepper and Edit. None of them shares a box with another.
       const line1 = commonAncestor(name, price);
-      const option = commonAncestor(group, value);
       const controls = commonAncestor(stepper, edit);
-      expect(line1).not.toContainElement(group);
-      expect(option).not.toContainElement(name);
-      expect(option).not.toContainElement(edit);
-      expect(controls).not.toContainElement(value);
+      expect(line1).not.toContainElement(summary);
+      expect(controls).not.toContainElement(summary);
       expect(controls).not.toContainElement(price);
 
-      // Top to bottom: line 1, the option row, the controls.
+      // Top to bottom: line 1, the summary, the controls.
       const follows = (a: Node, b: Node) =>
         Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(follows(price, group)).toBe(true);
-      expect(follows(value, stepper)).toBe(true);
+      expect(follows(price, summary)).toBe(true);
+      expect(follows(summary, stepper)).toBe(true);
       expect(row.querySelector('[class*="radius-thumb"]')).toBeNull();
     });
 
-    it('shows the item note as a Note row and keeps the stepper and Edit at 48px', () => {
+    it('adds the item note to the summary line and keeps the stepper and Edit at 48px', () => {
       renderCart();
 
       fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
       const row = () => within(screen.getByLabelText('Order cart')).getByRole('listitem');
-      expect(within(row()).queryByText('Note')).not.toBeInTheDocument();
+      expect(within(row()).queryByText(/Note/)).not.toBeInTheDocument();
 
       const edit = within(row()).getByRole('button', { name: 'Edit Es Kopi Susu' });
       expect(edit.className).toContain('min-h-[48px]');
@@ -2053,15 +2143,12 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       fireEvent.change(screen.getByLabelText('Item note'), { target: { value: 'less sugar' } });
       fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
 
-      const label = within(row()).getByText('Note');
-      const text = within(row()).getByText('less sugar');
-      expect(label.tagName).toBe('DT');
-      expect(label.className).toContain('text-[var(--color-text-secondary)]');
-      expect(text.tagName).toBe('DD');
-      expect(text.className).toContain('truncate');
-      expect(text).toHaveAttribute('title', 'less sugar');
+      const text = within(row()).getByText('Note: less sugar');
+      expect(text).toHaveAttribute('data-bill-summary');
+      expect(text.className).toContain('text-[var(--color-text-secondary)]');
+      expect(text).toHaveAttribute('title', 'Note: less sugar');
       expect(text.className).not.toContain('text-muted');
-      expect(within(row()).queryByText(/^Note:/)).not.toBeInTheDocument();
+      expect(row().querySelector('dt, dd')).toBeNull();
 
       for (const name of ['Remove Es Kopi Susu', 'Change Es Kopi Susu quantity', 'Increase Es Kopi Susu quantity']) {
         expect(within(row()).getByRole('button', { name }).className, name).toContain('min-h-[48px]');
@@ -2154,7 +2241,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const cart = screen.getByLabelText('Order cart');
 
       // Collapsed to start: only the Total row, and Pay is unchanged.
-      const toggle = within(cart).getByRole('button', { name: 'Show price details' });
+      const toggle = within(cart).getByRole('button', { name: 'Show price details and coupon' });
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       const detailsId = toggle.getAttribute('aria-controls')!;
       expect(detailsId).toBeTruthy();
@@ -2175,7 +2262,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       // Open: the breakdown appears inside the controlled element, the caret turns.
       fireEvent.click(toggle);
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      expect(toggle).toHaveAccessibleName('Hide price details');
+      expect(toggle).toHaveAccessibleName('Hide price details and coupon');
       expect(within(details).getByText('Subtotal')).toBeInTheDocument();
       expect(within(details).getByText('Rp20.000')).toBeInTheDocument();
       expect(within(details).getByText('Service (5%)')).toBeInTheDocument();
@@ -2191,7 +2278,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
       // Closed, it stays closed through the next change too.
       fireEvent.click(toggle);
-      expect(toggle).toHaveAccessibleName('Show price details');
+      expect(toggle).toHaveAccessibleName('Show price details and coupon');
       expect(within(cart).queryByText('Subtotal')).not.toBeInTheDocument();
       fireEvent.click(within(cart).getByRole('button', { name: 'Increase Es Kopi Susu quantity' }));
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -2202,6 +2289,9 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       renderCart({ initialCoupons: [makeCoupon({ id: 'cp-ok', code: 'HEMAT' })] });
       fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
 
+      // Folded, the empty field is out of sight; the Total row's toggle brings it in.
+      expect(screen.queryByRole('button', { name: 'Coupon code' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Show price details and coupon' }));
       const empty = screen.getByRole('button', { name: 'Coupon code' });
       expect(empty).toHaveAttribute('data-input-field');
       expect(empty.className).toContain('border-[var(--color-border-input)]');
@@ -2217,8 +2307,11 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const chip = within(applied).getByText('HEMAT');
       expect(chip.className).toContain('rounded-[var(--radius-pill)]');
       expect(chip.className).toContain('text-[var(--color-text-primary)]');
-      // The price details start folded, but the discount stays in view so the coupon visibly took effect.
-      expect(screen.getByRole('button', { name: 'Show price details' })).toHaveAttribute('aria-expanded', 'false');
+      // Folded again, the applied coupon and its discount stay in view, so the coupon visibly took
+      // effect and can be taken off.
+      fireEvent.click(screen.getByRole('button', { name: 'Hide price details and coupon' }));
+      expect(screen.getByRole('button', { name: 'Show price details and coupon' })).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByRole('button', { name: 'Coupon HEMAT' })).toBeInTheDocument();
       expect(screen.getByText('Discount (HEMAT)')).toBeInTheDocument();
       expect(screen.getByText('-Rp5.000')).toBeInTheDocument();
       expect(screen.queryByText('Subtotal')).not.toBeInTheDocument();
@@ -2235,7 +2328,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       fireEvent.click(remove);
       expect(screen.queryByRole('button', { name: 'Remove coupon HEMAT' })).not.toBeInTheDocument();
       expect(screen.queryByText('Discount (HEMAT)')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Coupon code' })).toBeInTheDocument();
+      // Still folded, so the empty field goes out of sight again.
+      expect(screen.queryByRole('button', { name: 'Coupon code' })).not.toBeInTheDocument();
     });
   });
 
@@ -2403,6 +2497,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show price details and coupon' }));
     fireEvent.click(screen.getByRole('button', { name: 'Coupon code' }));
 
     fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'LAMA' } });
@@ -2431,40 +2526,6 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 });
 
 describe('Bill line', () => {
-  const variantOf = (
-    id: string,
-    name: string,
-    priceDeltaRp = 0,
-  ): VariantGroupDto['variants'][number] => ({
-    id,
-    name,
-    priceDeltaRp,
-    isDefault: false,
-    sortOrder: 1,
-    isActive: true,
-    isAvailable: true,
-    rules: [],
-  });
-  const groupOf = (
-    id: string,
-    name: string,
-    variants: VariantGroupDto['variants'],
-    isMultiSelect = false,
-  ): VariantGroupDto => ({ id, name, isRequired: !isMultiSelect, isMultiSelect, sortOrder: 1, variants });
-
-  /** A drink with Suhu, Ukuran and Susu, plus a Topping group that takes several picks. */
-  const drinkGroups: VariantGroupDto[] = [
-    groupOf('vg-suhu', 'Suhu', [variantOf('v-dingin', 'Dingin'), variantOf('v-panas', 'Panas')]),
-    groupOf('vg-size', 'Ukuran', [variantOf('v-reg', 'Regular'), variantOf('v-large', 'Large', 6000)]),
-    groupOf('vg-susu', 'Susu', [variantOf('v-fresh', 'Fresh Milk'), variantOf('v-oat', 'Oat Milk', 6000)]),
-    groupOf(
-      'vg-top',
-      'Topping',
-      [variantOf('v-shot', 'Extra Shot', 6000), variantOf('v-caramel', 'Caramel', 4000)],
-      true,
-    ),
-  ];
-
   const picked = (
     groupId: string,
     groupName: string,
@@ -2498,30 +2559,24 @@ describe('Bill line', () => {
     onDeleteItem: vi.fn(),
   });
 
-  /** The line inside a list, as the cart renders it; `variantGroups` null means the menu left the catalog. */
-  const renderLine = (
-    item: PosCartItem,
-    variantGroups: VariantGroupDto[] | null = drinkGroups,
-    callbacks = handlers(),
-  ) => {
+  /** The line inside a list, as the cart renders it. */
+  const renderLine = (item: PosCartItem, callbacks = handlers()) => {
     render(
       <ul>
-        <CartItemRow item={item} variantGroups={variantGroups} {...callbacks} />
+        <CartItemRow item={item} {...callbacks} />
       </ul>,
     );
     return screen.getByRole('listitem');
   };
 
-  /** Each label and value row of a line as "Label: Value", top to bottom. */
-  const rowsOf = (line: HTMLElement) =>
-    Array.from(line.querySelectorAll('dt')).map(
-      (label) => `${label.textContent}: ${label.nextElementSibling?.textContent ?? ''}`,
-    );
+  /** The short summary under the name, or null when the line has none. */
+  const summaryOf = (line: HTMLElement) =>
+    line.querySelector('[data-bill-summary]')?.textContent ?? null;
 
   it('shows a small product photo at the start of the line', () => {
     render(
       <ul>
-        <CartItemRow item={makeLine()} variantGroups={drinkGroups} imageUrl="/latte.webp" {...handlers()} />
+        <CartItemRow item={makeLine()} imageUrl="/latte.webp" {...handlers()} />
       </ul>,
     );
     const line = screen.getByRole('listitem');
@@ -2546,7 +2601,7 @@ describe('Bill line', () => {
     expect(box.querySelector('svg')).not.toBeNull();
   });
 
-  it('lists each option of a drink as its own group and value row, joining several picks, without prices', () => {
+  it('sums up the options in one short paragraph, without group names, rows or prices', () => {
     const line = renderLine(
       makeLine({
         qty: 2,
@@ -2561,29 +2616,23 @@ describe('Bill line', () => {
       }),
     );
 
-    expect(rowsOf(line)).toEqual([
-      'Suhu: Dingin',
-      'Ukuran: Large',
-      'Susu: Oat Milk',
-      'Topping: Extra Shot, Caramel',
-    ]);
-    // The price deltas live in the options panel and the total, not in the rows.
+    const text = 'Dingin, Large, Oat Milk, Extra Shot, Caramel';
+    expect(summaryOf(line)).toBe(text);
+    // No label and value rows, no group names, and the deltas stay in the total.
+    expect(line.querySelector('dl, dt, dd')).toBeNull();
+    for (const group of ['Suhu', 'Ukuran', 'Susu', 'Topping']) {
+      expect(line.textContent).not.toContain(group);
+    }
     expect(line.textContent).not.toMatch(/\+\s*Rp/);
 
-    // Group names in secondary text on the left, values in ink on the right, both 13px.
-    const group = within(line).getByText('Ukuran');
-    const value = within(line).getByText('Large');
-    expect(group.tagName).toBe('DT');
-    expect(group.className).toContain('text-[var(--color-text-secondary)]');
-    expect(value.tagName).toBe('DD');
-    expect(value.className).toContain('text-[var(--color-text-primary)]');
-    expect(value.className).toContain('text-right');
-    for (const el of [group, value]) {
-      expect(el.className).toContain('text-meta');
-      expect(el.className).not.toContain('text-muted');
+    // 13px secondary text, two lines at most, the full text in its title.
+    const summary = within(line).getByText(text);
+    for (const cls of ['text-meta', 'text-[var(--color-text-secondary)]', 'line-clamp-2']) {
+      expect(summary.className).toContain(cls);
     }
+    expect(summary).toHaveAttribute('title', text);
 
-    // Line 1: the name (15px semibold, two lines at most, full name in the title) and the line total
+    // Line 1: the name (16px semibold, two lines at most, full name in the title) and the line total
     // ((28.000 + 22.000) x 2) in bold tabular figures.
     const name = within(line).getByText('Caffe Latte');
     expect(name.className).toContain('text-lead');
@@ -2596,63 +2645,7 @@ describe('Bill line', () => {
     expect(total.className).toContain('text-[var(--color-text-primary)]');
   });
 
-  it('keeps two groups with the same name on their own rows, keyed by group id', () => {
-    const line = renderLine(
-      makeLine({
-        selectedVariants: [
-          picked('vg-top-a', 'Tambahan', 'v-keju', 'Keju'),
-          picked('vg-top-b', 'Tambahan', 'v-telur', 'Telur'),
-          picked('vg-top-b', 'Tambahan', 'v-sosis', 'Sosis'),
-        ],
-      }),
-      [],
-    );
-
-    expect(rowsOf(line)).toEqual(['Tambahan: Keju', 'Tambahan: Telur, Sosis']);
-  });
-
-  it('names an option group from the catalog when the line stored no group name', () => {
-    const line = renderLine(
-      makeLine({
-        selectedVariants: [
-          picked('', '', 'v-panas', 'Panas'),
-          picked('vg-size', '', 'v-reg', 'Regular'),
-        ],
-      }),
-    );
-
-    expect(rowsOf(line)).toEqual(['Suhu: Panas', 'Ukuran: Regular']);
-  });
-
-  it('keeps the rows from the stored group names after the menu left the catalog', () => {
-    const line = renderLine(
-      makeLine({ selectedVariants: [picked('vg-suhu', 'Suhu', 'v-dingin', 'Dingin')] }),
-      null,
-    );
-
-    expect(rowsOf(line)).toEqual(['Suhu: Dingin']);
-  });
-
-  it('falls back to the one-line summary when a group has no name and the menu left the catalog', () => {
-    const line = renderLine(
-      makeLine({
-        selectedVariants: [
-          picked('', '', 'v-panas', 'Panas'),
-          picked('', '', 'v-large', 'Large', 6000),
-        ],
-        variantsDeltaRp: 6000,
-      }),
-      null,
-    );
-
-    expect(rowsOf(line)).toEqual([]);
-    const summary = within(line).getByText('Panas, Large');
-    expect(summary).toHaveAttribute('title', 'Panas, Large');
-    expect(summary.className).toContain('text-[var(--color-text-secondary)]');
-    expect(summary.className).toContain('text-meta');
-  });
-
-  it('lists each combo component with its picks, or - when it has none', () => {
+  it('puts each combo component in the summary with its picks in brackets', () => {
     const line = renderLine(
       makeLine({
         productId: 'p-combo',
@@ -2676,10 +2669,9 @@ describe('Bill line', () => {
         ],
         variantsDeltaRp: 10000,
       }),
-      [],
     );
 
-    expect(rowsOf(line)).toEqual(['Caffe Latte: Extra Shot, Caramel', 'Roti Bakar: -']);
+    expect(summaryOf(line)).toBe('Caffe Latte (Extra Shot, Caramel), Roti Bakar');
     expect(line.textContent).not.toContain('Includes');
     expect(within(line).getByText('Rp70.000')).toBeInTheDocument();
   });
@@ -2715,21 +2707,14 @@ describe('Bill line', () => {
     ) => {
       render(
         <ul>
-          <CartItemRow
-            item={item}
-            variantGroups={[]}
-            comboComponentQtys={comboComponentQtys}
-            {...handlers()}
-          />
+          <CartItemRow item={item} comboComponentQtys={comboComponentQtys} {...handlers()} />
         </ul>,
       );
       return screen.getByRole('listitem');
     };
 
     it('prefixes the quantity stored on the line, and only above one', () => {
-      const line = renderCombo(comboLine(2, 1));
-
-      expect(rowsOf(line)).toEqual(['2x Caffe Latte: -', 'Roti Bakar: -']);
+      expect(summaryOf(renderCombo(comboLine(2, 1)))).toBe('2x Caffe Latte, Roti Bakar');
     });
 
     it('takes the quantity from the catalog combo by component id when the line stored none', () => {
@@ -2740,40 +2725,35 @@ describe('Bill line', () => {
           ['p-roti', 1],
         ]),
       );
-
-      expect(rowsOf(line)).toEqual(['2x Caffe Latte: -', 'Roti Bakar: -']);
+      expect(summaryOf(line)).toBe('2x Caffe Latte, Roti Bakar');
     });
 
     it('prefers the quantity stored on the line over the catalog', () => {
-      const line = renderCombo(comboLine(3), new Map([['p-latte', 2]]));
-
-      expect(rowsOf(line)).toEqual(['3x Caffe Latte: -', 'Roti Bakar: -']);
+      expect(summaryOf(renderCombo(comboLine(3), new Map([['p-latte', 2]])))).toBe(
+        '3x Caffe Latte, Roti Bakar',
+      );
     });
 
     it('shows the plain name when neither the line nor the catalog knows the quantity', () => {
-      expect(rowsOf(renderCombo(comboLine()))).toEqual(['Caffe Latte: -', 'Roti Bakar: -']);
+      expect(summaryOf(renderCombo(comboLine()))).toBe('Caffe Latte, Roti Bakar');
     });
   });
 
-  it('adds the note as a Note row after the options, truncated with the full text in its title', () => {
+  it('adds the note to the same summary after the options, trimmed', () => {
     const note = 'less sugar, extra ice, and pack the straw separately please';
     const line = renderLine(
       makeLine({ selectedVariants: [picked('vg-suhu', 'Suhu', 'v-dingin', 'Dingin')], notes: `  ${note} ` }),
     );
-
-    expect(rowsOf(line)).toEqual(['Suhu: Dingin', `Note: ${note}`]);
-    const text = within(line).getByText(note);
-    expect(text.className).toContain('truncate');
-    expect(text).toHaveAttribute('title', note);
+    expect(summaryOf(line)).toBe(`Dingin · Note: ${note}`);
+    expect(line.querySelectorAll('[data-bill-summary]')).toHaveLength(1);
   });
 
-  it('keeps a custom item to its name, total and controls, with no option rows', () => {
+  it('keeps a custom item to its name, total and controls, with no summary', () => {
     const line = renderLine(
       makeLine({ productId: null, isCustom: true, name: 'Sirup Ekstra', sku: null, unitPriceRp: 7000 }),
-      null,
     );
 
-    expect(rowsOf(line)).toEqual([]);
+    expect(summaryOf(line)).toBeNull();
     expect(within(line).getByText('Sirup Ekstra')).toBeInTheDocument();
     expect(within(line).getByText('Rp7.000')).toBeInTheDocument();
     expect(within(line).getByRole('button', { name: 'Edit Sirup Ekstra' })).toBeInTheDocument();
@@ -2783,7 +2763,6 @@ describe('Bill line', () => {
     const callbacks = handlers();
     const line = renderLine(
       makeLine({ qty: 2, selectedVariants: [picked('vg-suhu', 'Suhu', 'v-dingin', 'Dingin')] }),
-      drinkGroups,
       callbacks,
     );
 
@@ -2800,6 +2779,12 @@ describe('Bill line', () => {
       expect(button.className).toContain('min-w-[48px]');
     }
     expect(readout).toHaveTextContent('2');
+    // The quantity reads 14px, and the minus and plus draw 32px circles inside their 48px targets.
+    expect(readout.className).toContain('text-body');
+    for (const button of [decrease, increase]) {
+      expect(button.className).toContain('bg-transparent');
+      expect(button.querySelector('span')!.className).toContain('h-8');
+    }
 
     // One controls row below the options: the stepper on the left, Edit pushed to the right end.
     let controls: HTMLElement | null = decrease.parentElement;
@@ -2821,12 +2806,17 @@ describe('Bill line', () => {
 
   it('turns the minus into Remove at quantity 1, as before', () => {
     const callbacks = handlers();
-    const line = renderLine(makeLine({ qty: 1 }), drinkGroups, callbacks);
+    const line = renderLine(makeLine({ qty: 1 }), callbacks);
 
     expect(within(line).queryByRole('button', { name: 'Decrease Caffe Latte quantity' })).not.toBeInTheDocument();
     const remove = within(line).getByRole('button', { name: 'Remove Caffe Latte' });
     expect(remove.className).toContain('min-h-[48px]');
-    expect(remove.className).toContain('bg-[var(--color-destructive-bg)]');
+    // The 48px target draws a 32px red circle (owner's call 2026-12-30: the stepper was too big).
+    const circle = remove.querySelector('span')!;
+    expect(circle.className).toContain('h-8');
+    expect(circle.className).toContain('w-8');
+    expect(circle.className).toContain('bg-[var(--color-destructive-bg)]');
+    expect(remove.className).toContain('text-[var(--color-destructive-text)]');
     fireEvent.click(remove);
     expect(callbacks.onDeleteItem).toHaveBeenCalledWith('line-1');
   });
@@ -2927,6 +2917,7 @@ describe('category column (xl and wider)', () => {
 
     const column = categoryColumn();
     expect(within(column).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'All',
       'Best Seller',
       'Kopi',
       'Non-Kopi Dengan Nama Yang Sangat Panjang',
@@ -3118,22 +3109,22 @@ describe('menu labels Best Seller and New Menu', () => {
       (name) => screen.queryByRole('button', { name: new RegExp(`^(\\d+ in cart )?${name}.*Rp\\d`) }) !== null,
     );
 
-  it('puts Best Seller then New Menu first in the column and the chip row, each only while some menu has that label', () => {
+  it('puts Best Seller then New Menu right after All in the column and the chip row, each only while some menu has that label', () => {
     const { rerender } = renderCashier(threeMenus);
-    expect(chips()).toEqual(['Kopi', 'Makanan']);
-    expect(rowChips()).toEqual(['Kopi', 'Makanan']);
+    expect(chips()).toEqual(['All', 'Kopi', 'Makanan']);
+    expect(rowChips()).toEqual(['All', 'Kopi', 'Makanan']);
 
     rerender(workspace(withLabels({ p1: 'BEST_SELLER', p3: 'NEW_MENU' })));
-    expect(chips()).toEqual(['Best Seller', 'New Menu', 'Kopi', 'Makanan']);
-    expect(rowChips()).toEqual(['Best Seller', 'New Menu', 'Kopi', 'Makanan']);
+    expect(chips()).toEqual(['All', 'Best Seller', 'New Menu', 'Kopi', 'Makanan']);
+    expect(rowChips()).toEqual(['All', 'Best Seller', 'New Menu', 'Kopi', 'Makanan']);
 
     rerender(workspace(withLabels({ p3: 'NEW_MENU' })));
-    expect(chips()).toEqual(['New Menu', 'Kopi', 'Makanan']);
-    expect(rowChips()).toEqual(['New Menu', 'Kopi', 'Makanan']);
+    expect(chips()).toEqual(['All', 'New Menu', 'Kopi', 'Makanan']);
+    expect(rowChips()).toEqual(['All', 'New Menu', 'Kopi', 'Makanan']);
 
     rerender(workspace(withLabels({ p1: 'BEST_SELLER', p2: 'BEST_SELLER' })));
-    expect(chips()).toEqual(['Best Seller', 'Kopi', 'Makanan']);
-    expect(rowChips()).toEqual(['Best Seller', 'Kopi', 'Makanan']);
+    expect(chips()).toEqual(['All', 'Best Seller', 'Kopi', 'Makanan']);
+    expect(rowChips()).toEqual(['All', 'Best Seller', 'Kopi', 'Makanan']);
   });
 
   it('draws the label chips like the category chips: text only, 48px, pale until pressed', () => {
@@ -3207,6 +3198,15 @@ describe('menu labels Best Seller and New Menu', () => {
     expect(shownMenus()).toEqual(['Es Teh Manis']);
   });
 
+  it('orders the grid under All as Best Seller, then New Menu, then the other menus', () => {
+    renderCashier(withLabels({ p3: 'BEST_SELLER', p2: 'NEW_MENU' }));
+    const grid = cardOf('Es Kopi Susu').parentElement!;
+    const order = within(grid)
+      .getAllByRole('button')
+      .map((card) => ['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis'].find((name) => card.textContent?.includes(name)));
+    expect(order).toEqual(['Es Teh Manis', 'Croissant Butter', 'Es Kopi Susu']);
+  });
+
   it('puts no label badge on the cards', () => {
     renderCashier(withLabels({ p1: 'BEST_SELLER', p3: 'NEW_MENU' }));
 
@@ -3240,7 +3240,7 @@ describe('menu labels Best Seller and New Menu', () => {
     expect(within(strip()).queryByRole('button', { name })).not.toBeInTheDocument();
     expect(shownMenus()).toEqual(['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']);
     for (const chip of within(strip()).getAllByRole('button')) {
-      expect(chip).toHaveAttribute('aria-pressed', 'false');
+      expect(chip).toHaveAttribute('aria-pressed', chip.textContent === 'All' ? 'true' : 'false');
     }
 
     // The owner labels a menu again later: the old selection does not come back.
@@ -3256,7 +3256,7 @@ describe('menu labels Best Seller and New Menu', () => {
 
     rerender(workspace({ ...threeMenus, categories: [threeMenus.categories[0]] }));
 
-    expect(chips()).toEqual(['Kopi']);
+    expect(chips()).toEqual(['All', 'Kopi']);
     expect(shownMenus()).toEqual(['Es Kopi Susu', 'Croissant Butter', 'Es Teh Manis']);
     expect(within(strip()).getByRole('button', { name: 'Kopi' })).toHaveAttribute('aria-pressed', 'false');
 
@@ -3283,7 +3283,7 @@ describe('menu labels Best Seller and New Menu', () => {
   it('keeps the label chips while offline: the labels come from the cached catalog', () => {
     renderCashier(withLabels({ p3: 'BEST_SELLER' }), { isOnlineOverride: false });
 
-    expect(chips()[0]).toBe('Best Seller');
+    expect(chips().slice(0, 2)).toEqual(['All', 'Best Seller']);
     fireEvent.click(within(strip()).getByRole('button', BEST_SELLER_CHIP));
     expect(shownMenus()).toEqual(['Es Teh Manis']);
   });
@@ -3312,7 +3312,7 @@ describe('menu labels Best Seller and New Menu', () => {
     );
 
     expect(await screen.findByRole('button', { name: /^Kopi Hitam.*Rp\d/ })).toBeInTheDocument();
-    expect(chips()).toEqual(['New Menu', 'Kopi']);
+    expect(chips()).toEqual(['All', 'New Menu', 'Kopi']);
     expect((await getCachedCatalogSnapshot())?.products[0].highlight).toBe('NEW_MENU');
   });
 });
@@ -3572,6 +3572,10 @@ describe('PosPage saved draft count', () => {
 
     expect(await screen.findByRole('button', { name: 'Drafts (3)' })).toBeInTheDocument();
     expect(listDrafts.mock.calls.length).toBeGreaterThan(callsAfterLoad);
+    // The saved draft left the Bill: the cart starts over and Save waits for a new item.
+    const cart = screen.getByLabelText('Order cart');
+    expect(within(cart).queryAllByRole('listitem')).toHaveLength(0);
+    expect(within(cart).getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   it('keeps one count: the drafts modal updates it and a later recount replaces it', async () => {

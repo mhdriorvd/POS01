@@ -720,6 +720,9 @@ describe('Fix Round 1 regression tests', () => {
       if (url.includes('/api/catalog/products/p-ok') && init?.method === 'PATCH') {
         return Promise.resolve(jsonResponse({ product: products[0] }));
       }
+      if (url.includes('/api/catalog/products/deleted')) {
+        return Promise.resolve(jsonResponse({ products: [] }));
+      }
       if (url.includes('/api/catalog')) {
         return Promise.resolve(
           jsonResponse({
@@ -789,6 +792,9 @@ describe('Fix Round 1 regression tests', () => {
   it('loads inactive ingredients, matches server Ojol net margin formula, and clears stale rule fields in MenuRecipePage', async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input);
+      if (url.includes('/api/catalog/products/deleted')) {
+        return Promise.resolve(jsonResponse({ products: [] }));
+      }
       if (url.includes('/api/catalog')) {
         return Promise.resolve(
           jsonResponse({
@@ -926,6 +932,10 @@ describe('Fix Round 1 regression tests', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit Kopi Susu' }));
     // Inactive ingredient remains labeled and feeds accurate COGS (100 * 100 = Rp10.000)
     expect(screen.getAllByRole('option', { name: /Susu Lama \(ml\) \(inactive\)/i }).length).toBeGreaterThanOrEqual(1);
+    // Delivery prices sit in a fold; its summary names the channel with its own price.
+    const delivery = screen.getByRole('button', { name: /^Delivery channel prices/ });
+    expect(delivery).toHaveTextContent('Own price on GoFood');
+    fireEvent.click(delivery);
     // GoFood override 25.000, komisi 20% = 5.000, netRevenue = 20.000, cogs = 10.000 => margin 50%
     expect(screen.getByText(/Effective price: Rp25\.000 \| Est\. net margin:/i)).toBeInTheDocument();
     expect(screen.getByText(/Effective price: Rp25\.000 \| Est\. net margin:/i)).toHaveTextContent('50%');
@@ -1316,10 +1326,10 @@ describe('Final fix wave regression tests', () => {
 describe('Menu label in the menu form', () => {
   const baseProduct = {
     outletId: 'out-1',
-    categoryId: null,
+    categoryId: null as string | null,
     barcode: null,
     description: '',
-    imageUrl: null,
+    imageUrl: null as string | null,
     productType: 'REGULAR',
     station: 'BAR',
     priceRp: 20000,
@@ -1362,6 +1372,9 @@ describe('Menu label in the menu form', () => {
       if (url.startsWith('/api/catalog/products') && (init?.method === 'PATCH' || init?.method === 'POST')) {
         return Promise.resolve(jsonResponse({ product: products[0] }, init.method === 'POST' ? 201 : 200));
       }
+      if (url.includes('/api/catalog/products/deleted')) {
+        return Promise.resolve(jsonResponse({ products: [] }));
+      }
       if (url.includes('/api/catalog')) {
         return Promise.resolve(jsonResponse({ categories, products, deliveryChannels: [] }));
       }
@@ -1393,9 +1406,10 @@ describe('Menu label in the menu form', () => {
   it('hides the hand-made option groups for drinks and keeps them for kitchen menus', async () => {
     await renderMenuPage();
     fireEvent.click(screen.getByRole('button', { name: 'Edit Latte' }));
-    await screen.findByLabelText('KDS station');
+    const madeAt = await screen.findByRole('group', { name: 'Made at' });
+    expect(within(madeAt).getByRole('radio', { name: 'Bar' })).toBeChecked();
     expect(screen.queryByText('More option groups & recipe rules')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('KDS station'), { target: { value: 'KITCHEN' } });
+    fireEvent.click(within(madeAt).getByRole('radio', { name: 'Kitchen' }));
     expect(screen.getByText('More option groups & recipe rules')).toBeInTheDocument();
     expect(screen.getByText('For choices only this menu has, like spice level or rice portion.')).toBeInTheDocument();
   });
@@ -1426,7 +1440,7 @@ describe('Menu label in the menu form', () => {
     expect(select.className).toContain('border-[var(--color-border-input)]');
     const hintId = select.getAttribute('aria-describedby');
     expect(hintId).toBeTruthy();
-    expect(document.getElementById(hintId as string)).toHaveTextContent('Shown as a category on the cashier screen.');
+    expect(document.getElementById(hintId as string)).toHaveTextContent('The menu label shows as a category on the cashier screen.');
 
     const selects = within(dialog).getAllByRole('combobox');
     const categoryIndex = selects.indexOf(within(dialog).getByRole('combobox', { name: 'Category' }));
@@ -1471,12 +1485,460 @@ describe('Menu label in the menu form', () => {
     const select = within(dialog).getByRole('combobox', { name: 'Menu label' }) as HTMLSelectElement;
     expect(select.value).toBe('');
     fireEvent.change(within(dialog).getByLabelText('Menu name'), { target: { value: 'Es Kopi Pandan' } });
-    fireEvent.change(within(dialog).getByLabelText('Base price (Rp)'), { target: { value: '24000' } });
+    const price = within(dialog).getByLabelText('Price (Rp)');
+    fireEvent.change(price, { target: { value: '24000' } });
+    expect(price).toHaveValue('24.000');
     fireEvent.change(select, { target: { value: 'BEST_SELLER' } });
     fireEvent.click(screen.getByRole('button', { name: /Save menu/i }));
 
     await waitFor(() => {
       expect(savedBody(fetchMock, 'POST').highlight).toBe('BEST_SELLER');
     });
+    expect(savedBody(fetchMock, 'POST').priceRp).toBe(24000);
+  });
+
+  it('rests the menu search as a magnifier and widens it to filter the list', async () => {
+    await renderMenuPage();
+    const search = screen.getByRole('searchbox', { name: 'Search menu, SKU, or barcode' });
+    const box = search.closest('[role="search"]') as HTMLElement;
+    expect(box).toHaveAttribute('data-open', 'false');
+    fireEvent.focus(search);
+    expect(box).toHaveAttribute('data-open', 'true');
+    expect(box.style.width).toBe('max(40%, 16rem)');
+    fireEvent.change(search, { target: { value: 'hitam' } });
+    expect(screen.getByText('Kopi Hitam')).toBeInTheDocument();
+    expect(screen.queryByText('Latte')).not.toBeInTheDocument();
+    fireEvent.blur(search);
+    expect(box).toHaveAttribute('data-open', 'true');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' })[0]);
+    expect(screen.getByText('Latte')).toBeInTheDocument();
+  });
+
+  it('filters menus like the Stock page: category chips, column-title filters, and Clear filters in the table', async () => {
+    const saved = [...products];
+    products[0] = { ...products[0], categoryId: 'cat-1' };
+    products[1] = { ...products[1], isAvailable: false };
+    try {
+      await renderMenuPage();
+      const chips = screen.getByRole('group', { name: 'Filter menus by category' });
+      expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual([
+        'All2',
+        'Hot coffee1',
+        'No category1',
+      ]);
+      expect(within(chips).getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.queryByRole('combobox', { name: 'Category' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
+
+      const latteRow = screen.getByText('Latte').closest('tr') as HTMLElement;
+      expect(within(latteRow).getByText('Hot coffee')).toBeInTheDocument();
+
+      fireEvent.click(within(chips).getByRole('button', { name: /^Hot coffee/ }));
+      expect(within(chips).getByRole('button', { name: /^Hot coffee/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText('Latte')).toBeInTheDocument();
+      expect(screen.queryByText('Kopi Hitam')).toBeNull();
+
+      const availability = screen.getByRole('combobox', { name: 'Filter by availability' }) as HTMLSelectElement;
+      expect(Array.from(availability.options).map((o) => o.textContent)).toEqual([
+        'All (2)',
+        'Available (1)',
+        'Sold out (1)',
+      ]);
+      fireEvent.change(availability, { target: { value: 'SOLD_OUT' } });
+      expect(screen.getByText('No menus match the filter.')).toBeInTheDocument();
+      expect(screen.queryByText('Latte')).toBeNull();
+
+      const type = screen.getByRole('combobox', { name: 'Filter by menu type' }) as HTMLSelectElement;
+      expect(Array.from(type.options).map((o) => o.textContent)).toEqual(['All menu types (2)', 'Regular (2)']);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(availability.value).toBe('ALL');
+      expect(within(chips).getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText('Latte')).toBeInTheDocument();
+      expect(screen.getByText('Kopi Hitam')).toBeInTheDocument();
+      expect(screen.queryByText('No menus match the filter.')).toBeNull();
+    } finally {
+      products.splice(0, products.length, ...saved);
+    }
+  });
+
+  it('shows one add button in the header that follows the open tab', async () => {
+    await renderMenuPage();
+    const header = screen.getByRole('heading', { name: 'Menu & recipes' }).closest('header') as HTMLElement;
+    expect(within(header).getAllByRole('button').map((b) => b.textContent)).toEqual(['Add menu']);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Menu categories' }));
+    expect(within(header).getAllByRole('button').map((b) => b.textContent)).toEqual(['Add category']);
+    fireEvent.click(within(header).getByRole('button', { name: 'Add category' }));
+    expect(screen.getByRole('dialog', { name: 'Add category' })).toBeInTheDocument();
+  });
+
+  it('hides the category chips while every menu sits in one group', async () => {
+    await renderMenuPage();
+    expect(screen.queryByRole('group', { name: 'Filter menus by category' })).toBeNull();
+  });
+
+  it('keeps SKU and barcode in a Codes fold and offers a photo upload', async () => {
+    await renderMenuPage();
+    fireEvent.click(screen.getByRole('button', { name: /Add menu/i }));
+    const dialog = screen.getByRole('dialog', { name: 'New menu' });
+    expect(within(dialog).queryByLabelText(/Photo URL/)).toBeNull();
+    expect(within(dialog).getByLabelText('Upload')).toHaveAttribute('accept', 'image/*');
+    expect(within(dialog).queryByRole('button', { name: 'Remove photo' })).toBeNull();
+
+    const codes = within(dialog).getByRole('button', { name: /^Codes/ });
+    expect(codes).toHaveTextContent('SKU made on save · No barcode');
+    expect(within(dialog).queryByLabelText('SKU')).toBeNull();
+    fireEvent.click(codes);
+    fireEvent.change(within(dialog).getByLabelText('SKU'), { target: { value: 'KOP-01' } });
+    fireEvent.click(codes);
+    expect(codes).toHaveTextContent('SKU KOP-01 · No barcode');
+
+    const type = within(dialog).getByRole('group', { name: 'Menu type' });
+    expect(within(type).getByRole('radio', { name: 'Regular' })).toBeChecked();
+  });
+
+  it('shows a saved photo and removes it from the menu on save', async () => {
+    products[0] = { ...products[0], imageUrl: '/api/catalog/menu-photos/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed.jpg' };
+    try {
+      const fetchMock = await renderMenuPage();
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Latte' }));
+      expect(await screen.findByRole('img', { name: 'Menu photo' })).toHaveAttribute(
+        'src',
+        '/api/catalog/menu-photos/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed.jpg',
+      );
+      expect(screen.getByLabelText('Change')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
+      expect(screen.queryByRole('img', { name: 'Menu photo' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /Save menu/i }));
+      await waitFor(() => {
+        expect(savedBody(fetchMock, 'PATCH').imageUrl).toBeNull();
+      });
+    } finally {
+      products[0] = { ...products[0], imageUrl: null };
+    }
+  });
+});
+
+describe('Deleting and restoring a menu', () => {
+  const latte = {
+    id: 'p-latte',
+    outletId: 'out-1',
+    categoryId: 'cat-1',
+    sku: 'MNU-1',
+    barcode: null,
+    name: 'Latte',
+    description: '',
+    imageUrl: null,
+    highlight: null,
+    productType: 'REGULAR',
+    station: 'BAR',
+    priceRp: 20000,
+    isActive: true,
+    manualAvailableOverride: false,
+    isAvailable: true,
+    sortOrder: 0,
+    unavailableVariantIds: [],
+    channelPrices: {},
+    channelPriceOverrides: [],
+    estimatedCogsRp: 8000,
+    normalMarginPct: 60,
+    ojolNetMarginPct: {},
+    baseRecipe: [],
+    variantGroups: [],
+    comboItems: [],
+    createdAt: '2026-12-23T00:00:00.000Z',
+    updatedAt: '2026-12-23T00:00:00.000Z',
+  };
+  const categories = [
+    {
+      id: 'cat-1',
+      outletId: 'out-1',
+      name: 'Hot coffee',
+      sortOrder: 0,
+      isActive: true,
+      createdAt: '2026-12-23T00:00:00.000Z',
+      updatedAt: '2026-12-23T00:00:00.000Z',
+    },
+  ];
+  const deletedMocha = {
+    id: 'p-mocha',
+    categoryId: 'cat-1',
+    name: 'Mocha',
+    imageUrl: null,
+    productType: 'REGULAR',
+    priceRp: 30000,
+    deletedAt: '2026-12-31 02:15:00',
+  };
+
+  function renderMenuPage(options: { deleteFails?: string } = {}) {
+    let active = [latte];
+    let deleted = [deletedMocha];
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/catalog/products/p-latte' && init?.method === 'DELETE') {
+        if (options.deleteFails) {
+          return Promise.resolve(jsonResponse({ error: options.deleteFails, code: 'PRODUCT_IN_COMBO' }, 409));
+        }
+        active = [];
+        deleted = [{ ...deletedMocha, id: 'p-latte', name: 'Latte', priceRp: 20000 }, deletedMocha];
+        return Promise.resolve(jsonResponse({ deletedId: 'p-latte' }));
+      }
+      if (url === '/api/catalog/products/p-mocha/restore' && init?.method === 'POST') {
+        deleted = deleted.filter((product) => product.id !== 'p-mocha');
+        active = [...active, { ...latte, id: 'p-mocha', sku: 'MNU-2', name: 'Mocha', priceRp: 30000 }];
+        return Promise.resolve(jsonResponse({ product: active[active.length - 1] }));
+      }
+      if (url.includes('/api/catalog/products/deleted')) {
+        return Promise.resolve(jsonResponse({ products: deleted }));
+      }
+      if (url.includes('/api/catalog')) {
+        return Promise.resolve(jsonResponse({ categories, products: active, deliveryChannels: [] }));
+      }
+      if (url.includes('/api/inventory/ingredients')) {
+        return Promise.resolve(jsonResponse({ ingredients: [] }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    render(
+      <MemoryRouter>
+        <MenuRecipePage />
+      </MemoryRouter>,
+    );
+    return fetchMock;
+  }
+
+  it('deletes a menu from its Edit form after a confirmation that says it can be restored', async () => {
+    const fetchMock = renderMenuPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Latte' }));
+    const form = await screen.findByRole('dialog', { name: 'Edit menu & recipe' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Delete' }));
+
+    const confirm = await screen.findByRole('dialog', { name: 'Delete menu?' });
+    expect(confirm).toHaveTextContent(
+      'Latte leaves the cashier and QR menu and moves to Deleted menus at the bottom of this page. Past orders and reports keep it, and you can restore it at any time.',
+    );
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Yes, delete menu' }));
+
+    expect(
+      await screen.findByText('Menu "Latte" moved to Deleted menus. You can restore it at any time.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([url, init]) => url === '/api/catalog/products/p-latte' && init?.method === 'DELETE'),
+    ).toBe(true);
+    expect(screen.getByRole('button', { name: /Deleted menus \(2\)/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shows why a menu cannot be deleted and offers only Close', async () => {
+    renderMenuPage({ deleteFails: '"Latte" can\'t be deleted because it is in the combo "Paket Pagi". Remove it from the combo first.' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Latte' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit menu & recipe' })).getByRole('button', { name: 'Delete' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete menu?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Yes, delete menu' }));
+
+    const blocked = await screen.findByRole('dialog', { name: "Can't delete menu" });
+    expect(within(blocked).getByRole('alert')).toHaveTextContent(
+      '"Latte" can\'t be deleted because it is in the combo "Paket Pagi". Remove it from the combo first.',
+    );
+    expect(within(blocked).getAllByRole('button').map((button) => button.textContent)).toContain('Close');
+    expect(within(blocked).queryByRole('button', { name: 'Yes, delete menu' })).not.toBeInTheDocument();
+  });
+
+  it('lists deleted menus folded under the table and restores one', async () => {
+    renderMenuPage();
+    const toggle = await screen.findByRole('button', { name: /Deleted menus \(1\)/ });
+    expect(screen.queryByRole('list', { name: 'Deleted menus' })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+
+    const list = screen.getByRole('list', { name: 'Deleted menus' });
+    const row = within(list).getByText('Mocha').closest('li') as HTMLElement;
+    expect(row).toHaveTextContent('Hot coffee · Rp30.000 · Deleted 31 Des 2026');
+    fireEvent.click(within(row).getByRole('button', { name: 'Restore Mocha' }));
+
+    expect(await screen.findByText('Menu "Mocha" restored.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Deleted menus/ })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Edit Mocha' })).toBeInTheDocument();
+  });
+});
+
+describe('Add-ons tab (owner 2026-12-31: add-ons no longer mix with the menus)', () => {
+  const base = {
+    outletId: 'out-1',
+    barcode: null,
+    description: '',
+    imageUrl: null as string | null,
+    highlight: null,
+    productType: 'REGULAR',
+    station: 'BAR',
+    isActive: true,
+    manualAvailableOverride: false,
+    isAvailable: true,
+    sortOrder: 0,
+    unavailableVariantIds: [],
+    channelPrices: {},
+    channelPriceOverrides: [],
+    estimatedCogsRp: 1000,
+    normalMarginPct: 50,
+    ojolNetMarginPct: {},
+    baseRecipe: [],
+    comboItems: [],
+    createdAt: '2026-12-23T00:00:00.000Z',
+    updatedAt: '2026-12-23T00:00:00.000Z',
+  };
+  const group = (id: string, addonCategoryId: string) => ({
+    id,
+    name: id,
+    preset: null,
+    addonCategoryId,
+    addonTargetIngredientId: null,
+    isRequired: false,
+    isMultiSelect: true,
+    sortOrder: 0,
+    variants: [],
+  });
+  const category = (id: string, name: string, sortOrder: number, addon?: 'ADD' | 'SWAP') => ({
+    id,
+    outletId: 'out-1',
+    name,
+    sortOrder,
+    isActive: true,
+    isAddon: addon !== undefined,
+    addonKind: addon ?? 'ADD',
+    createdAt: '2026-12-23T00:00:00.000Z',
+    updatedAt: '2026-12-23T00:00:00.000Z',
+  });
+  // The Base group sorts first by order, but Additional groups still lead the Add-ons tab
+  const categories = [
+    category('cat-milk', 'Milk type', 0, 'SWAP'),
+    category('cat-coffee', 'Coffee', 1),
+    category('cat-food', 'Food', 2),
+    category('cat-syrup', 'Syrup', 3, 'ADD'),
+  ];
+  const products = [
+    {
+      ...base,
+      id: 'p-latte',
+      sku: 'MNU-1',
+      name: 'Latte',
+      categoryId: 'cat-coffee',
+      priceRp: 25000,
+      variantGroups: [group('g1', 'cat-syrup'), group('g2', 'cat-milk')],
+    },
+    {
+      ...base,
+      id: 'p-americano',
+      sku: 'MNU-2',
+      name: 'Americano',
+      categoryId: 'cat-coffee',
+      priceRp: 20000,
+      variantGroups: [group('g3', 'cat-syrup')],
+    },
+    { ...base, id: 'p-toast', sku: 'MNU-3', name: 'Toast', categoryId: 'cat-food', station: 'KITCHEN', priceRp: 18000, variantGroups: [] },
+    { ...base, id: 'p-oat', sku: 'ADD-1', name: 'Oat milk', categoryId: 'cat-milk', station: 'NONE', priceRp: 0, variantGroups: [] },
+    { ...base, id: 'p-hazel', sku: 'ADD-2', name: 'Hazelnut syrup', categoryId: 'cat-syrup', station: 'NONE', priceRp: 5000, variantGroups: [] },
+  ];
+  const deleted = [
+    {
+      id: 'p-vanilla',
+      categoryId: 'cat-syrup',
+      name: 'Vanilla syrup',
+      imageUrl: null,
+      productType: 'REGULAR',
+      priceRp: 5000,
+      deletedAt: '2026-12-31 02:15:00',
+    },
+  ];
+
+  async function renderPage() {
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/catalog/products/deleted')) return Promise.resolve(jsonResponse({ products: deleted }));
+      if (url.includes('/api/catalog')) {
+        return Promise.resolve(jsonResponse({ categories, products, deliveryChannels: [] }));
+      }
+      if (url.includes('/api/inventory/ingredients')) return Promise.resolve(jsonResponse({ ingredients: [] }));
+      return Promise.resolve(jsonResponse({}));
+    }) as unknown as typeof fetch;
+    render(
+      <MemoryRouter>
+        <MenuRecipePage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Latte')).toBeInTheDocument();
+    });
+  }
+
+  it('keeps add-ons out of the Menus tab and its compact category chips', async () => {
+    await renderPage();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Menus & recipes',
+      'Add-ons',
+      'Menu categories',
+    ]);
+    expect(screen.queryByText('Hazelnut syrup')).toBeNull();
+    expect(screen.queryByText('Oat milk')).toBeNull();
+    const chips = screen.getByRole('group', { name: 'Filter menus by category' });
+    expect(chips).toHaveAttribute('data-size', 'compact');
+    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All3', 'Coffee2', 'Food1']);
+    const all = within(chips).getByRole('button', { name: /^All/ });
+    expect(all).toHaveAttribute('aria-pressed', 'true');
+    expect(all.className).toContain('min-h-[36px]');
+    expect(all.className).toContain('rounded-[var(--radius-pill)]');
+    expect(all.className).not.toContain('bg-[var(--color-ink)]');
+    // A deleted add-on waits on its own tab, not under Deleted menus
+    expect(screen.queryByRole('button', { name: /Deleted menus/ })).toBeNull();
+  });
+
+  it('lists add-ons by group with the menus that offer them, and no menu-only columns', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Add-ons' }));
+    const header = screen.getByRole('heading', { name: 'Menu & recipes' }).closest('header') as HTMLElement;
+    expect(within(header).getAllByRole('button').map((b) => b.textContent)).toEqual(['Add add-on']);
+
+    const panel = screen.getByRole('tabpanel', { name: 'Add-ons' });
+    const table = within(panel).getByRole('table');
+    expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
+      'Add-on',
+      'Group',
+      'AvailabilityAll (2)Available (2)',
+      'Extra price',
+      'Est. cost',
+      'Used in',
+      'Actions',
+    ]);
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows.map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual([
+      'Hazelnut syrupADD-2',
+      'Oat milkADD-1',
+    ]);
+    expect(within(rows[0]).getByText('Additional')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('2 menus')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Base')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('1 menu')).toBeInTheDocument();
+
+    const chips = within(panel).getByRole('group', { name: 'Filter add-ons by group' });
+    expect(chips).toHaveAttribute('data-size', 'compact');
+    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All2', 'Syrup1', 'Milk type1']);
+    fireEvent.click(within(chips).getByRole('button', { name: /^Milk type/ }));
+    expect(within(panel).queryByText('Hazelnut syrup')).toBeNull();
+    expect(within(panel).getByText('Oat milk')).toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole('button', { name: /Deleted add-ons \(1\)/ }));
+    expect(within(panel).getByRole('list', { name: 'Deleted add-ons' })).toHaveTextContent('Vanilla syrup');
+  });
+
+  it('opens Add add-on in the first Additional group, with add-on wording', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Add-ons' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add add-on' }));
+    const dialog = screen.getByRole('dialog', { name: 'New add-on' });
+    expect((within(dialog).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value).toBe('cat-syrup');
+    expect(within(dialog).getByLabelText('Extra price (Rp)')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Save add-on' })).toBeInTheDocument();
   });
 });

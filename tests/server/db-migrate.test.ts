@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -116,7 +116,7 @@ describe('Database migrations and seed', () => {
     const migrationCount = (
       db.prepare('SELECT COUNT(*) as c FROM _migrations').get() as { c: number }
     ).c;
-    expect(migrationCount).toBe(9);
+    expect(migrationCount).toBe(11);
 
     db.close();
   });
@@ -151,7 +151,7 @@ describe('Database migrations and seed', () => {
       db.prepare("SELECT name FROM sqlite_master WHERE name IN ('product_favorites', 'idx_product_favorites_product')").all(),
     ).toEqual([]);
     expect((db.prepare('SELECT name FROM products WHERE id = ?').get('p1') as { name: string }).name).toBe('Latte');
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(9);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(11);
 
     // One label per menu, and only the two known labels.
     db.prepare("UPDATE products SET highlight = 'NEW_MENU' WHERE id = 'p2'").run();
@@ -159,8 +159,56 @@ describe('Database migrations and seed', () => {
 
     runMigrations(db); // a second start changes nothing
     expect(highlights()).toEqual({ p1: 'BEST_SELLER', p2: 'NEW_MENU' });
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(9);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(11);
 
+    db.close();
+  });
+
+  it('renames standard Ice level and Sugar level options of a database at 009 to percentages, and leaves other options alone', () => {
+    const migrationsDir = fileURLToPath(new URL('../../src/server/db/migrations', import.meta.url));
+    const db = openDb(':memory:');
+    db.exec(`CREATE TABLE _migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')));`);
+    const before = readdirSync(migrationsDir)
+      .filter((filename) => filename.endsWith('.sql') && filename < '010')
+      .sort();
+    expect(before).toHaveLength(9);
+    for (const filename of before) {
+      db.exec(readFileSync(join(migrationsDir, filename), 'utf8'));
+      db.prepare('INSERT INTO _migrations (filename) VALUES (?)').run(filename);
+    }
+    db.prepare("INSERT INTO outlets (id, name) VALUES ('o1', 'Azhariv Coffee')").run();
+    db.prepare(
+      "INSERT INTO products (id, outlet_id, sku, name, base_price) VALUES ('p1', 'o1', 'SKU-1', 'Latte', 30000)",
+    ).run();
+    const group = db.prepare(
+      'INSERT INTO variant_groups (id, outlet_id, product_id, name, preset) VALUES (?, ?, ?, ?, ?)',
+    );
+    group.run('g-ice', 'o1', 'p1', 'Ice level', 'ICE_LEVEL');
+    group.run('g-sugar', 'o1', 'p1', 'Sugar level', 'SUGAR_LEVEL');
+    group.run('g-milk', 'o1', 'p1', 'Milk', null);
+    const variant = db.prepare(
+      'INSERT INTO variants (id, outlet_id, variant_group_id, name, preset_key, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    variant.run('i1', 'o1', 'g-ice', 'Normal ice', 'NORMAL', 1);
+    variant.run('i2', 'o1', 'g-ice', 'Less ice', 'LESS', 2);
+    variant.run('i3', 'o1', 'g-ice', 'No ice', 'NONE', 3);
+    variant.run('s1', 'o1', 'g-sugar', 'Normal sugar', 'NORMAL', 1);
+    variant.run('s2', 'o1', 'g-sugar', 'Less sugar', 'LESS', 2);
+    variant.run('s3', 'o1', 'g-sugar', 'No sugar', 'NONE', 3);
+    variant.run('m1', 'o1', 'g-milk', 'Oatside', null, 1);
+
+    runMigrations(db);
+
+    const names = (groupId: string) =>
+      (
+        db.prepare('SELECT name FROM variants WHERE variant_group_id = ? ORDER BY sort_order').all(groupId) as {
+          name: string;
+        }[]
+      ).map((row) => row.name);
+    expect(names('g-ice')).toEqual(['Ice 100%', 'Ice 50%', 'Ice 0%']);
+    expect(names('g-sugar')).toEqual(['Sugar 100%', 'Sugar 50%', 'Sugar 0%']);
+    expect(names('g-milk')).toEqual(['Oatside']);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(11);
     db.close();
   });
 

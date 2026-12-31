@@ -199,8 +199,8 @@ describe('seedDemoData', () => {
       ]);
       expect(namesIn('Caffe Latte', 'Temperature')).toEqual(['Iced', 'Hot']);
       expect(optionsOf('Caffe Latte').find((r) => r.name === 'Iced')?.is_default).toBe(1);
-      expect(namesIn('Caffe Latte', 'Ice level')).toEqual(['Normal ice', 'Less ice', 'No ice']);
-      expect(namesIn('Caffe Latte', 'Sugar level')).toEqual(['Normal sugar', 'Less sugar', 'No sugar']);
+      expect(namesIn('Caffe Latte', 'Ice level')).toEqual(['Ice 100%', 'Ice 50%', 'Ice 0%']);
+      expect(namesIn('Caffe Latte', 'Sugar level')).toEqual(['Sugar 100%', 'Sugar 50%', 'Sugar 0%']);
       expect(namesIn('Caffe Latte', 'Milk')).toEqual(['Dairy milk', 'Oat milk']);
       expect(namesIn('Caffe Latte', 'Topping')).toEqual(['Extra shot', 'Whipped cream']);
       expect(namesIn('Caffe Latte', 'Syrup')).toEqual(['Vanilla syrup', 'Hazelnut syrup', 'Caramel syrup']);

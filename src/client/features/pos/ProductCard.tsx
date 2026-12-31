@@ -2,6 +2,7 @@ import { Coffee, ForkKnife, Package } from '@phosphor-icons/react';
 import type { Station } from '../../../shared/types';
 import { formatRupiah } from '../../lib/format';
 import type { NormalizedPosProduct } from './CatalogPanel';
+import { hasNoPrice } from './posCatalog';
 
 export interface StationPlaceholderIconProps {
   station: Station;
@@ -65,11 +66,14 @@ export function ProductCard({
 }: ProductCardProps) {
   const isInCart = inCartQty > 0;
   const isCombo = product.productType === 'COMBO';
+  const noPrice = hasNoPrice(product);
+  // Sold out wins: a menu with no stock and no price reads as sold out.
+  const blockedLabel = !product.isAvailable ? 'Sold out' : noPrice ? 'No price' : null;
 
   return (
     <button
       type="button"
-      disabled={!product.isAvailable}
+      disabled={blockedLabel !== null}
       onClick={(event) => onSelect(event.currentTarget)}
       // -webkit-touch-callout only reaches iOS; on Android a long touch on the photo opens the
       // image menu unless the contextmenu event is cancelled.
@@ -99,9 +103,9 @@ export function ProductCard({
 
         {isInCart ? <InCartBadge qty={inCartQty} className="absolute right-2 top-2" /> : null}
 
-        {!product.isAvailable ? (
+        {blockedLabel ? (
           <div className="absolute inset-0 flex items-center justify-center bg-[var(--color-scrim-solid)]">
-            <span className="text-lead font-bold text-[var(--color-on-ink)]">Sold out</span>
+            <span className="text-lead font-bold text-[var(--color-on-ink)]">{blockedLabel}</span>
           </div>
         ) : null}
       </div>
@@ -113,9 +117,15 @@ export function ProductCard({
           </span>
           {isCombo ? <ComboBadge className="shrink-0" /> : null}
         </div>
-        <span className="whitespace-nowrap text-lead font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
-          {formatRupiah(displayPriceRp)}
-        </span>
+        {noPrice ? (
+          <span className="text-meta font-semibold leading-tight text-[var(--color-text-secondary)]">
+            Set the price in admin
+          </span>
+        ) : (
+          <span className="whitespace-nowrap text-lead font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
+            {formatRupiah(displayPriceRp)}
+          </span>
+        )}
       </div>
     </button>
   );

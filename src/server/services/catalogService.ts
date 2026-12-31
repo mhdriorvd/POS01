@@ -441,6 +441,9 @@ interface ProductRow {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  /** Set while the menu sits in Deleted menus (owner's call 2026-12-31). */
+  deleted_at: string | null;
+  active_before_delete: number | null;
 }
 
 interface ProductRecipeJoinedRow {
@@ -596,6 +599,23 @@ function isUniqueConstraintError(err: unknown): boolean {
   return (
     err instanceof Error && /UNIQUE constraint failed/i.test(err.message)
   );
+}
+
+/** The duplicate-SKU error, naming the deleted menu when the SKU belongs to one. */
+function duplicateSkuError(db: DatabaseSync, outletId: string, sku: string | undefined): CatalogError {
+  const owner = sku
+    ? (db
+        .prepare('SELECT name, deleted_at FROM products WHERE outlet_id = ? AND sku = ?')
+        .get(outletId, sku.trim()) as { name: string; deleted_at: string | null } | undefined)
+    : undefined;
+  if (owner?.deleted_at) {
+    return new CatalogError(
+      409,
+      'DUPLICATE_SKU',
+      `That SKU belongs to "${owner.name}" in Deleted menus. Restore it, or use another SKU.`,
+    );
+  }
+  return new CatalogError(409, 'DUPLICATE_SKU', 'That product SKU is already used.');
 }
 
 function generateQrToken(): string {
@@ -1912,6 +1932,9 @@ function hydrateOutletProducts(
   const products: CatalogProductRecord[] = [];
 
   for (const row of productRows) {
+    if (row.deleted_at !== null) {
+      continue;
+    }
     if (!includeInactive && row.is_active !== 1) {
       continue;
     }
@@ -2183,14 +2206,16 @@ export function deleteCategory(
     requireCategoryRow(db, outletId, categoryId);
     const ref = db
       .prepare(
-        'SELECT COUNT(*) AS count FROM products WHERE outlet_id = ? AND category_id = ?',
+        'SELECT COUNT(*) AS count FROM products WHERE outlet_id = ? AND category_id = ? AND deleted_at IS NULL',
       )
       .get(outletId, categoryId) as { count: number };
     if (ref.count > 0) {
       throw new CatalogError(
         409,
         'CATEGORY_IN_USE',
-        'The category is still used by products. Move or delete those products first.',
+        `The category is still used by ${ref.count === 1 ? '1 menu' : `${ref.count} menus`}. Move ${
+          ref.count === 1 ? 'it' : 'them'
+        } to another category, or delete ${ref.count === 1 ? 'it' : 'them'}, first.`,
       );
     }
     db.prepare('DELETE FROM categories WHERE id = ? AND outlet_id = ?').run(
@@ -2294,11 +2319,7 @@ export function createProduct(
       } catch (err) {
         if (isUniqueConstraintError(err)) {
           if (hasExplicitSku) {
-            throw new CatalogError(
-              409,
-              'DUPLICATE_SKU',
-              'That product SKU is already used.',
-            );
+            throw duplicateSkuError(db, outletId, input.sku);
           }
           continue;
         }
@@ -2346,6 +2367,7 @@ export function updateProduct(
 ): CatalogProductRecord {
   return withTransaction(db, () => {
     const existing = requireProductRow(db, outletId, productId);
+    assertNotDeleted(existing);
     const nextType = input.productType ?? existing.product_type;
 
     if (nextType === 'COMBO' && input.baseRecipe?.length) {
@@ -2478,11 +2500,7 @@ export function updateProduct(
         ).run(...params);
       } catch (err) {
         if (isUniqueConstraintError(err)) {
-          throw new CatalogError(
-            409,
-            'DUPLICATE_SKU',
-            'That product SKU is already used.',
-          );
+          throw duplicateSkuError(db, outletId, input.sku);
         }
         throw err;
       }
@@ -2561,7 +2579,7 @@ export function setManualOverride(
   productId: string,
   manualOverride: boolean,
 ): CatalogProductRecord {
-  requireProductRow(db, outletId, productId);
+  assertNotDeleted(requireProductRow(db, outletId, productId));
   db.prepare(
     `UPDATE products
      SET manual_available_override = ?, updated_at = datetime('now')
@@ -2569,6 +2587,128 @@ export function setManualOverride(
   ).run(manualOverride ? 1 : 0, productId, outletId);
 
   return getHydratedProductById(db, outletId, productId);
+}
+
+function assertNotDeleted(row: ProductRow): void {
+  if (row.deleted_at !== null) {
+    throw new CatalogError(
+      409,
+      'PRODUCT_DELETED',
+      `"${row.name}" is in Deleted menus. Restore it before changing it.`,
+    );
+  }
+}
+
+/** A menu in Deleted menus, as the admin list shows it. */
+export interface DeletedProductRecord {
+  id: string;
+  categoryId: string | null;
+  name: string;
+  imageUrl: string | null;
+  productType: ProductType;
+  priceRp: number;
+  deletedAt: string;
+}
+
+/**
+ * Moves a menu to Deleted menus (owner's call 2026-12-31). The row stays: past orders keep their
+ * link for reports, stock and COGS, and Restore brings it back at any time; there is no time limit
+ * and nothing is removed for good. The menu turns inactive, so the cashier, the QR menu and new
+ * orders turn it away. A menu still inside a combo that is not deleted must leave the combo first.
+ */
+export function deleteProduct(
+  db: DatabaseSync,
+  outletId: string,
+  productId: string,
+): { deletedId: string } {
+  return withTransaction(db, () => {
+    const row = requireProductRow(db, outletId, productId);
+    if (row.deleted_at !== null) {
+      throw new CatalogError(409, 'PRODUCT_ALREADY_DELETED', `"${row.name}" is already in Deleted menus.`);
+    }
+    const combos = db
+      .prepare(
+        `SELECT DISTINCT p.name FROM combo_items ci
+         JOIN products p ON p.id = ci.combo_product_id AND p.outlet_id = ci.outlet_id
+         WHERE ci.outlet_id = ? AND ci.component_product_id = ? AND p.deleted_at IS NULL
+         ORDER BY p.name`,
+      )
+      .all(outletId, productId) as Array<{ name: string }>;
+    if (combos.length > 0) {
+      const names = combos.map((combo) => `"${combo.name}"`).join(', ');
+      throw new CatalogError(
+        409,
+        'PRODUCT_IN_COMBO',
+        `"${row.name}" can't be deleted because it is in the combo ${names}. Remove it from the combo first.`,
+      );
+    }
+    db.prepare(
+      `UPDATE products
+       SET deleted_at = datetime('now'), active_before_delete = is_active, is_active = 0,
+           updated_at = datetime('now')
+       WHERE id = ? AND outlet_id = ?`,
+    ).run(productId, outletId);
+    // An add-on item leaves the option groups of the menus that tick its category.
+    if (row.category_id && isAddonCategory(db, outletId, row.category_id)) {
+      syncAddonCategory(db, outletId, row.category_id);
+    }
+    recomputeProductAvailabilityForOutlet(db, outletId);
+    return { deletedId: productId };
+  });
+}
+
+/** Brings a menu back from Deleted menus, active again only if it was active when deleted. */
+export function restoreProduct(
+  db: DatabaseSync,
+  outletId: string,
+  productId: string,
+): CatalogProductRecord {
+  return withTransaction(db, () => {
+    const row = requireProductRow(db, outletId, productId);
+    if (row.deleted_at === null) {
+      throw new CatalogError(409, 'PRODUCT_NOT_DELETED', `"${row.name}" is not in Deleted menus.`);
+    }
+    db.prepare(
+      `UPDATE products
+       SET deleted_at = NULL, is_active = COALESCE(active_before_delete, 0), active_before_delete = NULL,
+           updated_at = datetime('now')
+       WHERE id = ? AND outlet_id = ?`,
+    ).run(productId, outletId);
+    if (row.category_id && isAddonCategory(db, outletId, row.category_id)) {
+      syncAddonCategory(db, outletId, row.category_id);
+    }
+    recomputeProductAvailabilityForOutlet(db, outletId);
+    return getHydratedProductById(db, outletId, productId);
+  });
+}
+
+/** Deleted menus, most recently deleted first. */
+export function listDeletedProducts(db: DatabaseSync, outletId: string): DeletedProductRecord[] {
+  const rows = db
+    .prepare(
+      `SELECT id, category_id, name, image_url, product_type, base_price, deleted_at
+       FROM products
+       WHERE outlet_id = ? AND deleted_at IS NOT NULL
+       ORDER BY deleted_at DESC, name ASC`,
+    )
+    .all(outletId) as Array<{
+    id: string;
+    category_id: string | null;
+    name: string;
+    image_url: string | null;
+    product_type: ProductType;
+    base_price: number;
+    deleted_at: string;
+  }>;
+  return rows.map((row) => ({
+    id: row.id,
+    categoryId: row.category_id,
+    name: row.name,
+    imageUrl: row.image_url,
+    productType: row.product_type,
+    priceRp: row.base_price,
+    deletedAt: row.deleted_at,
+  }));
 }
 
 export function getCatalogWithAvailability(

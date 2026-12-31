@@ -12,7 +12,6 @@ import {
   ArrowsClockwise,
   BellRinging,
   ClockCounterClockwise,
-  MagnifyingGlass,
   Printer,
   QrCode,
   SignOut,
@@ -21,9 +20,8 @@ import {
   Wallet,
   WifiHigh,
   WifiSlash,
-  X,
 } from '@phosphor-icons/react';
-import { COUNT_BADGE_BASE_CLASS } from './countBadge';
+import { ExpandingSearch } from '../../components/ui/ExpandingSearch';
 
 export interface PosTopBarProps {
   outletName: string;
@@ -53,7 +51,6 @@ export interface PosTopBarProps {
 }
 
 /** Over the corner of a round 48px top bar icon. */
-const COUNT_BADGE_CLASS = `${COUNT_BADGE_BASE_CLASS} -right-1 -top-1`;
 
 const ICON_BUTTON_CLASS =
   'pressable relative inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-[var(--radius-pill)]';
@@ -68,6 +65,19 @@ function connectionLabel(isOnline: boolean, pendingOfflineCount: number, syncing
   return syncing ? `${waiting}. Syncing now` : waiting;
 }
 
+/** The words on the warning button that shows only while something is offline or unsynced. */
+function connectionShortText(isOnline: boolean, pendingOfflineCount: number, syncing: boolean): string {
+  const count = pendingOfflineCount > 0 ? ` · ${pendingOfflineCount}` : '';
+  if (!isOnline) return `Offline${count}`;
+  return `${syncing ? 'Syncing' : 'Not synced'}${count}`;
+}
+
+/** A queue that is empty is a quiet round icon; with orders waiting it becomes a brown pill with words and a count. */
+const QUEUE_ACTIVE_CLASS =
+  'gap-1.5 bg-[var(--color-ink)] pl-3 pr-3.5 text-body font-semibold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]';
+const QUEUE_IDLE_CLASS =
+  'bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]';
+
 interface ProfileMenuItem {
   label: string;
   icon: ReactNode;
@@ -78,6 +88,10 @@ interface ProfileMenuItem {
 interface ProfileMenuProps {
   cashierName: string;
   items: ProfileMenuItem[];
+  /** A small connection icon after the name; the status itself is read out by the live region. */
+  connectionIcon: ReactNode;
+  /** While a warning or a queue pill needs the room, only the icons show; the name stays in the label. */
+  compact: boolean;
 }
 
 /**
@@ -87,7 +101,7 @@ interface ProfileMenuProps {
  * a tap outside closes it. Choosing an item puts focus back on the name first, so a dialog the
  * item opens returns focus there when it closes.
  */
-function ProfileMenu({ cashierName, items }: ProfileMenuProps) {
+function ProfileMenu({ cashierName, items, connectionIcon, compact }: ProfileMenuProps) {
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const [initialFocus, setInitialFocus] = useState<'first' | 'last'>('first');
@@ -197,7 +211,8 @@ function ProfileMenu({ cashierName, items }: ProfileMenuProps) {
       >
         <UserCircle size={24} weight="fill" aria-hidden="true" className="shrink-0 text-[var(--color-ink)]" />
         {/* The lg cart column (1024-1279) has room for the icon only; the name stays in the label. */}
-        <span className="min-w-0 truncate lg:hidden xl:block">{cashierName}</span>
+        {compact ? null : <span className="min-w-0 truncate lg:hidden xl:block">{cashierName}</span>}
+        {connectionIcon}
       </button>
 
       {open ? (
@@ -306,6 +321,16 @@ export function PosTopBar({
       icon: <Wallet size={18} weight="regular" aria-hidden="true" />,
       onSelect: onOpenShift,
     },
+    {
+      label: 'Printer settings',
+      icon: <Printer size={18} weight="regular" aria-hidden="true" />,
+      onSelect: onOpenPrinter,
+    },
+    {
+      label: 'Offline queue',
+      icon: <WifiHigh size={18} weight="regular" aria-hidden="true" />,
+      onSelect: onOpenOfflineQueue,
+    },
   ];
   if (onLogout) {
     profileItems.push({
@@ -329,94 +354,46 @@ export function PosTopBar({
         </h1>
       </div>
 
-      {/* Below lg the search fills the middle up to 560px, centred; from lg it spans the menu column. */}
-      <div
-        role="search"
-        className="relative mx-auto flex min-w-[160px] max-w-[560px] flex-1 items-center md:min-w-[200px] lg:mx-0 lg:max-w-none lg:px-4"
-      >
-        <label htmlFor="pos-search" className="sr-only">
-          Search menu or scan a barcode
-        </label>
-        <MagnifyingGlass
-          size={20}
-          weight="regular"
-          aria-hidden="true"
-          className="pointer-events-none absolute left-3.5 text-[var(--color-text-secondary)] lg:left-[1.875rem]"
-        />
-        <input
+      {/* The search rests as a magnifier at the left of the middle and widens to the right when used:
+          below lg up to 560px, from lg across the menu column. */}
+      <div className="mx-auto flex min-w-[160px] max-w-[560px] flex-1 md:min-w-[200px] lg:mx-0 lg:max-w-none lg:px-4">
+        <ExpandingSearch
           id="pos-search"
-          type="search"
-          value={searchQuery}
-          onChange={(event) => onSearchChange(event.target.value)}
+          label="Search menu or scan a barcode"
           placeholder="Search menu..."
-          autoComplete="off"
-          className={`min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] pl-11 ${
-            searchQuery.length > 0 ? 'pr-12' : 'pr-3.5'
-          } text-lead text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] [&::-webkit-search-cancel-button]:appearance-none`}
+          value={searchQuery}
+          onChange={onSearchChange}
+          placeholderClassName="placeholder:text-[var(--color-text-muted)]"
         />
-        {searchQuery.length > 0 ? (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => onSearchChange('')}
-            className="pressable absolute right-0 inline-flex min-h-[48px] lg:right-4 min-w-[48px] items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
-          >
-            <X size={18} weight="bold" aria-hidden="true" />
-          </button>
-        ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 lg:gap-1.5 lg:w-[31.5%] lg:min-w-[360px] lg:max-w-[440px] lg:justify-end lg:px-4">
-        <button
-          type="button"
-          aria-label={connectionName}
-          title={connectionName}
-          onClick={onOpenOfflineQueue}
-          className={`${ICON_BUTTON_CLASS} ${
-            allSynced
-              ? 'bg-[var(--color-status-online-bg)] text-[var(--color-status-online-dot)]'
-              : 'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
-          }`}
-        >
-          {allSynced ? (
-            <WifiHigh size={24} weight="bold" aria-hidden="true" />
-          ) : isOnline ? (
-            <ArrowsClockwise size={22} weight="bold" aria-hidden="true" />
-          ) : (
-            <WifiSlash size={24} weight="bold" aria-hidden="true" />
-          )}
-          {pendingOfflineCount > 0 ? (
-            <span aria-hidden="true" className={COUNT_BADGE_CLASS}>
-              {pendingOfflineCount}
+      {/* Right: a warning only while data is offline or unsynced, then the two order queues, then
+          History, then the profile (with a small connection icon, Shift, Printer settings). */}
+      {/* As wide as the cart below it; it may grow past that while a warning and queue pills need the room. */}
+      <div className="flex shrink-0 items-center gap-2 lg:gap-1.5 lg:min-w-[clamp(360px,31.5%,440px)] lg:justify-end lg:px-4">
+        {allSynced ? null : (
+          <button
+            type="button"
+            aria-label={connectionName}
+            title={connectionName}
+            onClick={onOpenOfflineQueue}
+            className={`${ICON_BUTTON_CLASS} gap-1.5 border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] pl-3 pr-3.5 text-body font-semibold text-[var(--color-warning-text)]`}
+          >
+            {isOnline ? (
+              <ArrowsClockwise size={20} weight="bold" aria-hidden="true" />
+            ) : (
+              <WifiSlash size={20} weight="bold" aria-hidden="true" />
+            )}
+            <span aria-hidden="true" className="whitespace-nowrap">
+              {connectionShortText(isOnline, pendingOfflineCount, syncingOutbox)}
             </span>
-          ) : null}
-        </button>
+          </button>
+        )}
         {/* The button's name is an aria-label, which a live region does not read out, so the same
             words sit in a hidden status: going offline, queueing or syncing is announced. */}
         <span role="status" className="sr-only">
           {connectionName}
         </span>
-
-        <button
-          type="button"
-          aria-label="Printer settings"
-          title="Printer settings"
-          onClick={onOpenPrinter}
-          className={`${ICON_BUTTON_CLASS} bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]`}
-        >
-          <Printer size={24} weight="regular" aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          aria-label="History"
-          title="History"
-          onClick={onOpenHistory}
-          className={`${ICON_BUTTON_CLASS} bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]`}
-        >
-          <ClockCounterClockwise size={24} weight="regular" aria-hidden="true" />
-        </button>
-
         <button
           ref={qrTriggerRef}
           type="button"
@@ -424,16 +401,15 @@ export function PosTopBar({
           aria-expanded={qrDrawerOpen}
           title={qrLabel}
           onClick={onOpenQrQueue}
-          className={`${ICON_BUTTON_CLASS} bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]`}
+          className={`${ICON_BUTTON_CLASS} ${qrQueueCount > 0 ? QUEUE_ACTIVE_CLASS : QUEUE_IDLE_CLASS}`}
         >
-          <QrCode size={24} weight="regular" aria-hidden="true" />
+          <QrCode size={qrQueueCount > 0 ? 20 : 24} weight="regular" aria-hidden="true" />
           {qrQueueCount > 0 ? (
-            <span aria-hidden="true" className={COUNT_BADGE_CLASS}>
-              {qrQueueCount}
+            <span aria-hidden="true" className="whitespace-nowrap tabular-nums">
+              QR {qrQueueCount}
             </span>
           ) : null}
         </button>
-
         <button
           ref={readyTriggerRef}
           type="button"
@@ -441,17 +417,45 @@ export function PosTopBar({
           aria-expanded={readyDrawerOpen}
           title={readyLabel}
           onClick={onOpenReadyOrders}
-          className={`${ICON_BUTTON_CLASS} bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]`}
+          className={`${ICON_BUTTON_CLASS} ${readyOrdersCount > 0 ? QUEUE_ACTIVE_CLASS : QUEUE_IDLE_CLASS}`}
         >
-          <BellRinging size={24} weight="regular" aria-hidden="true" />
+          <BellRinging size={readyOrdersCount > 0 ? 20 : 24} weight="regular" aria-hidden="true" />
           {readyOrdersCount > 0 ? (
-            <span aria-hidden="true" className={COUNT_BADGE_CLASS}>
-              {readyOrdersCount}
+            <span aria-hidden="true" className="whitespace-nowrap tabular-nums">
+              Ready {readyOrdersCount}
             </span>
           ) : null}
         </button>
-
-        <ProfileMenu cashierName={cashierName} items={profileItems} />
+        <button
+          type="button"
+          aria-label="History"
+          title="History"
+          onClick={onOpenHistory}
+          className={`${ICON_BUTTON_CLASS} ml-1.5 bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]`}
+        >
+          <ClockCounterClockwise size={24} weight="regular" aria-hidden="true" />
+        </button>
+        <ProfileMenu
+          cashierName={cashierName}
+          items={profileItems}
+          compact={!allSynced || qrQueueCount > 0 || readyOrdersCount > 0}
+          connectionIcon={
+            <span
+              data-connection-icon
+              className={`shrink-0 ${
+                allSynced ? 'text-[var(--color-status-online-dot)]' : 'text-[var(--color-warning-text)]'
+              }`}
+            >
+              {allSynced ? (
+                <WifiHigh size={16} weight="bold" aria-hidden="true" />
+              ) : isOnline ? (
+                <ArrowsClockwise size={16} weight="bold" aria-hidden="true" />
+              ) : (
+                <WifiSlash size={16} weight="bold" aria-hidden="true" />
+              )}
+            </span>
+          }
+        />
       </div>
     </header>
   );

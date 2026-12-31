@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
+  ArrowCounterClockwise,
+  CaretDown,
   CheckCircle,
   PencilSimple,
   Plus,
@@ -7,6 +9,9 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/Button';
+import { ExpandingSearch } from '../../components/ui/ExpandingSearch';
+import { FilterChips } from '../../components/ui/FilterChips';
+import { HeaderFilter } from '../../components/ui/HeaderFilter';
 import { LabeledInput } from '../../components/ui/LabeledInput';
 import { Modal } from '../../components/ui/Modal';
 import { StateView } from '../../components/ui/StateView';
@@ -17,11 +22,12 @@ import {
   inventoryApi,
   type CatalogProductDto,
   type CategoryDto,
+  type DeletedProductDto,
   type DeliveryChannelDto,
   type IngredientDto,
   type SaveProductPayload,
 } from '../../lib/api';
-import { formatRupiah } from '../../lib/format';
+import { formatDateTimeWib, formatRupiah } from '../../lib/format';
 import type {
   DeliveryChannelCode,
   ProductHighlight,
@@ -31,16 +37,30 @@ import type {
 } from '../../../shared/types';
 import { pageTitle } from '../../../shared/brand';
 import {
-  StandardGroupsPanel,
+  AddonSections,
+  RecipeRolePickers,
+  StandardOptionsPanel,
   addonPayload,
   emptyStandardForm,
+  enabledSizeKeys,
   standardFormFromGroups,
   standardGroupsPayload,
   type StandardFormState,
 } from './StandardGroupsPanel';
+import { FoldSection } from './FoldSection';
+import { AddonItemsPanel, sortAddonCategories } from './AddonItemsPanel';
+import {
+  AvailabilityBadges,
+  availabilityFilterOptions,
+  menuAvailability,
+  type MenuAvailability,
+} from './menuAvailability';
+import { MenuPhotoField } from './MenuPhotoField';
+import { RecipeTable, type RecipeIngredientInfo } from './RecipeTable';
+import { cleanRupiahInput, formatRupiahInput } from './inventoryHelpers';
 import { NON_RECIPE_CATEGORIES } from '../../../shared/ingredientCategories';
 
-type MenuTab = 'products' | 'categories';
+type MenuTab = 'products' | 'addons' | 'categories';
 
 const SELECT_CLASS =
   'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
@@ -51,6 +71,65 @@ const STATION_LABELS: Record<Station, string> = {
   NONE: 'No station',
 };
 
+const STATION_CHOICES: readonly { value: Station; label: string }[] = [
+  { value: 'BAR', label: 'Bar' },
+  { value: 'KITCHEN', label: 'Kitchen' },
+  { value: 'NONE', label: 'None' },
+];
+
+const PRODUCT_TYPE_CHOICES: readonly { value: ProductType; label: string }[] = [
+  { value: 'REGULAR', label: 'Regular' },
+  { value: 'COMBO', label: 'Combo' },
+];
+
+/** A short pick-one row: radios that look like a segmented button, labelled by a legend. */
+function SegmentedChoice<T extends string>({
+  legend,
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  legend: string;
+  name: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (next: T) => void;
+}) {
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-1.5">
+      <legend className="mb-1.5 text-body font-semibold">{legend}</legend>
+      <div className="flex min-h-[48px] gap-1 rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface-subtle)] p-1">
+        {options.map((option) => {
+          const checked = option.value === value;
+          return (
+            <label
+              key={option.value}
+              className={[
+                'flex min-h-[38px] flex-1 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-2 text-body font-semibold',
+                'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--color-focus-ring)]',
+                checked
+                  ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
+                  : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+              ].join(' ')}
+            >
+              <input
+                type="radio"
+                name={name}
+                value={option.value}
+                checked={checked}
+                onChange={() => onChange(option.value)}
+                className="sr-only"
+              />
+              {option.label}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 const RULE_TYPE_LABELS: Record<RecipeRuleType, string> = {
   ADD: 'Add ingredient',
   REPLACE: 'Replace ingredient',
@@ -60,6 +139,8 @@ const RULE_TYPE_LABELS: Record<RecipeRuleType, string> = {
 
 const MENU_TABS: { id: MenuTab; label: string }[] = [
   { id: 'products', label: 'Menus & recipes' },
+  // Owner's call 2026-12-31: add-on items (syrup, milk type, beans) no longer mix with the menus
+  { id: 'addons', label: 'Add-ons' },
   { id: 'categories', label: 'Menu categories' },
 ];
 
@@ -259,6 +340,7 @@ export function MenuRecipePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState<'ALL' | ProductType>('ALL');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'ALL' | MenuAvailability>('ALL');
 
   // Category modal
   const [catModalOpen, setCatModalOpen] = useState(false);
@@ -282,6 +364,15 @@ export function MenuRecipePage() {
   const [savingProd, setSavingProd] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
+  // Deleted menus (owner's call 2026-12-31): kept, hidden everywhere, restorable at any time
+  const [deletedProducts, setDeletedProducts] = useState<DeletedProductDto[]>([]);
+  const [deletedOpen, setDeletedOpen] = useState(false);
+  const [deletedAddonsOpen, setDeletedAddonsOpen] = useState(false);
+  const [deleteProdOpen, setDeleteProdOpen] = useState(false);
+  const [deletingProd, setDeletingProd] = useState(false);
+  const [deleteProdError, setDeleteProdError] = useState('');
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+
   useEffect(() => {
     document.title = pageTitle('Menu & recipes');
   }, []);
@@ -290,9 +381,10 @@ export function MenuRecipePage() {
     setLoading(true);
     setError('');
     try {
-      const [catalogRes, ingRes] = await Promise.all([
+      const [catalogRes, ingRes, deletedRes] = await Promise.all([
         catalogApi.getCatalog(true),
         inventoryApi.listIngredients({ includeInactive: true }),
+        catalogApi.listDeletedProducts().catch(() => ({ products: [] as DeletedProductDto[] })),
       ]);
       const sortedIngredients = [...ingRes.ingredients].sort((a, b) => {
         if (a.isActive !== b.isActive) {
@@ -302,6 +394,7 @@ export function MenuRecipePage() {
       });
       setCategories(catalogRes.categories);
       setProducts(catalogRes.products);
+      setDeletedProducts(deletedRes.products);
       setDeliveryChannels(catalogRes.deliveryChannels);
       setIngredients(sortedIngredients);
     } catch (err) {
@@ -350,6 +443,28 @@ export function MenuRecipePage() {
     [products],
   );
 
+  const isAddonCategoryId = useCallback(
+    (categoryId: string | null) => !!categoryId && categoryMap.get(categoryId)?.isAddon === true,
+    [categoryMap],
+  );
+  // The Menus tab lists what the cashier sells; the Add-ons tab lists the items sold only as options.
+  const menuProducts = useMemo(
+    () => products.filter((p) => !isAddonCategoryId(p.categoryId)),
+    [products, isAddonCategoryId],
+  );
+  const addonProducts = useMemo(
+    () => products.filter((p) => isAddonCategoryId(p.categoryId)),
+    [products, isAddonCategoryId],
+  );
+  const deletedMenus = useMemo(
+    () => deletedProducts.filter((p) => !isAddonCategoryId(p.categoryId)),
+    [deletedProducts, isAddonCategoryId],
+  );
+  const deletedAddons = useMemo(
+    () => deletedProducts.filter((p) => isAddonCategoryId(p.categoryId)),
+    [deletedProducts, isAddonCategoryId],
+  );
+
   const activeDeliveryChannels = useMemo(
     () => deliveryChannels.filter((ch) => ch.isActive),
     [deliveryChannels],
@@ -357,11 +472,14 @@ export function MenuRecipePage() {
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return products.filter((p) => {
+    return menuProducts.filter((p) => {
       if (categoryFilter !== 'ALL' && (p.categoryId ?? 'NONE') !== categoryFilter) {
         return false;
       }
       if (typeFilter !== 'ALL' && p.productType !== typeFilter) {
+        return false;
+      }
+      if (availabilityFilter !== 'ALL' && menuAvailability(p) !== availabilityFilter) {
         return false;
       }
       if (!q) return true;
@@ -371,7 +489,28 @@ export function MenuRecipePage() {
         (p.barcode ?? '').toLowerCase().includes(q)
       );
     });
-  }, [products, searchQuery, categoryFilter, typeFilter]);
+  }, [menuProducts, searchQuery, categoryFilter, typeFilter, availabilityFilter]);
+  const resetMenuFilters = () => {
+    setSearchQuery('');
+    setCategoryFilter('ALL');
+    setTypeFilter('ALL');
+    setAvailabilityFilter('ALL');
+  };
+  // As on the Stock page: All, then each menu category that has menus, then No category.
+  // Add-on categories have their own chips on the Add-ons tab.
+  const menuCategoryChips = useMemo(() => {
+    const count = (id: string) => menuProducts.filter((p) => (p.categoryId ?? 'NONE') === id).length;
+    const chips = [
+      { value: 'ALL', label: 'All', count: menuProducts.length },
+      ...categories
+        .filter((cat) => cat.isAddon !== true)
+        .map((cat) => ({ value: cat.id, label: cat.name, count: count(cat.id) }))
+        .filter((chip) => chip.count > 0 || chip.value === categoryFilter),
+    ];
+    const none = count('NONE');
+    if (none > 0) chips.push({ value: 'NONE', label: 'No category', count: none });
+    return chips;
+  }, [menuProducts, categories, categoryFilter]);
 
   // An item in an add-on category (syrup, topping) is sold only as an option inside other menus.
   const isAddonItem = categories.some((cat) => cat.id === prodForm.categoryId && cat.isAddon === true);
@@ -431,6 +570,79 @@ export function MenuRecipePage() {
     Number.isFinite(formPriceNum) && formPriceNum > 0
       ? ((formPriceNum - livePreviewCogsRp) / formPriceNum) * 100
       : 0;
+
+  const recipeIngredientOptions = useMemo(
+    () => recipeIngredients.map((ing) => ({ id: ing.id, label: formatIngredientOption(ing) })),
+    [recipeIngredients],
+  );
+  const recipeIngredientInfo = useCallback(
+    (ingredientId: string): RecipeIngredientInfo | undefined => {
+      const ing = ingredientMap.get(ingredientId);
+      return ing ? { name: ing.name, unit: ing.baseUnit, wacCostMicros: ing.wacCostMicros } : undefined;
+    },
+    [ingredientMap],
+  );
+  const ingredientLabel = useCallback(
+    (ingredientId: string) => {
+      const ing = ingredientMap.get(ingredientId);
+      return { name: ing?.name ?? 'Unknown ingredient', unit: ing?.baseUnit ?? '' };
+    },
+    [ingredientMap],
+  );
+  const codesSummary = [
+    prodForm.sku.trim() ? `SKU ${prodForm.sku.trim()}` : 'SKU made on save',
+    prodForm.barcode.trim() ? `Barcode ${prodForm.barcode.trim()}` : 'No barcode',
+  ].join(' · ');
+  const ownPriceChannels = deliveryChannels
+    .filter((ch) => (prodForm.channelOverrides[ch.channelCode] ?? '').trim() !== '')
+    .map((ch) => ch.displayName);
+  const deliverySummary =
+    ownPriceChannels.length === 0
+      ? 'Automatic for all channels'
+      : `Own price on ${ownPriceChannels.join(', ')}`;
+
+  const priceInput = (
+    <LabeledInput
+      id="prod-price"
+      label={isAddonItem ? 'Extra price (Rp)' : 'Price (Rp)'}
+      inputMode="numeric"
+      autoComplete="off"
+      value={formatRupiahInput(prodForm.priceRp)}
+      onChange={(event) => {
+        const priceRp = cleanRupiahInput(event.target.value);
+        setProdForm((prev) => ({ ...prev, priceRp }));
+      }}
+    />
+  );
+  const categorySelect = (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="prod-cat" className="text-body font-semibold">
+        Category
+      </label>
+      <select
+        id="prod-cat"
+        value={prodForm.categoryId}
+        onChange={(event) => {
+          const categoryId = event.target.value;
+          const addon = categories.some((cat) => cat.id === categoryId && cat.isAddon === true);
+          // Add-on items are plain items with no station of their own.
+          setProdForm((prev) =>
+            addon
+              ? { ...prev, categoryId, productType: 'REGULAR', station: 'NONE' }
+              : { ...prev, categoryId },
+          );
+        }}
+        className={SELECT_CLASS}
+      >
+        <option value="">No category</option>
+        {categories.map((cat) => (
+          <option key={cat.id} value={cat.id}>
+            {cat.isAddon ? `${cat.name} (add-on)` : cat.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 
   // Category CRUD
   function openCreateCategory() {
@@ -497,6 +709,51 @@ export function MenuRecipePage() {
     }
   }
 
+  function openDeleteProduct() {
+    setDeleteProdError('');
+    setDeleteProdOpen(true);
+  }
+
+  async function handleConfirmDeleteProduct() {
+    if (!prodForm.id) return;
+    const name = prodForm.name.trim() || (isAddonItem ? 'Add-on' : 'Menu');
+    setDeletingProd(true);
+    setDeleteProdError('');
+    try {
+      await catalogApi.deleteProduct(prodForm.id);
+      setDeleteProdOpen(false);
+      setProdModalOpen(false);
+      setBanner({
+        kind: 'success',
+        text: isAddonItem
+          ? `Add-on "${name}" moved to Deleted add-ons. You can restore it at any time.`
+          : `Menu "${name}" moved to Deleted menus. You can restore it at any time.`,
+      });
+      await loadAll();
+    } catch (err) {
+      setDeleteProdError(getErrorMessage(err, isAddonItem ? "Couldn't delete the add-on." : "Couldn't delete the menu."));
+    } finally {
+      setDeletingProd(false);
+    }
+  }
+
+  async function handleRestoreProduct(product: DeletedProductDto) {
+    setRestoringId(product.id);
+    setBanner(null);
+    try {
+      await catalogApi.restoreProduct(product.id);
+      setBanner({
+        kind: 'success',
+        text: `${isAddonCategoryId(product.categoryId) ? 'Add-on' : 'Menu'} "${product.name}" restored.`,
+      });
+      await loadAll();
+    } catch (err) {
+      setBanner({ kind: 'error', text: getErrorMessage(err, "Couldn't restore the menu.") });
+    } finally {
+      setRestoringId(null);
+    }
+  }
+
   async function handleConfirmDeleteCategory() {
     if (!deleteCatTarget) return;
     setDeletingCat(true);
@@ -523,6 +780,19 @@ export function MenuRecipePage() {
   // Product CRUD
   function openCreateProduct() {
     setProdForm(emptyProductForm());
+    setProdError('');
+    setProdModalOpen(true);
+  }
+
+  function openCreateAddon() {
+    const firstGroup = sortAddonCategories(categories).find((cat) => cat.isActive);
+    if (!firstGroup) {
+      setActiveTab('categories');
+      openCreateCategory();
+      setCatForm((prev) => ({ ...prev, isAddon: true }));
+      return;
+    }
+    setProdForm({ ...emptyProductForm(), categoryId: firstGroup.id, productType: 'REGULAR', station: 'NONE' });
     setProdError('');
     setProdModalOpen(true);
   }
@@ -792,6 +1062,76 @@ export function MenuRecipePage() {
     }
   }
 
+  // Deleted menus and Deleted add-ons (owner's call 2026-12-31): each at the bottom of its own tab
+  function renderDeletedFold(kind: 'menus' | 'addons') {
+    const list = kind === 'menus' ? deletedMenus : deletedAddons;
+    if (list.length === 0) return null;
+    const open = kind === 'menus' ? deletedOpen : deletedAddonsOpen;
+    const title = kind === 'menus' ? 'Deleted menus' : 'Deleted add-ons';
+    const listId = kind === 'menus' ? 'deleted-menus-list' : 'deleted-addons-list';
+    return (
+      <div className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] px-4 py-2 shadow-[var(--shadow-card)]">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => (kind === 'menus' ? setDeletedOpen((v) => !v) : setDeletedAddonsOpen((v) => !v))}
+          className="flex min-h-[48px] w-full items-center gap-3 text-left"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-lead font-bold">
+              {title} ({list.length})
+            </span>
+            <span className="block text-meta text-[var(--color-text-secondary)]">
+              {kind === 'menus'
+                ? 'Hidden from the cashier and QR menu. Past orders and reports keep them. Restore one at any time.'
+                : 'No longer offered as an option in any menu. Past orders and reports keep them. Restore one at any time.'}
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1 text-body font-semibold text-[var(--color-ink)]">
+            {open ? 'Hide' : 'Show'}
+            <CaretDown
+              size={16}
+              weight="bold"
+              aria-hidden="true"
+              className={open ? 'rotate-180 transition-transform' : 'transition-transform'}
+            />
+          </span>
+        </button>
+        {open ? (
+          <ul
+            id={listId}
+            aria-label={title}
+            className="divide-y divide-[var(--color-border-divider)] border-t border-[var(--color-border-divider)]"
+          >
+            {list.map((product) => (
+              <li key={product.id} className="flex min-h-[64px] items-center gap-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-[var(--color-text-primary)]">
+                    {product.name}
+                  </span>
+                  <span className="block text-meta text-[var(--color-text-secondary)]">
+                    {categoryMap.get(product.categoryId ?? '')?.name ?? 'No category'} ·{' '}
+                    {formatRupiah(product.priceRp)} · Deleted {formatDateTimeWib(product.deletedAt)}
+                  </span>
+                </span>
+                <Button
+                  variant="secondary"
+                  aria-label={`Restore ${product.name}`}
+                  disabled={restoringId !== null}
+                  onClick={() => void handleRestoreProduct(product)}
+                >
+                  <ArrowCounterClockwise size={16} weight="regular" aria-hidden="true" />
+                  <span>{restoringId === product.id ? 'Restoring...' : 'Restore'}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
@@ -800,16 +1140,23 @@ export function MenuRecipePage() {
             Menu & recipes
           </h1>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={openCreateCategory}>
-            <Plus size={18} weight="regular" aria-hidden="true" />
-            <span>Add category</span>
-          </Button>
+        {/* One add button, like the Stock page; it follows the open tab */}
+        {activeTab === 'products' ? (
           <Button variant="primary" onClick={openCreateProduct}>
             <Plus size={18} weight="regular" aria-hidden="true" />
             <span>Add menu</span>
           </Button>
-        </div>
+        ) : activeTab === 'addons' ? (
+          <Button variant="primary" onClick={openCreateAddon}>
+            <Plus size={18} weight="regular" aria-hidden="true" />
+            <span>Add add-on</span>
+          </Button>
+        ) : (
+          <Button variant="primary" onClick={openCreateCategory}>
+            <Plus size={18} weight="regular" aria-hidden="true" />
+            <span>Add category</span>
+          </Button>
+        )}
       </header>
 
       {banner ? (
@@ -886,7 +1233,7 @@ export function MenuRecipePage() {
           tabIndex={0}
           className="space-y-4"
         >
-          {products.length === 0 ? (
+          {menuProducts.length === 0 ? (
             <StateView
               status="empty"
               title="No active menus yet."
@@ -896,86 +1243,101 @@ export function MenuRecipePage() {
             />
           ) : (
             <>
-              <div className="flex flex-wrap items-end gap-3 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]">
-                <div className="min-w-[220px] flex-1">
-                  <LabeledInput
-                    id="menu-search"
-                    label="Search menu, SKU, or barcode"
-                    placeholder="e.g. Kopi Susu, MNU-001"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                  />
-                </div>
-                <div className="min-w-[180px]">
-                  <label htmlFor="menu-cat-filter" className="mb-1.5 block text-body font-semibold">
-                    Category
-                  </label>
-                  <select
-                    id="menu-cat-filter"
-                    value={categoryFilter}
-                    onChange={(event) => setCategoryFilter(event.target.value)}
-                    className={SELECT_CLASS}
-                  >
-                    <option value="ALL">All categories</option>
-                    <option value="NONE">No category</option>
-                    {categories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="min-w-[150px]">
-                  <label htmlFor="menu-type-filter" className="mb-1.5 block text-body font-semibold">
-                    Menu type
-                  </label>
-                  <select
-                    id="menu-type-filter"
-                    value={typeFilter}
-                    onChange={(event) => setTypeFilter(event.target.value as 'ALL' | ProductType)}
-                    className={SELECT_CLASS}
-                  >
-                    <option value="ALL">All types</option>
-                    <option value="REGULAR">Regular</option>
-                    <option value="COMBO">Combo</option>
-                  </select>
-                </div>
+              {/* As on the Stock page: the search, then the category chips, which slide along as it opens */}
+              <div className="flex flex-wrap items-center gap-3">
+                <ExpandingSearch
+                  id="menu-search"
+                  label="Search menu, SKU, or barcode"
+                  placeholder="Menu name, SKU or barcode"
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  layout="inline"
+                  openWidth="max(40%, 16rem)"
+                />
+                {menuCategoryChips.length > 2 ? (
+                  <div className="min-w-0 flex-1">
+                    <FilterChips
+                      label="Filter menus by category"
+                      chips={menuCategoryChips}
+                      value={categoryFilter}
+                      onChange={setCategoryFilter}
+                      size="compact"
+                    />
+                  </div>
+                ) : null}
               </div>
 
-              {filteredProducts.length === 0 ? (
-                <StateView
-                  status="empty"
-                  title="No menus match the filter."
-                  description="Change the search or reset the category and menu type filters."
-                  actionLabel="Reset filters"
-                  onAction={() => {
-                    setSearchQuery('');
-                    setCategoryFilter('ALL');
-                    setTypeFilter('ALL');
-                  }}
-                />
-              ) : (
-                <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
-                  <table className="w-full min-w-[920px] border-collapse text-left text-body">
+              {(
+                <div className="relative overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
+                  <table className="w-full min-w-[1000px] border-collapse text-left text-body">
                     <thead>
-                      <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-meta font-semibold text-[var(--color-text-secondary)]">
-                        <th className="px-3 py-3">Menu</th>
-                        <th className="px-3 py-3">Availability</th>
-                        <th className="px-3 py-3 text-right">Price</th>
-                        <th className="px-3 py-3 text-right">Est. cost</th>
-                        <th className="px-3 py-3 text-right">Margin</th>
-                        <th className="px-3 py-3">Net delivery margin</th>
-                        <th className="px-3 py-3 text-right">Action</th>
+                      <tr className="whitespace-nowrap border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-meta font-semibold text-[var(--color-text-secondary)]">
+                        <th className="min-w-[13rem] px-2 py-1.5">
+                          <HeaderFilter
+                            title="Menu"
+                            label="Filter by menu type"
+                            value={typeFilter}
+                            allValue="ALL"
+                            options={[
+                              { value: 'ALL' as const, label: `All menu types (${menuProducts.length})` },
+                              ...(['REGULAR', 'COMBO'] as const)
+                                .map((type) => ({
+                                  value: type,
+                                  count: menuProducts.filter((p) => p.productType === type).length,
+                                }))
+                                .filter((option) => option.count > 0 || option.value === typeFilter)
+                                .map((option) => ({
+                                  value: option.value,
+                                  label: `${option.value === 'REGULAR' ? 'Regular' : 'Combo'} (${option.count})`,
+                                })),
+                            ]}
+                            onChange={setTypeFilter}
+                          />
+                        </th>
+                        <th className="px-4 py-3">Category</th>
+                        <th className="px-2 py-1.5">
+                          <HeaderFilter
+                            title="Availability"
+                            label="Filter by availability"
+                            value={availabilityFilter}
+                            allValue="ALL"
+                            options={availabilityFilterOptions(menuProducts, availabilityFilter)}
+                            onChange={setAvailabilityFilter}
+                          />
+                        </th>
+                        <th className="px-4 py-3 text-right">Price</th>
+                        <th className="px-4 py-3 text-right">Est. cost</th>
+                        <th className="px-4 py-3 text-right">Margin</th>
+                        <th className="px-4 py-3">Net delivery margin</th>
+                        {/* Stays in view when the table scrolls sideways on narrower screens, so Edit is always reachable */}
+                        <th className="sticky right-0 shadow-[-1px_0_0_var(--color-border-divider)] bg-[var(--color-surface-receipt)] px-4 py-3 text-right">
+                          <span className="sr-only">Actions</span>
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--color-border-divider)]">
+                      {filteredProducts.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="px-4 py-10 text-center">
+                            <p className="font-semibold text-[var(--color-text-primary)]">
+                              No menus match the filter.
+                            </p>
+                            <p className="mt-1 text-[var(--color-text-secondary)]">
+                              {categoryFilter === 'ALL' && typeFilter === 'ALL' && availabilityFilter === 'ALL'
+                                ? 'Check the spelling, or search by SKU or barcode instead.'
+                                : 'Pick another category, type or availability, or clear the filters to see every menu.'}
+                            </p>
+                            <Button variant="secondary" className="mt-4" onClick={resetMenuFilters}>
+                              Clear filters
+                            </Button>
+                          </td>
+                        </tr>
+                      ) : null}
                       {filteredProducts.map((product) => {
-                        const catName = product.categoryId
-                          ? categoryMap.get(product.categoryId)?.name ?? 'No category'
-                          : 'No category';
+                        const category = product.categoryId ? categoryMap.get(product.categoryId) : undefined;
                         return (
-                          <tr key={product.id} className="align-top">
-                            <td className="px-3 py-3">
+                          <tr key={product.id} className="align-middle">
+                            <td className="px-4 py-3">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-semibold text-[var(--color-text-primary)]">
                                   {product.name}
@@ -987,41 +1349,29 @@ export function MenuRecipePage() {
                                 ) : null}
                               </div>
                               <p className="mt-0.5 text-meta text-[var(--color-text-secondary)]">
-                                <span className="font-mono-code">{product.sku}</span> · {catName} ·{' '}
+                                <span className="font-mono-code">{product.sku}</span> ·{' '}
                                 {STATION_LABELS[product.station]}
                               </p>
                             </td>
-                            <td className="px-3 py-3">
-                              <div className="flex flex-col items-start gap-1">
-                                {!product.isActive ? (
-                                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-secondary)]">
-                                    Inactive
-                                  </span>
-                                ) : product.isAvailable ? (
-                                  <span className="rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-primary)]">
-                                    Available
-                                  </span>
-                                ) : (
-                                  <span className="rounded-[var(--radius-xs)] bg-[var(--color-scrim-solid)] px-2 py-0.5 text-meta font-bold text-[var(--color-on-ink)]">
-                                    Sold out
-                                  </span>
-                                )}
-                                {product.manualAvailableOverride ? (
-                                  <span className="rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-meta font-semibold text-[var(--color-warning-text)]">
-                                    Override on
-                                  </span>
-                                ) : null}
-                              </div>
+                            <td
+                              className={`whitespace-nowrap px-4 py-3 ${
+                                category ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)]'
+                              }`}
+                            >
+                              {category?.name ?? 'No category'}
                             </td>
-                            <td className="px-3 py-3 text-right font-semibold tabular-nums">
+                            <td className="px-4 py-3">
+                              <AvailabilityBadges product={product} />
+                            </td>
+                            <td className="px-4 py-3 text-right font-semibold tabular-nums">
                               {formatRupiah(product.priceRp)}
                             </td>
-                            <td className="px-3 py-3 text-right tabular-nums text-[var(--color-text-secondary)]">
+                            <td className="px-4 py-3 text-right tabular-nums text-[var(--color-text-secondary)]">
                               {formatRupiah(product.estimatedCogsRp)}
                             </td>
                             <td
                               className={[
-                                'px-3 py-3 text-right font-semibold tabular-nums',
+                                'px-4 py-3 text-right font-semibold tabular-nums',
                                 product.normalMarginPct < 0
                                   ? 'text-[var(--color-destructive-text)]'
                                   : 'text-[var(--color-text-primary)]',
@@ -1029,7 +1379,7 @@ export function MenuRecipePage() {
                             >
                               {formatPct(product.normalMarginPct)}
                             </td>
-                            <td className="px-3 py-3 text-meta tabular-nums">
+                            <td className="px-4 py-3 text-meta tabular-nums">
                               {activeDeliveryChannels.length === 0 ? (
                                 <span className="text-[var(--color-text-secondary)]">
                                   No active channels
@@ -1062,7 +1412,7 @@ export function MenuRecipePage() {
                                 </dl>
                               )}
                             </td>
-                            <td className="px-3 py-3">
+                            <td className="sticky right-0 shadow-[-1px_0_0_var(--color-border-divider)] bg-[var(--color-surface)] px-4 py-3">
                               <div className="flex flex-wrap justify-end gap-2">
                                 {/* Quick override only where it changes something: a sold-out menu, or one already overridden. Otherwise it lives in the edit form. */}
                                 {product.manualAvailableOverride || (product.isActive && !product.isAvailable) ? (
@@ -1098,6 +1448,28 @@ export function MenuRecipePage() {
               )}
             </>
           )}
+
+          {renderDeletedFold('menus')}
+        </section>
+      ) : activeTab === 'addons' ? (
+        <section
+          id="menu-panel-addons"
+          role="tabpanel"
+          aria-labelledby="menu-tab-addons"
+          tabIndex={0}
+          className="space-y-4"
+        >
+          <AddonItemsPanel
+            items={addonProducts}
+            categories={categories}
+            menus={menuProducts}
+            togglingId={togglingId}
+            onEdit={openEditProduct}
+            onToggleOverride={(item) => void handleToggleOverride(item)}
+            onAdd={openCreateAddon}
+            onOpenCategories={() => setActiveTab('categories')}
+          />
+          {renderDeletedFold('addons')}
         </section>
       ) : (
         <section
@@ -1134,7 +1506,7 @@ export function MenuRecipePage() {
                           <span>{cat.name}</span>
                           {cat.isAddon ? (
                             <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-active)] px-2 py-0.5 text-meta font-semibold text-[var(--color-ink)]">
-                              {cat.addonKind === 'SWAP' ? 'Swap' : 'Add-on'}
+                              {cat.addonKind === 'SWAP' ? 'Base' : 'Additional'}
                             </span>
                           ) : null}
                         </span>
@@ -1248,18 +1620,18 @@ export function MenuRecipePage() {
           </label>
           {catForm.isAddon ? (
             <fieldset className="space-y-2">
-              <legend className="mb-1 text-body font-semibold">How the items work</legend>
+              <legend className="mb-1 text-body font-semibold">Group in the menu form</legend>
               {(
                 [
                   {
                     kind: 'ADD',
-                    title: 'Added on top',
-                    hint: 'Like syrup or topping. Customers pick any, each adds its recipe and price.',
+                    title: 'Additional',
+                    hint: 'Extras like syrup or topping. Customers pick any, each adds its recipe and price.',
                   },
                   {
                     kind: 'SWAP',
-                    title: 'Swaps an ingredient',
-                    hint: 'Like milk type or beans. Customers pick one, it takes the place of a recipe line in the same amount.',
+                    title: 'Base',
+                    hint: 'Like milk type, beans or matcha grade. Customers pick one, it takes the place of a recipe line in the same amount.',
                   },
                 ] as const
               ).map((option) => (
@@ -1312,19 +1684,93 @@ export function MenuRecipePage() {
         </p>
       </Modal>
 
+      {/* Modal Confirm Delete Menu */}
+      <Modal
+        open={deleteProdOpen}
+        title={
+          isAddonItem
+            ? deleteProdError
+              ? "Can't delete add-on"
+              : 'Delete add-on?'
+            : deleteProdError
+              ? "Can't delete menu"
+              : 'Delete menu?'
+        }
+        onClose={() => setDeleteProdOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeleteProdOpen(false)}>
+              {deleteProdError ? 'Close' : 'Cancel'}
+            </Button>
+            {deleteProdError ? null : (
+              <Button
+                variant="danger"
+                disabled={deletingProd}
+                onClick={() => void handleConfirmDeleteProduct()}
+              >
+                <Trash size={18} weight="regular" aria-hidden="true" />
+                <span>{deletingProd ? 'Deleting...' : isAddonItem ? 'Yes, delete add-on' : 'Yes, delete menu'}</span>
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-3 text-body text-[var(--color-text-primary)]">
+          {deleteProdError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 font-semibold text-[var(--color-destructive-text)]"
+            >
+              <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+              <span>{deleteProdError}</span>
+            </div>
+          ) : (
+            <p>
+              {isAddonItem ? (
+                <>
+                  <strong>{prodForm.name.trim() || 'This add-on'}</strong> is no longer offered as an option
+                  in any menu and moves to Deleted add-ons at the bottom of the Add-ons tab. Past orders and
+                  reports keep it, and you can restore it at any time.
+                </>
+              ) : (
+                <>
+                  <strong>{prodForm.name.trim() || 'This menu'}</strong> leaves the cashier and QR menu and
+                  moves to Deleted menus at the bottom of this page. Past orders and reports keep it, and you
+                  can restore it at any time.
+                </>
+              )}
+            </p>
+          )}
+        </div>
+      </Modal>
+
       {/* Modal Product / Recipe / Variants / Combo / Channel Prices */}
       <Modal
         open={prodModalOpen}
-        title={prodForm.id ? 'Edit menu & recipe' : 'New menu'}
+        title={
+          isAddonItem
+            ? prodForm.id
+              ? 'Edit add-on'
+              : 'New add-on'
+            : prodForm.id
+              ? 'Edit menu & recipe'
+              : 'New menu'
+        }
         onClose={() => setProdModalOpen(false)}
         maxWidthClass="max-w-4xl"
         footer={
           <>
+            {prodForm.id ? (
+              <Button variant="danger" onClick={openDeleteProduct} className="mr-auto">
+                <Trash size={18} weight="regular" aria-hidden="true" />
+                <span>Delete</span>
+              </Button>
+            ) : null}
             <Button variant="secondary" onClick={() => setProdModalOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" form="product-form" variant="primary" disabled={savingProd}>
-              <span>{savingProd ? 'Saving...' : 'Save menu'}</span>
+              <span>{savingProd ? 'Saving...' : isAddonItem ? 'Save add-on' : 'Save menu'}</span>
             </Button>
           </>
         }
@@ -1340,224 +1786,178 @@ export function MenuRecipePage() {
             </div>
           ) : null}
 
-          {/* Basic Info */}
+          {/* Basics */}
           <div className="space-y-4">
             <h3 className="text-lead font-bold">Basics</h3>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <LabeledInput
-                id="prod-name"
-                label="Menu name"
-                value={prodForm.name}
-                onChange={(event) =>
-                  setProdForm((prev) => ({ ...prev, name: event.target.value }))
-                }
-              />
-              <LabeledInput
-                id="prod-price"
-                label={isAddonItem ? 'Extra price (Rp)' : 'Base price (Rp)'}
-                type="number"
-                step="1"
-                min="0"
-                value={prodForm.priceRp}
-                onChange={(event) =>
-                  setProdForm((prev) => ({ ...prev, priceRp: event.target.value }))
-                }
-              />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="prod-cat" className="text-body font-semibold">
-                  Category
-                </label>
-                <select
-                  id="prod-cat"
-                  value={prodForm.categoryId}
-                  onChange={(event) => {
-                    const categoryId = event.target.value;
-                    const addon = categories.some((cat) => cat.id === categoryId && cat.isAddon === true);
-                    // Add-on items are plain items with no station of their own.
-                    setProdForm((prev) =>
-                      addon
-                        ? { ...prev, categoryId, productType: 'REGULAR', station: 'NONE' }
-                        : { ...prev, categoryId },
-                    );
-                  }}
-                  className={SELECT_CLASS}
-                >
-                  <option value="">No category</option>
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.isAddon ? `${cat.name} (add-on)` : cat.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {isAddonItem ? (
-                <p className="self-end rounded-[var(--radius-sm)] bg-[var(--color-surface-active)] px-3 py-2.5 text-meta text-[var(--color-text-primary)]">
-                  {isSwapItem
-                    ? 'Swap item. The price is the extra charge; the recipe names the one ingredient it swaps in.'
-                    : 'Add-on item. The price is the extra charge; the recipe is what one portion uses.'}
-                </p>
-              ) : (
-              <>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="prod-highlight" className="text-body font-semibold">
-                  Menu label
-                </label>
-                <select
-                  id="prod-highlight"
-                  value={prodForm.highlight}
-                  aria-describedby="prod-highlight-hint"
-                  onChange={(event) =>
-                    setProdForm((prev) => ({
-                      ...prev,
-                      highlight: event.target.value as ProductHighlight | '',
-                    }))
-                  }
-                  className={SELECT_CLASS}
-                >
-                  <option value="">None</option>
-                  <option value="BEST_SELLER">Best Seller</option>
-                  <option value="NEW_MENU">New Menu</option>
-                </select>
-                <p id="prod-highlight-hint" className="text-meta text-[var(--color-text-secondary)]">
-                  Shown as a category on the cashier screen.
-                </p>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="prod-type" className="text-body font-semibold">
-                  Menu type
-                </label>
-                <select
-                  id="prod-type"
-                  value={prodForm.productType}
-                  onChange={(event) =>
-                    setProdForm((prev) => ({
-                      ...prev,
-                      productType: event.target.value as ProductType,
-                    }))
-                  }
-                  className={SELECT_CLASS}
-                >
-                  <option value="REGULAR">Regular</option>
-                  <option value="COMBO">Combo</option>
-                </select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="prod-station" className="text-body font-semibold">
-                  KDS station
-                </label>
-                <select
-                  id="prod-station"
-                  value={prodForm.station}
-                  onChange={(event) =>
-                    setProdForm((prev) => ({
-                      ...prev,
-                      station: event.target.value as Station,
-                    }))
-                  }
-                  className={SELECT_CLASS}
-                >
-                  <option value="BAR">Bar</option>
-                  <option value="KITCHEN">Kitchen</option>
-                  <option value="NONE">No station</option>
-                </select>
-              </div>
-              </>
-              )}
-            </div>
-
-            {isAddonItem ? null : (
-            <>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <LabeledInput
-                id="prod-sku"
-                label="SKU (optional when adding)"
-                value={prodForm.sku}
-                onChange={(event) => setProdForm((prev) => ({ ...prev, sku: event.target.value }))}
-              />
-              <LabeledInput
-                id="prod-barcode"
-                label="Barcode (optional)"
-                value={prodForm.barcode}
-                onChange={(event) =>
-                  setProdForm((prev) => ({ ...prev, barcode: event.target.value }))
-                }
-              />
-              <LabeledInput
-                id="prod-image"
-                label="Photo URL (optional)"
-                placeholder="https://..."
-                value={prodForm.imageUrl}
-                onChange={(event) =>
-                  setProdForm((prev) => ({ ...prev, imageUrl: event.target.value }))
-                }
-              />
-            </div>
-
-            <LabeledInput
-              id="prod-desc"
-              label="Short description (optional)"
-              value={prodForm.description}
-              onChange={(event) =>
-                setProdForm((prev) => ({ ...prev, description: event.target.value }))
-              }
-            />
-
-            <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
-              <input
-                type="checkbox"
-                checked={prodForm.isActive}
-                onChange={(event) =>
-                  setProdForm((prev) => ({ ...prev, isActive: event.target.checked }))
-                }
-                className="h-5 w-5 accent-[var(--color-ink)]"
-              />
-              <span className="text-body font-semibold">Show as active in the cashier and QR menu</span>
-            </label>
-
-            <label className="flex min-h-[48px] items-start gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3 py-2.5">
-              <input
-                type="checkbox"
-                checked={prodForm.manualAvailableOverride}
-                onChange={(event) =>
-                  setProdForm((prev) => ({
-                    ...prev,
-                    manualAvailableOverride: event.target.checked,
-                  }))
-                }
-                aria-describedby="prod-override-hint"
-                className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-ink)]"
-              />
-              <span>
-                <span className="block text-body font-semibold">Force available</span>
-                <span
-                  id="prod-override-hint"
-                  className="block text-meta text-[var(--color-text-secondary)]"
-                >
-                  The menu stays on sale even when the recipe says an ingredient is out of stock.
-                </span>
-              </span>
-            </label>
-            </>
-            )}
             {isAddonItem ? (
-              <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
-                <input
-                  type="checkbox"
-                  checked={prodForm.isActive}
-                  onChange={(event) =>
-                    setProdForm((prev) => ({ ...prev, isActive: event.target.checked }))
-                  }
-                  className="h-5 w-5 accent-[var(--color-ink)]"
-                />
-                <span className="text-body font-semibold">Offer this add-on in menus</span>
-              </label>
-            ) : null}
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <LabeledInput
+                    id="prod-name"
+                    label="Menu name"
+                    value={prodForm.name}
+                    onChange={(event) => setProdForm((prev) => ({ ...prev, name: event.target.value }))}
+                  />
+                  {priceInput}
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {categorySelect}
+                  <p className="self-end rounded-[var(--radius-sm)] bg-[var(--color-surface-active)] px-3 py-2.5 text-meta text-[var(--color-text-primary)]">
+                    {isSwapItem
+                      ? 'Swap item. The price is the extra charge; the recipe names the one ingredient it swaps in.'
+                      : 'Add-on item. The price is the extra charge; the recipe is what one portion uses.'}
+                  </p>
+                </div>
+                <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
+                  <input
+                    type="checkbox"
+                    checked={prodForm.isActive}
+                    onChange={(event) => setProdForm((prev) => ({ ...prev, isActive: event.target.checked }))}
+                    className="h-5 w-5 accent-[var(--color-ink)]"
+                  />
+                  <span className="text-body font-semibold">Offer this add-on in menus</span>
+                </label>
+              </>
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
+                  <MenuPhotoField
+                    value={prodForm.imageUrl}
+                    onChange={(imageUrl) => setProdForm((prev) => ({ ...prev, imageUrl }))}
+                  />
+                  <div className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
+                      <LabeledInput
+                        id="prod-name"
+                        label="Menu name"
+                        value={prodForm.name}
+                        onChange={(event) => setProdForm((prev) => ({ ...prev, name: event.target.value }))}
+                      />
+                      {priceInput}
+                    </div>
+                    <LabeledInput
+                      id="prod-desc"
+                      label="Short description (optional)"
+                      hint="Shown in the cashier popup and the QR menu."
+                      value={prodForm.description}
+                      onChange={(event) =>
+                        setProdForm((prev) => ({ ...prev, description: event.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    {categorySelect}
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="prod-highlight" className="text-body font-semibold">
+                        Menu label
+                      </label>
+                      <select
+                        id="prod-highlight"
+                        value={prodForm.highlight}
+                        aria-describedby="prod-highlight-hint"
+                        onChange={(event) =>
+                          setProdForm((prev) => ({
+                            ...prev,
+                            highlight: event.target.value as ProductHighlight | '',
+                          }))
+                        }
+                        className={SELECT_CLASS}
+                      >
+                        <option value="">None</option>
+                        <option value="BEST_SELLER">Best Seller</option>
+                        <option value="NEW_MENU">New Menu</option>
+                      </select>
+                    </div>
+                    <SegmentedChoice
+                      legend="Made at"
+                      name="prod-station"
+                      value={prodForm.station}
+                      options={STATION_CHOICES}
+                      onChange={(station) => setProdForm((prev) => ({ ...prev, station }))}
+                    />
+                  </div>
+                  <p id="prod-highlight-hint" className="text-meta text-[var(--color-text-secondary)]">
+                    The menu label shows as a category on the cashier screen. Made at sends the order to that screen.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-[14rem_minmax(0,1fr)] sm:items-end">
+                  <SegmentedChoice
+                    legend="Menu type"
+                    name="prod-type"
+                    value={prodForm.productType}
+                    options={PRODUCT_TYPE_CHOICES}
+                    onChange={(productType) => setProdForm((prev) => ({ ...prev, productType }))}
+                  />
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
+                      <input
+                        type="checkbox"
+                        checked={prodForm.isActive}
+                        onChange={(event) =>
+                          setProdForm((prev) => ({ ...prev, isActive: event.target.checked }))
+                        }
+                        aria-describedby="prod-active-hint"
+                        className="h-5 w-5 shrink-0 accent-[var(--color-ink)]"
+                      />
+                      <span>
+                        <span className="block text-body font-semibold">Active</span>
+                        <span id="prod-active-hint" className="block text-meta text-[var(--color-text-secondary)]">
+                          On sale in the cashier and QR menu.
+                        </span>
+                      </span>
+                    </label>
+                    <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
+                      <input
+                        type="checkbox"
+                        checked={prodForm.manualAvailableOverride}
+                        onChange={(event) =>
+                          setProdForm((prev) => ({
+                            ...prev,
+                            manualAvailableOverride: event.target.checked,
+                          }))
+                        }
+                        aria-describedby="prod-override-hint"
+                        className="h-5 w-5 shrink-0 accent-[var(--color-ink)]"
+                      />
+                      <span>
+                        <span className="block text-body font-semibold">Force available</span>
+                        <span id="prod-override-hint" className="block text-meta text-[var(--color-text-secondary)]">
+                          Stays on sale when stock runs out.
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+
+                <FoldSection title="Codes" summary={codesSummary}>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <LabeledInput
+                      id="prod-sku"
+                      label="SKU"
+                      hint="Leave empty and one is made when you save."
+                      value={prodForm.sku}
+                      onChange={(event) => setProdForm((prev) => ({ ...prev, sku: event.target.value }))}
+                    />
+                    <LabeledInput
+                      id="prod-barcode"
+                      label="Barcode (optional)"
+                      value={prodForm.barcode}
+                      onChange={(event) =>
+                        setProdForm((prev) => ({ ...prev, barcode: event.target.value }))
+                      }
+                    />
+                  </div>
+                </FoldSection>
+              </>
+            )}
           </div>
 
-          {/* Live HPP preview strip */}
+          {/* A combo's cost comes from its items, so it keeps the cost strip; regular menus show cost in the recipe table */}
+          {prodForm.productType === 'COMBO' && !isAddonItem ? (
           <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-4">
             <div className="grid gap-3 text-body tabular-nums sm:grid-cols-3">
               <div>
@@ -1567,9 +1967,7 @@ export function MenuRecipePage() {
                 <p className="text-lead font-bold">{formatRupiah(livePreviewCogsRp)}</p>
               </div>
               <div>
-                <p className="text-meta text-[var(--color-text-secondary)]">
-                  {isAddonItem ? 'Extra price' : 'Regular price'}
-                </p>
+                <p className="text-meta text-[var(--color-text-secondary)]">Regular price</p>
                 <p className="text-lead font-bold">
                   {Number.isFinite(formPriceNum) && formPriceNum >= 0
                     ? formatRupiah(formPriceNum)
@@ -1593,155 +1991,85 @@ export function MenuRecipePage() {
               </div>
             </div>
           </div>
+          ) : null}
 
-          {/* Regular: Base Recipe + Variant Groups (an add-on item is always regular, recipe only) */}
+          {/* Regular: options, recipe, add-ons and groups (an add-on item is always regular, recipe only) */}
           {prodForm.productType === 'REGULAR' || isAddonItem ? (
             <>
+              {isAddonItem ? null : (
+                <StandardOptionsPanel
+                  value={prodForm.standard}
+                  onChange={(standard) => setProdForm((prev) => ({ ...prev, standard }))}
+                />
+              )}
+
               <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-lead font-bold">
-                      {isAddonItem ? 'Recipe per portion' : 'Base recipe'}
-                    </h3>
-                    <p className="text-meta text-[var(--color-text-secondary)]">
-                      {isSwapItem
-                        ? 'Add one ingredient. The amount is ignored: each menu keeps the amount of the line it swaps.'
-                        : isAddonItem
+                <div>
+                  <h3 className="text-lead font-bold">{isAddonItem ? 'Recipe per portion' : 'Recipe'}</h3>
+                  <p className="text-meta text-[var(--color-text-secondary)]">
+                    {isSwapItem
+                      ? 'Add one ingredient. The amount is ignored: each menu keeps the amount of the line it swaps.'
+                      : isAddonItem
                         ? 'What one portion uses. It comes off stock each time a customer adds it.'
-                        : 'Use role tags (e.g. MILK or SHOT) so variant rules can replace or scale amounts accurately.'}
-                    </p>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    onClick={() =>
+                        : 'What one Regular uses. It comes off stock on each sale.'}
+                  </p>
+                </div>
+                <RecipeTable
+                  lines={prodForm.baseRecipe}
+                  onLinesChange={(update) =>
+                    setProdForm((prev) => ({ ...prev, baseRecipe: update(prev.baseRecipe) }))
+                  }
+                  ingredientOptions={recipeIngredientOptions}
+                  ingredientInfo={recipeIngredientInfo}
+                  sizes={isAddonItem ? [] : enabledSizeKeys(prodForm.standard)}
+                  sizeDrafts={prodForm.standard.sizes}
+                  onSizeChange={(key, next) =>
+                    setProdForm((prev) => ({
+                      ...prev,
+                      standard: {
+                        ...prev.standard,
+                        sizes: {
+                          ...prev.standard.sizes,
+                          [key]: { ...prev.standard.sizes[key], ...next },
+                        },
+                      },
+                    }))
+                  }
+                  showRoleTag={showManualGroups && !isAddonItem}
+                  priceRp={Number.isFinite(formPriceNum) && formPriceNum > 0 ? formPriceNum : 0}
+                  priceLabel={isAddonItem ? 'Extra price' : 'Price'}
+                  showSummary={!isSwapItem}
+                  emptyText="No ingredients yet. Add them so stock comes off automatically on each sale."
+                />
+                {isAddonItem ? null : (
+                  <RecipeRolePickers
+                    value={prodForm.standard}
+                    baseRecipe={prodForm.baseRecipe}
+                    onPickRoleLine={(roleTag, lineKey) =>
                       setProdForm((prev) => ({
                         ...prev,
-                        baseRecipe: [
-                          ...prev.baseRecipe,
-                          {
-                            key: `br-${Date.now()}-${prev.baseRecipe.length}`,
-                            ingredientId: '',
-                            qty: '',
-                            roleTag: '',
-                          },
-                        ],
+                        baseRecipe: prev.baseRecipe.map((row) =>
+                          row.key === lineKey
+                            ? { ...row, roleTag }
+                            : row.roleTag === roleTag
+                              ? { ...row, roleTag: '' }
+                              : row,
+                        ),
                       }))
                     }
-                  >
-                    <Plus size={16} weight="regular" aria-hidden="true" />
-                    <span>Add recipe ingredient</span>
-                  </Button>
-                </div>
-
-                {prodForm.baseRecipe.length === 0 ? (
-                  <p className="text-body text-[var(--color-text-secondary)]">
-                    No recipe rows yet. Add ingredients so stock is deducted automatically on each sale.
-                  </p>
-                ) : (
-                  prodForm.baseRecipe.map((line, index) => (
-                    <div key={line.key} className="grid gap-2 sm:grid-cols-[1fr_110px_140px_auto] sm:items-end">
-                      <div>
-                        <label
-                          htmlFor={`br-ing-${line.key}`}
-                          className="mb-1 block text-meta font-semibold"
-                        >
-                          Ingredient #{index + 1}
-                        </label>
-                        <select
-                          id={`br-ing-${line.key}`}
-                          value={line.ingredientId}
-                          onChange={(event) =>
-                            setProdForm((prev) => ({
-                              ...prev,
-                              baseRecipe: prev.baseRecipe.map((row) =>
-                                row.key === line.key
-                                  ? { ...row, ingredientId: event.target.value }
-                                  : row,
-                              ),
-                            }))
-                          }
-                          className={SELECT_CLASS}
-                        >
-                          <option value="">Choose ingredient...</option>
-                          {recipeIngredients.map((ing) => (
-                            <option key={ing.id} value={ing.id}>
-                              {formatIngredientOption(ing)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <LabeledInput
-                        id={`br-qty-${line.key}`}
-                        label="Amount"
-                        type="number"
-                        step="any"
-                        min="0"
-                        value={line.qty}
-                        onChange={(event) =>
-                          setProdForm((prev) => ({
-                            ...prev,
-                            baseRecipe: prev.baseRecipe.map((row) =>
-                              row.key === line.key ? { ...row, qty: event.target.value } : row,
-                            ),
-                          }))
-                        }
-                      />
-                      <LabeledInput
-                        id={`br-role-${line.key}`}
-                        label="Role tag"
-                        placeholder="MILK"
-                        value={line.roleTag}
-                        onChange={(event) =>
-                          setProdForm((prev) => ({
-                            ...prev,
-                            baseRecipe: prev.baseRecipe.map((row) =>
-                              row.key === line.key
-                                ? { ...row, roleTag: event.target.value }
-                                : row,
-                            ),
-                          }))
-                        }
-                      />
-                      <Button
-                        variant="danger"
-                        aria-label={`Remove recipe ingredient ${index + 1}`}
-                        onClick={() =>
-                          setProdForm((prev) => ({
-                            ...prev,
-                            baseRecipe: prev.baseRecipe.filter((row) => row.key !== line.key),
-                          }))
-                        }
-                      >
-                        <Trash size={18} weight="regular" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  ))
+                    ingredientLabel={ingredientLabel}
+                  />
                 )}
               </div>
 
               {isAddonItem ? null : (
               <>
-              <StandardGroupsPanel
+              <AddonSections
                 addonCategories={addonCategoryOptions}
                 value={prodForm.standard}
                 onChange={(standard) => setProdForm((prev) => ({ ...prev, standard }))}
                 baseRecipe={prodForm.baseRecipe}
-                onPickRoleLine={(roleTag, lineKey) =>
-                  setProdForm((prev) => ({
-                    ...prev,
-                    baseRecipe: prev.baseRecipe.map((row) =>
-                      row.key === lineKey
-                        ? { ...row, roleTag }
-                        : row.roleTag === roleTag
-                          ? { ...row, roleTag: '' }
-                          : row,
-                    ),
-                  }))
-                }
-                ingredientLabel={(ingredientId) => {
-                  const ing = ingredientMap.get(ingredientId);
-                  return { name: ing?.name ?? 'Unknown ingredient', unit: ing?.baseUnit ?? '' };
-                }}
+                ingredientLabel={ingredientLabel}
               />
 
               {/* Variant Groups: food only; drinks keep it only while they still have such groups */}
@@ -2614,13 +2942,10 @@ export function MenuRecipePage() {
 
           {/* Delivery Channel Price Overrides (add-on items are never sold on their own) */}
           {isAddonItem ? null : (
-          <div className="space-y-3 border-t border-[var(--color-border-divider)] pt-4">
-            <div>
-              <h3 className="text-lead font-bold">Delivery channel prices</h3>
-              <p className="text-meta text-[var(--color-text-secondary)]">
-                Leave blank to use the channel's automatic markup. Saving sends every filled-in price.
-              </p>
-            </div>
+          <FoldSection title="Delivery channel prices" summary={deliverySummary}>
+            <p className="text-meta text-[var(--color-text-secondary)]">
+              Leave blank to use the channel's automatic markup. Saving sends every filled-in price.
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {deliveryChannels.map((ch) => {
                 const rawVal = prodForm.channelOverrides[ch.channelCode] ?? '';
@@ -2680,7 +3005,7 @@ export function MenuRecipePage() {
                 );
               })}
             </div>
-          </div>
+          </FoldSection>
           )}
         </form>
       </Modal>

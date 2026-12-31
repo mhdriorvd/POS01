@@ -20,7 +20,7 @@ import {
 import type { OrderStatus, PaymentMethod } from '../../../shared/types';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
-import { OptionGroup, toOptionItems } from '../../components/ui/OptionGroup';
+import { OptionGroup, splitAddonGroups, toOptionItems } from '../../components/ui/OptionGroup';
 import { OptionsFooter } from '../../components/ui/OptionsFooter';
 import { StateView } from '../../components/ui/StateView';
 import {
@@ -469,7 +469,7 @@ export function QrMenuPage() {
   );
 
   const openProductSheet = (product: PublicQrMenuProductDto) => {
-    if (!menu?.isOpen || !product.isAvailable) return;
+    if (!menu?.isOpen || !product.isAvailable || product.priceRp <= 0) return;
     const unavailableSet = new Set(product.unavailableVariantIds);
     setParentSelections(buildDefaultGroupSelections(product.variantGroups, unavailableSet));
 
@@ -1331,7 +1331,15 @@ export function QrMenuPage() {
               <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 lg:grid-cols-3">
                 {filteredProducts.map((product, index) => {
                   const cartCount = qtyByProductId.get(product.id) ?? 0;
-                  const disabled = !menu.isOpen || !product.isAvailable;
+                  // A menu still at Rp0 (price not set in admin yet) can't be ordered, like in the
+                  // cashier (owner's call 2026-12-30); sold out wins when both apply.
+                  const noPrice = product.priceRp <= 0;
+                  const blockedLabel = !product.isAvailable
+                    ? 'Sold out'
+                    : noPrice
+                      ? 'Not available yet'
+                      : null;
+                  const disabled = !menu.isOpen || blockedLabel !== null;
                   const isPriority = index < 4;
 
                   return (
@@ -1375,9 +1383,9 @@ export function QrMenuPage() {
                           </span>
                         ) : null}
 
-                        {!product.isAvailable ? (
-                          <span className="absolute inset-0 flex items-center justify-center bg-[var(--color-scrim-solid)] text-lead font-bold text-[var(--color-on-ink)]">
-                            Sold out
+                        {blockedLabel ? (
+                          <span className="absolute inset-0 flex items-center justify-center bg-[var(--color-scrim-solid)] px-2 text-center text-lead font-bold text-[var(--color-on-ink)]">
+                            {blockedLabel}
                           </span>
                         ) : null}
                       </div>
@@ -1398,9 +1406,11 @@ export function QrMenuPage() {
                             {product.description}
                           </p>
                         ) : null}
-                        <p className="mt-auto pt-1 text-lead font-bold tabular-nums text-[var(--color-text-primary)]">
-                          {formatRupiah(product.priceRp)}
-                        </p>
+                        {noPrice ? null : (
+                          <p className="mt-auto pt-1 text-lead font-bold tabular-nums text-[var(--color-text-primary)]">
+                            {formatRupiah(product.priceRp)}
+                          </p>
+                        )}
                       </div>
                     </button>
                   );
@@ -1485,7 +1495,11 @@ export function QrMenuPage() {
               </p>
             </div>
 
-            {selectedProduct.variantGroups.map((group) => (
+            {/* Syrups and toppings (choose-many add-ons) always come last, as on the cashier popup */}
+            {(() => {
+              const { choiceGroups, addonGroups } = splitAddonGroups(selectedProduct.variantGroups);
+              return [...choiceGroups, ...addonGroups];
+            })().map((group) => (
               <OptionGroup
                 key={group.id}
                 name={group.name}
@@ -1495,6 +1509,7 @@ export function QrMenuPage() {
                   group.variants,
                   new Set(selectedProduct.unavailableVariantIds),
                   parentIceLocked,
+                  group.preset,
                 )}
                 selectedIds={parentSelections[group.id] ?? []}
                 onToggle={(variantId) => handleToggleParentVariant(group, variantId)}
@@ -1537,6 +1552,7 @@ export function QrMenuPage() {
                                   compProduct.variantGroups,
                                   comboSelections[comp.productId] ?? {},
                                 ),
+                                group.preset,
                               )}
                               selectedIds={comboSelections[comp.productId]?.[group.id] ?? []}
                               onToggle={(variantId) =>

@@ -731,3 +731,239 @@ describe('ReportsPage finance tab daily trend', () => {
     expectNoBorderedControls(container);
   });
 });
+
+describe('ReportsPage underline tabs', () => {
+  it('draws the selected tab as bold text on a 3px ink underline, with no fill', async () => {
+    renderPage();
+    await screen.findByText('Profit and loss summary');
+
+    const selected = screen.getByRole('tab', { selected: true });
+    expect(selected).toHaveTextContent('Finance & payments');
+    expect(selected).toHaveClass(
+      'min-h-[48px]',
+      'font-bold',
+      'text-[var(--color-text-primary)]',
+      'border-b-[3px]',
+      'border-[var(--color-ink)]',
+    );
+    expect(selected.className).not.toMatch(/bg-/);
+
+    const others = screen.getAllByRole('tab', { selected: false });
+    expect(others).toHaveLength(3);
+    for (const tab of others) {
+      expect(tab).toHaveClass(
+        'min-h-[48px]',
+        'font-semibold',
+        'text-[var(--color-text-secondary)]',
+        'border-b-[3px]',
+        'border-transparent',
+      );
+      expect(tab.className).not.toMatch(/bg-/);
+      expect(tab.className).not.toContain('border-[var(--color-ink)]');
+    }
+  });
+
+  it('sits the underline on the divider line and moves it to the tab that is picked', async () => {
+    renderPage();
+    await screen.findByText('Profit and loss summary');
+
+    expect(screen.getByRole('tablist')).toHaveClass(
+      'border-b',
+      'border-[var(--color-border-divider)]',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Menu & combo performance' }));
+    expect(screen.getByRole('tab', { name: 'Menu & combo performance' })).toHaveClass(
+      'border-[var(--color-ink)]',
+      'font-bold',
+    );
+    const finance = screen.getByRole('tab', { name: 'Finance & payments' });
+    expect(finance).toHaveClass('border-transparent', 'font-semibold');
+    expect(finance).not.toHaveClass('border-[var(--color-ink)]');
+  });
+
+  it('keeps the tabs free of bordered controls', async () => {
+    const { container } = renderPage();
+    await screen.findByText('Profit and loss summary');
+
+    expectNoBorderedControls(container);
+  });
+});
+
+const CSV_BUTTON_NAME = /^Download .* CSV$/;
+
+function csvButtonLabels(root: HTMLElement): string[] {
+  return within(root)
+    .queryAllByRole('button', { name: CSV_BUTTON_NAME })
+    .map((button) => button.textContent ?? '');
+}
+
+describe('ReportsPage CSV downloads per tab', () => {
+  it.each([
+    ['financial', 'Profit and loss summary', ['Download transactions CSV']],
+    ['products', 'Kopi Susu Gula Aren', ['Download menu CSV']],
+    ['inventory', 'Waste log', ['Download stock CSV', 'Download waste CSV']],
+    ['shifts', 'Selisih uang koin', ['Download shifts CSV']],
+  ])(
+    'puts only the %s downloads at the top of its own panel, right-aligned',
+    async (tab, marker, labels) => {
+      renderPage(`/admin/reports?tab=${tab}`);
+      await screen.findByText(marker);
+
+      const panel = screen.getByRole('tabpanel');
+      expect(csvButtonLabels(panel)).toEqual(labels);
+      // No stray CSV button outside the panel
+      expect(csvButtonLabels(document.body)).toEqual(labels);
+
+      const row = panel.firstElementChild as HTMLElement;
+      expect(row).toHaveClass('flex', 'flex-wrap', 'justify-end', 'gap-2');
+      expect(csvButtonLabels(row)).toEqual(labels);
+      expect(screen.queryByRole('region', { name: 'Export report CSV' })).not.toBeInTheDocument();
+    },
+  );
+
+  it('swaps the downloads when another tab is picked', async () => {
+    renderPage();
+    await screen.findByText('Profit and loss summary');
+    expect(csvButtonLabels(document.body)).toEqual(['Download transactions CSV']);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory & waste' }));
+    expect(csvButtonLabels(document.body)).toEqual([
+      'Download stock CSV',
+      'Download waste CSV',
+    ]);
+  });
+
+  const EMPTY_PANELS: [string, string, () => void, string, string[]][] = [
+    [
+      'financial',
+      'financial',
+      () => getSummary.mockResolvedValue(makeSummary({ orderCount: 0 })),
+      'No transactions in this date range. Change the date filter or open a shift at the cashier.',
+      ['Download transactions CSV'],
+    ],
+    [
+      'products',
+      'products',
+      () => getProducts.mockResolvedValue({ fromIso: '', toIso: '', items: [] }),
+      'No menu sales in this date range.',
+      ['Download menu CSV'],
+    ],
+    [
+      'shifts',
+      'shifts',
+      () =>
+        getShifts.mockResolvedValue({ fromIso: '', toIso: '', activeShift: null, shifts: [] }),
+      'No cashier shifts in this date range.',
+      ['Download shifts CSV'],
+    ],
+  ];
+
+  it.each(EMPTY_PANELS)(
+    'keeps the %s downloads above the empty state',
+    async (_name, tab, arrange, emptyTitle, labels) => {
+      arrange();
+      renderPage(`/admin/reports?tab=${tab}`);
+
+      const empty = await screen.findByText(emptyTitle);
+      const panel = screen.getByRole('tabpanel');
+      expect(csvButtonLabels(panel)).toEqual(labels);
+      expect(follows(panel.firstElementChild as HTMLElement, empty)).toBe(true);
+    },
+  );
+
+  it('shows no downloads while the report is loading', async () => {
+    getSummary.mockReturnValue(new Promise(() => {}));
+    renderPage();
+
+    expect(await screen.findByText('Calculating sales and cost of goods...')).toBeInTheDocument();
+    expect(csvButtonLabels(document.body)).toEqual([]);
+  });
+
+  it('shows no downloads when the report failed to load', async () => {
+    getSummary.mockRejectedValue(new Error('boom'));
+    renderPage();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't calculate the report/);
+    expect(csvButtonLabels(document.body)).toEqual([]);
+  });
+
+  it('downloads the clicked file for the applied range, locks every button meanwhile and reports it', async () => {
+    let finish: (value: { filename: string }) => void = () => {};
+    const downloadCsv = vi.spyOn(reportsApi, 'downloadCsv').mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderPage('/admin/reports?tab=inventory&from=2026-12-01&to=2026-12-31');
+    await screen.findByText('Waste log');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download waste CSV' }));
+
+    expect(downloadCsv).toHaveBeenCalledWith('waste', { from: '2026-12-01', to: '2026-12-31' });
+    expect(screen.getByRole('button', { name: 'Downloading...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Download stock CSV' })).toBeDisabled();
+
+    finish({ filename: 'report-waste-2026-12.csv' });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'CSV downloaded: report-waste-2026-12.csv',
+    );
+    expect(screen.getByRole('button', { name: 'Download waste CSV' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Download stock CSV' })).toBeEnabled();
+  });
+
+  it('shows the banner directly above the tab panel and names a failed download', async () => {
+    vi.spyOn(reportsApi, 'downloadCsv').mockRejectedValue(new Error('nope'));
+    renderPage('/admin/reports?tab=shifts');
+    await screen.findByText('Selisih uang koin');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download shifts CSV' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Couldn't download the CSV file. Try again.");
+    expect(follows(screen.getByRole('tablist'), alert)).toBe(true);
+    expect(follows(alert, screen.getByRole('tabpanel'))).toBe(true);
+  });
+});
+
+describe('ReportsPage shift history In / out cell', () => {
+  it('drops a zero side and shows a dash when nothing moved', async () => {
+    const [base] = makeShifts().shifts;
+    getShifts.mockResolvedValue({
+      fromIso: '',
+      toIso: '',
+      activeShift: null,
+      shifts: [
+        { ...base, id: 'shift-a', cashInRp: 0, cashOutRp: 0 },
+        { ...base, id: 'shift-b', cashInRp: 200000, cashOutRp: 0 },
+        { ...base, id: 'shift-c', cashInRp: 0, cashOutRp: 20000 },
+        { ...base, id: 'shift-d', cashInRp: 50000, cashOutRp: 20000 },
+      ],
+    });
+    renderPage('/admin/reports?tab=shifts');
+
+    const table = await screen.findByRole('table');
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent);
+    const column = headers.indexOf('In / out');
+    expect(column).toBeGreaterThan(-1);
+
+    expect(tableRows(table).map((cells) => cells[column])).toEqual([
+      '-',
+      '+Rp200.000',
+      '-Rp20.000',
+      '+Rp50.000 / -Rp20.000',
+    ]);
+  });
+});
+
+describe('ReportsPage name', () => {
+  it('calls the page Reports', async () => {
+    renderPage();
+    await screen.findByText('Profit and loss summary');
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Reports' })).toBeInTheDocument();
+    expect(screen.queryByText('Report summary')).not.toBeInTheDocument();
+  });
+});

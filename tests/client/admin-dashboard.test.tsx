@@ -586,8 +586,9 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
       expect(requestedUrls.filter((u) => u.includes('/api/reports/summary')).length).toBeGreaterThanOrEqual(2);
     });
 
-    // CSV download uses fetch with credentials: 'include'
-    fireEvent.click(screen.getByRole('button', { name: /Download transactions CSV/i }));
+    // CSV download uses fetch with credentials: 'include'. The download row only shows once the
+    // new range has loaded, so wait for it.
+    fireEvent.click(await screen.findByRole('button', { name: /Download transactions CSV/i }));
     await waitFor(() => {
       expect(anchorClickSpy).toHaveBeenCalledTimes(1);
     });

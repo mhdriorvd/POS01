@@ -54,7 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
       },
       {
         to: '/admin/reports',
-        label: 'Report summary',
+        label: 'Reports',
         icon: ChartBar,
       },
     ],

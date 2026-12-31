@@ -79,13 +79,21 @@ const SOURCE_ORDER: { key: 'POS' | 'QR'; label: string }[] = [
   { key: 'QR', label: 'Table QR' },
 ];
 
-const CSV_EXPORTS: { type: ReportExportType; label: string }[] = [
-  { type: 'orders', label: 'Download transactions CSV' },
-  { type: 'products', label: 'Download menu CSV' },
-  { type: 'inventory', label: 'Download stock CSV' },
-  { type: 'waste', label: 'Download waste CSV' },
-  { type: 'shifts', label: 'Download shifts CSV' },
-];
+const CSV_EXPORT_LABELS: Record<ReportExportType, string> = {
+  orders: 'Download transactions CSV',
+  products: 'Download menu CSV',
+  inventory: 'Download stock CSV',
+  waste: 'Download waste CSV',
+  shifts: 'Download shifts CSV',
+};
+
+/** The downloads that belong to each tab, in the order they are offered. */
+const TAB_EXPORTS: Record<ReportTab, ReportExportType[]> = {
+  financial: ['orders'],
+  products: ['products'],
+  inventory: ['inventory', 'waste'],
+  shifts: ['shifts'],
+};
 
 const PRODUCT_TYPE_LABELS: Record<string, string> = {
   REGULAR: 'Regular',
@@ -159,6 +167,14 @@ function renderVarianceBadge(varianceRp: number) {
       <span>Over {formatRupiah(varianceRp)}</span>
     </span>
   );
+}
+
+/** Cash put in and taken out of the drawer; a side with nothing moved is left out, a dash if both are. */
+function formatCashMovement(cashInRp: number, cashOutRp: number): string {
+  const parts: string[] = [];
+  if (cashInRp > 0) parts.push(`+${formatRupiah(cashInRp)}`);
+  if (cashOutRp > 0) parts.push(`-${formatRupiah(cashOutRp)}`);
+  return parts.length > 0 ? parts.join(' / ') : '-';
 }
 
 /** `part` as a percentage of `whole`, to one decimal; a dash when there is nothing to share. */
@@ -258,6 +274,32 @@ function OrderTypeTable({ summary }: { summary: FinancialSummaryDto }) {
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function CsvDownloads({
+  types,
+  downloading,
+  onDownload,
+}: {
+  types: ReportExportType[];
+  downloading: ReportExportType | null;
+  onDownload: (type: ReportExportType) => void;
+}) {
+  return (
+    <div className="mb-4 flex flex-wrap justify-end gap-2">
+      {types.map((type) => (
+        <Button
+          key={type}
+          variant="secondary"
+          disabled={downloading !== null}
+          onClick={() => onDownload(type)}
+        >
+          <DownloadSimple size={18} weight="regular" aria-hidden="true" />
+          <span>{downloading === type ? 'Downloading...' : CSV_EXPORT_LABELS[type]}</span>
+        </Button>
+      ))}
     </div>
   );
 }
@@ -456,7 +498,7 @@ export function ReportsPage() {
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
         <div>
           <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Report summary
+            Reports
           </h1>
         </div>
         <Button variant="secondary" onClick={() => void loadReports(activeRange)}>
@@ -543,26 +585,41 @@ export function ReportsPage() {
         </p>
       </section>
 
-      {/* Ekspor CSV */}
-      <section
-        aria-label="Export report CSV"
-        className="flex flex-wrap items-center gap-2"
+      {/* Tab Navigasi */}
+      <div
+        role="tablist"
+        aria-label="Report category"
+        className="flex flex-wrap gap-x-2 border-b border-[var(--color-border-divider)]"
       >
-        {CSV_EXPORTS.map((item) => {
-          const busy = csvDownloading === item.type;
+        {TABS.map((tab, index) => {
+          const selected = activeTab === tab.id;
           return (
-            <Button
-              key={item.type}
-              variant="secondary"
-              disabled={csvDownloading !== null}
-              onClick={() => void handleDownloadCsv(item.type)}
+            <button
+              key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              id={`report-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`report-panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => selectTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, index)}
+              className={[
+                // -mb-px lays the 3px underline over the divider line instead of above it
+                'pressable -mb-px inline-flex min-h-[48px] items-center justify-center border-b-[3px] px-4 text-body transition-colors',
+                selected
+                  ? 'border-[var(--color-ink)] font-bold text-[var(--color-text-primary)]'
+                  : 'border-transparent font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]',
+              ].join(' ')}
             >
-              <DownloadSimple size={18} weight="regular" aria-hidden="true" />
-              <span>{busy ? 'Downloading...' : item.label}</span>
-            </Button>
+              {tab.label}
+            </button>
           );
         })}
-      </section>
+      </div>
 
       {banner ? (
         <div
@@ -583,41 +640,6 @@ export function ReportsPage() {
         </div>
       ) : null}
 
-      {/* Tab Navigasi */}
-      <div
-        role="tablist"
-        aria-label="Report category"
-        className="flex flex-wrap gap-2 border-b border-[var(--color-border-divider)] pb-3"
-      >
-        {TABS.map((tab, index) => {
-          const selected = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              ref={(el) => {
-                tabRefs.current[tab.id] = el;
-              }}
-              id={`report-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              aria-controls={`report-panel-${tab.id}`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => selectTab(tab.id)}
-              onKeyDown={(e) => handleTabKeyDown(e, index)}
-              className={[
-                'pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] px-4 text-body transition-colors',
-                selected
-                  ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
-                  : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
       {/* Panel Isi */}
       <div
         id={`report-panel-${activeTab}`}
@@ -625,6 +647,13 @@ export function ReportsPage() {
         aria-labelledby={`report-tab-${activeTab}`}
         tabIndex={0}
       >
+        {!loading && !error ? (
+          <CsvDownloads
+            types={TAB_EXPORTS[activeTab]}
+            downloading={csvDownloading}
+            onDownload={(type) => void handleDownloadCsv(type)}
+          />
+        ) : null}
         {loading ? (
           <StateView status="loading" title="Calculating sales and cost of goods..." />
         ) : error ? (
@@ -1124,7 +1153,7 @@ export function ReportsPage() {
                               {formatRupiah(shift.cashSalesRp)}
                             </td>
                             <td className="px-3 py-3 text-right tabular-nums">
-                              +{formatRupiah(shift.cashInRp)} / -{formatRupiah(shift.cashOutRp)}
+                              {formatCashMovement(shift.cashInRp, shift.cashOutRp)}
                             </td>
                             <td className="px-3 py-3 text-right tabular-nums">
                               {formatRupiah(shift.cashRefundsRp)}

@@ -63,7 +63,10 @@ describe('AdminShell navigation accessibility', () => {
     expect(screen.getByText('Catalog & recipes')).toBeInTheDocument();
     expect(screen.getByText('Inventory')).toBeInTheDocument();
     expect(screen.getByText('Operations')).toBeInTheDocument();
-    expect(screen.getByText('Reports')).toBeInTheDocument();
+    // The group heading and its Reports page share one name
+    expect(screen.getAllByText('Reports')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Reports' })).toHaveAttribute('href', '/admin/reports');
+    expect(screen.queryByText('Report summary')).not.toBeInTheDocument();
     expect(screen.getByText('Settings')).toBeInTheDocument();
 
     expect(screen.getByRole('link', { name: /^Stock$/i })).toHaveAttribute(

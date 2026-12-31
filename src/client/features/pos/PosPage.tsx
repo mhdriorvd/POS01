@@ -80,7 +80,13 @@ import { OptionsPanel } from './OptionsPanel';
 import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
 import { PosTopBar } from './PosTopBar';
 import { QrQueueDrawer } from './QrQueueDrawer';
-import { busyStandNumbers, completeErrorMessage, readyToastMessage } from './activeOrders';
+import {
+  busyStandNumbers,
+  completeErrorMessage,
+  heldDraftStands,
+  readyToastMessage,
+  type HeldDraftStand,
+} from './activeOrders';
 import {
   buildCategoryColumn,
   createLineId,
@@ -286,6 +292,11 @@ export interface PosWorkspaceProps {
   onDraftsCounted?: (count: number) => void;
   /** A draft was saved, deleted or paid: the parent recounts the saved drafts. */
   onDraftsChanged?: () => void;
+  /**
+   * The stands held by saved dine-in drafts, from the parent's last drafts list. The stand picker
+   * marks them busy, except the stand of the draft that is back in the cart.
+   */
+  heldDraftStands?: readonly HeldDraftStand[];
   onOpenCheckout?: (context: {
     items: PosCartItem[];
     orderType: OrderType;
@@ -335,6 +346,7 @@ interface NoticeState {
 }
 
 const NO_ORDERS: ActiveOrderSummaryDto[] = [];
+const NO_HELD_DRAFT_STANDS: readonly HeldDraftStand[] = [];
 
 /** The same set when it keeps every id, so a state update that changes nothing re-renders nothing. */
 function keepIds(prev: ReadonlySet<string>, keep: ReadonlySet<string>): ReadonlySet<string> {
@@ -420,6 +432,7 @@ export function PosWorkspace({
   draftCount = 0,
   onDraftsCounted,
   onDraftsChanged,
+  heldDraftStands = NO_HELD_DRAFT_STANDS,
   onOpenCheckout,
   onOpenShift,
   onOpenDrafts,
@@ -650,7 +663,22 @@ export function PosWorkspace({
     [activeOrders, hiddenReadyIds],
   );
   const inKitchenOrders = activeOrders?.inKitchen ?? NO_ORDERS;
-  const busyStands = useMemo(() => busyStandNumbers(activeOrders), [activeOrders]);
+  const busyStands = useMemo(
+    () =>
+      busyStandNumbers(
+        activeOrders,
+        heldDraftStands
+          .filter((held) => held.id !== activeDraftId)
+          .map((held) => held.standNumber),
+      ),
+    [activeOrders, heldDraftStands, activeDraftId],
+  );
+
+  // Opening the stand picker asks for the latest drafts, so a draft held on another tablet shows.
+  useEffect(() => {
+    if (standModalOpen) onDraftsChanged?.();
+    // Only the opening counts: a new callback identity from the parent must not refetch.
+  }, [standModalOpen]);
 
   // Each new list: drop what belongs to orders that left Ready, and toast the orders that turned
   // ready since the list before. The first list only sets the baseline. The baseline moves on
@@ -2243,6 +2271,7 @@ export function PosPage({
   );
   const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
   const [draftCount, setDraftCount] = useState(0);
+  const [draftStands, setDraftStands] = useState<HeldDraftStand[]>([]);
   const [syncingOutbox, setSyncingOutbox] = useState(false);
   const [qrPendingOrders, setQrPendingOrders] = useState<QrQueuePendingOrderDto[]>([]);
   const [qrQueueLoading, setQrQueueLoading] = useState(false);
@@ -2302,6 +2331,7 @@ export function PosPage({
       const res = await ordersApi.listDrafts();
       if (isMountedRef.current) {
         setDraftCount(res.drafts.length);
+        setDraftStands(heldDraftStands(res.drafts));
       }
     } catch {
       // Abaikan: badge tetap memakai jumlah terakhir
@@ -2666,6 +2696,7 @@ export function PosPage({
       draftCount={draftCount}
       onDraftsCounted={setDraftCount}
       onDraftsChanged={() => void refreshDraftCount()}
+      heldDraftStands={draftStands}
       onOrderCompleted={() => void loadPosData({ silent: true })}
       onOfflineEnqueued={() => void refreshPendingCount()}
       onSyncOutbox={() => void handleSyncOutbox()}

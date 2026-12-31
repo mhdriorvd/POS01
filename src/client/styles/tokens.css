@@ -52,34 +52,16 @@
   --color-destructive-bg-hover: #FFE4E6; /* Hover tombol bahaya: teks crimson 5.24:1 (PASS) */
   --color-destructive-text: #BE123C;   /* 5.72:1 di #FFF1F2 (PASS) */
 
-  /* Metode bayar di Bill kasir (permintaan pemilik 2026-12-30: Cash hijau, QRIS merah, Card biru, Pay hijau lebih tua dari Cash; QRIS sempat abu tua, dikembalikan merah atas permintaan pemilik hari yang sama).
-     Tile tak terpilih: tint + teks gelap rona sama; tile terpilih: isi solid + teks putih. Selalu berpasangan dengan ikon dan label */
-  --color-pay-cash: #15803D;           /* 5.02:1 dgn #FFF (PASS) */
-  --color-pay-cash-tint: #F0FDF4;
-  --color-pay-cash-tint-hover: #DCFCE7;
-  --color-pay-cash-text: #166534;      /* 6.81:1 di tint, 6.49:1 di hover tint (PASS) */
-  --color-pay-qris: #B91C1C;           /* 6.47:1 dgn #FFF (PASS) */
-  --color-pay-qris-tint: #FEF2F2;
-  --color-pay-qris-tint-hover: #FEE2E2;
-  --color-pay-qris-text: #991B1B;      /* 7.60:1 di tint, 6.80:1 di hover tint (PASS) */
-  --color-pay-card: #1D4ED8;           /* 6.70:1 dgn #FFF (PASS) */
-  --color-pay-card-tint: #EFF6FF;
-  --color-pay-card-tint-hover: #DBEAFE;
-  --color-pay-card-text: #1E40AF;      /* 8.01:1 di tint, 7.15:1 di hover tint (PASS) */
-  --color-on-pay: #FFFFFF;             /* Teks di atas tile terpilih dan tombol Pay hijau (kontras per warna tercatat di baris masing-masing) */
+  /* Tombol Pay di Bill kasir (hijau tua, permintaan pemilik 2026-12-30). Warna per metode (Cash hijau, QRIS merah,
+     Card biru) dihapus 2027-01-01: pemilik memilih tombol metode di pop up bayar tetap netral dengan ring cokelat */
+  --color-on-pay: #FFFFFF;             /* Teks di atas tombol Pay hijau */
   --color-pay-confirm: #14532D;        /* Tombol Pay di Bill: hijau tua, beda dari cokelat tombol `pay` di pop up bayar, 9.11:1 dgn #FFF (PASS) */
   --color-pay-confirm-pressed: #0F3F22; /* 11.97:1 dgn #FFF (PASS) */
-  /* Gradasi lembut (permintaan pemilik 2026-12-30: "warna terlalu polos, buat sedikit gradasi"): atas warna
-     dasar, bawah satu tingkat lebih tua, jadi teks putih tidak pernah di bawah kontras warna dasarnya. Tile tak
-     terpilih: tint ke tint-hover (teks gelap minimal 6.49:1). Warna dasar tetap dipasang sebagai cadangan */
-  --gradient-pay-cash: linear-gradient(180deg, #15803D 0%, #166534 100%);    /* 5.02:1 sampai 7.13:1 */
-  --gradient-pay-qris: linear-gradient(180deg, #B91C1C 0%, #991B1B 100%);    /* 6.47:1 sampai 8.31:1 */
-  --gradient-pay-card: linear-gradient(180deg, #1D4ED8 0%, #1E40AF 100%);    /* 6.70:1 sampai 8.72:1 */
+  /* Gradasi lembut (permintaan pemilik 2026-12-30: "warna terlalu polos, buat sedikit gradasi"): atas warna dasar,
+     bawah satu tingkat lebih tua, jadi teks putih tidak pernah di bawah kontras warna dasarnya. Warna datar tetap
+     dipasang sebagai cadangan */
   --gradient-pay-confirm: linear-gradient(180deg, #166534 0%, #14532D 100%); /* 7.13:1 sampai 9.11:1 */
-  --gradient-pay-cash-tint: linear-gradient(180deg, #F0FDF4 0%, #DCFCE7 100%);
-  --gradient-pay-qris-tint: linear-gradient(180deg, #FEF2F2 0%, #FEE2E2 100%);
-  --gradient-pay-card-tint: linear-gradient(180deg, #EFF6FF 0%, #DBEAFE 100%);
-  --shadow-pay-gloss: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(36, 27, 22, 0.16); /* Kilap tipis di tepi atas dan bayangan pendek pada tile terpilih dan Pay */
+  --shadow-pay-gloss: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(36, 27, 22, 0.16); /* Kilap tipis di tepi atas dan bayangan pendek pada tombol Pay */
 
   --color-warning-bg: #FEF3C7;
   --color-warning-text: #92400E;       /* 6.37:1 di #FEF3C7, 6.50:1 di kanvas baru (PASS) */

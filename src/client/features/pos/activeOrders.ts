@@ -3,6 +3,7 @@ import type {
   ActiveOrderStationDto,
   ActiveOrdersDto,
   ActiveOrderSummaryDto,
+  OrderRecordDto,
 } from '../../lib/api';
 
 const MS_PER_MINUTE = 60_000;
@@ -48,16 +49,41 @@ export function readyOrderWho(order: ActiveOrderSummaryDto): string | null {
   return table || null;
 }
 
-/**
- * The stand numbers still on an order that is ready or in the kitchen. The stand picker marks them
- * so the cashier does not hand the same card to two customers; a marked stand can still be picked.
- */
-export function busyStandNumbers(orders: ActiveOrdersDto | null): Set<number> {
-  const busy = new Set<number>();
-  if (!orders) return busy;
-  for (const order of [...orders.ready, ...orders.inKitchen]) {
-    if (order.standNumber !== null) busy.add(order.standNumber);
+/** A held (saved, unpaid) dine-in draft and the stand number the customer is holding for it. */
+export interface HeldDraftStand {
+  id: string;
+  standNumber: number;
+}
+
+/** The stands held by saved dine-in drafts; drafts without a stand are left out. */
+export function heldDraftStands(
+  drafts: ReadonlyArray<Pick<OrderRecordDto, 'id' | 'orderType' | 'standNumber'>>,
+): HeldDraftStand[] {
+  const held: HeldDraftStand[] = [];
+  for (const draft of drafts) {
+    if (draft.orderType === 'DINE_IN' && draft.standNumber !== null) {
+      held.push({ id: draft.id, standNumber: draft.standNumber });
+    }
   }
+  return held;
+}
+
+/**
+ * The stand numbers still out with a customer: on an order that is in the kitchen or ready (not
+ * yet served), plus the stands of held drafts. The stand picker marks them so the cashier does not
+ * hand the same card to two customers; a marked stand can still be picked.
+ */
+export function busyStandNumbers(
+  orders: ActiveOrdersDto | null,
+  heldStands: Iterable<number> = [],
+): Set<number> {
+  const busy = new Set<number>();
+  if (orders) {
+    for (const order of [...orders.ready, ...orders.inKitchen]) {
+      if (order.standNumber !== null) busy.add(order.standNumber);
+    }
+  }
+  for (const stand of heldStands) busy.add(stand);
   return busy;
 }
 

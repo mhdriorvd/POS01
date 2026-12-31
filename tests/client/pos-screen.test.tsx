@@ -3818,6 +3818,51 @@ describe('PosWorkspace stand number', () => {
     expect(screen.getByRole('button', { name: 'Stand 3' })).toBeInTheDocument();
   });
 
+  it('marks the stands held by drafts and asks for the latest drafts when the picker opens', () => {
+    const onDraftsChanged = vi.fn();
+    render(
+      cashier({
+        heldDraftStands: [
+          { id: 'd4', standNumber: 4 },
+          { id: 'd8', standNumber: 8 },
+        ],
+        onDraftsChanged,
+      }),
+    );
+
+    addCoffee();
+    expect(onDraftsChanged).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Stand no.' }));
+    expect(onDraftsChanged).toHaveBeenCalledTimes(1);
+    const dialog = standDialog();
+    expect(within(dialog).getByRole('button', { name: 'Stand 4, still on an open order' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Stand 8, still on an open order' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Stand 5' })).toBeInTheDocument();
+  });
+
+  it('does not mark the stand of the draft that is back in the cart', async () => {
+    const draft: OrderRecordDto = { ...makeDraft('d8'), orderType: 'DINE_IN', standNumber: 8 };
+    vi.spyOn(ordersApi, 'listDrafts').mockResolvedValueOnce({ drafts: [draft] });
+    render(
+      cashier({
+        heldDraftStands: [
+          { id: 'd4', standNumber: 4 },
+          { id: 'd8', standNumber: 8 },
+        ],
+      }),
+    );
+
+    fireEvent.click(
+      within(screen.getByLabelText('Order cart')).getByRole('button', { name: /^Drafts/ }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Stand 8' }));
+
+    const dialog = standDialog();
+    expect(within(dialog).getByRole('button', { name: 'Stand 8' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Stand 4, still on an open order' })).toBeEnabled();
+  });
+
   it('offers as many stands as the outlet count', () => {
     render(cashier({ standCount: 8 }));
 
@@ -3883,6 +3928,18 @@ describe('PosPage stand count', () => {
     await waitFor(() => {
       expect(within(dialog).getAllByRole('button', { name: /^Stand \d+$/ })).toHaveLength(12);
     });
+  });
+
+  it('marks the stand of a draft held on the server, loaded again when the picker opens', async () => {
+    vi.spyOn(settingsApi, 'getSettings').mockResolvedValue(settingsWith(12));
+    renderPage();
+    const held: OrderRecordDto = { ...makeDraft('d5'), orderType: 'DINE_IN', standNumber: 5 };
+    vi.spyOn(ordersApi, 'listDrafts').mockResolvedValue({ drafts: [held] });
+
+    const dialog = await openPicker();
+    expect(
+      await within(dialog).findByRole('button', { name: 'Stand 5, still on an open order' }),
+    ).toBeEnabled();
   });
 
   it('falls back to 30 stands when the settings cannot be loaded', async () => {

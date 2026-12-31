@@ -8,6 +8,7 @@ import { ReadyOrdersDrawer } from '../../src/client/features/pos/ReadyOrdersDraw
 import {
   busyStandNumbers,
   completeActionLabel,
+  heldDraftStands,
   completeErrorMessage,
   readyAgoLabel,
   readyOrderWho,
@@ -99,6 +100,26 @@ describe('activeOrders helpers', () => {
         inKitchen: [makeOrder({ id: 'o-3', orderType: 'DINE_IN', standNumber: 12 })],
       }),
     ).toEqual(new Set([7, 12]));
+  });
+
+  it('adds the stands held by drafts to the busy stands', () => {
+    expect(
+      busyStandNumbers(
+        { ready: [makeOrder({ orderType: 'DINE_IN', standNumber: 7 })], inKitchen: [] },
+        [4, 7],
+      ),
+    ).toEqual(new Set([7, 4]));
+    expect(busyStandNumbers(null, [9])).toEqual(new Set([9]));
+  });
+
+  it('lists the stand numbers held by dine-in drafts', () => {
+    expect(
+      heldDraftStands([
+        { id: 'd1', orderType: 'DINE_IN', standNumber: 4 },
+        { id: 'd2', orderType: 'DINE_IN', standNumber: null },
+        { id: 'd3', orderType: 'TAKEAWAY', standNumber: 6 },
+      ]),
+    ).toEqual([{ id: 'd1', standNumber: 4 }]);
   });
 
   it('uses the server location label for delivery orders', () => {

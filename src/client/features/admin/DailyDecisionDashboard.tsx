@@ -868,6 +868,8 @@ export function DailyDecisionDashboard() {
       });
     } catch (err) {
       if (seq !== reqSeqRef.current) return;
+      // Drop the previous day's data too, or a failed day change would keep showing the spinner
+      setData(null);
       setError(
         getErrorMessage(err, 'Something went wrong while loading the daily summary.'),
       );

@@ -498,6 +498,30 @@ describe('Daily summary header', () => {
     expect(screen.getByLabelText('Date')).toHaveValue(YESTERDAY);
   });
 
+  it('shows the error with Try again when moving to another day fails after a good load', async () => {
+    renderPage();
+    await waitForLoaded();
+
+    // Today loaded fine; the day before it does not
+    getSummary.mockImplementation(async (range) => {
+      if (range?.from === YESTERDAY) throw new Error('boom');
+      return makeSummary();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Previous day' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't load the daily summary/i);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Date')).toHaveValue(YESTERDAY);
+
+    getSummary.mockImplementation(async (range) => summaryByDay[range?.from ?? ''] ?? makeSummary());
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitForLoaded();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: `Finances on ${formatDayLabel(YESTERDAY)}` }),
+    ).toBeInTheDocument();
+  });
+
   it('uses no bordered controls and keeps every control at least 48px tall', async () => {
     const { container } = renderPage(`/admin?date=${YESTERDAY}`);
     await waitForLoaded();

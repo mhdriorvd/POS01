@@ -33,9 +33,9 @@ interface LedgerRowProps {
 function LedgerRow({ label, value, valueClassName }: LedgerRowProps) {
   return (
     <div className="flex items-center justify-between gap-4">
-      <dt className="text-[var(--color-text-secondary)]">{label}</dt>
+      <dt className="min-w-0 text-[var(--color-text-secondary)]">{label}</dt>
       <dd
-        className={`font-semibold tabular-nums ${valueClassName ?? 'text-[var(--color-text-primary)]'}`}
+        className={`shrink-0 whitespace-nowrap font-semibold tabular-nums ${valueClassName ?? 'text-[var(--color-text-primary)]'}`}
       >
         {value}
       </dd>

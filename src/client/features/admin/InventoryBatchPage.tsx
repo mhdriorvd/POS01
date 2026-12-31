@@ -177,7 +177,15 @@ function DeleteStockInButton({ mov, onClick }: { mov: StockMovementDto; onClick:
   );
 }
 
-/** Category filter chips above a stock list. Only categories that have ingredients get a chip. */
+/** One chip besides All means every ingredient is in the same group: nothing to filter. */
+function hasCategoryChips(items: { category?: IngredientCategory | null }[]): boolean {
+  return categoryChips(items).length > 2;
+}
+
+/**
+ * Category filter chips above a stock list. Only categories that have ingredients get a chip.
+ * Compact pills, like the other admin pages, so the filter reads apart from the section tabs.
+ */
 function CategoryChips({
   items,
   value,
@@ -189,15 +197,14 @@ function CategoryChips({
   onChange: (filter: CategoryFilter) => void;
   label: string;
 }) {
-  const chips = categoryChips(items);
-  // One chip besides All means every ingredient is in the same group: nothing to filter
-  if (chips.length <= 2) return null;
+  if (!hasCategoryChips(items)) return null;
   return (
     <FilterChips
       label={label}
       value={value}
       onChange={onChange}
-      chips={chips.map((chip) => ({ value: chip.filter, label: chip.label, count: chip.count }))}
+      size="compact"
+      chips={categoryChips(items).map((chip) => ({ value: chip.filter, label: chip.label, count: chip.count }))}
     />
   );
 }
@@ -1010,6 +1017,7 @@ export function InventoryBatchPage() {
   );
   const countGroups = groupByCategory(countRows);
   const showCountGroupHeads = activeIngredients.some((item) => item.category);
+  const showCountSearch = activeIngredients.length >= STOCK_IN_SEARCH_FROM;
 
   // Stock-in live preview
   const minUnitsDiffer = formUnitsDiffer(formState);
@@ -1886,14 +1894,10 @@ export function InventoryBatchPage() {
               noValidate
               className="space-y-4 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-card)]"
             >
-              <div>
-                <h2 className="text-title font-bold text-[var(--color-text-primary)]">
-                  Stock count
-                </h2>
-                <p className="text-body text-[var(--color-text-secondary)]">
-                  Type what is on the shelf. Empty rows stay as they are.
-                </p>
-              </div>
+              {/* No heading: the tab above already names this panel */}
+              <p className="text-body text-[var(--color-text-secondary)]">
+                Type what is on the shelf. Empty rows stay as they are.
+              </p>
 
               {activeIngredients.length === 0 ? (
                 <StateView
@@ -1903,24 +1907,30 @@ export function InventoryBatchPage() {
                 />
               ) : (
                 <>
-                  {activeIngredients.length >= STOCK_IN_SEARCH_FROM ? (
-                    <div className="flex">
-                      <ExpandingSearch
-                        id="count-search"
-                        label="Find ingredient"
-                        placeholder="Name or SKU"
-                        value={countSearch}
-                        onChange={setCountSearch}
-                        openWidth="min(100%, 24rem)"
-                      />
+                  {/* One row, like the Ingredients tab: the search, then the chips, which slide along as it opens */}
+                  {showCountSearch || hasCategoryChips(activeIngredients) ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                      {showCountSearch ? (
+                        <ExpandingSearch
+                          id="count-search"
+                          label="Find ingredient"
+                          placeholder="Name or SKU"
+                          value={countSearch}
+                          onChange={setCountSearch}
+                          layout="inline"
+                          openWidth="max(40%, 16rem)"
+                        />
+                      ) : null}
+                      <div className="min-w-0 flex-1 empty:hidden">
+                        <CategoryChips
+                          items={activeIngredients}
+                          value={countCategoryFilter}
+                          onChange={setCountCategoryFilter}
+                          label="Show ingredients of one category"
+                        />
+                      </div>
                     </div>
                   ) : null}
-                  <CategoryChips
-                    items={activeIngredients}
-                    value={countCategoryFilter}
-                    onChange={setCountCategoryFilter}
-                    label="Show ingredients of one category"
-                  />
 
                   <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-divider)]">
                     <table className="w-full border-collapse text-left text-body md:min-w-[720px]">

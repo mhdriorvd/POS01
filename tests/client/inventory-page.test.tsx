@@ -626,6 +626,91 @@ describe('InventoryBatchPage ingredient categories', () => {
     // The first choice is the first one in the list
     expect(select).toHaveValue('ing-coffee');
   });
+
+  function renderOpname() {
+    return render(
+      <MemoryRouter initialEntries={['/admin/inventory?tab=opname']}>
+        <InventoryBatchPage />
+      </MemoryRouter>,
+    );
+  }
+
+  function expectCompactChips(chips: HTMLElement) {
+    expect(chips).toHaveAttribute('data-size', 'compact');
+    const all = within(chips).getByRole('button', { name: /^All/ });
+    expect(all).toHaveAttribute('aria-pressed', 'true');
+    expect(all.className).toContain('min-h-[36px]');
+    expect(all.className).toContain('rounded-[var(--radius-pill)]');
+    // The solid brown is for the section tabs; a chosen chip is a tint with a ring
+    expect(all.className).not.toContain('bg-[var(--color-ink)]');
+  }
+
+  it('draws the category chips on the Ingredients tab as compact pills', async () => {
+    mockInventory(MANY);
+    renderPage();
+    await screen.findByText('Arabica beans');
+    expectCompactChips(screen.getByRole('group', { name: 'Filter ingredients by category' }));
+  });
+
+  it('draws the category chips on the Stock count tab as compact pills', async () => {
+    mockInventory(MANY);
+    renderOpname();
+    await screen.findByRole('row', { name: /Arabica beans/ });
+    expectCompactChips(screen.getByRole('group', { name: 'Show ingredients of one category' }));
+  });
+
+  it('puts the Stock count search and the category chips on one row, under no heading', async () => {
+    mockInventory(MANY);
+    renderOpname();
+    await screen.findByRole('row', { name: /Arabica beans/ });
+
+    const panel = screen.getByRole('tabpanel', { name: 'Stock count' });
+    // The tab already names the panel, so the card does not repeat it as a heading
+    expect(screen.queryByRole('heading', { name: 'Stock count' })).not.toBeInTheDocument();
+    const description = within(panel).getByText('Type what is on the shelf. Empty rows stay as they are.');
+    expect(description.tagName).toBe('P');
+    expect(description.parentElement?.tagName).toBe('FORM');
+    expect(description.previousElementSibling).toBeNull();
+
+    // The closed search is a magnifier button-sized field; it shares its row with the chips
+    const search = within(panel).getByRole('searchbox', { name: 'Find ingredient' });
+    const chips = within(panel).getByRole('group', { name: 'Show ingredients of one category' });
+    const row = chips.parentElement?.parentElement as HTMLElement;
+    expect(row).toContainElement(search);
+    expect(row).toContainElement(chips);
+    expect(row.className).toContain('flex-wrap');
+    expect(row.className).toContain('items-center');
+    // The row sits right under the description and right above the table
+    expect(description.nextElementSibling).toBe(row);
+    expect(row.nextElementSibling).toContainElement(within(panel).getByRole('table'));
+  });
+
+  it('keeps the Stock count chips alone on their row when there are too few ingredients to search', async () => {
+    mockInventory([CUPS, FRESH_MILK, BEANS, MATCHA]);
+    renderOpname();
+    await screen.findByRole('row', { name: /Arabica beans/ });
+
+    const panel = screen.getByRole('tabpanel', { name: 'Stock count' });
+    expect(within(panel).queryByRole('searchbox')).not.toBeInTheDocument();
+    const chips = within(panel).getByRole('group', { name: 'Show ingredients of one category' });
+    const row = chips.parentElement?.parentElement as HTMLElement;
+    // Nothing sits in front of the chips, so there is no gap to their left
+    expect(row.className).toContain('flex-wrap');
+    expect(row.children).toHaveLength(1);
+    expect(row.firstElementChild).toContainElement(chips);
+  });
+
+  it('adds no empty row to the Stock count card when there is nothing to search or filter', async () => {
+    mockInventory([SUGAR]);
+    renderOpname();
+    await screen.findByRole('row', { name: /Gula/ });
+
+    const panel = screen.getByRole('tabpanel', { name: 'Stock count' });
+    expect(within(panel).queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('group')).not.toBeInTheDocument();
+    const description = within(panel).getByText('Type what is on the shelf. Empty rows stay as they are.');
+    expect(description.nextElementSibling).toContainElement(within(panel).getByRole('table'));
+  });
 });
 
 describe('InventoryBatchPage add ingredient form', () => {

@@ -983,6 +983,12 @@ export const settingsApi = {
   getSettings(): Promise<SettingsResponseDto> {
     return apiRequest<SettingsResponseDto>('/api/settings');
   },
+  /** Stores the cafe's QRIS image and returns the address to save as the outlet's staticQrisUrl. */
+  uploadQrisPhoto(photo: Blob): Promise<{ staticQrisUrl: string }> {
+    const form = new FormData();
+    form.append('photo', photo, 'qris.jpg');
+    return apiRequest<{ staticQrisUrl: string }>('/api/settings/qris-photos', { method: 'POST', body: form });
+  },
   updateOutlet(payload: {
     name?: string;
     address?: string;

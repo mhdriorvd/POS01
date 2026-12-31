@@ -240,6 +240,8 @@ export interface PosWorkspaceProps {
   outletName?: string;
   /** Outlet logo URL from the settings, shown in the top bar. */
   outletLogoUrl?: string | null;
+  /** The cafe's static QRIS image from Settings, shown in the payment popup. */
+  outletQrisUrl?: string | null;
   outletAddress?: string;
   outletPhone?: string;
   hardwareBridge?: AndroidHardwareBridge;
@@ -387,6 +389,7 @@ export function PosWorkspace({
   currentUser = null,
   outletName = '',
   outletLogoUrl = null,
+  outletQrisUrl = null,
   outletAddress = '',
   outletPhone = '',
   hardwareBridge,
@@ -1939,6 +1942,7 @@ export function PosWorkspace({
         orderType={orderType}
         deliveryChannel={deliveryChannel}
         initialMethod={resolveDefaultPaymentMethod(orderType, deliveryChannel)}
+        qrisImageUrl={outletQrisUrl}
         isOnline={isOnline}
         submitting={checkoutSubmitting}
         error={checkoutError}
@@ -2228,6 +2232,7 @@ export function PosPage({
   const [coupons, setCoupons] = useState<CouponDto[]>([]);
   const [outletAddress, setOutletAddress] = useState('');
   const [outletLogoUrl, setOutletLogoUrl] = useState<string | null>(null);
+  const [outletQrisUrl, setOutletQrisUrl] = useState<string | null>(null);
   const [outletPhone, setOutletPhone] = useState('');
   const [standCount, setStandCount] = useState(readCachedStandCount);
   const [printerConfig, setPrinterConfig] = useState<PrinterConfig>(() =>
@@ -2501,6 +2506,7 @@ export function PosPage({
         if (!isMountedRef.current) return;
         setOutletAddress(res.outlet.address ?? '');
         setOutletLogoUrl(res.outlet.logoUrl ?? null);
+        setOutletQrisUrl(res.outlet.staticQrisUrl?.trim() || null);
         setOutletPhone(res.outlet.phone ?? '');
         // A settings answer without a valid count keeps the cached one (or the default).
         if (isStandCount(res.outlet.standCount)) {
@@ -2601,6 +2607,7 @@ export function PosPage({
       currentUser={currentUser}
       outletName={outletName}
       outletLogoUrl={outletLogoUrl}
+      outletQrisUrl={outletQrisUrl}
       outletAddress={outletAddress}
       outletPhone={outletPhone}
       printerConfig={printerConfig}

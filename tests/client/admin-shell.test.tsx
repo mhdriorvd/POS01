@@ -16,6 +16,12 @@ import {
 import { formatTableCode } from '../../src/shared/tableCodes';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 
+// jsdom has no canvas: hand the chosen file through unshrunk.
+vi.mock('../../src/client/features/admin/photoCompress', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/client/features/admin/photoCompress')>();
+  return { ...actual, compressPhoto: vi.fn(async (file: Blob) => file) };
+});
+
 const originalFetch = globalThis.fetch;
 
 beforeEach(() => {
@@ -1434,6 +1440,105 @@ describe('Number stands setting in Outlet profile', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent(STAND_MESSAGE);
     expect(outletPatches).toHaveLength(0);
+  });
+});
+
+describe('Cafe QRIS in Outlet profile', () => {
+  const outletFixture = {
+    id: 'out-1',
+    name: 'Kafe Uji',
+    address: 'Jl. Uji',
+    phone: '0812',
+    logoUrl: null,
+    staticQrisUrl: null as string | null,
+    demoPaymentEnabled: false,
+    kdsSlaWarnMin: 5,
+    kdsSlaCriticalMin: 10,
+    standCount: 30,
+    printerConfig: {},
+    language: 'id',
+    createdAt: '',
+    updatedAt: '',
+  };
+  const UPLOADED = '/api/settings/qris-photos/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed.jpg';
+  let outletPatches: Array<Record<string, unknown>>;
+  let uploads: FormData[];
+
+  async function openOutletTab(staticQrisUrl: string | null = null) {
+    outletPatches = [];
+    uploads = [];
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/settings/qris-photos' && init?.method === 'POST') {
+        uploads.push(init.body as FormData);
+        return Promise.resolve(jsonResponse({ staticQrisUrl: UPLOADED }, 201));
+      }
+      if (url === '/api/settings/outlet' && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        outletPatches.push(body);
+        return Promise.resolve(jsonResponse({ outlet: { ...outletFixture, ...body } }));
+      }
+      if (url === '/api/settings') {
+        return Promise.resolve(
+          jsonResponse({ outlet: { ...outletFixture, staticQrisUrl }, taxRules: [], deliveryChannels: [] }),
+        );
+      }
+      if (url.includes('/api/catalog/coupons')) {
+        return Promise.resolve(jsonResponse({ coupons: [] }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    render(
+      <MemoryRouter>
+        <CouponSettingsPage />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('tab', { name: 'Outlet profile & QRIS' }));
+    await screen.findByLabelText('Number stands');
+  }
+
+  it('replaces the QRIS address field with a photo upload and its hint', async () => {
+    await openOutletTab();
+    expect(screen.queryByLabelText(/Static QRIS image URL/i)).toBeNull();
+    expect(screen.getByText('Cafe QRIS')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Shown in the cashier payment popup when QRIS is chosen, and to guests paying from the table QR menu. Use the QRIS image from your bank or payment app.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Upload QRIS photo')).toHaveAttribute('accept', 'image/*');
+    expect(screen.queryByRole('img', { name: 'Cafe QRIS' })).toBeNull();
+  });
+
+  it('uploads the photo, previews it, and saves its address with the outlet profile', async () => {
+    await openOutletTab();
+    const file = new File(['qris'], 'qris.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Upload QRIS photo'), { target: { files: [file] } });
+
+    expect(await screen.findByRole('img', { name: 'Cafe QRIS' })).toHaveAttribute('src', UPLOADED);
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0].get('photo')).toBeInstanceOf(Blob);
+    expect(screen.getByLabelText('Change QRIS photo')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Save outlet profile/i }));
+    await waitFor(() => {
+      expect(outletPatches).toHaveLength(1);
+    });
+    expect(outletPatches[0].staticQrisUrl).toBe(UPLOADED);
+  });
+
+  it('removes a saved QRIS so the cashier shows none', async () => {
+    await openOutletTab(UPLOADED);
+    expect(await screen.findByRole('img', { name: 'Cafe QRIS' })).toHaveAttribute('src', UPLOADED);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove QRIS' }));
+    expect(screen.queryByRole('img', { name: 'Cafe QRIS' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Save outlet profile/i }));
+    await waitFor(() => {
+      expect(outletPatches).toHaveLength(1);
+    });
+    expect(outletPatches[0].staticQrisUrl).toBeNull();
   });
 });
 

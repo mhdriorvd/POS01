@@ -36,6 +36,8 @@ export interface CheckoutModalProps {
    * screen passes the order type's default; one this order does not offer opens on that default too.
    */
   initialMethod?: PaymentMethod | null;
+  /** The cafe's static QRIS image (Settings). Shown, with the amount, while QRIS is chosen. */
+  qrisImageUrl?: string | null;
   isOnline: boolean;
   submitting?: boolean;
   error?: string;
@@ -227,6 +229,7 @@ export function CheckoutModal({
   orderType,
   deliveryChannel = null,
   initialMethod = null,
+  qrisImageUrl = null,
   isOnline,
   submitting = false,
   error = '',
@@ -242,6 +245,10 @@ export function CheckoutModal({
   const isOnlineRef = useRef(isOnline);
   isOnlineRef.current = isOnline;
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>('CASH');
+  const [qrisImageFailed, setQrisImageFailed] = useState(false);
+  useEffect(() => {
+    setQrisImageFailed(false);
+  }, [qrisImageUrl]);
   const [cashTenderStr, setCashTenderStr] = useState('');
   const [referenceNo, setReferenceNo] = useState('');
   const [splitMode, setSplitMode] = useState(false);
@@ -394,6 +401,9 @@ export function CheckoutModal({
   }, [totalRp, isOnline, selectedMethod, singleCashTenderRp]);
 
   const isSingleCashMode = totalRp > 0 && !splitMode && selectedMethod === 'CASH';
+  // Cash puts the keypad on the right, QRIS puts the cafe's QRIS there: both need the wide popup,
+  // so the QR code is seen whole without scrolling.
+  const isTwoColumnMode = isSingleCashMode || (totalRp > 0 && !splitMode && selectedMethod === 'QRIS_POS');
   const canSubmit =
     totalRp === 0
       ? !submitting
@@ -477,7 +487,7 @@ export function CheckoutModal({
       open={open}
       title="Order payment"
       onClose={onClose}
-      maxWidthClass={isSingleCashMode ? 'max-w-3xl' : 'max-w-xl'}
+      maxWidthClass={isTwoColumnMode ? 'max-w-3xl' : 'max-w-xl'}
       footer={
         <>
           <Button variant="secondary" disabled={submitting} onClick={onClose}>
@@ -687,7 +697,7 @@ export function CheckoutModal({
             </div>
           </div>
         ) : (
-          <div className={isSingleCashMode ? 'grid grid-cols-1 gap-5 md:grid-cols-2' : 'space-y-4'}>
+          <div className={isTwoColumnMode ? 'grid grid-cols-1 gap-5 md:grid-cols-2' : 'space-y-4'}>
             <div className="space-y-4">
               <div className="space-y-2">
                 <p className="text-body font-semibold text-[var(--color-text-primary)]">
@@ -795,6 +805,35 @@ export function CheckoutModal({
                 </p>
               ) : null}
             </div>
+
+            {selectedMethod === 'QRIS_POS' ? (
+              <div
+                role="group"
+                aria-label="Scan to pay"
+                className="flex flex-col items-center gap-2 self-start rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-3 text-center"
+              >
+                <p className="text-display font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
+                  {formatRupiah(totalRp)}
+                </p>
+                {qrisImageUrl && !qrisImageFailed ? (
+                  <img
+                    src={qrisImageUrl}
+                    alt="Cafe QRIS"
+                    onError={() => setQrisImageFailed(true)}
+                    className="aspect-square w-full max-w-[min(17rem,calc(100dvh-25rem))] object-contain"
+                  />
+                ) : (
+                  <p
+                    role="status"
+                    className="flex min-h-[8rem] w-full max-w-[17rem] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-4 text-body leading-relaxed text-[var(--color-text-secondary)]"
+                  >
+                    {qrisImageUrl
+                      ? "The QRIS image couldn't be loaded. Check it in Settings."
+                      : "No QRIS image yet. The owner can upload the cafe's QRIS in Settings."}
+                  </p>
+                )}
+              </div>
+            ) : null}
 
             {isSingleCashMode ? (
               <div className="space-y-3">

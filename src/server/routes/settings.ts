@@ -1,5 +1,17 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
+import {
+  MAX_PHOTO_BYTES,
+  MENU_PHOTO_FILE,
+  MIME_BY_EXTENSION,
+  QRIS_PHOTO_SUBDIR,
+  detectImageType,
+  photoFilePath,
+  writePhoto,
+} from '../lib/photoStore';
 import { requireAuth, type AppEnv } from '../middleware/auth';
 import {
   CatalogError,
@@ -139,6 +151,60 @@ export function createSettingsRoutes(): Hono<AppEnv> {
       }
     },
   );
+
+  // The cafe's QRIS image: one image in the `photo` field. Returns the address to save as the
+  // outlet's staticQrisUrl; saving the outlet profile keeps it.
+  router.post(
+    '/qris-photos',
+    requireAuth(['OWNER']),
+    bodyLimit({
+      maxSize: 6 * 1024 * 1024,
+      onError: (c) =>
+        c.json({ error: 'The photo must be 5 MB or less.', code: 'PHOTO_TOO_LARGE' }, 413),
+    }),
+    async (c) => {
+      let form: Record<string, string | File | (string | File)[]>;
+      try {
+        form = await c.req.parseBody({ all: true });
+      } catch {
+        return c.json({ error: 'Invalid form data.', code: 'INVALID_FORM' }, 400);
+      }
+      const file = form['photo'];
+      if (!(file instanceof File)) {
+        return c.json({ error: 'Choose a photo.', code: 'PHOTO_MISSING' }, 400);
+      }
+      if (file.size > MAX_PHOTO_BYTES) {
+        return c.json({ error: 'The photo must be 5 MB or less.', code: 'PHOTO_TOO_LARGE' }, 400);
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const mime = detectImageType(bytes);
+      if (!mime) {
+        return c.json({ error: 'The photo must be JPG, PNG, or WebP.', code: 'PHOTO_TYPE' }, 400);
+      }
+      const fileName = writePhoto(c.get('uploadsDir'), randomUUID(), mime, bytes, QRIS_PHOTO_SUBDIR);
+      return c.json({ staticQrisUrl: `/api/settings/qris-photos/${fileName}` }, 201);
+    },
+  );
+
+  // Public on purpose: the cashier's payment popup and the guests' QR menu both show it.
+  router.get('/qris-photos/:fileName', (c) => {
+    const fileName = c.req.param('fileName');
+    if (!MENU_PHOTO_FILE.test(fileName)) {
+      return c.json({ error: 'Photo not found.', code: 'PHOTO_NOT_FOUND' }, 404);
+    }
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(photoFilePath(c.get('uploadsDir'), fileName, QRIS_PHOTO_SUBDIR));
+    } catch {
+      return c.json({ error: 'Photo not found.', code: 'PHOTO_NOT_FOUND' }, 404);
+    }
+    const extension = fileName.slice(fileName.lastIndexOf('.') + 1);
+    return c.body(new Uint8Array(bytes), 200, {
+      'Content-Type': MIME_BY_EXTENSION[extension],
+      // A new uuid per upload, so the file at an address never changes.
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+  });
 
   router.patch('/outlet', requireAuth(['OWNER']), async (c) => {
     const raw = await readJsonBody(c);

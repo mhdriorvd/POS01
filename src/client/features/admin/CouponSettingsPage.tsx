@@ -32,6 +32,10 @@ import {
   MIN_STAND_COUNT,
   STAND_COUNT_MESSAGE,
 } from '../../../shared/stands';
+import { PhotoUploadField } from './PhotoUploadField';
+
+/** A QR code needs sharp edges to scan from a screen; 1200 px keeps a phone photo of it readable. */
+const QRIS_PHOTO_MAX_SIDE = 1200;
 
 type SettingsTab = 'coupons' | 'outlet' | 'tax' | 'channels' | 'staff';
 
@@ -932,12 +936,18 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                 value={outlet.logoUrl ?? ''}
                 onChange={(event) => setOutlet({ ...outlet, logoUrl: event.target.value })}
               />
-              <LabeledInput
-                id="outlet-qris"
-                label="Static QRIS image URL (optional)"
-                placeholder="https://..."
+              <PhotoUploadField
                 value={outlet.staticQrisUrl ?? ''}
-                onChange={(event) => setOutlet({ ...outlet, staticQrisUrl: event.target.value })}
+                onChange={(staticQrisUrl) => setOutlet({ ...outlet, staticQrisUrl: staticQrisUrl || null })}
+                upload={async (photo) => (await settingsApi.uploadQrisPhoto(photo)).staticQrisUrl}
+                label="Cafe QRIS"
+                hint="Shown in the cashier payment popup when QRIS is chosen, and to guests paying from the table QR menu. Use the QRIS image from your bank or payment app."
+                alt="Cafe QRIS"
+                uploadLabel="Upload QRIS photo"
+                changeLabel="Change QRIS photo"
+                removeLabel="Remove QRIS"
+                maxSide={QRIS_PHOTO_MAX_SIDE}
+                previewSizeClass="h-[12rem] w-[12rem]"
               />
 
               <div className="grid gap-4 sm:grid-cols-2">

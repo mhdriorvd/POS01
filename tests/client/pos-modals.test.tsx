@@ -888,6 +888,50 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     // jsdom writes the 0 of minmax(0, 1fr) back as 0px; a browser keeps it.
     const columnsOf = (count: number) => new RegExp(`^repeat\\(${count}, minmax\\(0(px)?, 1fr\\)\\)$`);
 
+    it("shows the cafe's QRIS with the amount to pay as soon as QRIS is chosen", () => {
+      renderPayment({ qrisImageUrl: '/api/settings/qris-photos/abc.png' });
+      expect(screen.queryByRole('img', { name: 'Cafe QRIS' })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Static QRIS' }));
+      const qris = screen.getByRole('img', { name: 'Cafe QRIS' });
+      expect(qris).toHaveAttribute('src', '/api/settings/qris-photos/abc.png');
+      const panel = screen.getByRole('group', { name: 'Scan to pay' });
+      expect(panel).toContainElement(qris);
+      expect(within(panel).getByText('Rp39.270')).toHaveClass('text-display');
+      expect(screen.getByText('Press complete only after the customer has paid.')).toBeInTheDocument();
+
+      // Like cash, QRIS takes the wide popup: methods on the left, the QRIS alone on the right,
+      // so the code is seen whole without scrolling.
+      expect(dialogParts().dialog.className).toContain('max-w-3xl');
+      const columns = Array.from(
+        (screen.getByText('Payment method').closest('.md\\:grid-cols-2') as HTMLElement).children,
+      ) as HTMLElement[];
+      expect(columns).toHaveLength(2);
+      expect(within(columns[0]).getByText('Payment method')).toBeInTheDocument();
+      expect(columns[1]).toBe(panel);
+    });
+
+    it('opens straight on the QRIS when the order opens on QRIS', () => {
+      renderPayment({ qrisImageUrl: '/demo/qris-sample.png', initialMethod: 'QRIS_POS' });
+      expect(screen.getByRole('img', { name: 'Cafe QRIS' })).toHaveAttribute('src', '/demo/qris-sample.png');
+    });
+
+    it('says where to add the QRIS when the cafe has none, or when the image fails to load', () => {
+      const { unmount } = renderPayment({ initialMethod: 'QRIS_POS' });
+      expect(screen.queryByRole('img', { name: 'Cafe QRIS' })).not.toBeInTheDocument();
+      expect(
+        screen.getByText("No QRIS image yet. The owner can upload the cafe's QRIS in Settings."),
+      ).toBeInTheDocument();
+      unmount();
+
+      renderPayment({ initialMethod: 'QRIS_POS', qrisImageUrl: '/api/settings/qris-photos/gone.png' });
+      fireEvent.error(screen.getByRole('img', { name: 'Cafe QRIS' }));
+      expect(screen.queryByRole('img', { name: 'Cafe QRIS' })).not.toBeInTheDocument();
+      expect(
+        screen.getByText("The QRIS image couldn't be loaded. Check it in Settings."),
+      ).toBeInTheDocument();
+    });
+
     it('keeps the pay button in the footer, after Cancel and across the rest of the row, never in the scrolling body', () => {
       const payInFooter = () => {
         const { body, footer } = dialogParts();

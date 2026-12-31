@@ -16,6 +16,7 @@ import type {
   TableStatus,
 } from '../../shared/types';
 import type { StandardGroupPreset, StandardOptionKey } from '../../shared/standardGroups';
+import { MAX_STAND_COUNT, MIN_STAND_COUNT } from '../../shared/stands';
 import { withTransaction } from '../db/client';
 import { recomputeProductAvailabilityForOutlet } from './inventoryService';
 
@@ -343,6 +344,7 @@ export interface OutletProfileRecord {
   demoPaymentEnabled: boolean;
   kdsSlaWarnMin: number;
   kdsSlaCriticalMin: number;
+  standCount: number;
   printerConfig: Record<string, unknown>;
   language: string;
   createdAt: string;
@@ -358,6 +360,7 @@ export interface UpdateOutletProfileInput {
   demoPaymentEnabled?: boolean;
   kdsSlaWarnMin?: number;
   kdsSlaCriticalMin?: number;
+  standCount?: number;
   printerConfig?: Record<string, unknown>;
   language?: string;
 }
@@ -548,6 +551,7 @@ interface OutletRow {
   demo_payment_enabled: number;
   kds_sla_warn_min: number;
   kds_sla_critical_min: number;
+  stand_count: number;
   printer_config_json: string;
   language: string;
   created_at: string;
@@ -815,6 +819,7 @@ function toOutletProfileRecord(row: OutletRow): OutletProfileRecord {
     demoPaymentEnabled: row.demo_payment_enabled === 1,
     kdsSlaWarnMin: row.kds_sla_warn_min,
     kdsSlaCriticalMin: row.kds_sla_critical_min,
+    standCount: row.stand_count,
     printerConfig: parsePrinterConfigJson(row.printer_config_json),
     language: row.language,
     createdAt: row.created_at,
@@ -3389,6 +3394,21 @@ export function updateOutletProfile(
   if (input.kdsSlaCriticalMin !== undefined) {
     updates.push('kds_sla_critical_min = ?');
     params.push(nextCritical);
+  }
+  if (input.standCount !== undefined) {
+    if (
+      !Number.isInteger(input.standCount) ||
+      input.standCount < MIN_STAND_COUNT ||
+      input.standCount > MAX_STAND_COUNT
+    ) {
+      throw new CatalogError(
+        400,
+        'VALIDATION_ERROR',
+        `Number stands must be a whole number from ${MIN_STAND_COUNT} to ${MAX_STAND_COUNT}.`,
+      );
+    }
+    updates.push('stand_count = ?');
+    params.push(input.standCount);
   }
   if (input.printerConfig !== undefined) {
     let serialized: string;

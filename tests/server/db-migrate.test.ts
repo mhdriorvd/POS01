@@ -116,8 +116,41 @@ describe('Database migrations and seed', () => {
     const migrationCount = (
       db.prepare('SELECT COUNT(*) as c FROM _migrations').get() as { c: number }
     ).c;
-    expect(migrationCount).toBe(11);
+    expect(migrationCount).toBe(12);
 
+    expect(orderCols).toContain('stand_number');
+    const standCountCol = (
+      db.prepare('PRAGMA table_info(outlets)').all() as {
+        name: string;
+        dflt_value: string | null;
+        notnull: number;
+      }[]
+    ).find((c) => c.name === 'stand_count');
+    expect(standCountCol).toBeDefined();
+    expect(standCountCol?.dflt_value).toBe('30');
+    expect(standCountCol?.notnull).toBe(1);
+
+    db.close();
+  });
+
+  it('limits stand_number on orders and stand_count on outlets to 1..99', () => {
+    const db = openDb(':memory:');
+    runMigrations(db);
+    db.prepare("INSERT INTO outlets (id, name) VALUES ('o1', 'Azhariv Coffee')").run();
+    expect((db.prepare("SELECT stand_count FROM outlets WHERE id = 'o1'").get() as { stand_count: number }).stand_count).toBe(30);
+    expect(() => db.prepare("UPDATE outlets SET stand_count = 0 WHERE id = 'o1'").run()).toThrow();
+    expect(() => db.prepare("UPDATE outlets SET stand_count = 100 WHERE id = 'o1'").run()).toThrow();
+    db.prepare("UPDATE outlets SET stand_count = 99 WHERE id = 'o1'").run();
+    db.prepare("UPDATE outlets SET stand_count = 1 WHERE id = 'o1'").run();
+
+    const insertOrder = db.prepare(
+      "INSERT INTO orders (id, outlet_id, order_number, source, order_type, stand_number) VALUES (?, 'o1', ?, 'POS', 'DINE_IN', ?)",
+    );
+    insertOrder.run('ord-none', 'A-1', null);
+    insertOrder.run('ord-low', 'A-2', 1);
+    insertOrder.run('ord-high', 'A-3', 99);
+    expect(() => insertOrder.run('ord-zero', 'A-4', 0)).toThrow();
+    expect(() => insertOrder.run('ord-over', 'A-5', 100)).toThrow();
     db.close();
   });
 
@@ -151,7 +184,7 @@ describe('Database migrations and seed', () => {
       db.prepare("SELECT name FROM sqlite_master WHERE name IN ('product_favorites', 'idx_product_favorites_product')").all(),
     ).toEqual([]);
     expect((db.prepare('SELECT name FROM products WHERE id = ?').get('p1') as { name: string }).name).toBe('Latte');
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(11);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(12);
 
     // One label per menu, and only the two known labels.
     db.prepare("UPDATE products SET highlight = 'NEW_MENU' WHERE id = 'p2'").run();
@@ -159,7 +192,7 @@ describe('Database migrations and seed', () => {
 
     runMigrations(db); // a second start changes nothing
     expect(highlights()).toEqual({ p1: 'BEST_SELLER', p2: 'NEW_MENU' });
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(11);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(12);
 
     db.close();
   });
@@ -208,7 +241,7 @@ describe('Database migrations and seed', () => {
     expect(names('g-ice')).toEqual(['Ice 100%', 'Ice 50%', 'Ice 0%']);
     expect(names('g-sugar')).toEqual(['Sugar 100%', 'Sugar 50%', 'Sugar 0%']);
     expect(names('g-milk')).toEqual(['Oatside']);
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(11);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(12);
     db.close();
   });
 

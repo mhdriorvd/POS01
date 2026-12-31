@@ -2017,6 +2017,7 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
           demoPaymentEnabled: false,
           kdsSlaWarnMin: 10,
           kdsSlaCriticalMin: 15,
+          standCount: 30,
           printerConfig: {
             paperWidth: 58,
             receipt: { enabled: true, macAddress: '', name: '' },

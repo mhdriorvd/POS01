@@ -710,6 +710,7 @@ export interface OutletProfileDto {
   demoPaymentEnabled: boolean;
   kdsSlaWarnMin: number;
   kdsSlaCriticalMin: number;
+  standCount: number;
   printerConfig: Record<string, unknown>;
   language: string;
   createdAt: string;
@@ -929,6 +930,7 @@ export const settingsApi = {
     demoPaymentEnabled?: boolean;
     kdsSlaWarnMin?: number;
     kdsSlaCriticalMin?: number;
+    standCount?: number;
     printerConfig?: Record<string, unknown>;
     language?: string;
   }): Promise<{ outlet: OutletProfileDto }> {

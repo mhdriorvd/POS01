@@ -8,7 +8,10 @@ import {
   updateOutletProfile,
   updateTaxRules,
 } from '../services/catalogService';
+import { MAX_STAND_COUNT, MIN_STAND_COUNT } from '../../shared/stands';
 import { formatZodErrorId } from './catalog';
+
+const STAND_COUNT_MESSAGE = `Number stands must be a whole number from ${MIN_STAND_COUNT} to ${MAX_STAND_COUNT}.`;
 
 const updateOutletSchema = z.object({
   name: z
@@ -31,6 +34,12 @@ const updateOutletSchema = z.object({
     .number()
     .int('The KDS SLA critical limit must be a whole number.')
     .positive('The KDS SLA critical limit must be greater than 0.')
+    .optional(),
+  standCount: z
+    .number(STAND_COUNT_MESSAGE)
+    .int(STAND_COUNT_MESSAGE)
+    .min(MIN_STAND_COUNT, STAND_COUNT_MESSAGE)
+    .max(MAX_STAND_COUNT, STAND_COUNT_MESSAGE)
     .optional(),
   printerConfig: z.record(z.string(), z.unknown()).optional(),
   language: z

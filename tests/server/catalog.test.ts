@@ -1345,4 +1345,51 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     expect(badChannelBody.error).toMatch(/at most 60 characters/i);
     expect(badChannelBody.error).not.toMatch(/Invalid input|expected \w+, received|Too small|Too big/i);
   });
+
+  it('keeps the number stand count in the outlet settings (default 30, whole number 1 to 99)', async () => {
+    const { db, outletId } = setupDb();
+    const app = createApp(db);
+    const ownerToken = await loginAsOwner(app);
+    const ownerHeaders = {
+      Authorization: `Bearer ${ownerToken}`,
+      'Content-Type': 'application/json',
+    };
+    const standMessage = 'Number stands must be a whole number from 1 to 99.';
+
+    const initialRes = await app.request('/api/settings', { headers: ownerHeaders });
+    expect(initialRes.status).toBe(200);
+    const initialBody = (await initialRes.json()) as { outlet: { standCount: number } };
+    expect(initialBody.outlet.standCount).toBe(30);
+
+    const patch = (body: unknown) =>
+      app.request('/api/settings/outlet', {
+        method: 'PATCH',
+        headers: ownerHeaders,
+        body: JSON.stringify(body),
+      });
+
+    const okRes = await patch({ standCount: 20 });
+    expect(okRes.status).toBe(200);
+    const okBody = (await okRes.json()) as { outlet: { standCount: number } };
+    expect(okBody.outlet.standCount).toBe(20);
+    expect(getOutletSettings(db, outletId).outlet.standCount).toBe(20);
+
+    for (const bad of [100, 0, -3, 12.5]) {
+      const res = await patch({ standCount: bad });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string; code: string };
+      expect(body.code).toBe('VALIDATION_ERROR');
+      expect(body.error).toBe(standMessage);
+    }
+    expect(getOutletSettings(db, outletId).outlet.standCount).toBe(20);
+
+    // Other settings leave the count alone.
+    const nameRes = await patch({ name: 'Kafe Stand' });
+    expect(nameRes.status).toBe(200);
+    expect(((await nameRes.json()) as { outlet: { standCount: number } }).outlet.standCount).toBe(20);
+
+    // The service rejects a bad count too, for callers that skip the route.
+    expect(() => updateOutletProfile(db, outletId, { standCount: 100 })).toThrow(standMessage);
+    expect(updateOutletProfile(db, outletId, { standCount: 99 }).standCount).toBe(99);
+  });
 });

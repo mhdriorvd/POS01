@@ -57,7 +57,9 @@ export function StandPickerModal({
         </>
       }
     >
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-2">
+      {/* Five rows, numbers run down each column (1-5, then 6-10 in the next one), the
+          way the stands sit in their rack. Many stands scroll sideways. */}
+      <div className="grid grid-flow-col grid-rows-5 auto-cols-[minmax(72px,96px)] gap-2 overflow-x-auto p-0.5 pb-1.5">
         {stands.map((stand) => {
           const isSelected = selectedStand === stand;
           const isBusy = busyStands.has(stand);

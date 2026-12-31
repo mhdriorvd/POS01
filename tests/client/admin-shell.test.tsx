@@ -3104,7 +3104,7 @@ describe('Tables & QR page', () => {
       tableFixture('tbl-2', 'Teras', 'TER-01', 'Teras 01'),
     ];
 
-    async function renderNamed(options: { areas?: AreaFixture[]; tables?: typeof TABLES } = {}) {
+    async function renderNamed(options: { areas?: AreaFixture[]; tables?: typeof TABLES; delayMs?: number } = {}) {
       installFetch(svgResponse, { areas: NAMED_AREAS, tables: NAMED_TABLES, ...options });
       await renderPage();
     }
@@ -3276,6 +3276,53 @@ describe('Tables & QR page', () => {
       // The label can still be changed, and another area can still be picked.
       pickArea(dialog, 'Teras');
       expect(labelField(dialog)).toHaveValue('Teras 2');
+    });
+
+    it('turns Add table off while the list reloads after a save, so the next label never comes from the old number', async () => {
+      // Every answer takes 40 ms: the page is seen after the save closed the form, before the reload lands.
+      await renderNamed({ delayMs: 40 });
+      const dialog = openNewTable();
+      pickArea(dialog, 'Indoor');
+      fireEvent.click(saveButton(dialog));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+
+      // The reload is on the way and the areas on screen still say IND-09: no new form can start from them.
+      expect(screen.getByText('Loading tables...')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add table' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      // Once the reload lands the button is back, and the label comes from the new number.
+      expect(await screen.findByText('Indoor 9', { selector: 'p' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add table' })).toBeEnabled();
+      const next = openNewTable();
+      expect(areaSelect(next).value).toBe('Indoor');
+      expect(labelField(next)).toHaveValue('Indoor 10');
+      expect(within(next).getByText('Code: IND-10')).toBeInTheDocument();
+    });
+
+    it('turns Add table off during the first load, so it cannot jump to New area before the areas are in', async () => {
+      installFetch(svgResponse, { areas: NAMED_AREAS, tables: NAMED_TABLES, delayMs: 40 });
+      render(
+        <MemoryRouter>
+          <TableQrPage />
+        </MemoryRouter>,
+      );
+
+      // `areas` is still empty here, which is what sends an enabled Add table to the New area form.
+      expect(screen.getByText('Loading tables...')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add table' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('tab', { name: 'Tables' })).toHaveAttribute('aria-selected', 'true');
+
+      expect(await screen.findByText('Meja 01')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add table' })).toBeEnabled();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('tab', { name: 'Tables' })).toHaveAttribute('aria-selected', 'true');
+      expect(areaSelect(openNewTable()).value).toBe('');
     });
 
     it('remembers the area the table was saved in, not the one the list is filtered to', async () => {

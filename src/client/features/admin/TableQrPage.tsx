@@ -543,7 +543,9 @@ export function TableQrPage() {
               <Printer size={18} weight="regular" aria-hidden="true" />
               <span>Print all stickers</span>
             </Button>
-            <Button variant="primary" onClick={openCreateModal}>
+            {/* Off while the lists load: before the first load there are no areas (it would open New area),
+                and during a reload they still hold the old next numbers (a label that repeats one). */}
+            <Button variant="primary" disabled={loading} onClick={openCreateModal}>
               <Plus size={18} weight="regular" aria-hidden="true" />
               <span>Add table</span>
             </Button>

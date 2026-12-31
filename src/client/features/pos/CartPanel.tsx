@@ -682,7 +682,7 @@ export function CartPanel({
               48px row. */}
           <div className="flex min-h-[32px] items-center justify-between gap-2">
             <div className="flex min-w-0 items-center">
-              <span className="text-heading font-bold leading-tight text-[var(--color-text-primary)]">
+              <span className="text-title font-bold leading-tight text-[var(--color-text-primary)]">
                 Total
               </span>
               <button
@@ -704,7 +704,7 @@ export function CartPanel({
                 />
               </button>
             </div>
-            <span className="text-heading font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
+            <span className="text-title font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(totals.totalRp)}
             </span>
           </div>

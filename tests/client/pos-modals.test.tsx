@@ -3454,7 +3454,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
       // Pay is what opens the choice; nothing has opened it yet.
       expect(screen.queryByRole('dialog', { name: 'Order payment' })).not.toBeInTheDocument();
 
-      // A delivery-app order has no In app button in the cart either.
+      // A delivery order has no payment buttons in the cart either.
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
       expect(within(cart()).queryByRole('group', { name: 'Payment method' })).not.toBeInTheDocument();
       expect(

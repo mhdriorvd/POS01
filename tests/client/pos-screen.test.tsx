@@ -1993,6 +1993,19 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(footer.className).toContain('pb-[calc(20px+env(safe-area-inset-bottom))]');
     });
 
+    it('sets the Total label and amount at the 18px title size, the same as the Pay label', () => {
+      renderCart();
+      const cart = screen.getByLabelText('Order cart');
+      const textSize = (el: HTMLElement) => el.className.match(/(?:^|\s)text-(?:caption|meta|body|lead|title|heading|display)(?=\s|$)/)?.[0].trim();
+      const label = within(cart).getByText('Total');
+      const amount = within(label.parentElement!.parentElement as HTMLElement).getByText('Rp0');
+      expect(textSize(label)).toBe('text-title');
+      expect(textSize(amount)).toBe('text-title');
+      expect(label.className).toContain('font-bold');
+      expect(amount.className).toContain('font-bold');
+      expect(amount.className).toContain('tabular-nums');
+    });
+
     it('draws the name and stand as input-style fields with a warning when a stand is needed', () => {
       renderCart();
 

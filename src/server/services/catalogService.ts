@@ -2861,8 +2861,8 @@ export function createTableArea(
 
   return withTransaction(db, () => {
     assertTableAreaNameFree(db, outletId, name, null);
-    // sort_order is left to its column default: areas are listed by name. The code prefix is made
-    // from the name now and kept for good, so a later rename never changes a printed code.
+    // Areas are listed by name. The code prefix is made from the name now and kept for good, so a
+    // later rename never changes a printed code.
     db.prepare(
       `INSERT INTO table_areas (id, outlet_id, name, is_active, code_prefix)
        VALUES (?, ?, ?, ?, ?)`,

@@ -9,19 +9,17 @@ import {
   Warning,
   WarningCircle,
 } from '@phosphor-icons/react';
-import type { KdsStatus, OrderStatus } from '../../../shared/types';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { StateView } from '../../components/ui/StateView';
 import {
   ApiError,
   formatQty,
-  type OccupiedTableSummaryDto,
   type PaidOrderResultDto,
   type QrQueuePendingOrderDto,
   type StockShortageItemDto,
 } from '../../lib/api';
-import { formatRupiah, countLabel } from '../../lib/format';
+import { formatRupiah } from '../../lib/format';
 import { PosDrawer } from './PosDrawer';
 
 const REJECT_PRESETS = [
@@ -90,31 +88,6 @@ function extractStockShortages(err: ApiError): StockShortageItemDto[] {
   return items;
 }
 
-const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  DRAFT: 'Draft',
-  AWAITING_PAYMENT: 'Awaiting payment',
-  AWAITING_VERIFICATION: 'Awaiting verification',
-  PAID: 'Paid',
-  IN_PROGRESS: 'Being made',
-  READY: 'Ready to serve',
-  COMPLETED: 'Completed',
-  CANCELLED: 'Cancelled',
-  VOIDED: 'Cancelled',
-  REFUNDED: 'Refunded',
-};
-
-const KDS_STATUS_LABELS: Record<KdsStatus, string> = {
-  QUEUED: 'Queued',
-  PREPARING: 'Making',
-  READY: 'Ready',
-};
-
-function stationLabel(station: 'BAR' | 'KITCHEN'): string {
-  return station === 'BAR' ? 'Bar (drinks)' : 'Kitchen (food)';
-}
-
-type DrawerTab = 'pending' | 'tables';
-
 interface StockDepletedState {
   orderId: string;
   orderNumber: string;
@@ -140,7 +113,6 @@ export interface QrQueueDrawerProps {
   onClose: () => void;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   pendingOrders: QrQueuePendingOrderDto[];
-  occupiedTables: OccupiedTableSummaryDto[];
   loading?: boolean;
   error?: string | null;
   isOnline: boolean;
@@ -153,7 +125,6 @@ export interface QrQueueDrawerProps {
     opts?: { allowNegativeStock?: boolean },
   ) => Promise<PaidOrderResultDto | void>;
   onRejectOrder: (orderId: string, reason: string) => Promise<void>;
-  onReleaseTable: (tableId: string) => Promise<void>;
   nowMs?: number;
 }
 
@@ -162,7 +133,6 @@ export function QrQueueDrawer({
   onClose,
   triggerRef,
   pendingOrders,
-  occupiedTables,
   loading = false,
   error = null,
   isOnline,
@@ -172,14 +142,11 @@ export function QrQueueDrawer({
   onLoadProof,
   onConfirmOrder,
   onRejectOrder,
-  onReleaseTable,
   nowMs: nowMsProp,
 }: QrQueueDrawerProps) {
   const customReasonId = useId();
-  const [activeTab, setActiveTab] = useState<DrawerTab>('pending');
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
-  const [busyTableId, setBusyTableId] = useState<string | null>(null);
   const [stockDepleted, setStockDepleted] = useState<StockDepletedState | null>(null);
   const [rejectTarget, setRejectTarget] = useState<RejectTargetState | null>(null);
   const [selectedPreset, setSelectedPreset] = useState<string>(REJECT_PRESETS[0]);
@@ -366,24 +333,6 @@ export function QrQueueDrawer({
     }
   };
 
-  const handleRelease = async (tableId: string) => {
-    if (!isOnline || busyTableId !== null) return;
-    setActionError(null);
-    setBusyTableId(tableId);
-    try {
-      await onReleaseTable(tableId);
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Couldn't clear the table. Try again.",
-      );
-    } finally {
-      setBusyTableId(null);
-    }
-  };
-
-  const pendingTabLabel = `Awaiting verification (${pendingOrders.length})`;
-  const tablesTabLabel = `Occupied tables (${occupiedTables.length})`;
-
   const sortedPendingOrders = useMemo(() => pendingOrders, [pendingOrders]);
 
   return (
@@ -442,7 +391,7 @@ export function QrQueueDrawer({
             >
               <Warning size={20} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
               <p>
-                Offline. QR orders and tables can't be updated yet.
+                Offline. QR orders can't be updated yet.
               </p>
             </div>
           ) : null}
@@ -462,42 +411,9 @@ export function QrQueueDrawer({
             </div>
           ) : null}
 
-          <div
-            role="tablist"
-            aria-label="QR queue view"
-            className="grid grid-cols-2 gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'pending'}
-              onClick={() => setActiveTab('pending')}
-              className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-meta font-bold tabular-nums leading-tight ${
-                activeTab === 'pending'
-                  ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
-                  : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'
-              }`}
-            >
-              {pendingTabLabel}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'tables'}
-              onClick={() => setActiveTab('tables')}
-              className={`pressable min-h-[48px] rounded-[var(--radius-sm)] px-2 text-meta font-bold tabular-nums leading-tight ${
-                activeTab === 'tables'
-                  ? 'bg-[var(--color-ink)] text-[var(--color-on-ink)]'
-                  : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'
-              }`}
-            >
-              {tablesTabLabel}
-            </button>
-          </div>
-
-          {loading && pendingOrders.length === 0 && occupiedTables.length === 0 ? (
+          {loading && pendingOrders.length === 0 ? (
             <StateView status="loading" title="Loading the QR queue..." />
-          ) : error && pendingOrders.length === 0 && occupiedTables.length === 0 ? (
+          ) : error && pendingOrders.length === 0 ? (
             <StateView
               status="error"
               title="Couldn't load the QR queue."
@@ -505,258 +421,166 @@ export function QrQueueDrawer({
               actionLabel={isOnline ? 'Try again' : undefined}
               onAction={isOnline ? onRefresh : undefined}
             />
-          ) : activeTab === 'pending' ? (
-            sortedPendingOrders.length === 0 ? (
-              <StateView
-                status="empty"
-                title="No QR orders waiting for verification."
-                description="New table QR orders show up here."
-              />
-            ) : (
-              <div className="space-y-4">
-                {sortedPendingOrders.map((order) => {
-                  const createdMs = parseTimestampMs(order.createdAt);
-                  const elapsedMin =
-                    createdMs !== null ? Math.max(0, Math.floor((nowMs - createdMs) / 60_000)) : 0;
-                  const expiresMs = parseTimestampMs(order.expiresAt);
-                  const remainingMs = expiresMs !== null ? expiresMs - nowMs : null;
-                  const isExpiringSoon = remainingMs !== null && remainingMs <= 3 * 60 * 1000;
-                  const isExpired = remainingMs !== null && remainingMs <= 0;
-                  const proofUrl = getSafeProofUrl(order.paymentProofUrl);
-                  const hasProof = Boolean(order.hasPaymentProof || proofUrl);
-                  const isBusy = busyOrderId === order.id;
-
-                  return (
-                    <article
-                      key={order.id}
-                      className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--color-border-divider)] pb-3">
-                        <div className="min-w-0">
-                          <p className="font-mono-code text-title font-extrabold text-[var(--color-text-primary)] tabular-nums">
-                            {order.orderNumber}
-                          </p>
-                          <p className="text-body font-semibold text-[var(--color-text-primary)]">
-                            {order.tableLabel ?? 'Table QR'}
-                            {order.tableArea ? (
-                              <span className="font-normal text-[var(--color-text-secondary)]">
-                                {' '}
-                                ({order.tableArea})
-                              </span>
-                            ) : null}
-                          </p>
-                          {order.customerName ? (
-                            <p className="text-meta text-[var(--color-text-secondary)]">
-                              Guest: {order.customerName}
-                            </p>
-                          ) : null}
-                        </div>
-
-                        <div className="flex flex-col items-end gap-1.5 text-right">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-meta font-semibold text-[var(--color-text-primary)] tabular-nums">
-                            <Clock size={14} weight="regular" aria-hidden="true" />
-                            <span>Waiting {elapsedMin} min</span>
-                          </span>
-                          {remainingMs !== null ? (
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-meta font-semibold tabular-nums ${
-                                isExpired
-                                  ? 'border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
-                                  : isExpiringSoon
-                                    ? 'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
-                                    : 'bg-[var(--color-surface-receipt)] text-[var(--color-text-secondary)]'
-                              }`}
-                            >
-                              {isExpired ? (
-                                <>
-                                  <Warning size={14} weight="fill" aria-hidden="true" />
-                                  <span>Time is up</span>
-                                </>
-                              ) : (
-                                <span>Pay by {formatCountdownMmSs(remainingMs)}</span>
-                              )}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <ul className="space-y-2 text-body">
-                        {order.items.map((item) => {
-                          const isComboChild = item.comboParentItemId !== null;
-                          const variantNames = item.variants.map((v) => v.name).join(', ');
-                          return (
-                            <li
-                              key={item.id}
-                              className={
-                                isComboChild
-                                  ? 'ml-4 border-l-2 border-[var(--color-border-divider)] pl-2.5 text-[var(--color-text-secondary)]'
-                                  : 'text-[var(--color-text-primary)]'
-                              }
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <span className={isComboChild ? 'font-semibold' : 'font-semibold'}>
-                                  <span className="tabular-nums">{item.qty}x</span>{' '}
-                                  {item.productName}
-                                </span>
-                                {!isComboChild ? (
-                                  <span className="shrink-0 font-semibold tabular-nums">
-                                    {formatRupiah(item.lineTotalRp)}
-                                  </span>
-                                ) : null}
-                              </div>
-                              {variantNames ? (
-                                <p className="text-meta text-[var(--color-text-secondary)]">
-                                  {variantNames}
-                                </p>
-                              ) : null}
-                              {item.notes ? (
-                                <p className="mt-1 inline-block rounded-[var(--radius-xs)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-meta font-semibold text-[var(--color-warning-text)]">
-                                  Note: {item.notes}
-                                </p>
-                              ) : null}
-                            </li>
-                          );
-                        })}
-                      </ul>
-
-                      {order.notes ? (
-                        <div className="rounded-[var(--radius-sm)] bg-[var(--color-warning-bg)] px-3 py-2 text-meta font-semibold text-[var(--color-warning-text)]">
-                          Order note: {order.notes}
-                        </div>
-                      ) : null}
-
-                      <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] bg-[var(--color-surface-receipt)] px-3 py-2.5 border border-[var(--color-border-divider)]">
-                        <span className="text-body font-semibold text-[var(--color-text-secondary)]">
-                          Total to pay
-                        </span>
-                        <span className="text-title font-extrabold text-[var(--color-text-primary)] tabular-nums">
-                          {formatRupiah(order.totalRp)}
-                        </span>
-                      </div>
-
-                      {hasProof ? (
-                        <Button
-                          variant="secondary"
-                          fullWidth
-                          disabled={!proofUrl && !isOnline}
-                          onClick={() => void handleOpenProof(order)}
-                        >
-                          <ImageIcon size={18} weight="regular" aria-hidden="true" />
-                          <span>View payment proof</span>
-                        </Button>
-                      ) : null}
-
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Button
-                          variant="pay"
-                          fullWidth
-                          disabled={!isOnline || isBusy}
-                          onClick={() => void handleConfirm(order, false)}
-                        >
-                          <CheckCircle size={18} weight="bold" aria-hidden="true" />
-                          <span>{isBusy ? 'Processing...' : 'Confirm paid'}</span>
-                        </Button>
-                        <Button
-                          variant="danger"
-                          fullWidth
-                          disabled={!isOnline || isBusy}
-                          onClick={() => openRejectDialog(order.id, order.orderNumber)}
-                        >
-                          <Warning size={18} weight="fill" aria-hidden="true" />
-                          <span>Reject order</span>
-                        </Button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )
-          ) : occupiedTables.length === 0 ? (
+          ) : sortedPendingOrders.length === 0 ? (
             <StateView
               status="empty"
-              title="No tables are occupied."
-              description="Tables with active orders show up here."
+              title="No QR orders waiting for verification."
+              description="New table QR orders show up here."
             />
           ) : (
             <div className="space-y-4">
-              {occupiedTables.map((table) => {
-                const isBusy = busyTableId === table.id;
+              {sortedPendingOrders.map((order) => {
+                const createdMs = parseTimestampMs(order.createdAt);
+                const elapsedMin =
+                  createdMs !== null ? Math.max(0, Math.floor((nowMs - createdMs) / 60_000)) : 0;
+                const expiresMs = parseTimestampMs(order.expiresAt);
+                const remainingMs = expiresMs !== null ? expiresMs - nowMs : null;
+                const isExpiringSoon = remainingMs !== null && remainingMs <= 3 * 60 * 1000;
+                const isExpired = remainingMs !== null && remainingMs <= 0;
+                const proofUrl = getSafeProofUrl(order.paymentProofUrl);
+                const hasProof = Boolean(order.hasPaymentProof || proofUrl);
+                const isBusy = busyOrderId === order.id;
+
                 return (
                   <article
-                    key={table.id}
+                    key={order.id}
                     className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-4"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-lead font-bold text-[var(--color-text-primary)]">
-                          {table.label}
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--color-border-divider)] pb-3">
+                      <div className="min-w-0">
+                        <p className="font-mono-code text-title font-extrabold text-[var(--color-text-primary)] tabular-nums">
+                          {order.orderNumber}
                         </p>
-                        <p className="text-meta text-[var(--color-text-secondary)]">
-                          {table.area} • {countLabel(table.capacity, 'seat')}
+                        <p className="text-body font-semibold text-[var(--color-text-primary)]">
+                          {order.tableLabel ?? 'Table QR'}
+                          {order.tableArea ? (
+                            <span className="font-normal text-[var(--color-text-secondary)]">
+                              {' '}
+                              ({order.tableArea})
+                            </span>
+                          ) : null}
                         </p>
+                        {order.customerName ? (
+                          <p className="text-meta text-[var(--color-text-secondary)]">
+                            Guest: {order.customerName}
+                          </p>
+                        ) : null}
                       </div>
-                      <span className="rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-meta font-semibold text-[var(--color-text-primary)]">
-                        Occupied
+
+                      <div className="flex flex-col items-end gap-1.5 text-right">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-subtle)] px-2.5 py-1 text-meta font-semibold text-[var(--color-text-primary)] tabular-nums">
+                          <Clock size={14} weight="regular" aria-hidden="true" />
+                          <span>Waiting {elapsedMin} min</span>
+                        </span>
+                        {remainingMs !== null ? (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-meta font-semibold tabular-nums ${
+                              isExpired
+                                ? 'border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] text-[var(--color-destructive-text)]'
+                                : isExpiringSoon
+                                  ? 'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
+                                  : 'bg-[var(--color-surface-receipt)] text-[var(--color-text-secondary)]'
+                            }`}
+                          >
+                            {isExpired ? (
+                              <>
+                                <Warning size={14} weight="fill" aria-hidden="true" />
+                                <span>Time is up</span>
+                              </>
+                            ) : (
+                              <span>Pay by {formatCountdownMmSs(remainingMs)}</span>
+                            )}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <ul className="space-y-2 text-body">
+                      {order.items.map((item) => {
+                        const isComboChild = item.comboParentItemId !== null;
+                        const variantNames = item.variants.map((v) => v.name).join(', ');
+                        return (
+                          <li
+                            key={item.id}
+                            className={
+                              isComboChild
+                                ? 'ml-4 border-l-2 border-[var(--color-border-divider)] pl-2.5 text-[var(--color-text-secondary)]'
+                                : 'text-[var(--color-text-primary)]'
+                            }
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className={isComboChild ? 'font-semibold' : 'font-semibold'}>
+                                <span className="tabular-nums">{item.qty}x</span>{' '}
+                                {item.productName}
+                              </span>
+                              {!isComboChild ? (
+                                <span className="shrink-0 font-semibold tabular-nums">
+                                  {formatRupiah(item.lineTotalRp)}
+                                </span>
+                              ) : null}
+                            </div>
+                            {variantNames ? (
+                              <p className="text-meta text-[var(--color-text-secondary)]">
+                                {variantNames}
+                              </p>
+                            ) : null}
+                            {item.notes ? (
+                              <p className="mt-1 inline-block rounded-[var(--radius-xs)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-meta font-semibold text-[var(--color-warning-text)]">
+                                Note: {item.notes}
+                              </p>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+
+                    {order.notes ? (
+                      <div className="rounded-[var(--radius-sm)] bg-[var(--color-warning-bg)] px-3 py-2 text-meta font-semibold text-[var(--color-warning-text)]">
+                        Order note: {order.notes}
+                      </div>
+                    ) : null}
+
+                    <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] bg-[var(--color-surface-receipt)] px-3 py-2.5 border border-[var(--color-border-divider)]">
+                      <span className="text-body font-semibold text-[var(--color-text-secondary)]">
+                        Total to pay
+                      </span>
+                      <span className="text-title font-extrabold text-[var(--color-text-primary)] tabular-nums">
+                        {formatRupiah(order.totalRp)}
                       </span>
                     </div>
 
-                    {table.orders.length === 0 ? (
-                      <p className="text-body text-[var(--color-text-secondary)]">
-                        No active orders on this table.
-                      </p>
-                    ) : (
-                      <ul className="space-y-2.5">
-                        {table.orders.map((order) => (
-                          <li
-                            key={order.id}
-                            className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono-code text-body font-bold text-[var(--color-text-primary)]">
-                                  {order.orderNumber}
-                                </span>
-                                <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-meta font-semibold text-[var(--color-text-primary)]">
-                                  {order.source === 'QR' ? 'QR' : 'Cashier'}
-                                </span>
-                              </div>
-                              <span className="text-meta font-semibold text-[var(--color-text-secondary)]">
-                                {ORDER_STATUS_LABELS[order.status] ?? order.status}
-                              </span>
-                            </div>
+                    {hasProof ? (
+                      <Button
+                        variant="secondary"
+                        fullWidth
+                        disabled={!proofUrl && !isOnline}
+                        onClick={() => void handleOpenProof(order)}
+                      >
+                        <ImageIcon size={18} weight="regular" aria-hidden="true" />
+                        <span>View payment proof</span>
+                      </Button>
+                    ) : null}
 
-                            {order.stations.length > 0 ? (
-                              <div className="flex flex-wrap gap-1.5">
-                                {order.stations.map((st) => (
-                                  <span
-                                    key={st.station}
-                                    className={`inline-flex items-center gap-1 rounded-[var(--radius-xs)] px-2 py-0.5 text-meta font-semibold ${
-                                      st.status === 'READY'
-                                        ? 'border border-[var(--color-status-online-dot)] bg-[var(--color-status-online-bg)] text-[var(--color-status-online-text)]'
-                                        : st.status === 'PREPARING'
-                                          ? 'border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]'
-                                          : 'border border-[var(--color-border-divider)] bg-[var(--color-surface)] text-[var(--color-text-primary)]'
-                                    }`}
-                                  >
-                                    <span>{stationLabel(st.station)}</span>
-                                    <span>• {KDS_STATUS_LABELS[st.status]}</span>
-                                  </span>
-                                ))}
-                              </div>
-                            ) : null}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    <Button
-                      variant="secondary"
-                      fullWidth
-                      disabled={!isOnline || isBusy}
-                      onClick={() => void handleRelease(table.id)}
-                    >
-                      <span>{isBusy ? 'Clearing...' : 'Clear table'}</span>
-                    </Button>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Button
+                        variant="pay"
+                        fullWidth
+                        disabled={!isOnline || isBusy}
+                        onClick={() => void handleConfirm(order, false)}
+                      >
+                        <CheckCircle size={18} weight="bold" aria-hidden="true" />
+                        <span>{isBusy ? 'Processing...' : 'Confirm paid'}</span>
+                      </Button>
+                      <Button
+                        variant="danger"
+                        fullWidth
+                        disabled={!isOnline || isBusy}
+                        onClick={() => openRejectDialog(order.id, order.orderNumber)}
+                      >
+                        <Warning size={18} weight="fill" aria-hidden="true" />
+                        <span>Reject order</span>
+                      </Button>
+                    </div>
                   </article>
                 );
               })}

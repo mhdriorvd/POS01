@@ -1966,7 +1966,7 @@ export function deleteHoldDraft(
  * to PAID: expands/resolves BOM for regular & combo items, validates/deducts stock,
  * records SALE movements & COGS snapshots, consumes coupon quota, splits BAR/KITCHEN
  * KDS tickets (tagging combo children with [Combo <comboName>]), queues print jobs,
- * marks a QR DINE_IN table OCCUPIED, and recomputes product availability.
+ * and recomputes product availability.
  *
  * Exported for reuse by Plan 3 QR table ordering (qrOrderService.ts).
  */
@@ -2434,19 +2434,6 @@ export function finalizeOrderToPaid(
         orderId,
         orderRow.discount_amount,
       );
-    }
-
-    // QR table orders still mark their table OCCUPIED (released from the QR queue). Cashier
-    // dine-in orders use stand numbers and never change a table's status.
-    if (
-      orderRow.source === 'QR' &&
-      orderRow.order_type === 'DINE_IN' &&
-      orderRow.table_id
-    ) {
-      db.prepare(
-        `UPDATE tables SET status = 'OCCUPIED', updated_at = datetime('now')
-         WHERE id = ? AND outlet_id = ?`,
-      ).run(orderRow.table_id, outletId);
     }
 
     // Split into BAR / KITCHEN KDS tickets (skip NONE and skip combo parents with children)

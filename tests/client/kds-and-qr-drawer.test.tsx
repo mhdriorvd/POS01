@@ -15,7 +15,6 @@ import {
   posQrApi,
   shiftsApi,
   type KdsTicketViewDto,
-  type OccupiedTableSummaryDto,
   type PublicUserDto,
   type QrQueuePendingOrderDto,
 } from '../../src/client/lib/api';
@@ -165,31 +164,6 @@ const makePendingOrder = (
   refund: null,
   ...overrides,
 });
-
-const sampleOccupiedTable: OccupiedTableSummaryDto = {
-  id: 'tbl-4',
-  area: 'Indoor',
-  code: 'm04',
-  label: 'Meja 04',
-  capacity: 4,
-  status: 'OCCUPIED',
-  orders: [
-    {
-      id: 'ord-qr-42',
-      orderNumber: '#QR-042',
-      source: 'QR',
-      status: 'IN_PROGRESS',
-      customerName: 'Rina',
-      totalRp: 51975,
-      createdAt: new Date(Date.now() - 8 * 60 * 1000).toISOString(),
-      paidAt: new Date(Date.now() - 7 * 60 * 1000).toISOString(),
-      stations: [
-        { station: 'BAR', status: 'READY', startedAt: null, readyAt: null },
-        { station: 'KITCHEN', status: 'PREPARING', startedAt: null, readyAt: null },
-      ],
-    },
-  ],
-};
 
 beforeEach(async () => {
   await clearOfflineDb();
@@ -381,7 +355,7 @@ describe('KdsTicketCard SLA and Combo tag', () => {
   });
 });
 
-describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active tables & offline guard', () => {
+describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject & offline guard', () => {
   it('handles 409 STOCK_DEPLETED with explicit override choice and safe proof preview Escape handling', async () => {
     const onClose = vi.fn();
     const onConfirmOrder = vi
@@ -419,14 +393,12 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
         open
         onClose={onClose}
         pendingOrders={[makePendingOrder()]}
-        occupiedTables={[sampleOccupiedTable]}
         isOnline
         chimeMuted={false}
         onToggleChime={vi.fn()}
         onRefresh={vi.fn()}
         onConfirmOrder={onConfirmOrder}
         onRejectOrder={vi.fn()}
-        onReleaseTable={vi.fn()}
       />,
     );
 
@@ -475,7 +447,7 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
     });
   });
 
-  it('switches from STOCK_DEPLETED to reject flow preselected with Stok mendadak habis, supports release table, and disables actions when offline', async () => {
+  it('switches from STOCK_DEPLETED to reject flow preselected with Stok mendadak habis, and disables actions when offline', async () => {
     const onConfirmOrder = vi.fn().mockRejectedValueOnce(
       new ApiError(409, 'STOCK_DEPLETED', 'Stok bahan tidak mencukupi.', {
         shortages: [
@@ -490,21 +462,18 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
       }),
     );
     const onRejectOrder = vi.fn().mockResolvedValue(undefined);
-    const onReleaseTable = vi.fn().mockResolvedValue(undefined);
 
     const { rerender } = render(
       <QrQueueDrawer
         open
         onClose={vi.fn()}
         pendingOrders={[makePendingOrder()]}
-        occupiedTables={[sampleOccupiedTable]}
         isOnline
         chimeMuted
         onToggleChime={vi.fn()}
         onRefresh={vi.fn()}
         onConfirmOrder={onConfirmOrder}
         onRejectOrder={onRejectOrder}
-        onReleaseTable={onReleaseTable}
       />,
     );
 
@@ -529,34 +498,21 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
       expect(onRejectOrder).toHaveBeenCalledWith('ord-qr-42', 'Ran out of stock');
     });
 
-    // Switch to Meja aktif tab and release table
-    fireEvent.click(screen.getByRole('tab', { name: 'Occupied tables (1)' }));
-    expect(screen.getByText('Bar (drinks)')).toBeInTheDocument();
-    expect(screen.getByText('Kitchen (food)')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear table' }));
-    await waitFor(() => {
-      expect(onReleaseTable).toHaveBeenCalledWith('tbl-4');
-    });
-
     // Verify offline warning banner and disabled actions
     rerender(
       <QrQueueDrawer
         open
         onClose={vi.fn()}
         pendingOrders={[makePendingOrder()]}
-        occupiedTables={[sampleOccupiedTable]}
         isOnline={false}
         chimeMuted
         onToggleChime={vi.fn()}
         onRefresh={vi.fn()}
         onConfirmOrder={onConfirmOrder}
         onRejectOrder={onRejectOrder}
-        onReleaseTable={onReleaseTable}
       />,
     );
-    expect(screen.getByText(/QR orders and tables can't be updated yet/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Clear table' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('tab', { name: 'Awaiting verification (1)' }));
+    expect(screen.getByText(/QR orders can't be updated yet/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Confirm paid' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Reject order' })).toBeDisabled();
   });
@@ -573,14 +529,12 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
         open
         onClose={vi.fn()}
         pendingOrders={[makePendingOrder()]}
-        occupiedTables={[]}
         isOnline
         chimeMuted
         onToggleChime={vi.fn()}
         onRefresh={vi.fn()}
         onConfirmOrder={vi.fn()}
         onRejectOrder={onRejectOrder}
-        onReleaseTable={vi.fn()}
       />,
     );
 
@@ -612,30 +566,22 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
     expect(screen.getByRole('dialog', { name: 'Reject QR order' })).toBeInTheDocument();
   });
 
-  it('themes the drawer and its reject dialog: ink tab, borderless controls, ink radios, and a danger reject button with an icon', async () => {
+  it('themes the drawer and its reject dialog: borderless controls, ink radios, and a danger reject button with an icon', async () => {
     render(
       <QrQueueDrawer
         open
         onClose={vi.fn()}
         pendingOrders={[makePendingOrder()]}
-        occupiedTables={[sampleOccupiedTable]}
         isOnline
         chimeMuted={false}
         onToggleChime={vi.fn()}
         onRefresh={vi.fn()}
         onConfirmOrder={vi.fn()}
         onRejectOrder={vi.fn()}
-        onReleaseTable={vi.fn()}
       />,
     );
 
     const drawer = screen.getByRole('dialog', { name: 'Incoming QR queue' });
-    const pendingTab = within(drawer).getByRole('tab', { name: /Awaiting verification/ });
-    expect(pendingTab.className).toContain('bg-[var(--color-ink)]');
-    expect(pendingTab.className).toContain('text-[var(--color-on-ink)]');
-    expect(
-      within(drawer).getByRole('tab', { name: /Occupied tables/ }).className,
-    ).not.toContain('bg-[var(--color-ink)]');
     expect(within(drawer).getByRole('button', { name: 'Confirm paid' }).className).toContain(
       'bg-[var(--color-accent)]',
     );
@@ -666,12 +612,32 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
     expectNoBorderedControls(rejectDialog);
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    fireEvent.click(within(drawer).getByRole('tab', { name: /Occupied tables/ }));
-    const readyChip = within(drawer).getByText('• Ready').parentElement as HTMLElement;
-    expect(readyChip.className).toContain('border-[var(--color-status-online-dot)]');
-    expect(readyChip.className).toContain('bg-[var(--color-status-online-bg)]');
-    expect(readyChip.className).not.toContain('accent');
     expectNoBorderedControls(drawer);
+  });
+
+  it('shows the waiting QR orders straight away, with no tab list and no table release control', () => {
+    render(
+      <QrQueueDrawer
+        open
+        onClose={vi.fn()}
+        pendingOrders={[makePendingOrder()]}
+        isOnline
+        chimeMuted
+        onToggleChime={vi.fn()}
+        onRefresh={vi.fn()}
+        onConfirmOrder={vi.fn()}
+        onRejectOrder={vi.fn()}
+      />,
+    );
+
+    const drawer = screen.getByRole('dialog', { name: 'Incoming QR queue' });
+    expect(within(drawer).getByText('#QR-042')).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'Confirm paid' })).toBeInTheDocument();
+    expect(within(drawer).queryByRole('tablist')).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole('tab')).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: 'Release table' })).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: 'Clear table' })).not.toBeInTheDocument();
+    expect(within(drawer).queryByText(/Occupied tables/i)).not.toBeInTheDocument();
   });
 
   it('loads proof photo on demand when hasPaymentProof is true and handles errors and unsafe URLs safely', async () => {
@@ -693,7 +659,6 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
             hasPaymentProof: true,
           }),
         ]}
-        occupiedTables={[]}
         isOnline
         chimeMuted
         onToggleChime={vi.fn()}
@@ -701,7 +666,6 @@ describe('QrQueueDrawer verification, STOCK_DEPLETED override, reject, active ta
         onLoadProof={onLoadProof}
         onConfirmOrder={vi.fn()}
         onRejectOrder={vi.fn()}
-        onReleaseTable={vi.fn()}
       />,
     );
 
@@ -1303,8 +1267,8 @@ describe('PosPage SSE wiring for QR queue badge, notice, and catalog refresh', (
     const pendingOrder = makePendingOrder();
     const getQueueSpy = vi
       .spyOn(posQrApi, 'getQueue')
-      .mockResolvedValueOnce({ pendingOrders: [], occupiedTables: [] })
-      .mockResolvedValue({ pendingOrders: [pendingOrder], occupiedTables: [] });
+      .mockResolvedValueOnce({ pendingOrders: [] })
+      .mockResolvedValue({ pendingOrders: [pendingOrder] });
 
     render(
       <MemoryRouter initialEntries={['/pos']}>

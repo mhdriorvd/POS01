@@ -331,43 +331,8 @@ export interface QrOrderPaymentProofResult {
   paymentProofUrl: string | null;
 }
 
-export interface OccupiedTableOrderSummary {
-  id: string;
-  orderNumber: string;
-  source: 'POS' | 'QR';
-  status: OrderStatus;
-  customerName: string;
-  totalRp: number;
-  createdAt: string;
-  paidAt: string | null;
-  stations: PublicQrOrderStationStatus[];
-}
-
-export interface OccupiedTableSummary {
-  id: string;
-  area: string;
-  code: string;
-  label: string;
-  capacity: number;
-  status: TableStatus;
-  orders: OccupiedTableOrderSummary[];
-}
-
 export interface QrVerificationQueueResult {
   pendingOrders: QrQueuePendingOrder[];
-  occupiedTables: OccupiedTableSummary[];
-}
-
-export interface ReleasedTableRecord {
-  id: string;
-  outletId: string;
-  area: string;
-  code: string;
-  label: string;
-  capacity: number;
-  status: TableStatus;
-  isActive: boolean;
-  updatedAt: string;
 }
 
 interface TableRow {
@@ -2195,7 +2160,7 @@ export function getPublicQrOrderTracking(
 }
 
 // ============================================================================
-// Kasir QR Verification Queue & Table Release Functions
+// Kasir QR Verification Queue
 // ============================================================================
 
 export function getQrVerificationQueue(
@@ -2240,96 +2205,7 @@ export function getQrVerificationQueue(
     };
   });
 
-  const occupiedTableRows = db
-    .prepare(
-      `SELECT * FROM tables
-       WHERE outlet_id = ? AND status = 'OCCUPIED'
-       ORDER BY area ASC, label ASC, code ASC`,
-    )
-    .all(outletId) as unknown as TableRow[];
-
-  const occupiedTables: OccupiedTableSummary[] = [];
-  if (occupiedTableRows.length > 0) {
-    const tableIds = occupiedTableRows.map((t) => t.id);
-    const tPlaceholders = tableIds.map(() => '?').join(', ');
-    const activeOrderRows = db
-      .prepare(
-        `SELECT id, table_id, order_number, source, status, customer_name,
-                total_amount, created_at, paid_at
-         FROM orders
-         WHERE outlet_id = ?
-           AND table_id IN (${tPlaceholders})
-           AND status IN ('AWAITING_PAYMENT', 'AWAITING_VERIFICATION', 'PAID', 'IN_PROGRESS', 'READY')
-         ORDER BY created_at ASC, rowid ASC`,
-      )
-      .all(outletId, ...tableIds) as Array<{
-      id: string;
-      table_id: string;
-      order_number: string;
-      source: 'POS' | 'QR';
-      status: OrderStatus;
-      customer_name: string;
-      total_amount: number;
-      created_at: string;
-      paid_at: string | null;
-    }>;
-
-    const stationsByOrder = new Map<string, PublicQrOrderStationStatus[]>();
-    if (activeOrderRows.length > 0) {
-      const orderIds = activeOrderRows.map((o) => o.id);
-      const oPlaceholders = orderIds.map(() => '?').join(', ');
-      const tickets = db
-        .prepare(
-          `SELECT order_id, kds_station, kds_status, started_at, ready_at
-           FROM kds_tickets
-           WHERE outlet_id = ? AND order_id IN (${oPlaceholders})
-           ORDER BY kds_station ASC`,
-        )
-        .all(outletId, ...orderIds) as unknown as KdsTicketRow[];
-
-      for (const t of tickets) {
-        const list = stationsByOrder.get(t.order_id) ?? [];
-        list.push({
-          station: t.kds_station,
-          status: t.kds_status,
-          startedAt: t.started_at,
-          readyAt: t.ready_at,
-        });
-        stationsByOrder.set(t.order_id, list);
-      }
-    }
-
-    const ordersByTable = new Map<string, OccupiedTableOrderSummary[]>();
-    for (const o of activeOrderRows) {
-      const list = ordersByTable.get(o.table_id) ?? [];
-      list.push({
-        id: o.id,
-        orderNumber: o.order_number,
-        source: o.source,
-        status: o.status,
-        customerName: o.customer_name,
-        totalRp: o.total_amount,
-        createdAt: o.created_at,
-        paidAt: o.paid_at,
-        stations: stationsByOrder.get(o.id) ?? [],
-      });
-      ordersByTable.set(o.table_id, list);
-    }
-
-    for (const table of occupiedTableRows) {
-      occupiedTables.push({
-        id: table.id,
-        area: table.area,
-        code: table.code,
-        label: table.label,
-        capacity: table.capacity,
-        status: table.status,
-        orders: ordersByTable.get(table.id) ?? [],
-      });
-    }
-  }
-
-  return { pendingOrders, occupiedTables };
+  return { pendingOrders };
 }
 
 export function getQrOrderPaymentProof(
@@ -2575,59 +2451,6 @@ export function rejectQrOrderByCashier(
     });
 
     return { ...updatedOrder, rejectionReason: cleanReason };
-  });
-}
-
-export function releaseTable(
-  db: DatabaseSync,
-  hub: RealtimeHub | null | undefined,
-  outletId: string,
-  tableId: string,
-): ReleasedTableRecord {
-  return withTransaction(db, () => {
-    const existing = db
-      .prepare('SELECT * FROM tables WHERE id = ? AND outlet_id = ?')
-      .get(tableId, outletId) as unknown as TableRow | undefined;
-
-    if (!existing) {
-      throw new QrOrderError(404, 'TABLE_NOT_FOUND', 'Table not found.');
-    }
-
-    db.prepare(
-      `UPDATE tables
-       SET status = 'AVAILABLE', updated_at = datetime('now')
-       WHERE id = ? AND outlet_id = ?`,
-    ).run(tableId, outletId);
-
-    const updated = db
-      .prepare('SELECT * FROM tables WHERE id = ? AND outlet_id = ?')
-      .get(tableId, outletId) as unknown as TableRow;
-
-    const record: ReleasedTableRecord = {
-      id: updated.id,
-      outletId: updated.outlet_id,
-      area: updated.area,
-      code: updated.code,
-      label: updated.label,
-      capacity: updated.capacity,
-      status: updated.status,
-      isActive: updated.is_active === 1,
-      updatedAt: updated.updated_at,
-    };
-
-    afterCommit(db, () => {
-      const targetHub = hub === undefined ? getRealtimeHub(db) : hub;
-      if (!targetHub) return;
-      targetHub.publish(outletId, 'pos', 'table.updated', {
-        tableId: record.id,
-        code: record.code,
-        label: record.label,
-        status: record.status,
-        updatedAt: record.updatedAt,
-      });
-    });
-
-    return record;
   });
 }
 

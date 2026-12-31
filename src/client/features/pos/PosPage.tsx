@@ -15,7 +15,6 @@ import {
   type CashMovementType,
   type CatalogResponseDto,
   type CouponDto,
-  type OccupiedTableSummaryDto,
   type OfflineOrderSyncItemDto,
   type OrderPaymentInputDto,
   type OrderRecordDto,
@@ -210,7 +209,6 @@ export interface PosWorkspaceProps {
   pendingOfflineCount?: number;
   qrQueueCount?: number;
   qrQueuePendingOrders?: QrQueuePendingOrderDto[];
-  qrQueueOccupiedTables?: OccupiedTableSummaryDto[];
   qrQueueLoading?: boolean;
   qrQueueError?: string | null;
   qrChimeMuted?: boolean;
@@ -222,7 +220,6 @@ export interface PosWorkspaceProps {
     opts?: { allowNegativeStock?: boolean },
   ) => Promise<PaidOrderResultDto | void>;
   onRejectQrOrder?: (orderId: string, reason: string) => Promise<void>;
-  onReleaseTable?: (tableId: string) => Promise<void>;
   /** Today's ready and in-kitchen orders; null until the first load. */
   activeOrders?: ActiveOrdersDto | null;
   /** True while the device is offline: `activeOrders` is the last update and nothing can complete. */
@@ -359,7 +356,6 @@ export function PosWorkspace({
   pendingOfflineCount = 0,
   qrQueueCount = 0,
   qrQueuePendingOrders = [],
-  qrQueueOccupiedTables = [],
   qrQueueLoading = false,
   qrQueueError = null,
   qrChimeMuted = false,
@@ -368,7 +364,6 @@ export function PosWorkspace({
   onLoadQrProof,
   onConfirmQrOrder,
   onRejectQrOrder,
-  onReleaseTable,
   activeOrders = null,
   activeOrdersOffline = false,
   onCompleteOrder,
@@ -1860,7 +1855,6 @@ export function PosWorkspace({
         onClose={() => setQrDrawerOpen(false)}
         triggerRef={qrTriggerRef}
         pendingOrders={qrQueuePendingOrders}
-        occupiedTables={qrQueueOccupiedTables}
         loading={qrQueueLoading}
         error={qrQueueError}
         isOnline={isOnline}
@@ -1902,12 +1896,6 @@ export function PosWorkspace({
           onRejectQrOrder ??
           (async () => {
             throw new Error("The QR rejection service isn't connected.");
-          })
-        }
-        onReleaseTable={
-          onReleaseTable ??
-          (async () => {
-            throw new Error("The table clearing service isn't connected.");
           })
         }
       />
@@ -2252,7 +2240,6 @@ export function PosPage({
   const [draftCount, setDraftCount] = useState(0);
   const [syncingOutbox, setSyncingOutbox] = useState(false);
   const [qrPendingOrders, setQrPendingOrders] = useState<QrQueuePendingOrderDto[]>([]);
-  const [qrOccupiedTables, setQrOccupiedTables] = useState<OccupiedTableSummaryDto[]>([]);
   const [qrQueueLoading, setQrQueueLoading] = useState(false);
   const [qrQueueError, setQrQueueError] = useState<string | null>(null);
   // Null until the first load; a failed load keeps the last list.
@@ -2337,7 +2324,6 @@ export function PosPage({
       const res = await posQrApi.getQueue();
       if (!isMountedRef.current || seq !== qrLoadSeqRef.current) return;
       setQrPendingOrders(res.pendingOrders);
-      setQrOccupiedTables(res.occupiedTables);
       setQrQueueError(null);
     } catch (err) {
       if (!isMountedRef.current || seq !== qrLoadSeqRef.current) return;
@@ -2624,7 +2610,6 @@ export function PosPage({
       pendingOfflineCount={pendingOfflineCount}
       qrQueueCount={qrPendingOrders.length}
       qrQueuePendingOrders={qrPendingOrders}
-      qrQueueOccupiedTables={qrOccupiedTables}
       qrQueueLoading={qrQueueLoading}
       qrQueueError={qrQueueError}
       qrChimeMuted={qrChime.muted}
@@ -2654,11 +2639,6 @@ export function PosPage({
         const res = await posQrApi.rejectOrder(orderId, reason);
         await refreshQrQueue({ silent: true });
         emitNotice(`Order ${res.order.orderNumber} rejected.`);
-      }}
-      onReleaseTable={async (tableId) => {
-        const res = await posQrApi.releaseTable(tableId);
-        await refreshQrQueue({ silent: true });
-        emitNotice(`${res.table.label} dikosongkan.`);
       }}
       activeOrders={activeOrders}
       activeOrdersOffline={!isOnline}

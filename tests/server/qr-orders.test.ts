@@ -1037,7 +1037,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     expect(trackPaidBody.receipt.paidAt).toBeTruthy();
   });
 
-  it('supports Kasir QR queue, reject, table release, RBAC, COGS redaction, and outlet isolation', async () => {
+  it('supports Kasir QR queue, reject, RBAC, COGS redaction, and outlet isolation, with no occupied tables or table release', async () => {
     const env = setupEnv();
     const { otherCashierToken } = setupOtherOutlet(env.db);
     openShift(env.db, env.outletId, env.ownerId, 100_000);
@@ -1111,7 +1111,6 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       })
     ).json()) as {
       pendingOrders: Array<Record<string, unknown>>;
-      occupiedTables: Array<Record<string, unknown>>;
     };
     expect(cashierQueue.pendingOrders).toHaveLength(2);
     expect('totalCogsSnapshot' in cashierQueue.pendingOrders[0]).toBe(false);
@@ -1123,7 +1122,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     ).json()) as { pendingOrders: Array<Record<string, unknown>> };
     expect('totalCogsSnapshot' in ownerQueue.pendingOrders[0]).toBe(true);
 
-    // Outlet isolation: Cashier of Outlet 2 cannot see/confirm/reject/release Outlet 1
+    // Outlet isolation: Cashier of Outlet 2 cannot see/confirm/reject Outlet 1
     const otherQueue = (await (
       await app.request('/api/pos/qr-queue', {
         headers: { authorization: `Bearer ${otherCashierToken}` },
@@ -1151,14 +1150,6 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
             'content-type': 'application/json',
           },
           body: JSON.stringify({ reason: 'Salah outlet' }),
-        })
-      ).status,
-    ).toBe(404);
-    expect(
-      (
-        await app.request(`/api/pos/tables/${table.id}/release`, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${otherCashierToken}` },
         })
       ).status,
     ).toBe(404);
@@ -1207,7 +1198,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       ).current_stock,
     ).toBe(100);
 
-    // Confirm o2 -> PAID, table becomes OCCUPIED and appears in occupiedTables
+    // Confirm o2 -> PAID. The table is never marked OCCUPIED and the queue has no occupiedTables.
     const confRes = await app.request(
       `/api/pos/qr-queue/${o2.order.id}/confirm`,
       {
@@ -1225,25 +1216,9 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       await app.request('/api/pos/qr-queue', {
         headers: { authorization: `Bearer ${env.cashierToken}` },
       })
-    ).json()) as {
-      pendingOrders: unknown[];
-      occupiedTables: Array<{ id: string; orders: Array<{ id: string; stations: Array<{ station: string; status: string }> }> }>;
-    };
+    ).json()) as Record<string, unknown>;
     expect(queueAfter.pendingOrders).toHaveLength(0);
-    expect(queueAfter.occupiedTables).toHaveLength(1);
-    expect(queueAfter.occupiedTables[0].id).toBe(table.id);
-    expect(queueAfter.occupiedTables[0].orders[0].stations).toEqual([
-      expect.objectContaining({ station: 'BAR', status: 'QUEUED' }),
-    ]);
-
-    // Release table -> AVAILABLE + broadcasts table.updated on pos
-    const releaseEvents: RealtimeEvent[] = [];
-    hub.subscribe(env.outletId, 'pos', (e) => releaseEvents.push(e));
-    const relRes = await app.request(`/api/pos/tables/${table.id}/release`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${env.cashierToken}` },
-    });
-    expect(relRes.status).toBe(200);
+    expect('occupiedTables' in queueAfter).toBe(false);
     expect(
       (
         env.db
@@ -1251,7 +1226,15 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
           .get(table.id) as { status: string }
       ).status,
     ).toBe('AVAILABLE');
-    expect(releaseEvents.some((e) => e.event === 'table.updated')).toBe(true);
+
+    // The release route is gone, for the owning outlet and for another one
+    for (const token of [env.cashierToken, otherCashierToken]) {
+      const relRes = await app.request(`/api/pos/tables/${table.id}/release`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(relRes.status).toBe(404);
+    }
 
     // Confirm fails with 409 NO_ACTIVE_SHIFT if shift closed
     closeShift(env.db, env.outletId, env.ownerId, 100_000, 'Close');
@@ -1390,7 +1373,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     expect(blockedProbe.status).toBe(429);
   });
 
-  it('Fix Round 1 regressions: bounds proof URL length, classifies rejected orders properly, emits only table.updated on release, evicts limiter keys, and keeps demo settlement exclusively in settleQrOrderDemo', async () => {
+  it('Fix Round 1 regressions: bounds proof URL length, classifies rejected orders properly, evicts limiter keys, and keeps demo settlement exclusively in settleQrOrderDemo', async () => {
     const env = setupEnv();
     openShift(env.db, env.outletId, env.ownerId, 100_000);
     updateOutletProfile(env.db, env.outletId, { demoPaymentEnabled: true });
@@ -1473,20 +1456,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       'INVALID_ORDER_STATUS',
     );
 
-    // 3. releaseTable emits ONLY table.updated (no malformed order.updated)
-    env.db
-      .prepare(`UPDATE tables SET status = 'OCCUPIED' WHERE id = ?`)
-      .run(table.id);
-    const posEvents: RealtimeEvent[] = [];
-    hub.subscribe(env.outletId, 'pos', (e) => posEvents.push(e));
-    const relRes = await app.request(`/api/pos/tables/${table.id}/release`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${env.cashierToken}` },
-    });
-    expect(relRes.status).toBe(200);
-    expect(posEvents.map((e) => e.event)).toEqual(['table.updated']);
-
-    // 4. createSlidingWindowLimiter evicts expired idle keys and enforces maxKeys bound
+    // 3. createSlidingWindowLimiter evicts expired idle keys and enforces maxKeys bound
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-12-23T12:00:00.000Z'));
@@ -1508,7 +1478,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       vi.useRealTimers();
     }
 
-    // 5. markQrOrderSubmitted no longer accepts simulateDemoPay shortcut; only transitions to AWAITING_VERIFICATION
+    // 4. markQrOrderSubmitted no longer accepts simulateDemoPay shortcut; only transitions to AWAITING_VERIFICATION
     const demoCheckOrder = await createQrOrder(env.db, hub, {
       tableCode: 'meja-08',
       qrToken: table.qrToken,

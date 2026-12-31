@@ -1781,43 +1781,8 @@ export interface QrOrderPaymentProofDto {
   paymentProofUrl: string | null;
 }
 
-export interface OccupiedTableOrderSummaryDto {
-  id: string;
-  orderNumber: string;
-  source: 'POS' | 'QR';
-  status: OrderStatus;
-  customerName: string;
-  totalRp: number;
-  createdAt: string;
-  paidAt: string | null;
-  stations: PublicQrOrderStationStatusDto[];
-}
-
-export interface OccupiedTableSummaryDto {
-  id: string;
-  area: string;
-  code: string;
-  label: string;
-  capacity: number;
-  status: TableStatus;
-  orders: OccupiedTableOrderSummaryDto[];
-}
-
 export interface QrVerificationQueueDto {
   pendingOrders: QrQueuePendingOrderDto[];
-  occupiedTables: OccupiedTableSummaryDto[];
-}
-
-export interface ReleasedTableDto {
-  id: string;
-  outletId: string;
-  area: string;
-  code: string;
-  label: string;
-  capacity: number;
-  status: TableStatus;
-  isActive: boolean;
-  updatedAt: string;
 }
 
 export const posQrApi = {
@@ -1850,14 +1815,6 @@ export const posQrApi = {
       {
         method: 'POST',
         body: { reason },
-      },
-    );
-  },
-  releaseTable(tableId: string): Promise<{ table: ReleasedTableDto }> {
-    return apiRequest<{ table: ReleasedTableDto }>(
-      `/api/pos/tables/${encodeURIComponent(tableId)}/release`,
-      {
-        method: 'POST',
       },
     );
   },

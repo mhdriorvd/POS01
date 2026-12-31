@@ -17,7 +17,6 @@ import {
   getQrVerificationQueue,
   markQrOrderSubmitted,
   rejectQrOrderByCashier,
-  releaseTable,
   settleQrOrderDemo,
   validateQrCoupon,
 } from '../services/qrOrderService';
@@ -495,7 +494,6 @@ export function createPosQrRoutes(): Hono<AppEnv> {
           pendingOrders: queue.pendingOrders.map((o) =>
             redactOrderForRole(o, user.role),
           ),
-          occupiedTables: queue.occupiedTables,
         },
         200,
       );
@@ -594,22 +592,6 @@ export function createPosQrRoutes(): Hono<AppEnv> {
       }
     },
   );
-
-  router.post('/tables/:id/release', requireAuth(['OWNER', 'CASHIER']), (c) => {
-    try {
-      const user = c.get('user');
-      const tableId = c.req.param('id').trim();
-      const table = releaseTable(
-        c.get('db'),
-        c.get('realtimeHub'),
-        user.outletId,
-        tableId,
-      );
-      return c.json({ table }, 200);
-    } catch (err) {
-      return handleQrError(c, err);
-    }
-  });
 
   return router;
 }

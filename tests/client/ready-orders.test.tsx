@@ -862,7 +862,7 @@ describe('PosPage ready orders', () => {
     });
     vi.spyOn(catalogApi, 'listTables').mockResolvedValue({ tables: [] });
     vi.spyOn(catalogApi, 'listCoupons').mockResolvedValue({ coupons: [] });
-    vi.spyOn(posQrApi, 'getQueue').mockResolvedValue({ pendingOrders: [], occupiedTables: [] });
+    vi.spyOn(posQrApi, 'getQueue').mockResolvedValue({ pendingOrders: [] });
     vi.spyOn(ordersApi, 'listDrafts').mockResolvedValue({ drafts: [] });
   });
 

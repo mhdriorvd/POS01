@@ -22,6 +22,7 @@ import {
   createTableArea,
   deleteCategory,
   deleteProduct,
+  deleteTable,
   deleteTableArea,
   listDeletedProducts,
   restoreProduct,
@@ -450,13 +451,9 @@ const manualOverrideSchema = z.object({
   }),
 });
 
+// The code is made from the area, so a code in the body is dropped (zod strips unknown keys).
 const createTableSchema = z.object({
   area: z.string().trim().max(60, 'The table area can be at most 60 characters.').optional(),
-  code: z
-    .string()
-    .trim()
-    .min(1, 'Enter a table code.')
-    .max(40, 'The table code can be at most 40 characters.'),
   label: z
     .string()
     .trim()
@@ -471,14 +468,8 @@ const createTableSchema = z.object({
 });
 
 const updateTableSchema = z.object({
-  // A blank or unknown area is the service's call (AREA_NOT_FOUND: pick one from the list).
+  // Any area other than the table's own is the service's call (TABLE_AREA_LOCKED).
   area: z.string().trim().max(60, 'The table area can be at most 60 characters.').optional(),
-  code: z
-    .string()
-    .trim()
-    .min(1, 'Enter a table code.')
-    .max(40, 'The table code can be at most 40 characters.')
-    .optional(),
   label: z
     .string()
     .trim()
@@ -1006,6 +997,20 @@ export function createCatalogRoutes(): Hono<AppEnv> {
         parsed.data,
       );
       return c.json({ table }, 200);
+    } catch (err) {
+      return handleCatalogError(c, err);
+    }
+  });
+
+  router.delete('/tables/:id', requireAuth(['OWNER']), (c) => {
+    try {
+      const user = c.get('user');
+      const result = deleteTable(
+        c.get('db'),
+        user.outletId,
+        c.req.param('id').trim(),
+      );
+      return c.json(result, 200);
     } catch (err) {
       return handleCatalogError(c, err);
     }

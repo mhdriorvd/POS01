@@ -124,7 +124,6 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     createTableArea(db, outletId, { name: 'Indoor' });
     const table = createTable(db, outletId, {
       area: 'Indoor',
-      code: 'm1',
       label: 'Meja 1',
       capacity: 4,
     });
@@ -1849,7 +1848,6 @@ describe('Number stands on POS dine-in orders', () => {
     createTableArea(db, outletId, { name: 'Indoor' });
     const table = createTable(db, outletId, {
       area: 'Indoor',
-      code: 'm1',
       label: 'Meja 1',
       capacity: 4,
     });
@@ -2003,7 +2001,6 @@ describe('Number stands on POS dine-in orders', () => {
     createTableArea(db, outletId, { name: 'Indoor' });
     const table = createTable(db, outletId, {
       area: 'Indoor',
-      code: 'm2',
       label: 'Meja 2',
       capacity: 4,
     });

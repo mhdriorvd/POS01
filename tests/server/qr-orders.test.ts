@@ -1,4 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import { createApp } from '../../src/server/app';
@@ -17,6 +20,7 @@ import {
   createProduct,
   createTable,
   createTableArea,
+  deleteTable,
   setManualOverride,
   updateOutletProfile,
 } from '../../src/server/services/catalogService';
@@ -161,7 +165,6 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     createTableArea(db, outletId, { name: 'Indoor' });
     const table = createTable(db, outletId, {
       area: 'Indoor',
-      code: 'meja-04',
       label: 'Meja 04',
     });
     const hub = createRealtimeHub();
@@ -169,7 +172,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     // RF-3.1: 2x p1 (240ml) + 1x p2 (120ml) = 360ml > 250ml available
     await expect(
       createQrOrder(db, hub, {
-        tableCode: 'meja-04',
+        tableCode: 'IND-01',
         qrToken: table.qrToken,
         items: [
           { productId: p1.id, qty: 2 },
@@ -189,7 +192,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
 
     // RF-3.2: valid qty (1x p1 = 120ml) with forged client price Rp1 -> server charges real Rp30.000 + 5% + 10% = Rp34.650
     const created = await createQrOrder(db, hub, {
-      tableCode: 'meja-04',
+      tableCode: 'IND-01',
       qrToken: table.qrToken,
       items: [{ productId: p1.id, qty: 1, forgedUnitPriceRp: 1 } as never],
     });
@@ -383,7 +386,6 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
-      code: 'meja-01',
       label: 'Meja 01',
     });
 
@@ -397,7 +399,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     const app = createApp(env.db, hub);
 
     // 1x latte (Oat + Upsize = 180ml) + 1x combo (Oat = 120ml) => 300ml > 250ml Susu Oat
-    const res = await app.request('/api/qr/meja-01/orders', {
+    const res = await app.request('/api/qr/IND-01/orders', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -434,7 +436,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
 
     // If combo has manual_available_override = 1, only the regular latte (180ml <= 250ml) is strictly checked
     setManualOverride(env.db, env.outletId, combo.id, true);
-    const okRes = await app.request('/api/qr/meja-01/orders', {
+    const okRes = await app.request('/api/qr/IND-01/orders', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -480,10 +482,10 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       priceRp: 0,
     });
     createTableArea(env.db, env.outletId, { name: 'Indoor' });
-    const table = createTable(env.db, env.outletId, { area: 'Indoor', code: 'meja-07', label: 'Meja 07' });
+    const table = createTable(env.db, env.outletId, { area: 'Indoor', label: 'Meja 07' });
     const app = createApp(env.db, createRealtimeHub());
 
-    const orderRes = await app.request('/api/qr/meja-07/orders', {
+    const orderRes = await app.request('/api/qr/IND-01/orders', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ qrToken: table.qrToken, items: [{ productId: friedRice.id, qty: 1 }] }),
@@ -514,10 +516,10 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       addonCategoryIds: [syrup.id],
     });
     createTableArea(env.db, env.outletId, { name: 'Indoor' });
-    const table = createTable(env.db, env.outletId, { area: 'Indoor', code: 'meja-05', label: 'Meja 05' });
+    const table = createTable(env.db, env.outletId, { area: 'Indoor', label: 'Meja 05' });
     const app = createApp(env.db, createRealtimeHub());
 
-    const menuRes = await app.request(`/api/qr/meja-05?t=${table.qrToken}`);
+    const menuRes = await app.request(`/api/qr/IND-01?t=${table.qrToken}`);
     expect(menuRes.status).toBe(200);
     const menu = (await menuRes.json()) as {
       categories: { name: string }[];
@@ -527,7 +529,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     expect(menu.products.map((p) => p.name)).toEqual(['Latte']);
     expect(menu.products.find((p) => p.id === latte.id)!.variantGroups.map((g) => g.name)).toEqual(['Syrup']);
 
-    const orderRes = await app.request('/api/qr/meja-05/orders', {
+    const orderRes = await app.request('/api/qr/IND-01/orders', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ qrToken: table.qrToken, items: [{ productId: hazelnut.id, qty: 1 }] }),
@@ -578,26 +580,25 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     createTableArea(env.db, env.outletId, { name: 'Outdoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Outdoor',
-      code: 'meja-02',
       label: 'Meja 02',
     });
 
     const app = createApp(env.db, createRealtimeHub());
 
     // Invalid token -> 403
-    const badTok = await app.request('/api/qr/meja-02?t=salah-token');
+    const badTok = await app.request('/api/qr/OUT-01?t=salah-token');
     expect(badTok.status).toBe(403);
 
     // Missing token -> 403
-    const noTok = await app.request('/api/qr/meja-02');
+    const noTok = await app.request('/api/qr/OUT-01');
     expect(noTok.status).toBe(403);
 
     // Unknown table -> 404
-    const noTable = await app.request(`/api/qr/meja-99?t=${table.qrToken}`);
+    const noTable = await app.request(`/api/qr/IND-99?t=${table.qrToken}`);
     expect(noTable.status).toBe(404);
 
     // Valid token while closed -> 200 with isOpen: false and no COGS/recipe leakage
-    const menuRes = await app.request(`/api/qr/meja-02?t=${table.qrToken}`);
+    const menuRes = await app.request(`/api/qr/OUT-01?t=${table.qrToken}`);
     expect(menuRes.status).toBe(200);
     const menu = (await menuRes.json()) as {
       isOpen: boolean;
@@ -613,7 +614,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     expect(menu.outlet.demoPaymentEnabled).toBe(false);
     expect(menu.table).toMatchObject({
       id: table.id,
-      code: 'meja-02',
+      code: 'OUT-01',
       label: 'Meja 02',
       area: 'Outdoor',
     });
@@ -635,7 +636,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     expect('manualAvailableOverride' in prod).toBe(false);
 
     // Checkout while closed -> 503 CAFE_CLOSED
-    const closedCheckout = await app.request('/api/qr/meja-02/orders', {
+    const closedCheckout = await app.request('/api/qr/OUT-01/orders', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -664,7 +665,6 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
-      code: 'meja-03',
       label: 'Meja 03',
     });
 
@@ -711,7 +711,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     const app = createApp(env.db, createRealtimeHub());
 
     // Preview valid QR coupon
-    const previewOk = await app.request('/api/qr/meja-03/validate-coupon', {
+    const previewOk = await app.request('/api/qr/IND-01/validate-coupon', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -742,7 +742,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       ['TIDAKADA', 400],
       ['FULLQUOTA', 409],
     ] as const) {
-      const res = await app.request('/api/qr/meja-03/orders', {
+      const res = await app.request('/api/qr/IND-01/orders', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -755,7 +755,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     }
 
     // Reject custom item injection
-    const customRes = await app.request('/api/qr/meja-03/orders', {
+    const customRes = await app.request('/api/qr/IND-01/orders', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -766,7 +766,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     expect(customRes.status).toBe(400);
 
     // 100% coupon -> totalRp = 0, no CHECK error on payments, confirms cleanly
-    const freeRes = await app.request('/api/qr/meja-03/orders', {
+    const freeRes = await app.request('/api/qr/IND-01/orders', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -827,13 +827,12 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
-      code: 'meja-05',
       label: 'Meja 05',
     });
     const hub = createRealtimeHub();
     const app = createApp(env.db, hub);
 
-    const createdRes = await app.request('/api/qr/meja-05/orders', {
+    const createdRes = await app.request('/api/qr/IND-01/orders', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -978,7 +977,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     });
 
     // Demo payment disabled -> 403
-    const demoOrderRes = await app.request('/api/qr/meja-05/orders', {
+    const demoOrderRes = await app.request('/api/qr/IND-01/orders', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -1074,7 +1073,6 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
-      code: 'meja-06',
       label: 'Meja 06',
     });
 
@@ -1100,14 +1098,14 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
 
     // Create 2 QR orders and mark both paid
     const o1 = await createQrOrder(env.db, hub, {
-      tableCode: 'meja-06',
+      tableCode: 'IND-01',
       qrToken: table.qrToken,
       items: [{ productId: coffee.id, qty: 1 }],
     });
     markQrOrderSubmitted(env.db, hub, o1.order.id, o1.trackingToken, {});
 
     const o2 = await createQrOrder(env.db, hub, {
-      tableCode: 'meja-06',
+      tableCode: 'IND-01',
       qrToken: table.qrToken,
       items: [{ productId: coffee.id, qty: 1 }],
     });
@@ -1249,7 +1247,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     closeShift(env.db, env.outletId, env.ownerId, 100_000, 'Close');
     openShift(env.db, env.outletId, env.ownerId, 100_000);
     const o3 = await createQrOrder(env.db, hub, {
-      tableCode: 'meja-06',
+      tableCode: 'IND-01',
       qrToken: table.qrToken,
       items: [{ productId: coffee.id, qty: 1 }],
     });
@@ -1286,7 +1284,6 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
-      code: 'meja-07',
       label: 'Meja 07',
     });
     const hub = createRealtimeHub();
@@ -1294,7 +1291,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
 
     // Default limit on POST /api/qr/:tableCode/orders is 10 req / 60s per IP+table
     for (let i = 0; i < 10; i++) {
-      const res = await app.request('/api/qr/meja-07/orders', {
+      const res = await app.request('/api/qr/IND-01/orders', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -1307,7 +1304,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       });
       expect(res.status, `request ${i + 1}`).toBe(201);
     }
-    const blockedOrder = await app.request('/api/qr/meja-07/orders', {
+    const blockedOrder = await app.request('/api/qr/IND-01/orders', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -1341,7 +1338,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     );
 
     for (let i = 0; i < 2; i++) {
-      await customApp.request('/api/qr/meja-07/validate-coupon', {
+      await customApp.request('/api/qr/IND-01/validate-coupon', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -1355,7 +1352,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       });
     }
     const blockedCoupon = await customApp.request(
-      '/api/qr/meja-07/validate-coupon',
+      '/api/qr/IND-01/validate-coupon',
       {
         method: 'POST',
         headers: {
@@ -1372,15 +1369,209 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     expect(blockedCoupon.status).toBe(429);
 
     for (let i = 0; i < 2; i++) {
-      const r = await customApp.request('/api/qr/meja-07?t=bad', {
+      const r = await customApp.request('/api/qr/IND-01?t=bad', {
         headers: { 'x-forwarded-for': '203.0.113.12' },
       });
       expect(r.status).toBe(403);
     }
-    const blockedProbe = await customApp.request('/api/qr/meja-07?t=bad', {
+    const blockedProbe = await customApp.request('/api/qr/IND-01?t=bad', {
       headers: { 'x-forwarded-for': '203.0.113.12' },
     });
     expect(blockedProbe.status).toBe(429);
+  });
+
+  it('opens the menu with the upper case code, with a lower case address, and with stray spaces', async () => {
+    const env = setupEnv();
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
+    const table = createTable(env.db, env.outletId, { area: 'Indoor', label: 'Meja 1' });
+    expect(table.code).toBe('IND-01');
+    const app = createApp(env.db, createRealtimeHub());
+
+    for (const address of ['IND-01', 'ind-01', 'Ind-01', '%20IND-01%20']) {
+      const res = await app.request(`/api/qr/${address}?t=${table.qrToken}`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { table: { id: string; code: string } };
+      expect(body.table).toMatchObject({ id: table.id, code: 'IND-01' });
+    }
+    // The token still has to match, and an unknown number is not a table.
+    expect((await app.request(`/api/qr/ind-01?t=wrong`)).status).toBe(403);
+    expect((await app.request(`/api/qr/IND-02?t=${table.qrToken}`)).status).toBe(404);
+    expect((await app.request(`/api/qr/IND-1?t=${table.qrToken}`)).status).toBe(404);
+  });
+
+  it('orders from a table through a lower case address as well as an upper case one', async () => {
+    const env = setupEnv();
+    openShift(env.db, env.outletId, env.ownerId, 100_000);
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const coffee = createProduct(env.db, env.outletId, {
+      categoryId: cat.id,
+      name: 'Americano',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20000,
+      baseRecipe: [],
+    });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
+    const table = createTable(env.db, env.outletId, { area: 'Indoor', label: 'Meja 1' });
+    const app = createApp(env.db, createRealtimeHub());
+    const order = (address: string) =>
+      app.request(`/api/qr/${address}/orders`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ qrToken: table.qrToken, items: [{ productId: coffee.id, qty: 1 }] }),
+      });
+    const upper = await order('IND-01');
+    expect(upper.status).toBe(201);
+    const lower = await order('ind-01');
+    expect(lower.status).toBe(201);
+    const coupon = await app.request('/api/qr/ind-01/validate-coupon', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ qrToken: table.qrToken, couponCode: 'NOPE', items: [{ productId: coffee.id, qty: 1 }] }),
+    });
+    // The table is found; only the coupon is unknown.
+    expect(coupon.status).not.toBe(404);
+    expect(
+      (
+        env.db
+          .prepare('SELECT COUNT(*) AS c FROM orders WHERE table_id = ?')
+          .get(table.id) as { c: number }
+      ).c,
+    ).toBe(2);
+  });
+
+  it('stops answering to an old code after the tables are recoded, and keeps the printed token', async () => {
+    const migrationsDir = fileURLToPath(new URL('../../src/server/db/migrations', import.meta.url));
+    const db = openDb(':memory:');
+    db.exec(`CREATE TABLE _migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')));`);
+    for (const filename of readdirSync(migrationsDir)
+      .filter((f) => f.endsWith('.sql') && f < '014')
+      .sort()) {
+      db.exec(readFileSync(join(migrationsDir, filename), 'utf8'));
+      db.prepare('INSERT INTO _migrations (filename) VALUES (?)').run(filename);
+    }
+    seedDefaultOutlet(db, { ownerEmail: 'owner@kafe.local', ownerPassword: 'password123', ownerPin: '1234' });
+    const outletId = (db.prepare('SELECT id FROM outlets LIMIT 1').get() as { id: string }).id;
+    db.prepare("INSERT INTO table_areas (id, outlet_id, name) VALUES ('area-1', ?, 'Indoor')").run(outletId);
+    db.prepare(
+      `INSERT INTO tables (id, outlet_id, area, code, label, qr_token)
+       VALUES ('t-old', ?, 'Indoor', 'a01', 'Meja 1', 'printed-token-123')`,
+    ).run(outletId);
+
+    runMigrations(db);
+    const app = createApp(db, createRealtimeHub());
+
+    // The sticker's old address is gone; the new address works with the token that was printed.
+    const oldAddress = await app.request('/api/qr/a01?t=printed-token-123');
+    expect(oldAddress.status).toBe(404);
+    expect(((await oldAddress.json()) as { code: string }).code).toBe('TABLE_NOT_FOUND');
+    const newAddress = await app.request('/api/qr/IND-01?t=printed-token-123');
+    expect(newAddress.status).toBe(200);
+    expect(((await newAddress.json()) as { table: { code: string } }).table.code).toBe('IND-01');
+    expect((db.prepare("SELECT qr_token FROM tables WHERE id = 't-old'").get() as { qr_token: string }).qr_token).toBe(
+      'printed-token-123',
+    );
+  });
+
+  it('answers 404 for a deleted table on every QR address, as for a table that never existed', async () => {
+    const env = setupEnv();
+    openShift(env.db, env.outletId, env.ownerId, 100_000);
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const coffee = createProduct(env.db, env.outletId, {
+      categoryId: cat.id,
+      name: 'Americano',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20000,
+      baseRecipe: [],
+    });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
+    const table = createTable(env.db, env.outletId, { area: 'Indoor', label: 'Meja 1' });
+    const app = createApp(env.db, createRealtimeHub());
+    const call = (path: string, method = 'GET') =>
+      app.request(path, {
+        method,
+        headers: { 'content-type': 'application/json' },
+        ...(method === 'GET'
+          ? {}
+          : {
+              body: JSON.stringify({
+                qrToken: table.qrToken,
+                couponCode: 'X',
+                items: [{ productId: coffee.id, qty: 1 }],
+              }),
+            }),
+      });
+
+    expect((await call(`/api/qr/IND-01?t=${table.qrToken}`)).status).toBe(200);
+    deleteTable(env.db, env.outletId, table.id);
+
+    const unknown = await call(`/api/qr/IND-77?t=${table.qrToken}`);
+    for (const [path, method] of [
+      [`/api/qr/IND-01?t=${table.qrToken}`, 'GET'],
+      [`/api/qr/ind-01?t=${table.qrToken}`, 'GET'],
+      ['/api/qr/IND-01/orders', 'POST'],
+      ['/api/qr/IND-01/validate-coupon', 'POST'],
+    ] as const) {
+      const res = await call(path, method);
+      expect(res.status, path).toBe(404);
+      expect(((await res.json()) as { code: string }).code).toBe('TABLE_NOT_FOUND');
+    }
+    expect(unknown.status).toBe(404);
+    expect(env.db.prepare('SELECT COUNT(*) AS c FROM orders').get()).toEqual({ c: 0 });
+  });
+
+  it('keeps a table with a pending QR order from being deleted until that order is over', async () => {
+    const env = setupEnv();
+    openShift(env.db, env.outletId, env.ownerId, 100_000);
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const coffee = createProduct(env.db, env.outletId, {
+      categoryId: cat.id,
+      name: 'Americano',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20000,
+      baseRecipe: [],
+    });
+    createTableArea(env.db, env.outletId, { name: 'Indoor' });
+    const table = createTable(env.db, env.outletId, { area: 'Indoor', label: 'Meja 1' });
+    const hub = createRealtimeHub();
+
+    // Waiting for the guest to pay.
+    const created = await createQrOrder(env.db, hub, {
+      tableCode: table.code,
+      qrToken: table.qrToken,
+      items: [{ productId: coffee.id, qty: 1 }],
+    });
+    expect(created.order.status).toBe('AWAITING_PAYMENT');
+    expect(() => deleteTable(env.db, env.outletId, table.id)).toThrow(
+      'This table still has an open order. Finish or cancel it first.',
+    );
+
+    // Paid by the guest, waiting for the cashier to check it.
+    markQrOrderSubmitted(env.db, hub, created.order.id, created.trackingToken, {});
+    expect(
+      (env.db.prepare('SELECT status FROM orders WHERE id = ?').get(created.order.id) as { status: string }).status,
+    ).toBe('AWAITING_VERIFICATION');
+    expect(() => deleteTable(env.db, env.outletId, table.id)).toThrow(/open order/);
+    expect(
+      (env.db.prepare('SELECT deleted_at FROM tables WHERE id = ?').get(table.id) as { deleted_at: string | null })
+        .deleted_at,
+    ).toBeNull();
+
+    // The cashier confirms it: the order is paid and in the kitchen, which is still not finished.
+    confirmQrOrderByCashier(env.db, hub, env.outletId, env.cashierId, created.order.id);
+    expect(
+      (env.db.prepare('SELECT status FROM orders WHERE id = ?').get(created.order.id) as { status: string }).status,
+    ).toBe('PAID');
+    expect(() => deleteTable(env.db, env.outletId, table.id)).toThrow(/open order/);
+
+    // Picked up: the table can go, and the order keeps pointing at it.
+    env.db.prepare("UPDATE orders SET status = 'COMPLETED' WHERE id = ?").run(created.order.id);
+    expect(deleteTable(env.db, env.outletId, table.id)).toEqual({ deletedId: table.id });
+    expect(
+      (env.db.prepare('SELECT table_id FROM orders WHERE id = ?').get(created.order.id) as { table_id: string }).table_id,
+    ).toBe(table.id);
   });
 
   it('Fix Round 1 regressions: bounds proof URL length, classifies rejected orders properly, evicts limiter keys, and keeps demo settlement exclusively in settleQrOrderDemo', async () => {
@@ -1400,7 +1591,6 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
-      code: 'meja-08',
       label: 'Meja 08',
     });
     const hub = createRealtimeHub();
@@ -1408,7 +1598,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
 
     // 1. Bounded paymentProofUrl for http(s), relative /, and oversized schema bound
     const created = await createQrOrder(env.db, hub, {
-      tableCode: 'meja-08',
+      tableCode: 'IND-01',
       qrToken: table.qrToken,
       items: [{ productId: coffee.id, qty: 1 }],
     });
@@ -1491,7 +1681,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
 
     // 4. markQrOrderSubmitted no longer accepts simulateDemoPay shortcut; only transitions to AWAITING_VERIFICATION
     const demoCheckOrder = await createQrOrder(env.db, hub, {
-      tableCode: 'meja-08',
+      tableCode: 'IND-01',
       qrToken: table.qrToken,
       items: [{ productId: coffee.id, qty: 1 }],
     });
@@ -1544,12 +1734,10 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const tableA = createTable(env.db, env.outletId, {
       area: 'Indoor',
-      code: 'meja-11',
       label: 'Meja 11',
     });
     const tableB = createTable(env.db, env.outletId, {
       area: 'Indoor',
-      code: 'meja-12',
       label: 'Meja 12',
     });
     const hub = createRealtimeHub();
@@ -1569,30 +1757,30 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
 
     const natHeaders = { 'x-forwarded-for': '198.51.100.77' };
     expect(
-      (await scopedApp.request('/api/qr/meja-11?t=stale', { headers: natHeaders })).status,
+      (await scopedApp.request('/api/qr/IND-01?t=stale', { headers: natHeaders })).status,
     ).toBe(403);
     expect(
-      (await scopedApp.request('/api/qr/meja-11?t=stale', { headers: natHeaders })).status,
+      (await scopedApp.request('/api/qr/IND-01?t=stale', { headers: natHeaders })).status,
     ).toBe(403);
     expect(
-      (await scopedApp.request(`/api/qr/meja-11?t=${tableA.qrToken}`, { headers: natHeaders }))
+      (await scopedApp.request(`/api/qr/IND-01?t=${tableA.qrToken}`, { headers: natHeaders }))
         .status,
     ).toBe(429);
 
     // Different table behind the same NAT IP is NOT locked out
     expect(
-      (await scopedApp.request(`/api/qr/meja-12?t=${tableB.qrToken}`, { headers: natHeaders }))
+      (await scopedApp.request(`/api/qr/IND-02?t=${tableB.qrToken}`, { headers: natHeaders }))
         .status,
     ).toBe(200);
 
     // Track probe bucket is scoped per orderId
     const o1 = await createQrOrder(env.db, hub, {
-      tableCode: 'meja-12',
+      tableCode: 'IND-02',
       qrToken: tableB.qrToken,
       items: [{ productId: coffee.id, qty: 1 }],
     });
     const o2 = await createQrOrder(env.db, hub, {
-      tableCode: 'meja-12',
+      tableCode: 'IND-02',
       qrToken: tableB.qrToken,
       items: [{ productId: coffee.id, qty: 1 }],
     });

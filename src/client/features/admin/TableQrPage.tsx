@@ -15,6 +15,7 @@ import {
   Plus,
   Printer,
   QrCode,
+  Trash,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/Button';
@@ -41,10 +42,10 @@ const TABLE_TABS: { id: TableTab; label: string }[] = [
 const SELECT_CLASS =
   'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
 
+// The code is not in the form: the server makes it from the area (IND-01), and it cannot be changed.
 interface TableFormState {
   id: string | null;
   area: string;
-  code: string;
   label: string;
   capacity: string;
   isActive: boolean;
@@ -53,7 +54,6 @@ interface TableFormState {
 const EMPTY_TABLE_FORM: TableFormState = {
   id: null,
   area: '',
-  code: '',
   label: '',
   capacity: '4',
   isActive: true,
@@ -91,6 +91,11 @@ export function TableQrPage() {
   const [formState, setFormState] = useState<TableFormState>(EMPTY_TABLE_FORM);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Delete table: opened from the Edit form, and answered in its own dialog
+  const [deleteTarget, setDeleteTarget] = useState<TableDto | null>(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   // Area form and delete confirmation: each is mounted while it is open
   const [areaForm, setAreaForm] = useState<{ area: TableAreaDto | null } | null>(null);
@@ -195,17 +200,18 @@ export function TableQrPage() {
     ? tables.find((table) => table.id === formState.id) ?? null
     : null;
 
-  // The areas a table can be put in: the active ones, A to Z, plus the one the table
-  // being edited already sits in even when it is hidden (marked), so editing never drops it.
-  const areaOptions = useMemo(() => {
-    const options = areas
-      .filter((area) => area.isActive || (editingTable !== null && sameArea(area.name, editingTable.area)))
-      .map((area) => ({ value: area.name, label: area.isActive ? area.name : `${area.name} (hidden)` }));
-    if (editingTable && !options.some((option) => sameArea(option.value, editingTable.area))) {
-      options.push({ value: editingTable.area, label: editingTable.area });
-    }
-    return options;
-  }, [areas, editingTable]);
+  // The areas a new table can be put in: the active ones, A to Z. A table that is made stays in its
+  // area for good, so the Edit form has no list to choose from.
+  const areaOptions = useMemo(
+    () => areas.filter((area) => area.isActive).map((area) => ({ value: area.name, label: area.name })),
+    [areas],
+  );
+
+  // The code the New table form says the table will get: the next number of the chosen area.
+  const nextCode = useMemo(
+    () => areas.find((area) => sameArea(area.name, formState.area))?.nextCode ?? '',
+    [areas, formState.area],
+  );
 
   function resetRegenState() {
     setRegenConfirmOpen(false);
@@ -237,7 +243,6 @@ export function TableQrPage() {
     setFormState({
       id: table.id,
       area: areas.find((area) => sameArea(area.name, table.area))?.name ?? table.area,
-      code: table.code,
       label: table.label,
       capacity: String(table.capacity),
       isActive: table.isActive,
@@ -251,14 +256,12 @@ export function TableQrPage() {
     event.preventDefault();
     setFormError('');
 
-    const code = formState.code.trim();
     const label = formState.label.trim();
     const area = formState.area.trim();
     const capacity = Number(formState.capacity);
 
-    if (!code) return setFormError('Enter a table code.');
     if (!label) return setFormError('Enter a table label.');
-    if (!area) return setFormError('Choose an area from the list.');
+    if (!formState.id && !area) return setFormError('Choose an area from the list.');
     if (!Number.isInteger(capacity) || capacity <= 0) {
       return setFormError('Table capacity must be a whole number greater than 0.');
     }
@@ -266,9 +269,8 @@ export function TableQrPage() {
     setSaving(true);
     try {
       if (formState.id) {
+        // Neither the area nor the code is sent: both are fixed once the table is made.
         await catalogApi.updateTable(formState.id, {
-          area,
-          code,
           label,
           capacity,
           isActive: formState.isActive,
@@ -277,7 +279,6 @@ export function TableQrPage() {
       } else {
         await catalogApi.createTable({
           area,
-          code,
           label,
           capacity,
           isActive: formState.isActive,
@@ -445,6 +446,41 @@ export function TableQrPage() {
   function closeFormModal() {
     setFormOpen(false);
     resetRegenState();
+  }
+
+  // The Edit form gives way to the confirmation, as Delete does on Stock & ingredients.
+  function openDeleteConfirm() {
+    if (!editingTable) return;
+    setDeleteTarget(editingTable);
+    setDeleteError('');
+    closeFormModal();
+  }
+
+  function closeDeleteConfirm() {
+    setDeleteTarget(null);
+    setDeleteError('');
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget || deleting) return;
+    const gone = deleteTarget;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await catalogApi.deleteTable(gone.id);
+      // The area stays the filter while it still has tables; its last one going takes us back to All.
+      const areaStillListed =
+        areaFilter === 'ALL' ||
+        tables.some((table) => table.id !== gone.id && sameArea(table.area, areaFilter));
+      closeDeleteConfirm();
+      setBanner({ kind: 'success', text: `Table "${gone.label}" deleted.` });
+      await loadAll(areaStillListed ? undefined : 'ALL');
+    } catch (err) {
+      // A table with an open order answers 409 with its reason; it is shown here, in the dialog.
+      setDeleteError(getErrorMessage(err, "Couldn't delete the table."));
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -682,6 +718,12 @@ export function TableQrPage() {
         onClose={closeFormModal}
         footer={
           <>
+            {formState.id ? (
+              <Button variant="danger" onClick={openDeleteConfirm} className="mr-auto">
+                <Trash size={18} weight="regular" aria-hidden="true" />
+                <span>Delete table</span>
+              </Button>
+            ) : null}
             <Button variant="secondary" onClick={closeFormModal}>
               Cancel
             </Button>
@@ -704,22 +746,39 @@ export function TableQrPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <LabeledInput
-              id="table-code"
-              label="Table code"
-              placeholder="e.g. T01"
-              value={formState.code}
-              onChange={(event) => setFormState((prev) => ({ ...prev, code: event.target.value }))}
-            />
-            <LabeledInput
               id="table-label"
               label="Table label"
               placeholder="e.g. Table 01"
               value={formState.label}
               onChange={(event) => setFormState((prev) => ({ ...prev, label: event.target.value }))}
             />
+            <LabeledInput
+              id="table-capacity"
+              label="Seats"
+              type="number"
+              step="1"
+              min="1"
+              value={formState.capacity}
+              onChange={(event) =>
+                setFormState((prev) => ({ ...prev, capacity: event.target.value }))
+              }
+            />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          {editingTable ? (
+            <div className="flex flex-col gap-1.5">
+              <p id="table-area-label" className="text-body font-semibold text-[var(--color-text-primary)]">
+                Area
+              </p>
+              <p className="flex min-h-[48px] items-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 py-2 text-lead text-[var(--color-text-primary)]">
+                {editingTable.area}
+              </p>
+              <p className="text-meta text-[var(--color-text-secondary)]">Code: {editingTable.code}</p>
+              <p className="text-meta text-[var(--color-text-secondary)]">
+                To move this table, delete it and add a new one in the other area.
+              </p>
+            </div>
+          ) : (
             <div className="flex flex-col gap-1.5">
               <label htmlFor="table-area" className="text-body font-semibold text-[var(--color-text-primary)]">
                 Area
@@ -736,19 +795,11 @@ export function TableQrPage() {
                   </option>
                 ))}
               </select>
+              {nextCode ? (
+                <p className="text-meta text-[var(--color-text-secondary)]">Code: {nextCode}</p>
+              ) : null}
             </div>
-            <LabeledInput
-              id="table-capacity"
-              label="Seats"
-              type="number"
-              step="1"
-              min="1"
-              value={formState.capacity}
-              onChange={(event) =>
-                setFormState((prev) => ({ ...prev, capacity: event.target.value }))
-              }
-            />
-          </div>
+          )}
 
           <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
             <input
@@ -854,6 +905,42 @@ export function TableQrPage() {
             </section>
           ) : null}
         </form>
+      </Modal>
+
+      {/* Modal Confirm Delete Table */}
+      <Modal
+        open={deleteTarget !== null}
+        title={deleteTarget ? `Delete ${deleteTarget.label}?` : 'Delete table?'}
+        onClose={closeDeleteConfirm}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDeleteConfirm}>
+              Cancel
+            </Button>
+            <Button variant="danger" disabled={deleting} onClick={() => void handleConfirmDelete()}>
+              <Trash size={18} weight="regular" aria-hidden="true" />
+              <span>{deleting ? 'Deleting...' : 'Delete table'}</span>
+            </Button>
+          </>
+        }
+      >
+        {deleteTarget ? (
+          <div className="space-y-3 text-body text-[var(--color-text-primary)]">
+            <p>
+              <strong>{deleteTarget.label}</strong> ({deleteTarget.code}) leaves the list and its QR sticker
+              stops working. Past orders keep the table name.
+            </p>
+            {deleteError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-destructive)] bg-[var(--color-destructive-bg)] px-4 py-3 font-semibold text-[var(--color-destructive-text)]"
+              >
+                <WarningCircle size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
+                <span>{deleteError}</span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </Modal>
 
       {/* Modal QR Preview */}

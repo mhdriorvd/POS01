@@ -508,7 +508,9 @@ function resolveActiveTableByCodeAndToken(
   tableCode: string,
   qrToken: string,
 ): TableRow {
-  const normalizedCode = tableCode.trim().toLowerCase();
+  // Codes are stored upper case (IND-01) but the address may be written in any case, and a table that
+  // was deleted answers like one that never existed.
+  const normalizedCode = tableCode.trim();
   if (!normalizedCode) {
     throw new QrOrderError(
       404,
@@ -518,7 +520,9 @@ function resolveActiveTableByCodeAndToken(
   }
 
   const rows = db
-    .prepare('SELECT * FROM tables WHERE code = ? AND is_active = 1')
+    .prepare(
+      'SELECT * FROM tables WHERE code = ? COLLATE NOCASE AND is_active = 1 AND deleted_at IS NULL',
+    )
     .all(normalizedCode) as unknown as TableRow[];
 
   if (rows.length === 0) {

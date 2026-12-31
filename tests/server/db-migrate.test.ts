@@ -117,7 +117,7 @@ describe('Database migrations and seed', () => {
     const migrationCount = (
       db.prepare('SELECT COUNT(*) as c FROM _migrations').get() as { c: number }
     ).c;
-    expect(migrationCount).toBe(13);
+    expect(migrationCount).toBe(14);
 
     expect(orderCols).toContain('stand_number');
     const standCountCol = (
@@ -208,6 +208,261 @@ describe('Database migrations and seed', () => {
     db.close();
   });
 
+  describe('014 table codes', () => {
+    const migrationsDir = fileURLToPath(new URL('../../src/server/db/migrations', import.meta.url));
+
+    /** A database as the owner has it at 013: tables with old codes (a01, ...) and no code prefixes yet. */
+    function dbAt013(seed: (db: ReturnType<typeof openDb>) => void) {
+      const db = openDb(':memory:');
+      db.exec(`CREATE TABLE _migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')));`);
+      const before = readdirSync(migrationsDir)
+        .filter((filename) => filename.endsWith('.sql') && filename < '014')
+        .sort();
+      expect(before).toHaveLength(13);
+      for (const filename of before) {
+        db.exec(readFileSync(join(migrationsDir, filename), 'utf8'));
+        db.prepare('INSERT INTO _migrations (filename) VALUES (?)').run(filename);
+      }
+      seed(db);
+      return db;
+    }
+
+    const addOutlet = (db: ReturnType<typeof openDb>, id: string) =>
+      db.prepare('INSERT INTO outlets (id, name) VALUES (?, ?)').run(id, `Outlet ${id}`);
+    const addArea = (db: ReturnType<typeof openDb>, outlet: string, name: string, isActive = 1) =>
+      db
+        .prepare('INSERT INTO table_areas (id, outlet_id, name, is_active) VALUES (?, ?, ?, ?)')
+        .run(`area-${outlet}-${name.toLowerCase().replace(/\W+/g, '')}`, outlet, name, isActive);
+    const addTable = (
+      db: ReturnType<typeof openDb>,
+      t: { id: string; outlet: string; area: string; code: string; label: string; createdAt?: string },
+    ) =>
+      db
+        .prepare(
+          `INSERT INTO tables (id, outlet_id, area, code, label, qr_token, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, '2026-01-01 08:00:00'))`,
+        )
+        .run(t.id, t.outlet, t.area, t.code, t.label, `tok-${t.id}`, t.createdAt ?? null);
+    const codes = (db: ReturnType<typeof openDb>, outlet: string) =>
+      Object.fromEntries(
+        (db.prepare('SELECT id, code FROM tables WHERE outlet_id = ?').all(outlet) as Array<{ id: string; code: string }>).map(
+          (row) => [row.id, row.code],
+        ),
+      );
+    const prefixes = (db: ReturnType<typeof openDb>, outlet: string) =>
+      Object.fromEntries(
+        (
+          db.prepare('SELECT name, code_prefix FROM table_areas WHERE outlet_id = ?').all(outlet) as Array<{
+            name: string;
+            code_prefix: string | null;
+          }>
+        ).map((row) => [row.name, row.code_prefix]),
+      );
+
+    function seedOwnerDb(db: ReturnType<typeof openDb>) {
+      addOutlet(db, 'o1');
+      addOutlet(db, 'o2');
+      for (const name of ['Indoor', 'Teras', 'Terang']) addArea(db, 'o1', name);
+      addArea(db, 'o1', 'Kosong'); // an area with no table
+      addArea(db, 'o2', 'Indoor');
+      const indoor = (id: string, label: string, createdAt: string, code: string) =>
+        addTable(db, { id, outlet: 'o1', area: 'Indoor', code, label, createdAt });
+      indoor('i-bar', 'Bar', '2026-01-01 09:00:00', 'a01');
+      indoor('i-ten', 'Meja 10', '2026-01-01 10:00:00', 'a02');
+      indoor('i-two', 'Meja 2', '2026-01-01 10:00:00', 'a03');
+      indoor('i-one-late', 'Meja 1', '2026-01-01 10:00:05', 'a04');
+      indoor('i-f', 'Meja 3', '2026-01-01 10:00:10', 'a05');
+      indoor('i-e', 'Meja 3', '2026-01-01 10:00:10', 'a06');
+      addTable(db, { id: 't-1', outlet: 'o1', area: 'Teras', code: 'b01', label: 'Teras 1', createdAt: '2026-01-02 08:00:00' });
+      addTable(db, { id: 't-2', outlet: 'o1', area: 'Teras', code: 'b02', label: 'Teras 2', createdAt: '2026-01-02 08:00:01' });
+      addTable(db, { id: 'g-1', outlet: 'o1', area: 'Terang', code: 'c01', label: 'Terang 1' });
+      // No area row for it: its code stays as it is.
+      addTable(db, { id: 'blank-1', outlet: 'o1', area: '', code: 'zz9', label: 'Blank' });
+      addTable(db, { id: 'o2-1', outlet: 'o2', area: 'Indoor', code: 'a01', label: 'Meja 1' });
+      addTable(db, { id: 'o2-2', outlet: 'o2', area: 'Indoor', code: 'a02', label: 'Meja 2' });
+    }
+
+    it('gives every area a prefix and recodes every table of an area in created_at, numeric label and id order', () => {
+      const db = dbAt013(seedOwnerDb);
+      const tokensBefore = db.prepare('SELECT id, qr_token, label, area, is_active FROM tables ORDER BY id').all();
+
+      runMigrations(db);
+
+      // Areas are taken A to Z, so Terang (before Teras) gets TER and Teras the next free prefix.
+      expect(prefixes(db, 'o1')).toEqual({ Indoor: 'IND', Teras: 'TEA', Terang: 'TER', Kosong: 'KOS' });
+      expect(prefixes(db, 'o2')).toEqual({ Indoor: 'IND' });
+      expect(codes(db, 'o1')).toEqual({
+        'i-bar': 'IND-01',
+        'i-two': 'IND-02',
+        'i-ten': 'IND-03',
+        'i-one-late': 'IND-04',
+        'i-e': 'IND-05',
+        'i-f': 'IND-06',
+        't-1': 'TEA-01',
+        't-2': 'TEA-02',
+        'g-1': 'TER-01',
+        'blank-1': 'zz9',
+      });
+      // Another outlet counts for itself.
+      expect(codes(db, 'o2')).toEqual({ 'o2-1': 'IND-01', 'o2-2': 'IND-02' });
+
+      // Nothing else on the tables moved, and the QR tokens are the ones already printed.
+      expect(db.prepare('SELECT id, qr_token, label, area, is_active FROM tables ORDER BY id').all()).toEqual(tokensBefore);
+      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(14);
+
+      // The migration only ever adds: live tables have no deleted_at.
+      expect(
+        (db.prepare('SELECT COUNT(*) AS c FROM tables WHERE deleted_at IS NOT NULL').get() as { c: number }).c,
+      ).toBe(0);
+      db.close();
+    });
+
+    it('keeps the prefixes unique within an outlet only', () => {
+      const db = dbAt013(seedOwnerDb);
+      runMigrations(db);
+      const insertArea = db.prepare('INSERT INTO table_areas (id, outlet_id, name, code_prefix) VALUES (?, ?, ?, ?)');
+      expect(() => insertArea.run('dup-1', 'o1', 'Baru', 'IND')).toThrow();
+      insertArea.run('ok-1', 'o2', 'Baru', 'TER');
+      // Areas without a prefix (old rows during an upgrade) are not in each other's way.
+      insertArea.run('null-1', 'o1', 'Null Satu', null);
+      insertArea.run('null-2', 'o1', 'Null Dua', null);
+      db.close();
+    });
+
+    it('adds nothing on a second start', () => {
+      const db = dbAt013(seedOwnerDb);
+      runMigrations(db);
+      const afterFirst = { o1: codes(db, 'o1'), o2: codes(db, 'o2'), p1: prefixes(db, 'o1') };
+      runMigrations(db);
+      expect({ o1: codes(db, 'o1'), o2: codes(db, 'o2'), p1: prefixes(db, 'o1') }).toEqual(afterFirst);
+      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(14);
+      db.close();
+    });
+
+    it('recodes a database that goes through 013 and 014 in one start, spelling variants included', () => {
+      const db = openDb(':memory:');
+      db.exec(`CREATE TABLE _migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')));`);
+      for (const filename of readdirSync(migrationsDir)
+        .filter((f) => f.endsWith('.sql') && f < '013')
+        .sort()) {
+        db.exec(readFileSync(join(migrationsDir, filename), 'utf8'));
+        db.prepare('INSERT INTO _migrations (filename) VALUES (?)').run(filename);
+      }
+      addOutlet(db, 'o1');
+      addTable(db, { id: 'a', outlet: 'o1', area: 'Indoor', code: 'a01', label: 'Meja 1', createdAt: '2026-01-01 08:00:00' });
+      addTable(db, { id: 'b', outlet: 'o1', area: 'indoor', code: 'a02', label: 'Meja 2', createdAt: '2026-01-01 08:00:01' });
+      addTable(db, { id: 'c', outlet: 'o1', area: ' indoor ', code: 'a03', label: 'Meja 3', createdAt: '2026-01-01 08:00:02' });
+      addTable(db, { id: 'd', outlet: 'o1', area: 'Teras', code: 'a04', label: 'Meja 4', createdAt: '2026-01-01 08:00:03' });
+
+      runMigrations(db);
+      expect(prefixes(db, 'o1')).toEqual({ Indoor: 'IND', Teras: 'TER' });
+      expect(codes(db, 'o1')).toEqual({ a: 'IND-01', b: 'IND-02', c: 'IND-03', d: 'TER-01' });
+      db.close();
+    });
+
+    it('works out the prefix of every kind of name', () => {
+      const db = dbAt013((seedDb) => {
+        addOutlet(seedDb, 'o1');
+        for (const name of ['Lantai 2', 'Teras Atas', 'Area VIP Lantai', 'Lt', '2', 'Cafe\u0301']) addArea(seedDb, 'o1', name);
+        addTable(seedDb, { id: 't', outlet: 'o1', area: 'Lt', code: 'a01', label: 'Meja 1' });
+      });
+      runMigrations(db);
+      expect(prefixes(db, 'o1')).toEqual({
+        'Lantai 2': 'LAN',
+        'Teras Atas': 'TEA',
+        'Area VIP Lantai': 'AVL',
+        Lt: 'LTX',
+        '2': 'TBL',
+        'Cafe\u0301': 'CAF',
+      });
+      expect(codes(db, 'o1')).toEqual({ t: 'LTX-01' });
+      db.close();
+    });
+
+    it('steps over a number an untouched table already holds, so the unique code never trips', () => {
+      const db = dbAt013((seedDb) => {
+        addOutlet(seedDb, 'o1');
+        addArea(seedDb, 'o1', 'Indoor');
+        // A table with no area row keeps its code, even when it is already a new-style code.
+        addTable(seedDb, { id: 'blank', outlet: 'o1', area: '', code: 'IND-01', label: 'Blank' });
+        addTable(seedDb, { id: 'i1', outlet: 'o1', area: 'Indoor', code: 'a01', label: 'Meja 1', createdAt: '2026-01-01 08:00:00' });
+        addTable(seedDb, { id: 'i2', outlet: 'o1', area: 'Indoor', code: 'a02', label: 'Meja 2', createdAt: '2026-01-01 08:00:01' });
+      });
+      runMigrations(db);
+      expect(codes(db, 'o1')).toEqual({ blank: 'IND-01', i1: 'IND-02', i2: 'IND-03' });
+      db.close();
+    });
+
+    it('recodes tables whose old codes are the new codes shifted by one, without tripping the unique code', () => {
+      const db = dbAt013((seedDb) => {
+        addOutlet(seedDb, 'o1');
+        addArea(seedDb, 'o1', 'Indoor');
+        // Old codes that already look like the new ones, in the opposite order.
+        addTable(seedDb, { id: 'x1', outlet: 'o1', area: 'Indoor', code: 'IND-02', label: 'Meja 1', createdAt: '2026-01-01 08:00:00' });
+        addTable(seedDb, { id: 'x2', outlet: 'o1', area: 'Indoor', code: 'IND-01', label: 'Meja 2', createdAt: '2026-01-01 08:00:01' });
+        addTable(seedDb, { id: 'x3', outlet: 'o1', area: 'Indoor', code: 'IND-03', label: 'Meja 3', createdAt: '2026-01-01 08:00:02' });
+      });
+      runMigrations(db);
+      expect(codes(db, 'o1')).toEqual({ x1: 'IND-01', x2: 'IND-02', x3: 'IND-03' });
+      db.close();
+    });
+
+    it('migrates an empty database and one with areas but no tables', () => {
+      const empty = openDb(':memory:');
+      runMigrations(empty);
+      expect((empty.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(14);
+      empty.close();
+
+      const db = dbAt013((seedDb) => {
+        addOutlet(seedDb, 'o1');
+        addArea(seedDb, 'o1', 'Indoor');
+      });
+      runMigrations(db);
+      expect(prefixes(db, 'o1')).toEqual({ Indoor: 'IND' });
+      db.close();
+    });
+
+    it('runs its data step once, right after its SQL and in the same transaction', () => {
+      const db = dbAt013(seedOwnerDb);
+      const seen: string[][] = [];
+      const step = (stepDb: ReturnType<typeof openDb>) => {
+        const columns = (stepDb.prepare('PRAGMA table_info(table_areas)').all() as Array<{ name: string }>).map(
+          (c) => c.name,
+        );
+        const recorded = (stepDb.prepare('SELECT filename FROM _migrations').all() as Array<{ filename: string }>).map(
+          (r) => r.filename,
+        );
+        seen.push([columns.includes('code_prefix') ? 'sql-applied' : 'sql-missing', recorded.includes('014_table_codes.sql') ? 'recorded' : 'not-yet']);
+      };
+      runMigrations(db, { '014_table_codes.sql': step });
+      runMigrations(db, { '014_table_codes.sql': step });
+      expect(seen).toEqual([['sql-applied', 'not-yet']]);
+      db.close();
+    });
+
+    it('rolls the whole migration back when its data step fails, and applies it on the next start', () => {
+      const db = dbAt013(seedOwnerDb);
+      const before = codes(db, 'o1');
+      const boom = () => {
+        throw new Error('data step failed');
+      };
+      expect(() => runMigrations(db, { '014_table_codes.sql': boom })).toThrow('data step failed');
+      const columns = (table: string) =>
+        (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name);
+      expect(columns('table_areas')).not.toContain('code_prefix');
+      expect(columns('tables')).not.toContain('deleted_at');
+      expect(
+        (db.prepare("SELECT COUNT(*) AS c FROM _migrations WHERE filename = '014_table_codes.sql'").get() as { c: number }).c,
+      ).toBe(0);
+      expect(codes(db, 'o1')).toEqual(before);
+
+      runMigrations(db);
+      expect(codes(db, 'o1')['i-bar']).toBe('IND-01');
+      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(14);
+      db.close();
+    });
+  });
+
   it('limits stand_number on orders and stand_count on outlets to 1..99', () => {
     const db = openDb(':memory:');
     runMigrations(db);
@@ -259,7 +514,7 @@ describe('Database migrations and seed', () => {
       db.prepare("SELECT name FROM sqlite_master WHERE name IN ('product_favorites', 'idx_product_favorites_product')").all(),
     ).toEqual([]);
     expect((db.prepare('SELECT name FROM products WHERE id = ?').get('p1') as { name: string }).name).toBe('Latte');
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(13);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(14);
 
     // One label per menu, and only the two known labels.
     db.prepare("UPDATE products SET highlight = 'NEW_MENU' WHERE id = 'p2'").run();
@@ -267,7 +522,7 @@ describe('Database migrations and seed', () => {
 
     runMigrations(db); // a second start changes nothing
     expect(highlights()).toEqual({ p1: 'BEST_SELLER', p2: 'NEW_MENU' });
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(13);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(14);
 
     db.close();
   });
@@ -316,7 +571,7 @@ describe('Database migrations and seed', () => {
     expect(names('g-ice')).toEqual(['Ice 100%', 'Ice 50%', 'Ice 0%']);
     expect(names('g-sugar')).toEqual(['Sugar 100%', 'Sugar 50%', 'Sugar 0%']);
     expect(names('g-milk')).toEqual(['Oatside']);
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(13);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(14);
     db.close();
   });
 

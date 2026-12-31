@@ -390,7 +390,6 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
     createTableArea(db, outletId, { name: 'Indoor' });
     const table = createTable(db, outletId, {
       area: 'Indoor',
-      code: 'T04',
       label: 'Meja 04',
       capacity: 4,
     });

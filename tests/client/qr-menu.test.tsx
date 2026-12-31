@@ -61,7 +61,7 @@ function makeSampleMenu(overrides: Partial<PublicQrMenuDto> = {}): PublicQrMenuD
     },
     table: {
       id: 'tbl-4',
-      code: 'meja-04',
+      code: 'IND-01',
       label: 'Meja 04',
       area: 'Indoor',
     },
@@ -223,7 +223,7 @@ function minTouchTargetPx(el: HTMLElement): number {
   return match ? Number(match[1]) : 0;
 }
 
-function renderQrRoute(initialEntry = '/m/meja-04?t=tok-abc') {
+function renderQrRoute(initialEntry = '/m/IND-01?t=tok-abc') {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
@@ -579,13 +579,13 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     const user = userEvent.setup();
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.startsWith('/api/qr/meja-04?')) {
+      if (url.startsWith('/api/qr/IND-01?')) {
         return new Response(JSON.stringify(makeSampleMenu()), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         });
       }
-      if (url === '/api/qr/meja-04/orders') {
+      if (url === '/api/qr/IND-01/orders') {
         return new Response(
           JSON.stringify({
             error: 'Not enough ingredient stock: Susu Oat (needs 360 ml, 250 ml left).',
@@ -638,13 +638,13 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.startsWith('/api/qr/meja-04?')) {
+      if (url.startsWith('/api/qr/IND-01?')) {
         return new Response(JSON.stringify(makeSampleMenu()), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         });
       }
-      if (url === '/api/qr/meja-04/orders') {
+      if (url === '/api/qr/IND-01/orders') {
         const tracking = makeTrackingResult();
         return new Response(
           JSON.stringify({
@@ -721,7 +721,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     );
 
     expect(await screen.findByRole('heading', { level: 1, name: /Order payment/i })).toBeInTheDocument();
-    expect(localStorage.getItem('pos01_qr_active_order_meja-04')).toContain('order-42');
+    expect(localStorage.getItem('pos01_qr_active_order_ind-01')).toContain('order-42');
 
     await user.click(screen.getByRole('button', { name: /I've paid/i }));
     expect(await screen.findByText('#QR-042')).toBeInTheDocument();
@@ -767,11 +767,11 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     let trackCalls = 0;
 
     localStorage.setItem(
-      'pos01_qr_active_order_meja-04',
+      'pos01_qr_active_order_ind-01',
       JSON.stringify({
         orderId: 'order-42',
         trackingToken: 'trk-secret-1',
-        tableCode: 'meja-04',
+        tableCode: 'ind-01',
       }),
     );
 
@@ -779,7 +779,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.startsWith('/api/qr/meja-04?')) {
+        if (url.startsWith('/api/qr/IND-01?')) {
           return new Response(JSON.stringify(makeSampleMenu()), {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
@@ -845,6 +845,73 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     expect(within(detailDialog).getByText('Cancelled')).toBeInTheDocument();
   });
 
+  it('opens the menu from an upper case code, orders under it, and finds the order again from a lower case address', async () => {
+    const user = userEvent.setup();
+    const requested: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requested.push(url);
+      if (url.startsWith('/api/qr/IND-01?') || url.startsWith('/api/qr/ind-01?')) {
+        return new Response(JSON.stringify(makeSampleMenu()), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/qr/IND-01/orders') {
+        const tracking = makeTrackingResult();
+        return new Response(
+          JSON.stringify({
+            order: { ...tracking.order, status: 'AWAITING_PAYMENT' },
+            trackingToken: 'trk-secret-1',
+            paymentInstruction: {
+              providerCode: 'MANUAL_QRIS',
+              paymentId: 'pay-1',
+              orderId: 'order-42',
+              orderNumber: '#QR-042',
+              totalRp: 36960,
+              staticQrisUrl: 'https://example.test/qris.png',
+              expiresAtMs: Date.now() + 900_000,
+              expiresAtIso: new Date(Date.now() + 900_000).toISOString(),
+              isDemo: false,
+            },
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.startsWith('/api/qr/orders/order-42/track?')) {
+        return new Response(
+          JSON.stringify(
+            makeTrackingResult({ order: { ...makeTrackingResult().order, status: 'AWAITING_PAYMENT' } }),
+          ),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    // The sticker's address, as printed: the menu is asked for under that same code.
+    const first = renderQrRoute('/m/IND-01?t=tok-abc');
+    await user.click(await screen.findByRole('button', { name: /Oat Latte/i }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: /Add to cart/i }),
+    );
+    await user.click(screen.getByRole('button', { name: /View cart/i }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: /Checkout/i }),
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: /Order payment/i })).toBeInTheDocument();
+    expect(requested).toContain('/api/qr/IND-01?t=tok-abc');
+    expect(requested).toContain('/api/qr/IND-01/orders');
+    // The saved order is kept under the code in lower case, so any spelling of the address finds it.
+    expect(localStorage.getItem('pos01_qr_active_order_ind-01')).toContain('order-42');
+
+    first.unmount();
+    renderQrRoute('/m/ind-01?t=tok-abc');
+    expect(await screen.findByRole('heading', { level: 1, name: /Order payment/i })).toBeInTheDocument();
+    expect(requested).toContain('/api/qr/ind-01?t=tok-abc');
+  });
+
   it('refetches tracking on SSE reconnect (false -> true) and transitions from payment to tracker', async () => {
     vi.useFakeTimers();
     try {
@@ -852,11 +919,11 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
       let trackCalls = 0;
 
       localStorage.setItem(
-        'pos01_qr_active_order_meja-04',
+        'pos01_qr_active_order_ind-01',
         JSON.stringify({
           orderId: 'order-42',
           trackingToken: 'trk-secret-1',
-          tableCode: 'meja-04',
+          tableCode: 'ind-01',
         }),
       );
 
@@ -864,7 +931,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
         'fetch',
         vi.fn(async (input: RequestInfo | URL) => {
           const url = String(input);
-          if (url.startsWith('/api/qr/meja-04?')) {
+          if (url.startsWith('/api/qr/IND-01?')) {
             return new Response(JSON.stringify(makeSampleMenu()), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
@@ -928,11 +995,11 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
     let serverPaid = false;
 
     localStorage.setItem(
-      'pos01_qr_active_order_meja-04',
+      'pos01_qr_active_order_ind-01',
       JSON.stringify({
         orderId: 'order-42',
         trackingToken: 'trk-secret-1',
-        tableCode: 'meja-04',
+        tableCode: 'ind-01',
       }),
     );
 
@@ -947,7 +1014,7 @@ describe('QrMenuPage closed-cafe read-only mode, stock validation, and tracker p
       'fetch',
       vi.fn((input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.startsWith('/api/qr/meja-04?')) {
+        if (url.startsWith('/api/qr/IND-01?')) {
           return Promise.resolve(
             new Response(
               JSON.stringify(

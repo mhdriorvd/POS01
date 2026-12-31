@@ -653,6 +653,7 @@ export interface TableDto {
   id: string;
   outletId: string;
   area: string;
+  /** Made by the server from the area, like `IND-01`; never typed in. */
   code: string;
   label: string;
   qrToken: string;
@@ -667,7 +668,12 @@ export interface TableAreaDto {
   id: string;
   name: string;
   isActive: boolean;
+  /** Tables listed under the area; deleted tables are not counted. */
   tableCount: number;
+  /** The 3 letters the codes of this area start with; fixed when the area is made. */
+  codePrefix: string;
+  /** The code the next table made in this area gets, for the New table form to show. */
+  nextCode: string;
 }
 
 export type CouponDiscountType = 'PERCENT' | 'FIXED';
@@ -881,7 +887,6 @@ export const catalogApi = {
   },
   createTable(payload: {
     area: string;
-    code: string;
     label: string;
     capacity?: number;
     isActive?: boolean;
@@ -894,8 +899,6 @@ export const catalogApi = {
   updateTable(
     id: string,
     payload: {
-      area?: string;
-      code?: string;
       label?: string;
       capacity?: number;
       isActive?: boolean;
@@ -906,6 +909,14 @@ export const catalogApi = {
       {
         method: 'PATCH',
         body: payload,
+      },
+    );
+  },
+  deleteTable(id: string): Promise<{ deletedId: string }> {
+    return apiRequest<{ deletedId: string }>(
+      `/api/catalog/tables/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
       },
     );
   },

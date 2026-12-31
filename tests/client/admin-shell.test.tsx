@@ -540,7 +540,7 @@ describe('Fix Round 1 regression tests', () => {
         id: 'tbl-1',
         outletId: 'out-1',
         area: 'Indoor',
-        code: 'T01',
+        code: 'IND-01',
         label: 'Meja 01',
         qrToken: 'abcdef1234567890',
         capacity: 4,
@@ -552,7 +552,7 @@ describe('Fix Round 1 regression tests', () => {
         id: 'tbl-2',
         outletId: 'out-1',
         area: 'Outdoor',
-        code: 'T02',
+        code: 'OUT-01',
         label: 'Meja 02',
         qrToken: '1234567890abcdef',
         capacity: 2,
@@ -565,9 +565,10 @@ describe('Fix Round 1 regression tests', () => {
     globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes('/api/catalog/tables/tbl-1') && init?.method === 'PATCH') {
-        const body = JSON.parse(String(init.body)) as { area: string };
-        tablesState = tablesState.map((t) => (t.id === 'tbl-1' ? { ...t, area: body.area } : t));
-        return Promise.resolve(jsonResponse({ table: tablesState[0] }));
+        // Another admin deleted the table before this save went through, so the reload finds Indoor empty.
+        const saved = tablesState[0];
+        tablesState = tablesState.filter((t) => t.id !== 'tbl-1');
+        return Promise.resolve(jsonResponse({ table: saved }));
       }
       if (url.includes('/api/catalog/table-areas')) {
         return Promise.resolve(
@@ -612,12 +613,11 @@ describe('Fix Round 1 regression tests', () => {
     expectNoBorderedControls(document.body);
     expectNoLegacyThemeClasses(document.body);
 
-    // Move sole Indoor table to Outdoor while Indoor filter stays active
+    // The sole Indoor table goes while the Indoor filter is on screen
     fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 01' }));
     expect(screen.getByRole('checkbox').className).toContain('accent-[var(--color-ink)]');
     expectNoBorderedControls(document.body);
     expectNoLegacyThemeClasses(document.body);
-    fireEvent.change(screen.getByLabelText('Area'), { target: { value: 'Outdoor' } });
     fireEvent.click(screen.getByRole('button', { name: /Save table/i }));
 
     await waitFor(() => {
@@ -625,7 +625,7 @@ describe('Fix Round 1 regression tests', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Show all areas/i }));
-    expect(screen.getByText('Meja 01')).toBeInTheDocument();
+    expect(screen.queryByText('Meja 01')).toBeNull();
     expect(screen.getByText('Meja 02')).toBeInTheDocument();
   });
 
@@ -635,7 +635,7 @@ describe('Fix Round 1 regression tests', () => {
       id: 'tbl-1',
       outletId: 'out-1',
       area: 'Indoor',
-      code: 'T01',
+      code: 'IND-01',
       label: 'Meja 01',
       qrToken: token,
       capacity: 4,
@@ -1306,7 +1306,7 @@ describe('Final fix wave regression tests', () => {
                 id: 'tbl-1',
                 outletId: 'out-1',
                 area: 'Indoor',
-                code: 'T01',
+                code: 'IND-01',
                 label: 'Meja 01',
                 qrToken: 'abcdef1234567890',
                 capacity: 4,
@@ -2085,11 +2085,11 @@ describe('Tables & QR page', () => {
 
   // An old database can still hold OCCUPIED rows; the page must not show them.
   const TABLES = [
-    tableFixture('tbl-1', 'Indoor', 'T01', 'Meja 01'),
-    tableFixture('tbl-2', 'Indoor', 'T02', 'Meja 02', { status: 'OCCUPIED' }),
-    tableFixture('tbl-3', 'Indoor', 'T03', 'Meja 03', { isActive: false }),
-    tableFixture('tbl-4', 'Outdoor', 'T04', 'Teras 04'),
-    tableFixture('tbl-5', 'Patio', 'T05', 'Patio 05', { isActive: false }),
+    tableFixture('tbl-1', 'Indoor', 'IND-01', 'Meja 01'),
+    tableFixture('tbl-2', 'Indoor', 'IND-02', 'Meja 02', { status: 'OCCUPIED' }),
+    tableFixture('tbl-3', 'Indoor', 'IND-03', 'Meja 03', { isActive: false }),
+    tableFixture('tbl-4', 'Outdoor', 'OUT-01', 'Teras 04'),
+    tableFixture('tbl-5', 'Patio', 'PAT-01', 'Patio 05', { isActive: false }),
   ];
 
   interface AreaFixture {
@@ -2097,10 +2097,22 @@ describe('Tables & QR page', () => {
     name: string;
     isActive: boolean;
     tableCount: number;
+    codePrefix: string;
+    /** The code the area's next table gets, as the server works it out (deleted tables' numbers are never reused). */
+    nextCode: string;
   }
 
   function areaFixture(name: string, extra: Partial<AreaFixture> = {}): AreaFixture {
-    return { id: `area-${name.toLowerCase()}`, name, isActive: true, tableCount: 0, ...extra };
+    const codePrefix = name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
+    return {
+      id: `area-${name.toLowerCase()}`,
+      name,
+      isActive: true,
+      tableCount: 0,
+      codePrefix,
+      nextCode: `${codePrefix}-01`,
+      ...extra,
+    };
   }
 
   // The API lists areas A to Z, letter case ignored.
@@ -2108,10 +2120,10 @@ describe('Tables & QR page', () => {
 
   // Patio is hidden but still holds a table; Lounge holds none.
   const AREAS = [
-    areaFixture('Indoor', { tableCount: 3 }),
+    areaFixture('Indoor', { tableCount: 3, nextCode: 'IND-04' }),
     areaFixture('Lounge'),
-    areaFixture('Outdoor', { tableCount: 1 }),
-    areaFixture('Patio', { tableCount: 1, isActive: false }),
+    areaFixture('Outdoor', { tableCount: 1, nextCode: 'OUT-02' }),
+    areaFixture('Patio', { tableCount: 1, isActive: false, nextCode: 'PAT-02' }),
   ];
 
   const SVG = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
@@ -2119,11 +2131,14 @@ describe('Tables & QR page', () => {
   let events: string[];
   let qrCalls: string[];
   let patchBodies: Array<Record<string, unknown>>;
+  let tableDeleteCalls: Array<{ id: string; url: string }>;
   let areaCalls: Array<{ method: string; url: string; body: Record<string, unknown> | null }>;
   let areasState: AreaFixture[];
   let tablesState: typeof TABLES;
   // Lets a test make the next area write fail, like the server's 409 does.
   let failAreaWrite: ((method: string) => Response | null) | null;
+  // Lets a test make the next table delete fail, like the server's 409 for an open order does.
+  let failTableDelete: (() => Response | null) | null;
 
   // Answers like the server does: a renamed area renames its tables, and an area in use cannot go.
   // `delayMs` holds every answer back, so the page is seen between a save and its reload.
@@ -2134,8 +2149,10 @@ describe('Tables & QR page', () => {
     events = [];
     qrCalls = [];
     patchBodies = [];
+    tableDeleteCalls = [];
     areaCalls = [];
     failAreaWrite = null;
+    failTableDelete = null;
     areasState = (options.areas ?? AREAS).map((area) => ({ ...area }));
     tablesState = (options.tables ?? TABLES).map((table) => ({ ...table }));
     const answer = (input: RequestInfo | URL, init?: RequestInit) => {
@@ -2177,9 +2194,9 @@ describe('Tables & QR page', () => {
             return Promise.resolve(
               jsonResponse(
                 {
-                  error: `The area still has ${inUse} ${inUse === 1 ? 'table' : 'tables'}. Move ${
+                  error: `The area still has ${inUse} ${inUse === 1 ? 'table' : 'tables'}. Delete ${
                     inUse === 1 ? 'it' : 'them'
-                  } to another area first.`,
+                  } first.`,
                   code: 'AREA_IN_USE',
                 },
                 409,
@@ -2190,6 +2207,18 @@ describe('Tables & QR page', () => {
           return Promise.resolve(jsonResponse({ deletedId: id }));
         }
         return Promise.resolve(jsonResponse({ areas: [...areasState].sort(byName) }));
+      }
+      if (init?.method === 'DELETE' && /\/api\/catalog\/tables\/[^/?]+$/.test(url)) {
+        const id = /tables\/([^/?]+)$/.exec(url)?.[1] ?? '';
+        tableDeleteCalls.push({ id, url });
+        const failure = failTableDelete?.();
+        if (failure) return Promise.resolve(failure);
+        const gone = tablesState.find((table) => table.id === id);
+        tablesState = tablesState.filter((table) => table.id !== id);
+        areasState = areasState.map((area) =>
+          area.name === gone?.area ? { ...area, tableCount: Math.max(0, area.tableCount - 1) } : area,
+        );
+        return Promise.resolve(jsonResponse({ deletedId: id }));
       }
       if (init?.method === 'PATCH' && url.includes('/api/catalog/tables/')) {
         const body = JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -2272,7 +2301,8 @@ describe('Tables & QR page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 02' }));
     const dialog = screen.getByRole('dialog', { name: 'Edit table' });
     expect(within(dialog).queryByRole('combobox', { name: 'Table status' })).toBeNull();
-    expect(within(dialog).getAllByRole('combobox').map((box) => box.id)).toEqual(['table-area']);
+    // The area of a made table is fixed, so there is no select to pick it from.
+    expect(within(dialog).queryAllByRole('combobox')).toEqual([]);
     expect(within(dialog).queryByText(/^(Free|Occupied)$/)).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: /Save table/i }));
@@ -2280,7 +2310,10 @@ describe('Tables & QR page', () => {
       expect(patchBodies).toHaveLength(1);
     });
     expect(patchBodies[0]).not.toHaveProperty('status');
-    expect(patchBodies[0]).toMatchObject({ code: 'T02', label: 'Meja 02', area: 'Indoor' });
+    // Neither the code nor the area is sent: both are fixed once the table is made.
+    expect(patchBodies[0]).not.toHaveProperty('code');
+    expect(patchBodies[0]).not.toHaveProperty('area');
+    expect(patchBodies[0]).toMatchObject({ label: 'Meja 02', capacity: 4, isActive: true });
   });
 
   it('filters by area with compact chips that carry a count, inactive tables included', async () => {
@@ -2531,7 +2564,7 @@ describe('Tables & QR page', () => {
     failAreaWrite = () =>
       jsonResponse(
         {
-          error: 'The area still has 3 tables. Move them to another area first.',
+          error: 'The area still has 3 tables. Delete them first.',
           code: 'AREA_IN_USE',
         },
         409,
@@ -2540,7 +2573,7 @@ describe('Tables & QR page', () => {
     dialog = screen.getByRole('dialog', { name: 'Delete area?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Yes, delete area' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The area still has 3 tables. Move them to another area first.',
+      'The area still has 3 tables. Delete them first.',
     );
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(within(screen.getByRole('tabpanel')).getByText('Indoor')).toBeInTheDocument();
@@ -2562,6 +2595,7 @@ describe('Tables & QR page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
 
     const dialog = screen.getByRole('dialog', { name: 'New table' });
+    expect(within(dialog).queryByRole('button', { name: 'Delete table' })).toBeNull();
     const area = within(dialog).getByRole('combobox', { name: 'Area' }) as HTMLSelectElement;
     expect(area.tagName).toBe('SELECT');
     // Active areas A to Z: the hidden Patio is not offered for a new table.
@@ -2612,7 +2646,6 @@ describe('Tables & QR page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
     const dialog = screen.getByRole('dialog', { name: 'New table' });
-    fireEvent.change(within(dialog).getByLabelText('Table code'), { target: { value: 'T09' } });
     fireEvent.change(within(dialog).getByLabelText('Table label'), { target: { value: 'Meja 09' } });
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Area' }), { target: { value: 'Lounge' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /Save table/i }));
@@ -2620,29 +2653,186 @@ describe('Tables & QR page', () => {
     await waitFor(() => {
       expect(created).toHaveLength(1);
     });
-    expect(created[0]).toMatchObject({ area: 'Lounge', code: 'T09', label: 'Meja 09' });
+    expect(created[0]).toMatchObject({ area: 'Lounge', label: 'Meja 09' });
+    // The server makes the code, so none is sent.
+    expect(created[0]).not.toHaveProperty('code');
   });
 
-  it('keeps the area of a table in the list after it is hidden, marked as hidden', async () => {
+  it('has no code field: a new table shows the code it will get under the Area select, and it follows the area', async () => {
     installFetch(svgResponse);
     await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'New table' });
+    expect(within(dialog).queryByLabelText('Table code')).toBeNull();
+    expect(dialog.querySelector('#table-code')).toBeNull();
+    expect(within(dialog).getAllByRole('textbox').map((box) => box.id)).toEqual(['table-label']);
+
+    const area = within(dialog).getByRole('combobox', { name: 'Area' });
+    const code = within(dialog).getByText('Code: IND-04');
+    expect(['INPUT', 'SELECT', 'TEXTAREA']).not.toContain(code.tagName);
+    expect(area.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.change(area, { target: { value: 'Outdoor' } });
+    expect(within(dialog).getByText('Code: OUT-02')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Code: IND-04')).toBeNull();
+    fireEvent.change(area, { target: { value: 'Lounge' } });
+    expect(within(dialog).getByText('Code: LOU-01')).toBeInTheDocument();
+    expectNoBorderedControls(document.body);
+    expectNoLegacyThemeClasses(document.body);
+  });
+
+  it('shows the area and code of an edited table as read-only text, with the hint to delete and add again', async () => {
+    installFetch(svgResponse);
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 02' }));
+
+    let dialog = screen.getByRole('dialog', { name: 'Edit table' });
+    expect(within(dialog).queryByLabelText('Table code')).toBeNull();
+    expect(dialog.querySelector('#table-code')).toBeNull();
+    expect(within(dialog).queryByRole('combobox')).toBeNull();
+    expect(within(dialog).getByLabelText('Table label')).toHaveValue('Meja 02');
+    const areaValue = within(dialog).getByText('Indoor');
+    expect(['INPUT', 'SELECT', 'TEXTAREA']).not.toContain(areaValue.tagName);
+    expect(within(dialog).getByText('Code: IND-02')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('To move this table, delete it and add a new one in the other area.'),
+    ).toBeInTheDocument();
+    expectNoBorderedControls(document.body);
+    expectNoLegacyThemeClasses(document.body);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    // A table of a hidden area shows it too, with nothing to pick from.
     fireEvent.click(screen.getByRole('button', { name: 'Edit Patio 05' }));
+    dialog = screen.getByRole('dialog', { name: 'Edit table' });
+    expect(within(dialog).queryByRole('combobox')).toBeNull();
+    expect(within(dialog).getByText('Patio')).toBeInTheDocument();
+    expect(within(dialog).getByText('Code: PAT-01')).toBeInTheDocument();
+  });
+
+  it('puts Delete table at the left of the Edit form footer, and nowhere on the New form', async () => {
+    installFetch(svgResponse);
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 02' }));
 
     const dialog = screen.getByRole('dialog', { name: 'Edit table' });
-    const area = within(dialog).getByRole('combobox', { name: 'Area' }) as HTMLSelectElement;
-    expect(Array.from(area.options).map((option) => option.textContent)).toEqual([
-      'Indoor',
-      'Lounge',
-      'Outdoor',
-      'Patio (hidden)',
-    ]);
-    expect(area.value).toBe('Patio');
+    const footerButtons = within(dialog)
+      .getAllByRole('button')
+      .filter((button) => ['Delete table', 'Cancel', 'Save table'].includes(button.textContent ?? ''));
+    expect(footerButtons.map((button) => button.textContent)).toEqual(['Delete table', 'Cancel', 'Save table']);
+    expect(footerButtons[0].className).toContain('mr-auto');
+    expect(footerButtons[0].className).toContain('var(--color-destructive');
+  });
+
+  it('confirms before deleting a table, then reloads and keeps the area filter while the area has tables', async () => {
+    installFetch(svgResponse);
+    await renderPage();
+    const chips = () => screen.getByRole('group', { name: 'Filter tables by area' });
+    const chipState = () =>
+      within(chips())
+        .getAllByRole('button')
+        .map((chip) => `${chip.textContent}:${chip.getAttribute('aria-pressed')}`);
+    fireEvent.click(within(chips()).getByRole('button', { name: /^Indoor/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 02' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit table' })).getByRole('button', { name: 'Delete table' }));
+
+    // The Edit form gives way to the confirmation.
+    expect(screen.queryByRole('dialog', { name: 'Edit table' })).toBeNull();
+    let dialog = screen.getByRole('dialog', { name: 'Delete Meja 02?' });
+    expect(dialog).toHaveTextContent(
+      'Meja 02 (IND-02) leaves the list and its QR sticker stops working. Past orders keep the table name.',
+    );
+    expect(within(dialog).getAllByRole('button').map((button) => button.textContent)).toContain('Cancel');
+    expectNoBorderedControls(document.body);
+    expectNoLegacyThemeClasses(document.body);
+
+    // Cancel changes nothing and asks the server nothing.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(tableDeleteCalls).toEqual([]);
+    expect(screen.getByText('Meja 02')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 02' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit table' })).getByRole('button', { name: 'Delete table' }));
+    dialog = screen.getByRole('dialog', { name: 'Delete Meja 02?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete table' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Table "Meja 02" deleted.');
+    expect(tableDeleteCalls).toEqual([{ id: 'tbl-2', url: '/api/catalog/tables/tbl-2' }]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByText('Meja 02')).toBeNull();
+    });
+    // Indoor still has tables, so it is still the filter, with its count down by one.
+    expect(chipState()).toEqual(['All4:false', 'Indoor2:true', 'Outdoor1:false', 'Patio1:false']);
+    expect(screen.getByText('Meja 01')).toBeInTheDocument();
+    expect(screen.queryByText('Teras 04')).toBeNull();
+  });
+
+  it('goes back to all areas when the deleted table was the last one of the chosen area, and the area can then go', async () => {
+    installFetch(svgResponse, { delayMs: 40 });
+    await renderPage();
+    const chips = () => screen.getByRole('group', { name: 'Filter tables by area' });
+
+    fireEvent.click(within(chips()).getByRole('button', { name: /^Outdoor/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Teras 04' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit table' })).getByRole('button', { name: 'Delete table' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Delete Teras 04?' })).getByRole('button', { name: 'Delete table' }),
+    );
+
+    expect(await screen.findByText('Table "Teras 04" deleted.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(chips()).getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(within(chips()).queryByRole('button', { name: /^Outdoor/ })).toBeNull();
+    expect(screen.getByText('Meja 01')).toBeInTheDocument();
+
+    // Its area is empty now, so the Areas tab lets it go.
+    fireEvent.click(screen.getByRole('tab', { name: 'Areas' }));
+    const row = within(screen.getByRole('tabpanel')).getByText('Outdoor').closest('tr') as HTMLElement;
+    expect(within(row).getByText('No tables yet')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete area Outdoor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete area' }));
+    expect(await screen.findByText('Area "Outdoor" deleted.')).toBeInTheDocument();
+  });
+
+  it('shows the server message inside the dialog when the table still has an open order', async () => {
+    installFetch(svgResponse);
+    await renderPage();
+    failTableDelete = () =>
+      jsonResponse(
+        { error: 'This table still has an open order. Finish or cancel it first.', code: 'TABLE_HAS_OPEN_ORDER' },
+        409,
+      );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 01' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit table' })).getByRole('button', { name: 'Delete table' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete Meja 01?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete table' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'This table still has an open order. Finish or cancel it first.',
+    );
+    // The dialog stays up, nothing was removed, and no success banner was shown.
+    expect(screen.getByRole('dialog', { name: 'Delete Meja 01?' })).toBe(dialog);
+    expect(within(dialog).getByRole('button', { name: 'Delete table' })).toBeEnabled();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(within(screen.getByRole('table')).getByText('Meja 01')).toBeInTheDocument();
+
+    // Once the order is finished, the same dialog goes through.
+    failTableDelete = null;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete table' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Table "Meja 01" deleted.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(tableDeleteCalls).toHaveLength(2);
   });
 
   it('builds the area chips from the areas list, A to Z, for areas that hold a table', async () => {
     installFetch(svgResponse, {
       areas: [areaFixture('Teras', { tableCount: 1 }), areaFixture('Indoor', { tableCount: 1 }), areaFixture('Lounge')],
-      tables: [tableFixture('tbl-1', 'Indoor', 'T01', 'Meja 01'), tableFixture('tbl-2', 'Teras', 'T02', 'Teras 02')],
+      tables: [tableFixture('tbl-1', 'Indoor', 'IND-01', 'Meja 01'), tableFixture('tbl-2', 'Teras', 'TER-01', 'Teras 02')],
     });
     await renderPage();
 
@@ -2699,34 +2889,5 @@ describe('Tables & QR page', () => {
     });
     expect(screen.getByText('Teras 04')).toBeInTheDocument();
     expect(screen.queryByText('Meja 01')).toBeNull();
-  });
-
-  it('drops the filter once its area is deleted', async () => {
-    installFetch(svgResponse, { delayMs: 40 });
-    await renderPage();
-    const chips = () => screen.getByRole('group', { name: 'Filter tables by area' });
-
-    // Outdoor's only table moves to Indoor; the emptied Outdoor stays on screen as the chosen filter.
-    fireEvent.click(within(chips()).getByRole('button', { name: /^Outdoor/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Teras 04' }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Area' }), { target: { value: 'Indoor' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save table/i }));
-    await screen.findByText('Table "Teras 04" updated.');
-    await waitFor(() => {
-      expect(within(chips()).getByRole('button', { name: /^Outdoor/ })).toHaveAttribute('aria-pressed', 'true');
-    });
-    expect(screen.getByText('No tables in this area.')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Areas' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete area Outdoor' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete area' }));
-    await screen.findByText('Area "Outdoor" deleted.');
-    fireEvent.click(screen.getByRole('tab', { name: 'Tables' }));
-
-    await waitFor(() => {
-      expect(within(chips()).getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
-    });
-    expect(within(chips()).queryByRole('button', { name: /^Outdoor/ })).toBeNull();
-    expect(screen.getByText('Teras 04')).toBeInTheDocument();
   });
 });

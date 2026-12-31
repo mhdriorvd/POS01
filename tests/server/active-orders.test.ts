@@ -420,7 +420,6 @@ describe('listActiveOrders', () => {
     createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
-      code: 'T04',
       label: 'Meja 04',
       capacity: 4,
     });
@@ -780,7 +779,6 @@ describe('completeReadyOrder', () => {
     createTableArea(env.db, env.outletId, { name: 'Indoor' });
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
-      code: 'T07',
       label: 'Meja 07',
       capacity: 4,
     });

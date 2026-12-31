@@ -8,6 +8,7 @@ import {
 } from '../../shared/bom';
 import type {
   DeliveryChannelCode,
+  OrderStatus,
   OrderType,
   ProductHighlight,
   ProductType,
@@ -16,8 +17,14 @@ import type {
 } from '../../shared/types';
 import type { StandardGroupPreset, StandardOptionKey } from '../../shared/standardGroups';
 import { MAX_STAND_COUNT, MIN_STAND_COUNT, STAND_COUNT_MESSAGE } from '../../shared/stands';
+import {
+  formatTableCode,
+  nextTableCodeNumber,
+  suggestTableCodePrefix,
+} from '../../shared/tableCodes';
 import { withTransaction } from '../db/client';
 import { recomputeProductAvailabilityForOutlet } from './inventoryService';
+import { expireStaleQrOrders } from './paymentProvider';
 
 export type CouponDiscountType = 'PERCENT' | 'FIXED';
 export type CouponChannelScope = 'POS' | 'QR' | 'BOTH';
@@ -276,8 +283,12 @@ export interface TableAreaRecord {
   id: string;
   name: string;
   isActive: boolean;
-  /** Tables of this outlet whose area is this name, letter case ignored. */
+  /** Tables of this outlet whose area is this name, letter case ignored. Deleted tables are not counted. */
   tableCount: number;
+  /** The 3 letters every code of this area starts with. Fixed when the area is made; a rename keeps it. */
+  codePrefix: string;
+  /** The code the next table made in this area gets, so the New table form can show it before it is saved. */
+  nextCode: string;
 }
 
 export interface CreateTableAreaInput {
@@ -290,17 +301,17 @@ export interface UpdateTableAreaInput {
   isActive?: boolean;
 }
 
+/** The code is made from the area, so it is not part of the input. */
 export interface CreateTableInput {
   area?: string;
-  code: string;
   label: string;
   capacity?: number;
   isActive?: boolean;
 }
 
+/** `area` may only repeat the table's own area: a table never changes area. The code cannot be set. */
 export interface UpdateTableInput {
   area?: string;
-  code?: string;
   label?: string;
   capacity?: number;
   isActive?: boolean;
@@ -545,6 +556,7 @@ interface TableAreaRow {
   outlet_id: string;
   name: string;
   is_active: number;
+  code_prefix: string | null;
   table_count: number;
 }
 
@@ -620,7 +632,6 @@ const VALID_CHANNEL_CODES = new Set<DeliveryChannelCode>([
   'CAFE_COURIER',
 ]);
 
-const TABLE_CODE_REGEX = /^[a-z0-9][a-z0-9-_]*$/;
 const DATA_IMAGE_URL_REGEX =
   /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i;
 const MAX_DATA_URL_LENGTH = 2_000_000;
@@ -712,18 +723,6 @@ function normalizeOptionalUrl(
   }
 }
 
-function normalizeTableCode(rawCode: string): string {
-  const normalized = rawCode.trim().toLowerCase();
-  if (!normalized || normalized.length > 40 || !TABLE_CODE_REGEX.test(normalized)) {
-    throw new CatalogError(
-      400,
-      'VALIDATION_ERROR',
-      'Table codes can only contain lowercase letters, numbers, hyphens, or underscores.',
-    );
-  }
-  return normalized;
-}
-
 function normalizeCouponCode(rawCode: string): string {
   const normalized = rawCode.trim().toUpperCase();
   if (!normalized || normalized.length > 40) {
@@ -812,12 +811,15 @@ function toTableRecord(row: TableRow): TableRecord {
   };
 }
 
-function toTableAreaRecord(row: TableAreaRow): TableAreaRecord {
+function toTableAreaRecord(db: DatabaseSync, row: TableAreaRow): TableAreaRecord {
+  const codePrefix = row.code_prefix ?? '';
   return {
     id: row.id,
     name: row.name,
     isActive: row.is_active === 1,
     tableCount: row.table_count,
+    codePrefix,
+    nextCode: codePrefix ? nextTableCode(db, row.outlet_id, codePrefix) : '',
   };
 }
 
@@ -942,7 +944,7 @@ function requireTableRow(
   tableId: string,
 ): TableRow {
   const row = db
-    .prepare('SELECT * FROM tables WHERE id = ? AND outlet_id = ?')
+    .prepare('SELECT * FROM tables WHERE id = ? AND outlet_id = ? AND deleted_at IS NULL')
     .get(tableId, outletId) as TableRow | undefined;
   if (!row) {
     throw new CatalogError(404, 'TABLE_NOT_FOUND', 'Table not found.');
@@ -952,7 +954,8 @@ function requireTableRow(
 
 const TABLE_AREA_SELECT = `SELECT a.*,
        (SELECT COUNT(*) FROM tables t
-        WHERE t.outlet_id = a.outlet_id AND t.area = a.name COLLATE NOCASE) AS table_count
+        WHERE t.outlet_id = a.outlet_id AND t.area = a.name COLLATE NOCASE
+          AND t.deleted_at IS NULL) AS table_count
   FROM table_areas a`;
 
 function requireTableAreaRow(
@@ -2848,7 +2851,7 @@ export function listTableAreas(
        ORDER BY a.name COLLATE NOCASE ASC`,
     )
     .all(outletId) as unknown as TableAreaRow[];
-  return rows.map(toTableAreaRecord);
+  return rows.map((row) => toTableAreaRecord(db, row));
 }
 
 export function createTableArea(
@@ -2862,12 +2865,13 @@ export function createTableArea(
 
   return withTransaction(db, () => {
     assertTableAreaNameFree(db, outletId, name, null);
-    // sort_order is left to its column default: areas are listed by name.
+    // sort_order is left to its column default: areas are listed by name. The code prefix is made
+    // from the name now and kept for good, so a later rename never changes a printed code.
     db.prepare(
-      `INSERT INTO table_areas (id, outlet_id, name, is_active)
-       VALUES (?, ?, ?, ?)`,
-    ).run(id, outletId, name, isActive);
-    return toTableAreaRecord(requireTableAreaRow(db, outletId, id));
+      `INSERT INTO table_areas (id, outlet_id, name, is_active, code_prefix)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run(id, outletId, name, isActive, newTableCodePrefix(db, outletId, name));
+    return toTableAreaRecord(db, requireTableAreaRow(db, outletId, id));
   });
 }
 
@@ -2912,7 +2916,7 @@ export function updateTableArea(
          WHERE outlet_id = ? AND area = ? COLLATE NOCASE`,
       ).run(renamedTo, outletId, before.name);
     }
-    return toTableAreaRecord(requireTableAreaRow(db, outletId, areaId));
+    return toTableAreaRecord(db, requireTableAreaRow(db, outletId, areaId));
   });
 }
 
@@ -2924,14 +2928,14 @@ export function deleteTableArea(
   return withTransaction(db, () => {
     const area = requireTableAreaRow(db, outletId, areaId);
     if (area.table_count > 0) {
-      // Tables cannot be deleted (they only get hidden), so the only way out is to move them.
+      // A table never changes area, so the way out is to delete its tables first.
       const one = area.table_count === 1;
       throw new CatalogError(
         409,
         'AREA_IN_USE',
-        `The area still has ${one ? '1 table' : `${area.table_count} tables`}. Move ${
+        `The area still has ${one ? '1 table' : `${area.table_count} tables`}. Delete ${
           one ? 'it' : 'them'
-        } to another area first.`,
+        } first.`,
       );
     }
     db.prepare('DELETE FROM table_areas WHERE id = ? AND outlet_id = ?').run(
@@ -2942,36 +2946,73 @@ export function deleteTableArea(
   });
 }
 
+interface ResolvedTableArea {
+  id: string;
+  name: string;
+  codePrefix: string;
+}
+
 /**
- * The name of the outlet's area a table may be put in. A table is always put in a listed area, stored
- * under the list's spelling. A hidden area is allowed only for a table that already sits in it.
+ * The outlet's area a new table is put in. A table is always put in a listed, shown area, stored under
+ * the list's spelling. A hidden area takes no new table.
  */
 function resolveTableArea(
   db: DatabaseSync,
   outletId: string,
   requested: string | undefined,
-  currentArea?: string,
-): string {
+): ResolvedTableArea {
   const wanted = (requested ?? '').trim();
   const area = wanted
     ? (db
         .prepare(
-          'SELECT name, is_active FROM table_areas WHERE outlet_id = ? AND name = ? COLLATE NOCASE',
+          `SELECT id, name, is_active, code_prefix FROM table_areas
+           WHERE outlet_id = ? AND name = ? COLLATE NOCASE`,
         )
-        .get(outletId, wanted) as { name: string; is_active: number } | undefined)
+        .get(outletId, wanted) as
+        | { id: string; name: string; is_active: number; code_prefix: string | null }
+        | undefined)
     : undefined;
-  const staysPut =
-    area !== undefined &&
-    currentArea !== undefined &&
-    area.name.toLowerCase() === currentArea.trim().toLowerCase();
-  if (!area || (area.is_active !== 1 && !staysPut)) {
+  if (!area || area.is_active !== 1) {
     throw new CatalogError(
       400,
       'AREA_NOT_FOUND',
       'Choose an area from the list.',
     );
   }
-  return area.name;
+  // An area written outside this service has no prefix yet; it gets one the first time it is used.
+  const codePrefix = area.code_prefix ?? newTableCodePrefix(db, outletId, area.name);
+  if (area.code_prefix === null) {
+    db.prepare('UPDATE table_areas SET code_prefix = ? WHERE id = ?').run(codePrefix, area.id);
+  }
+  return { id: area.id, name: area.name, codePrefix };
+}
+
+/** The prefix a new area gets: three letters from its name, changed when another area of the outlet has them. */
+function newTableCodePrefix(db: DatabaseSync, outletId: string, areaName: string): string {
+  const taken = db
+    .prepare('SELECT code_prefix FROM table_areas WHERE outlet_id = ? AND code_prefix IS NOT NULL')
+    .all(outletId) as Array<{ code_prefix: string }>;
+  return suggestTableCodePrefix(
+    areaName,
+    taken.map((row) => row.code_prefix),
+  );
+}
+
+/**
+ * The code the next table of this prefix gets: one past the highest number the outlet ever used with it.
+ * Deleted tables keep their rows, so their numbers count and are never given out twice.
+ */
+function nextTableCode(db: DatabaseSync, outletId: string, prefix: string): string {
+  const used = db
+    .prepare('SELECT code FROM tables WHERE outlet_id = ? AND code LIKE ?')
+    .all(outletId, `${prefix}-%`) as Array<{ code: string }>;
+  return formatTableCode(
+    prefix,
+    nextTableCodeNumber(
+      prefix,
+      used.map((row) => row.code),
+    ),
+  );
 }
 
 // ============================================================================
@@ -2988,10 +3029,10 @@ export function listTables(
     .prepare(
       includeInactive
         ? `SELECT * FROM tables
-           WHERE outlet_id = ?
+           WHERE outlet_id = ? AND deleted_at IS NULL
            ORDER BY area ASC, label ASC, code ASC`
         : `SELECT * FROM tables
-           WHERE outlet_id = ? AND is_active = 1
+           WHERE outlet_id = ? AND deleted_at IS NULL AND is_active = 1
            ORDER BY area ASC, label ASC, code ASC`,
     )
     .all(outletId) as unknown as TableRow[];
@@ -3011,8 +3052,6 @@ export function createTable(
   outletId: string,
   input: CreateTableInput,
 ): TableRecord {
-  const area = resolveTableArea(db, outletId, input.area);
-  const code = normalizeTableCode(input.code);
   const label = input.label.trim();
   if (!label) {
     throw new CatalogError(400, 'VALIDATION_ERROR', 'Enter a table label.');
@@ -3028,32 +3067,25 @@ export function createTable(
   const id = randomUUID();
   const qrToken = generateQrToken();
 
-  try {
+  // The number is worked out and used in one transaction, so two tables never get the same code.
+  return withTransaction(db, () => {
+    const area = resolveTableArea(db, outletId, input.area);
+    const code = nextTableCode(db, outletId, area.codePrefix);
     db.prepare(
       `INSERT INTO tables (id, outlet_id, area, code, label, qr_token, capacity, status, is_active)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'AVAILABLE', ?)`,
     ).run(
       id,
       outletId,
-      area,
+      area.name,
       code,
       label,
       qrToken,
       capacity,
       input.isActive === false ? 0 : 1,
     );
-  } catch (err) {
-    if (isUniqueConstraintError(err)) {
-      throw new CatalogError(
-        409,
-        'DUPLICATE_TABLE_CODE',
-        'That table code is already used.',
-      );
-    }
-    throw err;
-  }
-
-  return toTableRecord(requireTableRow(db, outletId, id));
+    return toTableRecord(requireTableRow(db, outletId, id));
+  });
 }
 
 export function updateTable(
@@ -3066,13 +3098,17 @@ export function updateTable(
   const updates: string[] = [];
   const params: Array<string | number> = [];
 
-  if (input.area !== undefined) {
-    updates.push('area = ?');
-    params.push(resolveTableArea(db, outletId, input.area, existing.area));
-  }
-  if (input.code !== undefined) {
-    updates.push('code = ?');
-    params.push(normalizeTableCode(input.code));
+  // A table never changes area (its code comes from the area); the way to move one is to delete it
+  // and make a new one. Naming its own area is fine and changes nothing.
+  if (
+    input.area !== undefined &&
+    input.area.trim().toLowerCase() !== existing.area.trim().toLowerCase()
+  ) {
+    throw new CatalogError(
+      400,
+      'TABLE_AREA_LOCKED',
+      "A table can't change area. Delete it and add a new one in the other area.",
+    );
   }
   if (input.label !== undefined) {
     const label = input.label.trim();
@@ -3108,22 +3144,60 @@ export function updateTable(
 
   updates.push("updated_at = datetime('now')");
   params.push(tableId, outletId);
-  try {
-    db.prepare(
-      `UPDATE tables SET ${updates.join(', ')} WHERE id = ? AND outlet_id = ?`,
-    ).run(...params);
-  } catch (err) {
-    if (isUniqueConstraintError(err)) {
-      throw new CatalogError(
-        409,
-        'DUPLICATE_TABLE_CODE',
-        'That table code is already used.',
-      );
-    }
-    throw err;
-  }
+  db.prepare(
+    `UPDATE tables SET ${updates.join(', ')} WHERE id = ? AND outlet_id = ?`,
+  ).run(...params);
 
   return toTableRecord(requireTableRow(db, outletId, tableId));
+}
+
+/** An order in one of these is done with; any other status still has something left to do on the table. */
+const FINISHED_ORDER_STATUSES = [
+  'COMPLETED',
+  'CANCELLED',
+  'VOIDED',
+  'REFUNDED',
+] as const satisfies readonly OrderStatus[];
+
+/**
+ * Takes a table out of every list. The row stays, switched off and stamped, so past orders, receipts,
+ * the kitchen history and reports keep showing its label, and its code (and number) is never given to
+ * another table. Its QR sticker stops working at once. A table with an order that is not finished (a
+ * held draft, a QR order waiting for payment or for the cashier, an order in the kitchen or waiting to
+ * be picked up) is not deleted: the order would be left without a table to serve.
+ */
+export function deleteTable(
+  db: DatabaseSync,
+  outletId: string,
+  tableId: string,
+): { deletedId: string } {
+  return withTransaction(db, () => {
+    requireTableRow(db, outletId, tableId);
+    // A QR order whose payment time ran out is only cancelled when something next touches it, so it
+    // is settled first: an order nobody can pay any more must not hold the table.
+    expireStaleQrOrders(db, outletId);
+    const finished = FINISHED_ORDER_STATUSES.map(() => '?').join(', ');
+    const open = db
+      .prepare(
+        `SELECT 1 FROM orders
+         WHERE outlet_id = ? AND table_id = ? AND status NOT IN (${finished})
+         LIMIT 1`,
+      )
+      .get(outletId, tableId, ...FINISHED_ORDER_STATUSES);
+    if (open) {
+      throw new CatalogError(
+        409,
+        'TABLE_HAS_OPEN_ORDER',
+        'This table still has an open order. Finish or cancel it first.',
+      );
+    }
+    db.prepare(
+      `UPDATE tables
+       SET is_active = 0, deleted_at = datetime('now'), updated_at = datetime('now')
+       WHERE id = ? AND outlet_id = ?`,
+    ).run(tableId, outletId);
+    return { deletedId: tableId };
+  });
 }
 
 export function regenerateTableQrToken(
@@ -3144,10 +3218,15 @@ export function regenerateTableQrToken(
   return toTableRecord(requireTableRow(db, outletId, tableId));
 }
 
-export async function generateTableQrSvg(
+/**
+ * The address a table's sticker opens: the QR menu page for its code, with its token. On `baseOrigin`
+ * (the admin's own address) when one is given, as a path otherwise. The code is part of the address, so
+ * this is the one place the sticker and the QR menu agree on how it is written.
+ */
+export function buildTableQrUrl(
   table: Pick<TableRecord, 'code' | 'qrToken'>,
   baseOrigin?: string,
-): Promise<string> {
+): string {
   let prefix = '';
   if (baseOrigin && baseOrigin.trim().length > 0) {
     try {
@@ -3171,8 +3250,14 @@ export async function generateTableQrSvg(
       );
     }
   }
-  const url = `${prefix}/m/${encodeURIComponent(table.code)}?t=${encodeURIComponent(table.qrToken)}`;
-  return QRCode.toString(url, { type: 'svg', margin: 2 });
+  return `${prefix}/m/${encodeURIComponent(table.code)}?t=${encodeURIComponent(table.qrToken)}`;
+}
+
+export async function generateTableQrSvg(
+  table: Pick<TableRecord, 'code' | 'qrToken'>,
+  baseOrigin?: string,
+): Promise<string> {
+  return QRCode.toString(buildTableQrUrl(table, baseOrigin), { type: 'svg', margin: 2 });
 }
 
 // ============================================================================

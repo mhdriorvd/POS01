@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { X } from '@phosphor-icons/react';
 
 export interface ModalProps {
@@ -35,24 +35,42 @@ export interface ModalDialogOptions {
 }
 
 /**
+ * The dialogs open right now, oldest first. A dialog can open over another one (the Delete menu?
+ * confirm over the Edit menu & recipe form), so only the last one answers Escape and Tab, and the
+ * page stays locked until the last one closes, whichever order they close in.
+ */
+const openDialogs: object[] = [];
+let pageOverflowBeforeDialogs = '';
+
+/**
  * The keyboard side of a modal dialog, shared by Modal and the cashier's options popup: focus moves
  * into the dialog on open, Tab and Shift+Tab stay inside it, Escape closes it, and the page behind
- * does not scroll while it is open.
+ * does not scroll while it is open. Returns the dialog's place in the stack of open dialogs (0 for
+ * the first), so a dialog opened over another can be drawn above it.
  */
 export function useModalDialog(
   open: boolean,
   dialogRef: RefObject<HTMLElement | null>,
   onClose: () => void,
   { initialFocusRef, restoreFocus = true }: ModalDialogOptions = {},
-): void {
+): number {
+  const [layer, setLayer] = useState(0);
   const openerRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) {
       return;
     }
+
+    const entry = {};
+    if (openDialogs.length === 0) {
+      pageOverflowBeforeDialogs = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    openDialogs.push(entry);
+    setLayer(openDialogs.length - 1);
 
     openerRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -70,10 +88,11 @@ export function useModalDialog(
       }
     }
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (openDialogs[openDialogs.length - 1] !== entry) {
+        return;
+      }
+
       if (event.key === 'Escape') {
         event.preventDefault();
         onCloseRef.current();
@@ -110,7 +129,10 @@ export function useModalDialog(
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
+      openDialogs.splice(openDialogs.indexOf(entry), 1);
+      if (openDialogs.length === 0) {
+        document.body.style.overflow = pageOverflowBeforeDialogs;
+      }
       const opener = openerRef.current;
       openerRef.current = null;
       if (restoreFocus && opener && opener.isConnected) {
@@ -119,7 +141,12 @@ export function useModalDialog(
     };
     // The refs and options are read once per opening; onClose is read through its ref.
   }, [open]);
+
+  return layer;
 }
+
+/** The first dialog sits where every dialog used to (Tailwind z-50); each one opened over it goes one higher. */
+const MODAL_BASE_Z_INDEX = 50;
 
 export function Modal({
   open,
@@ -132,7 +159,7 @@ export function Modal({
 }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
-  useModalDialog(open, dialogRef, onClose, { initialFocusRef });
+  const layer = useModalDialog(open, dialogRef, onClose, { initialFocusRef });
 
   if (!open) {
     return null;
@@ -140,7 +167,8 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 flex items-center justify-center p-4"
+      style={{ zIndex: MODAL_BASE_Z_INDEX + layer }}
       role="presentation"
     >
       <div

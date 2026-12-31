@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { formatRupiah, formatDateTimeWib } from '../../src/client/lib/format';
 import { Button } from '../../src/client/components/ui/Button';
 import { Modal } from '../../src/client/components/ui/Modal';
@@ -188,6 +188,83 @@ describe('Modal accessibility', () => {
     expect(closeBtn.className).toContain('min-w-[48px]');
     expect(closeBtn.className).toContain('bg-transparent');
     expectNoBorderedControls(document.body);
+  });
+
+  // Owner's report (2026-12-31): the Delete menu? confirm opened behind the Edit menu & recipe form,
+  // because the confirm comes first in the page's JSX and both sat on the same layer.
+  function StackedModalsHarness() {
+    const [editOpen, setEditOpen] = useState(false);
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    return (
+      <div>
+        <button type="button" onClick={() => setEditOpen(true)}>
+          Edit Fried Rice
+        </button>
+        <Modal open={confirmOpen} title="Delete menu?" onClose={() => setConfirmOpen(false)}>
+          <button type="button">Yes, delete menu</button>
+        </Modal>
+        <Modal open={editOpen} title="Edit menu & recipe" onClose={() => setEditOpen(false)}>
+          <button type="button" onClick={() => setConfirmOpen(true)}>
+            Delete
+          </button>
+        </Modal>
+      </div>
+    );
+  }
+
+  function layerOf(dialogName: string): number {
+    const dialog = screen.getByRole('dialog', { name: dialogName });
+    return Number((dialog.parentElement as HTMLElement).style.zIndex);
+  }
+
+  it('puts the dialog opened last on top, wherever it sits in the page', () => {
+    render(<StackedModalsHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Fried Rice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(layerOf('Delete menu?')).toBeGreaterThan(layerOf('Edit menu & recipe'));
+  });
+
+  it('closes only the top dialog on Escape and gives focus back to the button that opened it', () => {
+    render(<StackedModalsHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Fried Rice' }));
+    const deleteBtn = screen.getByRole('button', { name: 'Delete' });
+    deleteBtn.focus();
+    fireEvent.click(deleteBtn);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog', { name: 'Delete menu?' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Edit menu & recipe' })).toBeInTheDocument();
+    expect(deleteBtn).toHaveFocus();
+  });
+
+  it('keeps Tab inside the top dialog while another dialog is open under it', () => {
+    render(<StackedModalsHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Fried Rice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const confirm = screen.getByRole('dialog', { name: 'Delete menu?' });
+
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(confirm.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(confirm.contains(document.activeElement)).toBe(true);
+  });
+
+  it('keeps the page from scrolling until the last open dialog closes, in any closing order', () => {
+    document.body.style.overflow = '';
+    render(<StackedModalsHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Fried Rice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // The form under the confirm closes first, as it does after a successful delete.
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit menu & recipe' })).getByRole('button', { name: 'Close dialog' }));
+    expect(document.body.style.overflow).toBe('hidden');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.body.style.overflow).toBe('');
   });
 
   it('does not render dialog when closed', () => {

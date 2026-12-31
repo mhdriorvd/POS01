@@ -2713,6 +2713,9 @@ describe('Tables & QR page', () => {
     expect(within(dialog).getByLabelText('Table label')).toHaveValue('Meja 02');
     const areaValue = within(dialog).getByText('Indoor');
     expect(['INPUT', 'SELECT', 'TEXTAREA']).not.toContain(areaValue.tagName);
+    // The label and the value are announced together: the value is named "Area".
+    expect(within(dialog).getByLabelText('Area')).toBe(areaValue);
+    expect(within(dialog).getByRole('group', { name: 'Area' })).toBe(areaValue);
     expect(within(dialog).getByText('Code: IND-02')).toBeInTheDocument();
     expect(
       within(dialog).getByText('To move this table, delete it and add a new one in the other area.'),
@@ -2756,8 +2759,8 @@ describe('Tables & QR page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 02' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit table' })).getByRole('button', { name: 'Delete table' }));
 
-    // The Edit form gives way to the confirmation.
-    expect(screen.queryByRole('dialog', { name: 'Edit table' })).toBeNull();
+    // The confirmation opens over the Edit form, which stays where it was.
+    expect(screen.getByRole('dialog', { name: 'Edit table' })).toBeInTheDocument();
     let dialog = screen.getByRole('dialog', { name: 'Delete Meja 02?' });
     expect(dialog).toHaveTextContent(
       'Meja 02 (IND-02) leaves the list and its QR sticker stops working. Past orders keep the table name.',
@@ -2766,17 +2769,18 @@ describe('Tables & QR page', () => {
     expectNoBorderedControls(document.body);
     expectNoLegacyThemeClasses(document.body);
 
-    // Cancel changes nothing and asks the server nothing.
+    // Cancel changes nothing and asks the server nothing: only the confirmation goes.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Delete Meja 02?' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Edit table' })).toBeInTheDocument();
     expect(tableDeleteCalls).toEqual([]);
     expect(screen.getByText('Meja 02')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 02' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit table' })).getByRole('button', { name: 'Delete table' }));
     dialog = screen.getByRole('dialog', { name: 'Delete Meja 02?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete table' }));
 
+    // A successful delete closes the confirmation and the Edit form under it.
     expect(await screen.findByRole('status')).toHaveTextContent('Table "Meja 02" deleted.');
     expect(tableDeleteCalls).toEqual([{ id: 'tbl-2', url: '/api/catalog/tables/tbl-2' }]);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -2787,6 +2791,42 @@ describe('Tables & QR page', () => {
     expect(chipState()).toEqual(['All4:false', 'Indoor2:true', 'Outdoor1:false', 'Patio1:false']);
     expect(screen.getByText('Meja 01')).toBeInTheDocument();
     expect(screen.queryByText('Teras 04')).toBeNull();
+  });
+
+  it('keeps the Edit form and its typed label, with Delete table focused, when the delete confirm is cancelled or escaped', async () => {
+    installFetch(svgResponse);
+    await renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 02' }));
+    const edit = screen.getByRole('dialog', { name: 'Edit table' });
+    fireEvent.change(within(edit).getByLabelText('Table label'), { target: { value: 'Meja 02 window' } });
+    const deleteButton = within(edit).getByRole('button', { name: 'Delete table' });
+    const layerOf = (name: string) =>
+      Number((screen.getByRole('dialog', { name }).parentElement as HTMLElement).style.zIndex);
+
+    // Cancel closes only the confirmation.
+    deleteButton.focus();
+    fireEvent.click(deleteButton);
+    expect(layerOf('Delete Meja 02?')).toBeGreaterThan(layerOf('Edit table'));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete Meja 02?' })).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Delete Meja 02?' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Edit table' })).toBe(edit);
+    expect(within(edit).getByLabelText('Table label')).toHaveValue('Meja 02 window');
+    expect(deleteButton).toHaveFocus();
+
+    // Escape does the same, and leaves the form open.
+    fireEvent.click(deleteButton);
+    expect(screen.getByRole('dialog', { name: 'Delete Meja 02?' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Delete Meja 02?' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Edit table' })).toBe(edit);
+    expect(within(edit).getByLabelText('Table label')).toHaveValue('Meja 02 window');
+    expect(deleteButton).toHaveFocus();
+    expect(tableDeleteCalls).toEqual([]);
+
+    // A second Escape closes the form itself.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('goes back to all areas when the deleted table was the last one of the chosen area, and the area can then go', async () => {
@@ -2834,8 +2874,9 @@ describe('Tables & QR page', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Order POS-0012 on this table is still open. Finish or cancel it first.',
     );
-    // The dialog stays up, nothing was removed, and no success banner was shown.
+    // The dialog stays up over the Edit form, nothing was removed, and no success banner was shown.
     expect(screen.getByRole('dialog', { name: 'Delete Meja 01?' })).toBe(dialog);
+    expect(screen.getByRole('dialog', { name: 'Edit table' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Delete table' })).toBeEnabled();
     expect(screen.queryByRole('status')).toBeNull();
     expect(within(screen.getByRole('table')).getByText('Meja 01')).toBeInTheDocument();

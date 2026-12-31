@@ -439,12 +439,12 @@ export function TableQrPage() {
     resetRegenState();
   }
 
-  // The Edit form gives way to the confirmation, as Delete does on Stock & ingredients.
+  // The confirmation opens over the Edit form, so Cancel or Escape leaves the form as it was, with
+  // what was typed in it.
   function openDeleteConfirm() {
     if (!editingTable) return;
     setDeleteTarget(editingTable);
     setDeleteError('');
-    closeFormModal();
   }
 
   function closeDeleteConfirm() {
@@ -464,6 +464,7 @@ export function TableQrPage() {
         areaFilter === 'ALL' ||
         tables.some((table) => table.id !== gone.id && sameArea(table.area, areaFilter));
       closeDeleteConfirm();
+      closeFormModal();
       setBanner({ kind: 'success', text: `Table "${gone.label}" deleted.` });
       await loadAll(areaStillListed ? undefined : 'ALL');
     } catch (err) {
@@ -748,7 +749,12 @@ export function TableQrPage() {
               <p id="table-area-label" className="text-body font-semibold text-[var(--color-text-primary)]">
                 Area
               </p>
-              <p className="flex min-h-[48px] items-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 py-2 text-lead text-[var(--color-text-primary)]">
+              {/* A group, so the label names the value and a screen reader reads them as one. */}
+              <p
+                role="group"
+                aria-labelledby="table-area-label"
+                className="flex min-h-[48px] items-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3.5 py-2 text-lead text-[var(--color-text-primary)]"
+              >
                 {editingTable.area}
               </p>
               <p className="text-meta text-[var(--color-text-secondary)]">Code: {editingTable.code}</p>

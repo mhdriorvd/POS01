@@ -17,7 +17,6 @@ import { LabeledInput } from '../../components/ui/LabeledInput';
 import { StateView } from '../../components/ui/StateView';
 import {
   ApiError,
-  formatPct,
   formatQty,
   reportsApi,
   shiftsApi,
@@ -29,6 +28,7 @@ import {
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 import { pageTitle } from '../../../shared/brand';
 import { formatDayLabel, getTodayWibDateSlug, isDateSlug, shiftDateSlug } from './reportDates';
+import { ProfitLossList } from './ProfitLossList';
 import { SalesHeadline } from './SalesHeadline';
 
 export interface DailyDecisionDashboardSummary {
@@ -322,11 +322,6 @@ export function DailyDecisionDashboardView({
     summary.orderCount > 0 ||
     (summary.refundCount ?? 0) > 0 ||
     (summary.refundsRp ?? 0) > 0;
-  const refundedSubtotalDeduction =
-    summary.refundedNetSubtotalRp ?? summary.refundsRp ?? 0;
-  const totalCashRefunds = summary.refundsRp ?? 0;
-  const showRefundCashNote =
-    totalCashRefunds > 0 && totalCashRefunds !== refundedSubtotalDeduction;
 
   return (
     <div className="space-y-6">
@@ -380,87 +375,7 @@ export function DailyDecisionDashboardView({
               </Link>
             </div>
           ) : (
-            <dl className="mt-4 space-y-2.5 text-lead">
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--color-text-secondary)]">Gross sales</dt>
-                <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
-                  {formatRupiah(summary.grossSalesRp)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--color-text-secondary)]">Discount</dt>
-                <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
-                  {summary.discountRp > 0 ? formatRupiah(-summary.discountRp) : 'Rp0'}
-                </dd>
-              </div>
-              {refundedSubtotalDeduction > 0 ? (
-                <div className="flex items-center justify-between gap-4">
-                  <dt className="text-[var(--color-text-secondary)]">
-                    Refunds (subtotal)
-                  </dt>
-                  <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
-                    {formatRupiah(-refundedSubtotalDeduction)}
-                  </dd>
-                </div>
-              ) : null}
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--color-text-secondary)]">Estimated delivery app commission</dt>
-                <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
-                  {summary.ojolCommissionRp > 0
-                    ? formatRupiah(-summary.ojolCommissionRp)
-                    : 'Rp0'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5">
-                <dt className="font-bold text-[var(--color-text-primary)]">Net sales</dt>
-                <dd className="font-bold text-[var(--color-text-primary)] tabular-nums">
-                  {formatRupiah(summary.netSalesRp)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--color-text-secondary)]">Service charge</dt>
-                <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
-                  {formatRupiah(summary.serviceChargeRp)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--color-text-secondary)]">PB1 tax</dt>
-                <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
-                  {formatRupiah(summary.taxRp)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-[var(--color-text-secondary)]">
-                  Cost of goods (at time of sale)
-                </dt>
-                <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
-                  {formatRupiah(summary.totalCogsRp)}
-                </dd>
-              </div>
-              <div className="flex flex-wrap items-baseline justify-between gap-4 border-t border-dashed border-[var(--color-border-divider)] pt-3">
-                <dt>
-                  <span className="block text-lead font-extrabold text-[var(--color-text-primary)]">
-                    Gross profit
-                  </span>
-                  <span className="text-meta font-normal text-[var(--color-text-secondary)] tabular-nums">
-                    Gross margin {formatPct(summary.grossMarginPct)}
-                  </span>
-                </dt>
-                <dd className="text-heading font-extrabold text-[var(--color-text-primary)] tabular-nums">
-                  {formatRupiah(summary.grossProfitRp)}
-                </dd>
-              </div>
-              {showRefundCashNote ? (
-                <div className="flex items-center justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5 text-meta">
-                  <dt className="text-[var(--color-text-secondary)]">
-                    Total cash refunded (incl. service &amp; PB1)
-                  </dt>
-                  <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
-                    {formatRupiah(totalCashRefunds)}
-                  </dd>
-                </div>
-              ) : null}
-            </dl>
+            <ProfitLossList summary={summary} />
           )}
         </section>
 

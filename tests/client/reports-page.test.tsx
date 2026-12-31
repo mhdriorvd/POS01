@@ -9,6 +9,7 @@ import {
   type ProductPerformanceReportDto,
   type ShiftReportDto,
 } from '../../src/client/lib/api';
+import { expectNoBorderedControls } from './helpers/themeGuards';
 
 // 2026-12-31 12:00 WIB, a Thursday. "Today" in every test below is 2026-12-31.
 const NOW = new Date('2026-12-31T05:00:00.000Z');
@@ -423,5 +424,310 @@ describe('ReportsPage active range', () => {
       await screen.findByText('Current range: 1 Des 2026 to 31 Des 2026.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/2026-12-01 to 2026-12-31/)).not.toBeInTheDocument();
+  });
+});
+
+const PAYMENT_COUNTS: FinancialSummaryDto['paymentMethodCounts'] = {
+  CASH: 6,
+  QRIS_POS: 3,
+  QRIS_TABLE: 2,
+  CARD: 1,
+  TRANSFER: 0,
+  GOFOOD_SETTLEMENT: 1,
+  GRABFOOD_SETTLEMENT: 1,
+  SHOPEEFOOD_SETTLEMENT: 0,
+};
+
+const THREE_DAY_BUCKETS: FinancialSummaryDto['dailyBuckets'] = [
+  { date: '2026-12-29', orderCount: 5, totalRp: 200000 },
+  { date: '2026-12-30', orderCount: 0, totalRp: 0 },
+  { date: '2026-12-31', orderCount: 9, totalRp: 420000 },
+];
+
+const HOURLY_BUCKETS: FinancialSummaryDto['hourlyOrderCounts'] = [
+  { hour: 8, label: '08:00', count: 2, totalRp: 61000 },
+  { hour: 9, label: '09:00', count: 5, totalRp: 150000 },
+  { hour: 10, label: '10:00', count: 3, totalRp: 93000 },
+  { hour: 12, label: '12:00', count: 9, totalRp: 270000 },
+];
+
+function follows(first: HTMLElement, second: HTMLElement): boolean {
+  return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+function tableRows(region: HTMLElement): string[][] {
+  return within(region)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) =>
+      within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent ?? ''),
+    );
+}
+
+describe('ReportsPage finance tab headline', () => {
+  it('opens with net sales, paid orders and the average per order, above the profit and loss', async () => {
+    renderPage();
+
+    const headline = await screen.findByRole('region', { name: 'Sales headline' });
+    expect(within(headline).getByText('Net sales').nextElementSibling).toHaveTextContent(
+      'Rp370.000',
+    );
+    expect(within(headline).getByText('Paid orders').nextElementSibling).toHaveTextContent('14');
+    // 370000 / 14 = 26428.57 rounds to 26429
+    expect(
+      within(headline).getByText('Average per order').nextElementSibling,
+    ).toHaveTextContent('Rp26.429');
+    expect(headline.textContent).not.toMatch(/vs |Same as|No sales on/);
+    expect(
+      follows(headline, screen.getByRole('region', { name: 'Profit and loss summary' })),
+    ).toBe(true);
+  });
+
+  it('is left out of the other tabs and of an empty range', async () => {
+    const { unmount } = renderPage('/admin/reports?tab=products');
+    await screen.findByText('Kopi Susu Gula Aren');
+    expect(screen.queryByRole('region', { name: 'Sales headline' })).not.toBeInTheDocument();
+    unmount();
+
+    getSummary.mockResolvedValue(makeSummary({ orderCount: 0 }));
+    renderPage();
+    await screen.findByText(/No transactions in this date range/);
+    expect(screen.queryByRole('region', { name: 'Sales headline' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ReportsPage finance tab profit and loss', () => {
+  it('leaves the refunds row out when nothing was refunded', async () => {
+    renderPage();
+    const pnl = await screen.findByRole('region', { name: 'Profit and loss summary' });
+
+    expect(within(pnl).queryByText('Refunds (subtotal)')).not.toBeInTheDocument();
+    expect(within(pnl).queryByText(/Total cash refunded/)).not.toBeInTheDocument();
+  });
+
+  it('shows the refunds row in red, with the cash refund note, when something was refunded', async () => {
+    getSummary.mockResolvedValue(
+      makeSummary({ refundCount: 1, refundedNetSubtotalRp: 100000, refundsRp: 115500 }),
+    );
+    renderPage();
+    const pnl = await screen.findByRole('region', { name: 'Profit and loss summary' });
+
+    const value = within(pnl).getByText('Refunds (subtotal)').nextElementSibling as HTMLElement;
+    expect(value).toHaveTextContent('-Rp100.000');
+    expect(value).toHaveClass('text-[var(--color-destructive-text)]');
+    expect(
+      within(pnl).getByText('Total cash refunded (incl. service & PB1)').nextElementSibling,
+    ).toHaveTextContent('Rp115.500');
+    expect(within(pnl).getByText('(1 refund)', { exact: false })).toBeInTheDocument();
+  });
+
+  it('lists service charge and PB1 tax after gross profit, under their own heading', async () => {
+    renderPage();
+    const pnl = await screen.findByRole('region', { name: 'Profit and loss summary' });
+
+    const heading = within(pnl).getByText('Added on top of the bill (not part of profit)');
+    expect(follows(within(pnl).getByText('Gross profit'), heading)).toBe(true);
+    expect(follows(heading, within(pnl).getByText('Service charge'))).toBe(true);
+    expect(follows(within(pnl).getByText('Service charge'), within(pnl).getByText('PB1 tax'))).toBe(
+      true,
+    );
+    expect(within(pnl).getByText('Service charge').nextElementSibling).toHaveTextContent(
+      'Rp15.000',
+    );
+    expect(within(pnl).getByText('PB1 tax').nextElementSibling).toHaveTextContent('Rp38.500');
+    // Cost of goods and net sales stay above the heading, so neither reads as profit-bearing
+    expect(follows(within(pnl).getByText('Net sales'), heading)).toBe(true);
+    expect(follows(within(pnl).getByText('Cost of goods (at time of sale)'), heading)).toBe(true);
+    expect(within(pnl).getByText('Gross margin 60%')).toBeInTheDocument();
+  });
+});
+
+describe('ReportsPage finance tab payments and order types', () => {
+  it('shows each method with its payment count, share and net amount', async () => {
+    getSummary.mockResolvedValue(makeSummary({ paymentMethodCounts: PAYMENT_COUNTS }));
+    renderPage();
+    const payments = await screen.findByRole('region', { name: 'Payment method breakdown' });
+
+    expect(
+      within(payments)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Payment method', 'Payments', 'Share', 'Net amount']);
+    // Amounts add up to Rp370.000, so each share is amount / 370.000, to one decimal
+    expect(tableRows(payments)).toEqual([
+      ['Cash', '6', '32,4%', 'Rp120.000'],
+      ['Cashier QRIS', '3', '21,6%', 'Rp80.000'],
+      ['Table QRIS', '2', '10,8%', 'Rp40.000'],
+      ['Debit/credit card', '1', '8,1%', 'Rp30.000'],
+      ['Bank transfer', '0', '5,4%', 'Rp20.000'],
+      ['GoFood settlement', '1', '12,2%', 'Rp45.000'],
+      ['GrabFood settlement', '1', '6,8%', 'Rp25.000'],
+      ['ShopeeFood settlement', '0', '2,7%', 'Rp10.000'],
+    ]);
+  });
+
+  it('keeps methods with no payments in the table but in secondary text', async () => {
+    getSummary.mockResolvedValue(makeSummary({ paymentMethodCounts: PAYMENT_COUNTS }));
+    renderPage();
+    const payments = await screen.findByRole('region', { name: 'Payment method breakdown' });
+
+    const row = (label: string) => within(payments).getByText(label).closest('tr') as HTMLElement;
+    for (const label of ['Bank transfer', 'ShopeeFood settlement']) {
+      expect(row(label)).toHaveClass('text-[var(--color-text-secondary)]');
+    }
+    for (const label of ['Cash', 'GoFood settlement']) {
+      expect(row(label)).toHaveClass('text-[var(--color-text-primary)]');
+      expect(row(label)).not.toHaveClass('text-[var(--color-text-secondary)]');
+    }
+  });
+
+  it('shows a dash instead of a share when no method has a positive amount', async () => {
+    getSummary.mockResolvedValue(
+      makeSummary({
+        byPaymentMethod: {
+          CASH: 0,
+          QRIS_POS: 0,
+          QRIS_TABLE: 0,
+          CARD: 0,
+          TRANSFER: 0,
+          GOFOOD_SETTLEMENT: 0,
+          GRABFOOD_SETTLEMENT: 0,
+          SHOPEEFOOD_SETTLEMENT: 0,
+        },
+      }),
+    );
+    renderPage();
+    const payments = await screen.findByRole('region', { name: 'Payment method breakdown' });
+
+    for (const [, , share] of tableRows(payments)) {
+      expect(share).toBe('-');
+    }
+    expect(payments.textContent).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('adds a share of orders to the order type table', async () => {
+    renderPage();
+    const byType = await screen.findByRole('region', { name: 'Sales by order type' });
+
+    expect(
+      within(byType)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Type', 'Orders', 'Share', 'Subtotal', 'Total']);
+    expect(tableRows(byType)).toEqual([
+      ['Dine in', '7', '50%', 'Rp200.000', 'Rp231.000'],
+      ['Takeaway', '4', '28,6%', 'Rp120.000', 'Rp132.000'],
+      ['Delivery', '3', '21,4%', 'Rp100.000', 'Rp110.000'],
+    ]);
+  });
+
+  it('shows a dash for the order type share when no order was paid', async () => {
+    getSummary.mockResolvedValue(
+      makeSummary({
+        orderCount: 0,
+        refundCount: 1,
+        byOrderType: {
+          DINE_IN: { orderCount: 0, subtotalRp: 0, totalRp: 0 },
+          TAKEAWAY: { orderCount: 0, subtotalRp: 0, totalRp: 0 },
+          DELIVERY: { orderCount: 0, subtotalRp: 0, totalRp: 0 },
+        },
+      }),
+    );
+    renderPage();
+    const byType = await screen.findByRole('region', { name: 'Sales by order type' });
+
+    for (const [, , share] of tableRows(byType)) {
+      expect(share).toBe('-');
+    }
+    expect(byType.textContent).not.toMatch(/NaN|Infinity/);
+  });
+});
+
+describe('ReportsPage finance tab daily trend', () => {
+  it('draws the trend above the hourly chart when the range has two or more days', async () => {
+    getSummary.mockResolvedValue(
+      makeSummary({ dailyBuckets: THREE_DAY_BUCKETS, hourlyOrderCounts: HOURLY_BUCKETS }),
+    );
+    renderPage('/admin/reports?from=2026-12-29&to=2026-12-31');
+
+    const trend = await screen.findByText('Total paid per day');
+    const figures = screen.getAllByRole('figure');
+    expect(figures).toHaveLength(2);
+    expect(figures[0]).toContainElement(trend);
+    expect(within(figures[1]).getByText('Orders by hour in this date range')).toBeInTheDocument();
+
+    const svg = within(figures[0]).getByRole('img');
+    expect(svg).toHaveAccessibleName(
+      'Total paid per day. 29 Des 2026 to 31 Des 2026. Rp620.000 in total. Best day: Kam, 31 Des 2026, Rp420.000.',
+    );
+    expect(svg.querySelectorAll('circle')).toHaveLength(3);
+  });
+
+  it('shows the zero day in the table and toggles the table open and closed', async () => {
+    getSummary.mockResolvedValue(
+      makeSummary({ dailyBuckets: THREE_DAY_BUCKETS, hourlyOrderCounts: HOURLY_BUCKETS }),
+    );
+    renderPage('/admin/reports?from=2026-12-29&to=2026-12-31');
+    const [trend] = await waitFor(() => {
+      const found = screen.getAllByRole('figure');
+      expect(found).toHaveLength(2);
+      return found;
+    });
+
+    const toggle = within(trend).getByRole('button', { name: 'Show table' });
+    fireEvent.click(toggle);
+    expect(within(trend).getByRole('button', { name: 'Hide table' })).toBeInTheDocument();
+    expect(tableRows(trend)).toEqual([
+      ['Sel, 29 Des 2026', '5', 'Rp200.000', 'Rp40.000'],
+      ['Rab, 30 Des 2026', '0', 'Rp0', '-'],
+      ['Kam, 31 Des 2026', '9', 'Rp420.000', 'Rp46.667'],
+    ]);
+  });
+
+  const NO_TREND_CASES: [string, FinancialSummaryDto['dailyBuckets']][] = [
+    ['a single day', [{ date: '2026-12-31', orderCount: 14, totalRp: 420000 }]],
+    ['no days', []],
+  ];
+
+  it.each(NO_TREND_CASES)('leaves the trend out for %s', async (_name, buckets) => {
+    getSummary.mockResolvedValue(
+      makeSummary({ dailyBuckets: buckets, hourlyOrderCounts: HOURLY_BUCKETS }),
+    );
+    renderPage();
+
+    await screen.findByText('Orders by hour in this date range');
+    expect(screen.queryByText('Total paid per day')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('figure')).toHaveLength(1);
+  });
+
+  it('keeps every day of a 31 day range as a point', async () => {
+    const days = Array.from({ length: 31 }, (_unused, index) => ({
+      date: `2026-12-${String(index + 1).padStart(2, '0')}`,
+      orderCount: index % 3 === 0 ? 0 : 2,
+      totalRp: index % 3 === 0 ? 0 : 50000,
+    }));
+    getSummary.mockResolvedValue(
+      makeSummary({ dailyBuckets: days, hourlyOrderCounts: HOURLY_BUCKETS }),
+    );
+    renderPage('/admin/reports?from=2026-12-01&to=2026-12-31');
+
+    await screen.findByText('Total paid per day');
+    expect(screen.getAllByRole('figure')[0].querySelectorAll('svg circle')).toHaveLength(31);
+  });
+
+  it('keeps the finance tab free of bordered controls', async () => {
+    getSummary.mockResolvedValue(
+      makeSummary({
+        dailyBuckets: THREE_DAY_BUCKETS,
+        hourlyOrderCounts: HOURLY_BUCKETS,
+        paymentMethodCounts: PAYMENT_COUNTS,
+      }),
+    );
+    const { container } = renderPage('/admin/reports?from=2026-12-29&to=2026-12-31');
+    await screen.findByText('Total paid per day');
+
+    expectNoBorderedControls(container);
   });
 });

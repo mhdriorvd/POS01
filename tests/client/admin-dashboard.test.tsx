@@ -407,6 +407,27 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
     expectNoBorderedControls(container);
   });
 
+  it('leaves the refunds row out at zero and lists service charge and PB1 tax after gross profit', () => {
+    render(
+      <MemoryRouter>
+        <DailyDecisionDashboardView
+          summary={makeSummary()}
+          lowStockItems={[]}
+          latestShift={null}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText('Refunds (subtotal)')).not.toBeInTheDocument();
+    const heading = screen.getByText('Added on top of the bill (not part of profit)');
+    const follows = (first: HTMLElement, second: HTMLElement) =>
+      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(screen.getByText('Gross profit'), heading)).toBe(true);
+    expect(follows(heading, screen.getByText('Service charge'))).toBe(true);
+    expect(follows(screen.getByText('Service charge'), screen.getByText('PB1 tax'))).toBe(true);
+    expect(follows(screen.getByText('Cost of goods (at time of sale)'), heading)).toBe(true);
+  });
+
   it('colors the chart through theme classes and keeps the view free of bordered controls', () => {
     const summary = makeSummary();
     const { container } = render(
@@ -536,9 +557,9 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
       </MemoryRouter>,
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('Rp370.000')).toBeInTheDocument();
-    });
+    // Net sales is both a headline figure and a profit and loss row, so wait on the headline
+    const headline = await screen.findByRole('region', { name: 'Sales headline' });
+    expect(within(headline).getByText('Rp370.000')).toBeInTheDocument();
     expect(document.title).toBe('Reports | Azhariv Coffee');
 
     // Verify all 8 payment methods are separated cleanly
@@ -900,7 +921,8 @@ describe('Fix Round 1: refund P&L reconciliation and deferred CSV object URL rev
     expect(screen.getByText('Refunds (subtotal)').nextElementSibling).toHaveTextContent(
       '-Rp100.000',
     );
-    expect(screen.getByText('Net sales').nextElementSibling).toHaveTextContent('Rp0');
+    const pnl = screen.getByRole('region', { name: 'Profit and loss summary' });
+    expect(within(pnl).getByText('Net sales').nextElementSibling).toHaveTextContent('Rp0');
     expect(
       screen.getByText('Total cash refunded (incl. service & PB1)').nextElementSibling,
     ).toHaveTextContent('Rp115.500');

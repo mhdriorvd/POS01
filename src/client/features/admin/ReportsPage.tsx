@@ -32,7 +32,10 @@ import {
   type ShiftSummaryDto,
 } from '../../lib/api';
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
+import { DailySalesTrend } from './DailySalesTrend';
 import { HourlyOrdersChart } from './DailyDecisionDashboard';
+import { ProfitLossList } from './ProfitLossList';
+import { SalesHeadline } from './SalesHeadline';
 import type { OrderType, PaymentMethod } from '../../../shared/types';
 import { pageTitle } from '../../../shared/brand';
 import {
@@ -155,6 +158,107 @@ function renderVarianceBadge(varianceRp: number) {
       <WarningCircle size={16} weight="fill" aria-hidden="true" />
       <span>Over {formatRupiah(varianceRp)}</span>
     </span>
+  );
+}
+
+/** `part` as a percentage of `whole`, to one decimal; a dash when there is nothing to share. */
+function formatShare(part: number, whole: number): string {
+  if (!(whole > 0)) return '-';
+  return formatPct(Math.round((part / whole) * 1000) / 10);
+}
+
+function PaymentMethodTable({ summary }: { summary: FinancialSummaryDto }) {
+  // Shares are of the money that came in, so a method with a net refund does not shrink the others
+  const positiveTotalRp = PAYMENT_METHOD_ORDER.reduce(
+    (sum, pm) => sum + Math.max(0, summary.byPaymentMethod[pm.key] ?? 0),
+    0,
+  );
+
+  return (
+    <div className="mt-4 overflow-x-auto">
+      <table className="w-full min-w-[420px] border-collapse text-left text-body">
+        <thead>
+          <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
+            <th scope="col" className="px-3 py-2">Payment method</th>
+            <th scope="col" className="px-3 py-2 text-right">Payments</th>
+            <th scope="col" className="px-3 py-2 text-right">Share</th>
+            <th scope="col" className="px-3 py-2 text-right">Net amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {PAYMENT_METHOD_ORDER.map((pm) => {
+            const amountRp = summary.byPaymentMethod[pm.key] ?? 0;
+            const paymentCount = summary.paymentMethodCounts[pm.key] ?? 0;
+            return (
+              <tr
+                key={pm.key}
+                className={[
+                  'border-b border-[var(--color-border-divider)] last:border-b-0',
+                  paymentCount === 0
+                    ? 'text-[var(--color-text-secondary)]'
+                    : 'text-[var(--color-text-primary)]',
+                ].join(' ')}
+              >
+                <td className="px-3 py-2.5 font-semibold">{pm.label}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{paymentCount}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">
+                  {formatShare(amountRp, positiveTotalRp)}
+                </td>
+                <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
+                  {formatRupiah(amountRp)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function OrderTypeTable({ summary }: { summary: FinancialSummaryDto }) {
+  const totalOrders = ORDER_TYPE_ORDER.reduce(
+    (sum, item) => sum + summary.byOrderType[item.key].orderCount,
+    0,
+  );
+
+  return (
+    <div className="mt-4 overflow-x-auto">
+      <table className="w-full min-w-[420px] border-collapse text-left text-body">
+        <thead>
+          <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
+            <th scope="col" className="px-3 py-2">Type</th>
+            <th scope="col" className="px-3 py-2 text-right">Orders</th>
+            <th scope="col" className="px-3 py-2 text-right">Share</th>
+            <th scope="col" className="px-3 py-2 text-right">Subtotal</th>
+            <th scope="col" className="px-3 py-2 text-right">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ORDER_TYPE_ORDER.map((item) => {
+            const entry = summary.byOrderType[item.key];
+            return (
+              <tr
+                key={item.key}
+                className="border-b border-[var(--color-border-divider)] last:border-b-0"
+              >
+                <td className="px-3 py-2.5 font-semibold">{item.label}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{entry.orderCount}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">
+                  {formatShare(entry.orderCount, totalOrders)}
+                </td>
+                <td className="px-3 py-2.5 text-right tabular-nums">
+                  {formatRupiah(entry.subtotalRp)}
+                </td>
+                <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
+                  {formatRupiah(entry.totalRp)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -540,6 +644,10 @@ export function ReportsPage() {
             />
           ) : (
             <div className="space-y-6">
+              <SalesHeadline
+                current={{ netSalesRp: summary.netSalesRp, orderCount: summary.orderCount }}
+              />
+
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                 {/* Laba Rugi */}
                 <section
@@ -558,86 +666,7 @@ export function ReportsPage() {
                       {summary.refundCount > 0 ? ` (${countLabel(summary.refundCount, 'refund')})` : ''}
                     </span>
                   </div>
-                  <dl className="mt-4 space-y-2.5 text-lead">
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Gross sales</dt>
-                      <dd className="font-semibold tabular-nums">
-                        {formatRupiah(summary.grossSalesRp)}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Discount</dt>
-                      <dd className="font-semibold tabular-nums">
-                        {summary.discountRp > 0 ? formatRupiah(-summary.discountRp) : 'Rp0'}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">
-                        Refunds (subtotal)
-                      </dt>
-                      <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
-                        {summary.refundedNetSubtotalRp > 0
-                          ? formatRupiah(-summary.refundedNetSubtotalRp)
-                          : 'Rp0'}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Estimated delivery app commission</dt>
-                      <dd className="font-semibold tabular-nums">
-                        {summary.ojolCommissionRp > 0
-                          ? formatRupiah(-summary.ojolCommissionRp)
-                          : 'Rp0'}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5">
-                      <dt className="font-bold text-[var(--color-text-primary)]">Net sales</dt>
-                      <dd className="font-bold text-[var(--color-text-primary)] tabular-nums">
-                        {formatRupiah(summary.netSalesRp)}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">Service charge</dt>
-                      <dd className="font-semibold tabular-nums">
-                        {formatRupiah(summary.serviceChargeRp)}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">PB1 tax</dt>
-                      <dd className="font-semibold tabular-nums">{formatRupiah(summary.taxRp)}</dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-[var(--color-text-secondary)]">
-                        Cost of goods (at time of sale)
-                      </dt>
-                      <dd className="font-semibold tabular-nums">
-                        {formatRupiah(summary.totalCogsRp)}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap items-baseline justify-between gap-4 border-t border-dashed border-[var(--color-border-divider)] pt-3">
-                      <dt>
-                        <span className="block text-lead font-extrabold text-[var(--color-text-primary)]">
-                          Gross profit
-                        </span>
-                        <span className="text-meta text-[var(--color-text-secondary)] tabular-nums">
-                          Gross margin {formatPct(summary.grossMarginPct)}
-                        </span>
-                      </dt>
-                      <dd className="text-heading font-extrabold text-[var(--color-text-primary)] tabular-nums">
-                        {formatRupiah(summary.grossProfitRp)}
-                      </dd>
-                    </div>
-                    {summary.refundsRp > 0 &&
-                    summary.refundsRp !== summary.refundedNetSubtotalRp ? (
-                      <div className="flex justify-between gap-4 border-t border-[var(--color-border-divider)] pt-2.5 text-meta">
-                        <dt className="text-[var(--color-text-secondary)]">
-                          Total cash refunded (incl. service &amp; PB1)
-                        </dt>
-                        <dd className="font-semibold text-[var(--color-destructive-text)] tabular-nums">
-                          {formatRupiah(summary.refundsRp)}
-                        </dd>
-                      </div>
-                    ) : null}
-                  </dl>
+                  <ProfitLossList summary={summary} />
                 </section>
 
                 {/* Metode Pembayaran */}
@@ -651,31 +680,7 @@ export function ReportsPage() {
                   >
                     Payment method breakdown
                   </h2>
-                  <div className="mt-4 overflow-x-auto">
-                    <table className="w-full min-w-[320px] border-collapse text-left text-body">
-                      <thead>
-                        <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
-                          <th scope="col" className="px-3 py-2">Payment method</th>
-                          <th scope="col" className="px-3 py-2 text-right">Net amount</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {PAYMENT_METHOD_ORDER.map((pm) => (
-                          <tr
-                            key={pm.key}
-                            className="border-b border-[var(--color-border-divider)] last:border-b-0"
-                          >
-                            <td className="px-3 py-2.5 font-semibold text-[var(--color-text-primary)]">
-                              {pm.label}
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-semibold text-[var(--color-text-primary)] tabular-nums">
-                              {formatRupiah(summary.byPaymentMethod[pm.key] ?? 0)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <PaymentMethodTable summary={summary} />
                 </section>
               </div>
 
@@ -691,40 +696,7 @@ export function ReportsPage() {
                   >
                     Sales by order type
                   </h2>
-                  <div className="mt-4 overflow-x-auto">
-                    <table className="w-full min-w-[340px] border-collapse text-left text-body">
-                      <thead>
-                        <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
-                          <th scope="col" className="px-3 py-2">Type</th>
-                          <th scope="col" className="px-3 py-2 text-right">Orders</th>
-                          <th scope="col" className="px-3 py-2 text-right">Subtotal</th>
-                          <th scope="col" className="px-3 py-2 text-right">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {ORDER_TYPE_ORDER.map((item) => {
-                          const entry = summary.byOrderType[item.key];
-                          return (
-                            <tr
-                              key={item.key}
-                              className="border-b border-[var(--color-border-divider)] last:border-b-0"
-                            >
-                              <td className="px-3 py-2.5 font-semibold">{item.label}</td>
-                              <td className="px-3 py-2.5 text-right tabular-nums">
-                                {entry.orderCount}
-                              </td>
-                              <td className="px-3 py-2.5 text-right tabular-nums">
-                                {formatRupiah(entry.subtotalRp)}
-                              </td>
-                              <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
-                                {formatRupiah(entry.totalRp)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                  <OrderTypeTable summary={summary} />
                 </section>
 
                 <section
@@ -773,6 +745,14 @@ export function ReportsPage() {
                   </div>
                 </section>
               </div>
+
+              {summary.dailyBuckets.length >= 2 ? (
+                <DailySalesTrend
+                  buckets={summary.dailyBuckets}
+                  from={activeRange.from}
+                  to={activeRange.to}
+                />
+              ) : null}
 
               <HourlyOrdersChart
                 title="Orders by hour in this date range"

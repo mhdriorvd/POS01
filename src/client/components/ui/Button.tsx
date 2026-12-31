@@ -1,9 +1,10 @@
 import type { ButtonHTMLAttributes } from 'react';
 
 /**
- * `pay` is the only brown accent button: reserved for the money moment (pay, confirm paid,
- * add to the bill). `primary` is ink for every other main action. No variant has a border:
- * the tiers are told apart by fill alone.
+ * `pay` is the brown accent button: reserved for the money moment (the cashier Bill's Pay, confirm
+ * paid, add to the bill). `payConfirm` is the dark green Complete payment of the payment popup.
+ * `primary` is ink for every other main action. No variant has a border: the tiers are told apart
+ * by fill alone.
  */
 export type ButtonVariant = 'primary' | 'pay' | 'payConfirm' | 'secondary' | 'danger' | 'ghost';
 export type ButtonSize = 'md' | 'lg';
@@ -19,9 +20,9 @@ const variantClasses: Record<ButtonVariant, string> = {
     'bg-[var(--color-ink)] text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)]',
   pay:
     'bg-[var(--color-accent)] text-[var(--color-on-accent)] enabled:hover:bg-[var(--color-accent-pressed)] enabled:active:bg-[var(--color-accent-pressed)]',
-  // The cashier Bill's Pay button: dark green, set apart from the brown `pay` button of the payment popup it
-  // opens, with a soft top-to-bottom gradient and a thin gloss (owner's calls 2026-12-30). Hover and press
-  // drop the gradient for the flat pressed green.
+  // Complete payment in the payment popup: dark green, set apart from the brown `pay` button of the cashier
+  // Bill that opens it, with a soft top-to-bottom gradient and a thin gloss (owner's calls 2026-12-30; the
+  // two colours swapped places 2027-01-01). Hover and press drop the gradient for the flat pressed green.
   payConfirm:
     'bg-[var(--color-pay-confirm)] bg-[image:var(--gradient-pay-confirm)] text-[var(--color-on-pay)] shadow-[var(--shadow-pay-gloss)] enabled:hover:bg-none enabled:hover:bg-[var(--color-pay-confirm-pressed)] enabled:active:bg-none enabled:active:bg-[var(--color-pay-confirm-pressed)]',
   secondary:

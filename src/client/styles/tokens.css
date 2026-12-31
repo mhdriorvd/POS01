@@ -52,16 +52,32 @@
   --color-destructive-bg-hover: #FFE4E6; /* Hover tombol bahaya: teks crimson 5.24:1 (PASS) */
   --color-destructive-text: #BE123C;   /* 5.72:1 di #FFF1F2 (PASS) */
 
-  /* Tombol Pay di Bill kasir (hijau tua, permintaan pemilik 2026-12-30). Warna per metode (Cash hijau, QRIS merah,
+  /* Tombol Complete payment di pop up bayar (hijau tua; permintaan pemilik 2026-12-30 untuk Pay di Bill, dipindah
+     ke Complete payment 2027-01-01, sedangkan Pay di Bill kini cokelat `pay`). Warna per metode (Cash hijau, QRIS merah,
      Card biru) dihapus 2027-01-01: pemilik memilih tombol metode di pop up bayar tetap netral dengan ring cokelat */
-  --color-on-pay: #FFFFFF;             /* Teks di atas tombol Pay hijau */
-  --color-pay-confirm: #14532D;        /* Tombol Pay di Bill: hijau tua, beda dari cokelat tombol `pay` di pop up bayar, 9.11:1 dgn #FFF (PASS) */
+  --color-on-pay: #FFFFFF;             /* Teks di atas tombol Complete payment hijau */
+  --color-pay-confirm: #14532D;        /* Complete payment di pop up bayar: hijau tua, beda dari cokelat tombol Pay di Bill, 9.11:1 dgn #FFF (PASS) */
   --color-pay-confirm-pressed: #0F3F22; /* 11.97:1 dgn #FFF (PASS) */
   /* Gradasi lembut (permintaan pemilik 2026-12-30: "warna terlalu polos, buat sedikit gradasi"): atas warna dasar,
      bawah satu tingkat lebih tua, jadi teks putih tidak pernah di bawah kontras warna dasarnya. Warna datar tetap
      dipasang sebagai cadangan */
   --gradient-pay-confirm: linear-gradient(180deg, #166534 0%, #14532D 100%); /* 7.13:1 sampai 9.11:1 */
-  --shadow-pay-gloss: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(36, 27, 22, 0.16); /* Kilap tipis di tepi atas dan bayangan pendek pada tombol Pay */
+  /* Tombol metode di pop up bayar (permintaan pemilik 2027-01-01: "cash hijau muda, qr hitam, card biru", lalu
+     "background qris merah"). Tak terpilih: latar `-bg` dengan ikon dan label `-text`/`-icon`; terpilih: latar
+     `-bg-active` dengan garis 2px `-ring`. Settlement ojol tetap netral dengan ring aksen cokelat */
+  --color-pay-cash-bg: #DCFCE7;
+  --color-pay-cash-bg-active: #BBF7D0;
+  --color-pay-cash-text: #166534;      /* 6.49:1 di #DCFCE7, 5.88:1 di #BBF7D0 (PASS) */
+  --color-pay-cash-ring: #15803D;      /* 4.57:1 di #DCFCE7 (PASS >= 3:1 untuk penanda) */
+  --color-pay-qris-bg: #FEE2E2;
+  --color-pay-qris-bg-active: #FECACA;
+  --color-pay-qris-icon: #000000;      /* QR dan label hitam: 17.19:1 di #FEE2E2, 14.52:1 di #FECACA (PASS) */
+  --color-pay-qris-ring: #B91C1C;      /* 5.3:1 di #FEE2E2 (PASS >= 3:1) */
+  --color-pay-card-bg: #DBEAFE;
+  --color-pay-card-bg-active: #BFDBFE;
+  --color-pay-card-text: #1E40AF;      /* 7.15:1 di #DBEAFE, 6.14:1 di #BFDBFE (PASS) */
+  --color-pay-card-ring: #1D4ED8;      /* 5.49:1 di #DBEAFE (PASS >= 3:1) */
+  --shadow-pay-gloss: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(36, 27, 22, 0.16); /* Kilap tipis di tepi atas dan bayangan pendek pada tombol Complete payment */
 
   --color-warning-bg: #FEF3C7;
   --color-warning-text: #92400E;       /* 6.37:1 di #FEF3C7, 6.50:1 di kanvas baru (PASS) */

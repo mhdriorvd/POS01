@@ -345,7 +345,7 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     ]);
   });
 
-  it('marks the selected payment method with a brown accent ring and keeps the modal borderless', () => {
+  it('marks the selected payment method with a ring in its own colour and keeps the modal borderless', () => {
     render(
       <CheckoutModal
         open
@@ -357,13 +357,12 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       />,
     );
     const cash = screen.getByRole('button', { name: /^Cash$/i });
-    expect(cash.className).toContain('border-[var(--color-accent)]');
-    expect(cash.className).toContain('bg-[var(--color-surface-active)]');
+    expect(cash.className).toContain('border-[var(--color-pay-cash-ring)]');
     const card = screen.getByRole('button', { name: /Debit\/credit card/i });
     expect(card.className).toContain('border-transparent');
-    expect(card.className).not.toContain('border-[var(--color-accent)]');
+    expect(card.className).not.toContain('border-[var(--color-pay-card-ring)]');
     expect(screen.getByRole('button', { name: /Complete payment/i }).className).toContain(
-      'bg-[var(--color-accent)]',
+      'bg-[var(--color-pay-confirm)]',
     );
     expectNoBorderedControls(screen.getByRole('dialog'));
   });
@@ -379,9 +378,8 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
         onConfirm={vi.fn()}
       />,
     );
-    expect(screen.getByRole('button', { name: /Exact/i }).className).toContain(
-      'bg-[var(--color-surface-subtle)]',
-    );
+    // Cash received starts at the exact amount, so Exact starts marked; the others are soft fills.
+    expect(screen.getByRole('button', { name: /Exact/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Rp130.000' }).className).toContain(
       'bg-[var(--color-surface-subtle)]',
     );
@@ -942,10 +940,18 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
           'Cancel',
           'Complete payment • Rp39.270',
         ]);
-        expect(within(footer).getByRole('button', { name: 'Cancel' }).className).toContain(
-          'bg-[var(--color-surface-subtle)]',
-        );
-        expect(pay.className).toContain('bg-[var(--color-accent)]');
+        // Cancel is neutral: it only closes the popup, and red stays QRIS's colour (owner's call
+        // 2027-01-01, after Cancel was red for a while the same day).
+        const cancel = within(footer).getByRole('button', { name: 'Cancel' });
+        expect(cancel.className).toContain('bg-[var(--color-surface-subtle)]');
+        expect(cancel.className).not.toContain('destructive');
+        // As tall as Complete payment, so the two footer buttons line up.
+        expect(cancel.className).toContain('min-h-[56px]');
+        // Complete payment is the dark green button; the cart's Pay that opens the popup is brown
+        // (owner's call 2027-01-01).
+        expect(pay.className).toContain('bg-[var(--color-pay-confirm)]');
+        expect(pay.className).toContain('bg-[image:var(--gradient-pay-confirm)]');
+        expect(pay.className).not.toContain('bg-[var(--color-accent)]');
         expect(pay.className).toContain('min-h-[56px]');
         expect(pay.className).toContain('flex-1');
         return pay;
@@ -1104,21 +1110,37 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       expect((tiles[0].parentElement as HTMLElement).style.gridTemplateColumns).toMatch(columnsOf(2));
     });
 
-    it('colours the selected tile and its icon with the accent, and leaves the others quiet', () => {
+    it('colours each tile in its method colour and rings the selected one', () => {
+      // Owner's calls 2027-01-01: Cash light green, QRIS red with a black QR, Card blue.
       renderPayment({ initialMethod: 'CARD' });
       const [cash, qris, card] = methodTiles();
-      expect(card.className).toContain('border-[var(--color-accent)]');
-      expect(card.className).toContain('bg-[var(--color-surface-active)]');
-      expect(card.querySelector('svg')?.getAttribute('class')).toContain('text-[var(--color-accent)]');
-      for (const tile of [cash, qris]) {
-        expect(tile.className).toContain('border-transparent');
-        expect(tile.querySelector('svg')?.getAttribute('class') ?? '').not.toContain('accent');
-      }
+      expect(card.className).toContain('bg-[var(--color-pay-card-bg-active)]');
+      expect(card.className).toContain('border-[var(--color-pay-card-ring)]');
+      expect(card.querySelector('svg')?.getAttribute('class')).toContain('text-[var(--color-pay-card-text)]');
+      expect(cash.className).toContain('bg-[var(--color-pay-cash-bg)]');
+      expect(cash.className).toContain('border-transparent');
+      expect(cash.querySelector('svg')?.getAttribute('class')).toContain('text-[var(--color-pay-cash-text)]');
+      expect(qris.className).toContain('bg-[var(--color-pay-qris-bg)]');
+      expect(qris.className).toContain('border-transparent');
+      expect(qris.querySelector('svg')?.getAttribute('class')).toContain('text-[var(--color-pay-qris-icon)]');
 
       fireEvent.click(cash);
       expect(cash).toHaveAttribute('aria-pressed', 'true');
-      expect(cash.querySelector('svg')?.getAttribute('class')).toContain('text-[var(--color-accent)]');
-      expect(card.querySelector('svg')?.getAttribute('class') ?? '').not.toContain('accent');
+      expect(cash.className).toContain('border-[var(--color-pay-cash-ring)]');
+      expect(cash.className).toContain('bg-[var(--color-pay-cash-bg-active)]');
+      expect(card.className).toContain('border-transparent');
+      expect(card.className).toContain('bg-[var(--color-pay-card-bg)]');
+
+      fireEvent.click(qris);
+      expect(qris.className).toContain('border-[var(--color-pay-qris-ring)]');
+    });
+
+    it('keeps the delivery app settlement tile neutral with the accent ring', () => {
+      renderPayment({ orderType: 'DELIVERY', deliveryChannel: 'GOFOOD' });
+      const [gofood] = methodTiles();
+      expect(gofood).toHaveAttribute('aria-pressed', 'true');
+      expect(gofood.className).toContain('border-[var(--color-accent)]');
+      expect(gofood.className).toContain('bg-[var(--color-surface-active)]');
     });
 
     it('keeps QRIS off offline with Needs a connection under its label', () => {
@@ -1134,6 +1156,37 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       expect(screen.getByRole('button', { name: 'Debit/credit card' })).toBeEnabled();
     });
 
+    it('marks the quick amount that matches the cash received', () => {
+      renderPayment();
+      const exact = screen.getByRole('button', { name: 'Exact amount, Rp39.270' });
+      const fifty = screen.getByRole('button', { name: 'Rp50.000' });
+      const hundred = screen.getByRole('button', { name: 'Rp100.000' });
+      // Cash received opens at the exact amount, so Exact is the marked one at first.
+      expect(exact).toHaveAttribute('aria-pressed', 'true');
+      for (const button of [fifty, hundred]) {
+        expect(button).toHaveAttribute('aria-pressed', 'false');
+        expect(button.className).toContain('border-transparent');
+      }
+
+      fireEvent.click(fifty);
+      expect(fifty).toHaveAttribute('aria-pressed', 'true');
+      expect(fifty.className).toContain('border-[var(--color-accent)]');
+      expect(fifty.className).toContain('bg-[var(--color-surface-active)]');
+      expect(exact).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(exact);
+      expect(exact).toHaveAttribute('aria-pressed', 'true');
+      expect(fifty).toHaveAttribute('aria-pressed', 'false');
+
+      // Typing on the number pad to an amount that is no quick amount marks none.
+      const pad = screen.getByRole('group', { name: 'Number pad' });
+      fireEvent.click(within(pad).getByRole('button', { name: 'Clear' }));
+      fireEvent.click(within(pad).getByRole('button', { name: '7' }));
+      for (const button of [exact, fifty, hundred]) {
+        expect(button).toHaveAttribute('aria-pressed', 'false');
+      }
+    });
+
     it('shows the total due as the biggest number and Split payment as a quiet toggle that still works', () => {
       renderPayment();
       const total = screen.getByText('Total due').nextElementSibling as HTMLElement;
@@ -1147,8 +1200,9 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       const split = screen.getByRole('button', { name: 'Split payment' });
       expect(split).toHaveAttribute('aria-pressed', 'false');
       expect(split.className).toContain('min-h-[48px]');
-      expect(split.className).toContain('bg-transparent');
-      expect(split.className).not.toMatch(/(^|\s)bg-\[var\(--color-surface-subtle\)\]/);
+      // A soft fill and an icon so it reads as a button, not a label.
+      expect(split.className).toMatch(/(^|\s)bg-\[var\(--color-surface-subtle\)\]/);
+      expect(split.querySelector('svg')).not.toBeNull();
       expect(split.className).not.toContain('border-[var(--color-ink)]');
       expect(screen.queryByLabelText('Payment method 1')).not.toBeInTheDocument();
 
@@ -1187,10 +1241,8 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       expect(onConfirm).toHaveBeenCalledWith([{ method: 'CASH', amountRp: 124950, tenderRp: 124950 }]);
     });
 
-    it('keeps two columns in cash mode and one narrow column for the other methods', () => {
-      const cash = renderPayment();
-      const { dialog } = dialogParts();
-      expect(dialog.className).toContain('max-w-3xl');
+    it('keeps two columns in cash mode, with the number pad on the right', () => {
+      renderPayment();
       const columns = (screen.getByText('Payment method').closest('.md\\:grid-cols-2') as HTMLElement)
         .children;
       expect(columns).toHaveLength(2);
@@ -1200,17 +1252,58 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       expect(within(right).getByText('Cash received')).toBeInTheDocument();
       expect(within(right).getByRole('group', { name: 'Number pad' })).toBeInTheDocument();
       expect(within(right).queryByText('Quick amounts')).not.toBeInTheDocument();
+      // 52px keys and an 8px gap under the cash box keep the popup unscrolled at 125% zoom.
+      expect(right.className).toContain('space-y-2');
       for (const key of within(right).getByRole('group', { name: 'Number pad' }).querySelectorAll('button')) {
-        expect(key.className).toContain('min-h-[56px]');
+        expect(key.className).toContain('min-h-[52px]');
+        expect(key.className).not.toContain('min-h-[56px]');
       }
-      cash.unmount();
+    });
 
-      renderPayment({ initialMethod: 'CARD' });
-      expect(dialogParts().dialog.className).toContain('max-w-xl');
-      expect(dialogParts().dialog.className).not.toContain('max-w-3xl');
-      expect(screen.getByText('Payment method').closest('.md\\:grid-cols-2')).toBeNull();
+    it('keeps the popup the same size whichever payment method is chosen', () => {
+      // The columns hold at least the height of the cash column (amount box + number pad), so
+      // switching method never grows or shrinks the popup.
+      const expectSameFrame = () => {
+        expect(dialogParts().dialog.className).toContain('max-w-3xl');
+        const grid = screen.getByText('Payment method').closest('.md\\:grid-cols-2') as HTMLElement;
+        expect(grid.className).toContain('md:min-h-[21.625rem]');
+        expect(grid.children).toHaveLength(2);
+        return grid.children[1] as HTMLElement;
+      };
+
+      renderPayment({ qrisImageUrl: '/demo/qris-sample.png' });
+      expect(within(expectSameFrame()).getByRole('group', { name: 'Number pad' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Static QRIS' }));
+      expect(expectSameFrame()).toBe(screen.getByRole('group', { name: 'Scan to pay' }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Debit/credit card' }));
+      const card = expectSameFrame();
+      expect(card).toBe(screen.getByRole('group', { name: 'Card payment' }));
+      expect(within(card).getByText('Rp39.270')).toHaveClass('text-display');
+      expect(
+        within(card).getByText('Charge this amount on the EDC machine, then press complete.'),
+      ).toBeInTheDocument();
       expect(screen.queryByRole('group', { name: 'Number pad' })).not.toBeInTheDocument();
       expect(screen.queryByText('Quick amounts')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('EDC reference number (optional)')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
+      expect(within(expectSameFrame()).getByRole('group', { name: 'Number pad' })).toBeInTheDocument();
+    });
+
+    it('shows the delivery app settlement in the right column too', () => {
+      renderPayment({ orderType: 'DELIVERY', deliveryChannel: 'SHOPEEFOOD' });
+      expect(dialogParts().dialog.className).toContain('max-w-3xl');
+      const grid = screen.getByText('Payment method').closest('.md\\:grid-cols-2') as HTMLElement;
+      const settlement = grid.children[1] as HTMLElement;
+      expect(settlement).toBe(screen.getByRole('group', { name: 'Delivery app settlement' }));
+      expect(within(settlement).getByText('Rp39.270')).toHaveClass('text-display');
+      expect(
+        within(settlement).getByText(
+          "The payment is recorded as a receivable from the delivery app's settlement.",
+        ),
+      ).toBeInTheDocument();
     });
   });
 

@@ -777,10 +777,12 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(scroller.className).toContain('p-1');
     expect(scroller.className).toContain('-m-1');
     expect(scroller.className).not.toContain('pr-0.5');
-    // The Bill's Pay is dark green (the pay-confirm token), apart from the brown `pay` button of the
-    // payment popup (owner's call 2026-12-30).
+    // The Bill's Pay is the brown `pay` button, apart from the dark green Complete payment of the
+    // payment popup (owner's call 2027-01-01, swapped from 2026-12-30).
     pickStandFromCart();
-    expect(screen.getByRole('button', { name: /Pay • Rp/ }).className).toContain('bg-[var(--color-pay-confirm)]');
+    const billPay = screen.getByRole('button', { name: /Pay • Rp/ });
+    expect(billPay.className).toContain('bg-[var(--color-accent)]');
+    expect(billPay.className).not.toContain('bg-[var(--color-pay-confirm)]');
     expectNoBorderedControls(document.body);
   });
 
@@ -1970,13 +1972,10 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(pay.className).toContain('disabled:bg-[var(--color-surface-subtle)]');
       expect(pay.className).toContain('disabled:text-[var(--color-text-secondary)]');
       expect(pay.className).not.toContain('opacity');
-      // The gradient and gloss drop while disabled, so the soft fill shows.
-      expect(pay.className).toContain('disabled:bg-none');
-      expect(pay.className).toContain('disabled:shadow-none');
-      // Enabled it is the dark green Pay button with a soft gradient.
-      expect(pay.className).toContain('bg-[var(--color-pay-confirm)]');
-      expect(pay.className).toContain('bg-[image:var(--gradient-pay-confirm)]');
-      expect(pay.className).toContain('text-[var(--color-on-pay)]');
+      // Enabled it is the brown pay button, without the green gradient of Complete payment.
+      expect(pay.className).toContain('bg-[var(--color-accent)]');
+      expect(pay.className).toContain('text-[var(--color-on-accent)]');
+      expect(pay.className).not.toContain('gradient-pay-confirm');
     });
 
     it('keeps the footer to the Total row and Pay, with no payment buttons and the safe-area padding', () => {

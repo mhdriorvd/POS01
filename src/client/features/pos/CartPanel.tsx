@@ -717,7 +717,7 @@ export function CartPanel({
         ) : null}
 
         <Button
-          variant="payConfirm"
+          variant="pay"
           size="lg"
           fullWidth
           disabled={items.length === 0}

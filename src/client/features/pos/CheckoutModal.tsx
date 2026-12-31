@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowsSplit,
   CheckCircle,
   CreditCard,
   DeviceMobile,
@@ -203,6 +204,50 @@ function methodSupportsReference(method: PaymentMethod): boolean {
   return method === 'CARD';
 }
 
+/**
+ * The colour of a method tile in the payment popup (owner's calls 2027-01-01): Cash light green, QRIS
+ * red with a black QR, Card blue. The selected tile takes the deeper fill and a 2px ring in its
+ * own colour. Methods not listed (delivery app settlement) stay neutral with the brown accent ring.
+ */
+const METHOD_TILE_TONES: Partial<
+  Record<PaymentMethod, { idle: string; selected: string; icon: string }>
+> = {
+  CASH: {
+    idle: 'border-transparent bg-[var(--color-pay-cash-bg)] text-[var(--color-pay-cash-text)] hover:bg-[var(--color-pay-cash-bg-active)]',
+    selected: 'border-[var(--color-pay-cash-ring)] bg-[var(--color-pay-cash-bg-active)] text-[var(--color-pay-cash-text)]',
+    icon: 'text-[var(--color-pay-cash-text)]',
+  },
+  QRIS_POS: {
+    idle: 'border-transparent bg-[var(--color-pay-qris-bg)] text-[var(--color-pay-qris-icon)] hover:bg-[var(--color-pay-qris-bg-active)]',
+    selected: 'border-[var(--color-pay-qris-ring)] bg-[var(--color-pay-qris-bg-active)] text-[var(--color-pay-qris-icon)]',
+    icon: 'text-[var(--color-pay-qris-icon)]',
+  },
+  CARD: {
+    idle: 'border-transparent bg-[var(--color-pay-card-bg)] text-[var(--color-pay-card-text)] hover:bg-[var(--color-pay-card-bg-active)]',
+    selected: 'border-[var(--color-pay-card-ring)] bg-[var(--color-pay-card-bg-active)] text-[var(--color-pay-card-text)]',
+    icon: 'text-[var(--color-pay-card-text)]',
+  },
+};
+
+const NEUTRAL_TILE_TONE = {
+  idle: 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
+  selected: 'border-[var(--color-accent)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]',
+  selectedIcon: 'text-[var(--color-accent)]',
+};
+
+/** A quick cash amount; the one that matches the cash received is marked like other picks. */
+function quickAmountClass(selected: boolean): string {
+  return `pressable min-h-[48px] rounded-[var(--radius-md)] border-2 px-3 text-lead font-bold tabular-nums text-[var(--color-text-primary)] ${
+    selected
+      ? 'border-[var(--color-accent)] bg-[var(--color-surface-active)]'
+      : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
+  }`;
+}
+
+/** The right-hand panel of a non-cash method in the payment popup: the amount, then what to do. */
+const METHOD_PANEL_CLASS =
+  'flex flex-col items-center gap-2 self-start rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-3 text-center';
+
 function renderMethodIcon(method: PaymentMethod, size: number, className?: string) {
   if (method === 'CASH') {
     return <Money size={size} weight="regular" aria-hidden="true" className={className} />;
@@ -401,9 +446,10 @@ export function CheckoutModal({
   }, [totalRp, isOnline, selectedMethod, singleCashTenderRp]);
 
   const isSingleCashMode = totalRp > 0 && !splitMode && selectedMethod === 'CASH';
-  // Cash puts the keypad on the right, QRIS puts the cafe's QRIS there: both need the wide popup,
-  // so the QR code is seen whole without scrolling.
-  const isTwoColumnMode = isSingleCashMode || (totalRp > 0 && !splitMode && selectedMethod === 'QRIS_POS');
+  // One payment: methods on the left, the chosen method's panel on the right (keypad for cash, the
+  // cafe's QRIS, the card or settlement amount). The popup keeps one width and the columns at least
+  // the cash column's height, so switching method never resizes it.
+  const isSinglePaymentMode = totalRp > 0 && !splitMode;
   const canSubmit =
     totalRp === 0
       ? !submitting
@@ -487,14 +533,14 @@ export function CheckoutModal({
       open={open}
       title="Order payment"
       onClose={onClose}
-      maxWidthClass={isTwoColumnMode ? 'max-w-3xl' : 'max-w-xl'}
+      maxWidthClass="max-w-3xl"
       footer={
         <>
-          <Button variant="secondary" disabled={submitting} onClick={onClose}>
+          <Button variant="secondary" size="lg" disabled={submitting} onClick={onClose}>
             Cancel
           </Button>
           <Button
-            variant="pay"
+            variant="payConfirm"
             size="lg"
             disabled={!canSubmit}
             onClick={handleSubmit}
@@ -523,12 +569,13 @@ export function CheckoutModal({
                 setLocalError('');
                 setSplitMode((prev) => !prev);
               }}
-              className={`pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-md)] border-2 px-4 text-body font-semibold ${
+              className={`pressable inline-flex min-h-[48px] items-center gap-2 rounded-[var(--radius-md)] border-2 px-4 text-body font-semibold ${
                 splitMode
                   ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                  : 'border-transparent bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]'
+                  : 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
               }`}
             >
+              <ArrowsSplit size={18} weight="regular" aria-hidden="true" />
               Split payment
             </button>
           ) : null}
@@ -697,7 +744,15 @@ export function CheckoutModal({
             </div>
           </div>
         ) : (
-          <div className={isTwoColumnMode ? 'grid grid-cols-1 gap-5 md:grid-cols-2' : 'space-y-4'}>
+          // 21.625rem (346px) is the cash column measured in a browser: the amount box plus the
+          // compact number pad. Every other method's panel is shorter, so the frame stays the same size.
+          <div
+            className={
+              isSinglePaymentMode
+                ? 'grid grid-cols-1 gap-5 md:min-h-[21.625rem] md:grid-cols-2'
+                : 'space-y-4'
+            }
+          >
             <div className="space-y-4">
               <div className="space-y-2">
                 <p className="text-body font-semibold text-[var(--color-text-primary)]">
@@ -712,6 +767,23 @@ export function CheckoutModal({
                     const disabledOffline =
                       !isOnline && OFFLINE_BLOCKED_METHODS.has(method);
                     const offlineNoteId = `checkout-method-${method}-offline`;
+                    const tone = METHOD_TILE_TONES[method];
+                    const tileTone = disabledOffline
+                      ? 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)] opacity-70'
+                      : tone
+                        ? isSelected
+                          ? tone.selected
+                          : tone.idle
+                        : isSelected
+                          ? NEUTRAL_TILE_TONE.selected
+                          : NEUTRAL_TILE_TONE.idle;
+                    const iconTone = disabledOffline
+                      ? undefined
+                      : tone
+                        ? tone.icon
+                        : isSelected
+                          ? NEUTRAL_TILE_TONE.selectedIcon
+                          : undefined;
                     return (
                       <button
                         key={method}
@@ -727,19 +799,9 @@ export function CheckoutModal({
                             setReferenceNo('');
                           }
                         }}
-                        className={`pressable flex min-h-[80px] flex-col items-center justify-center gap-1 rounded-[var(--radius-md)] border-2 px-2 py-2 text-center text-body font-bold ${
-                          disabledOffline
-                            ? 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)] opacity-70'
-                            : isSelected
-                              ? 'border-[var(--color-accent)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
-                              : 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
-                        }`}
+                        className={`pressable flex min-h-[80px] flex-col items-center justify-center gap-1 rounded-[var(--radius-md)] border-2 px-2 py-2 text-center text-body font-bold ${tileTone}`}
                       >
-                        {renderMethodIcon(
-                          method,
-                          28,
-                          isSelected && !disabledOffline ? 'text-[var(--color-accent)]' : undefined,
-                        )}
+                        {renderMethodIcon(method, 28, iconTone)}
                         <span>{PAYMENT_METHOD_TILE_LABELS[method]}</span>
                         {disabledOffline ? (
                           <span
@@ -764,8 +826,9 @@ export function CheckoutModal({
                     <button
                       type="button"
                       aria-label={`Exact amount, ${formatRupiah(totalRp)}`}
+                      aria-pressed={cashTenderStr === String(totalRp)}
                       onClick={() => setCashTenderStr(String(totalRp))}
-                      className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-lead font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                      className={quickAmountClass(cashTenderStr === String(totalRp))}
                     >
                       Exact
                     </button>
@@ -773,8 +836,9 @@ export function CheckoutModal({
                       <button
                         key={amount}
                         type="button"
+                        aria-pressed={cashTenderStr === String(amount)}
                         onClick={() => setCashTenderStr(String(amount))}
-                        className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-lead font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                        className={quickAmountClass(cashTenderStr === String(amount))}
                       >
                         {formatRupiah(amount)}
                       </button>
@@ -799,18 +863,13 @@ export function CheckoutModal({
                 </p>
               ) : null}
 
-              {OJOL_SETTLEMENT_METHODS.includes(selectedMethod) ? (
-                <p className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3 text-body leading-relaxed text-[var(--color-text-secondary)]">
-                  The payment is recorded as a receivable from the delivery app's settlement.
-                </p>
-              ) : null}
             </div>
 
             {selectedMethod === 'QRIS_POS' ? (
               <div
                 role="group"
                 aria-label="Scan to pay"
-                className="flex flex-col items-center gap-2 self-start rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] p-3 text-center"
+                className={METHOD_PANEL_CLASS}
               >
                 <p className="text-display font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
                   {formatRupiah(totalRp)}
@@ -835,8 +894,30 @@ export function CheckoutModal({
               </div>
             ) : null}
 
+            {methodSupportsReference(selectedMethod) ? (
+              <div role="group" aria-label="Card payment" className={METHOD_PANEL_CLASS}>
+                <p className="text-display font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
+                  {formatRupiah(totalRp)}
+                </p>
+                <p className="text-body leading-relaxed text-[var(--color-text-secondary)]">
+                  Charge this amount on the EDC machine, then press complete.
+                </p>
+              </div>
+            ) : null}
+
+            {OJOL_SETTLEMENT_METHODS.includes(selectedMethod) ? (
+              <div role="group" aria-label="Delivery app settlement" className={METHOD_PANEL_CLASS}>
+                <p className="text-display font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
+                  {formatRupiah(totalRp)}
+                </p>
+                <p className="text-body leading-relaxed text-[var(--color-text-secondary)]">
+                  The payment is recorded as a receivable from the delivery app's settlement.
+                </p>
+              </div>
+            ) : null}
+
             {isSingleCashMode ? (
-              <div className="space-y-3">
+              <div className="space-y-2">
                 <div className="rounded-[var(--radius-md)] border border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] p-3">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-body font-normal text-[var(--color-text-secondary)]">
@@ -866,6 +947,7 @@ export function CheckoutModal({
                 </div>
 
                 <Numpad
+                  compact
                   value={cashTenderStr}
                   onChange={setCashTenderStr}
                   showSubmit={false}

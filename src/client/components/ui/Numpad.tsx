@@ -8,6 +8,8 @@ interface NumpadBaseProps {
   maxLength?: number;
   disabled?: boolean;
   submitDisabled?: boolean;
+  /** 52px keys instead of 56px, for a dialog that must fit without scrolling (Order payment). */
+  compact?: boolean;
 }
 
 /**
@@ -28,6 +30,7 @@ export function Numpad({
   maxLength,
   disabled = false,
   submitDisabled = false,
+  compact = false,
 }: NumpadProps) {
   const appendDigit = (digit: string) => {
     if (disabled) {
@@ -54,7 +57,7 @@ export function Numpad({
   };
 
   const baseCellClasses =
-    'pressable inline-flex min-h-[56px] min-w-[56px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)] disabled:opacity-60 disabled:cursor-not-allowed';
+    `pressable inline-flex ${compact ? 'min-h-[52px]' : 'min-h-[56px]'} min-w-[56px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)] disabled:opacity-60 disabled:cursor-not-allowed`;
   const digitCellClasses = `${baseCellClasses} text-title font-bold`;
   const clearCellClasses = `${baseCellClasses} text-body font-semibold`;
 

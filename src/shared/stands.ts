@@ -10,6 +10,8 @@ export const MIN_STAND_COUNT = 1;
 export const MAX_STAND_COUNT = 99;
 /** How many numbers a new outlet starts with. */
 export const DEFAULT_STAND_COUNT = 30;
+/** The one error text for a stand count outside the limits; the server and the settings form both show it. */
+export const STAND_COUNT_MESSAGE = `Number stands must be a whole number from ${MIN_STAND_COUNT} to ${MAX_STAND_COUNT}.`;
 
 /** How a stand number reads on screen, receipts and tickets, for example "Stand 12". */
 export function standLabel(n: number): string {

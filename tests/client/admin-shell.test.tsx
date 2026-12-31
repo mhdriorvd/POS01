@@ -1162,6 +1162,7 @@ describe('Final fix wave regression tests', () => {
               demoPaymentEnabled: false,
               kdsSlaWarnMin: 5,
               kdsSlaCriticalMin: 10,
+              standCount: 30,
               printerConfig: {},
               language: 'id',
               createdAt: '',
@@ -1320,6 +1321,101 @@ describe('Final fix wave regression tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Print sticker/i }));
     expect(openSpy).toHaveBeenCalledTimes(1);
     expect(fakePopup.opener).toBeNull();
+  });
+});
+
+describe('Number stands setting in Outlet profile', () => {
+  const STAND_MESSAGE = 'Number stands must be a whole number from 1 to 99.';
+  const outletFixture = {
+    id: 'out-1',
+    name: 'Kafe Uji',
+    address: 'Jl. Uji',
+    phone: '0812',
+    logoUrl: null,
+    staticQrisUrl: null,
+    demoPaymentEnabled: false,
+    kdsSlaWarnMin: 5,
+    kdsSlaCriticalMin: 10,
+    standCount: 30,
+    printerConfig: {},
+    language: 'id',
+    createdAt: '',
+    updatedAt: '',
+  };
+  let outletPatches: Array<Record<string, unknown>>;
+
+  async function openOutletTab() {
+    outletPatches = [];
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/settings/outlet' && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        outletPatches.push(body);
+        return Promise.resolve(jsonResponse({ outlet: { ...outletFixture, ...body } }));
+      }
+      if (url === '/api/settings') {
+        return Promise.resolve(
+          jsonResponse({ outlet: outletFixture, taxRules: [], deliveryChannels: [] }),
+        );
+      }
+      if (url.includes('/api/catalog/coupons')) {
+        return Promise.resolve(jsonResponse({ coupons: [] }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    render(
+      <MemoryRouter>
+        <CouponSettingsPage />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('tab', { name: 'Outlet profile & QRIS' }));
+    return (await screen.findByLabelText('Number stands')) as HTMLInputElement;
+  }
+
+  it('loads the saved count into a numeric field with a hint', async () => {
+    const input = await openOutletTab();
+    expect(input.id).toBe('outlet-stand-count');
+    expect(input).toHaveValue('30');
+    expect(input).toHaveAttribute('inputmode', 'numeric');
+    expect(
+      screen.getByText(
+        'How many numbered stands the cashier hands out for dine-in orders (1 to 99).',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('saves the new count with the rest of the outlet form', async () => {
+    const input = await openOutletTab();
+    fireEvent.change(input, { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save outlet profile/i }));
+
+    await waitFor(() => {
+      expect(outletPatches).toHaveLength(1);
+    });
+    expect(outletPatches[0].standCount).toBe(20);
+    expect(outletPatches[0].name).toBe('Kafe Uji');
+    expect(outletPatches[0].kdsSlaWarnMin).toBe(5);
+    await waitFor(() => {
+      expect(screen.getByText('Outlet profile and QRIS settings saved.')).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('Number stands')).toHaveValue('20');
+  });
+
+  it.each([
+    ['0', '0'],
+    ['100', '100'],
+    ['blank', ''],
+    ['a decimal', '2.5'],
+    ['letters', 'abc'],
+    ['spaces only', '   '],
+  ])('rejects %s without sending anything', async (_name, value) => {
+    const input = await openOutletTab();
+    fireEvent.change(input, { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: /Save outlet profile/i }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(STAND_MESSAGE);
+    expect(outletPatches).toHaveLength(0);
   });
 });
 

@@ -27,6 +27,11 @@ import {
 import { formatRupiah } from '../../lib/format';
 import type { DeliveryChannelCode, OrderType, Role } from '../../../shared/types';
 import { pageTitle } from '../../../shared/brand';
+import {
+  MAX_STAND_COUNT,
+  MIN_STAND_COUNT,
+  STAND_COUNT_MESSAGE,
+} from '../../../shared/stands';
 
 type SettingsTab = 'coupons' | 'outlet' | 'tax' | 'channels' | 'staff';
 
@@ -232,6 +237,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
   const [settingsError, setSettingsError] = useState('');
   const [outlet, setOutlet] = useState<OutletProfileDto | null>(null);
   const [outletSlaDraft, setOutletSlaDraft] = useState({ warn: '', critical: '' });
+  const [standCountDraft, setStandCountDraft] = useState('');
   const [taxRules, setTaxRules] = useState<TaxRuleDraft[]>([]);
   const [channels, setChannels] = useState<DeliveryChannelDraft[]>([]);
   const [savingOutlet, setSavingOutlet] = useState(false);
@@ -274,6 +280,7 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
         warn: String(res.outlet.kdsSlaWarnMin),
         critical: String(res.outlet.kdsSlaCriticalMin),
       });
+      setStandCountDraft(String(res.outlet.standCount));
       setTaxRules(buildOrderedTaxRuleDrafts(res.taxRules));
       setChannels(buildOrderedChannelDrafts(res.deliveryChannels));
     } catch (err) {
@@ -452,6 +459,15 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
         text: 'The KDS SLA limit must be a whole number of minutes greater than 0.',
       });
     }
+    const standCountRaw = standCountDraft.trim();
+    const standCount = /^\d+$/.test(standCountRaw) ? Number(standCountRaw) : Number.NaN;
+    if (
+      !Number.isInteger(standCount) ||
+      standCount < MIN_STAND_COUNT ||
+      standCount > MAX_STAND_COUNT
+    ) {
+      return setBanner({ kind: 'error', text: STAND_COUNT_MESSAGE });
+    }
 
     setSavingOutlet(true);
     try {
@@ -464,12 +480,14 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
         demoPaymentEnabled: outlet.demoPaymentEnabled,
         kdsSlaWarnMin,
         kdsSlaCriticalMin,
+        standCount,
       });
       setOutlet(res.outlet);
       setOutletSlaDraft({
         warn: String(res.outlet.kdsSlaWarnMin),
         critical: String(res.outlet.kdsSlaCriticalMin),
       });
+      setStandCountDraft(String(res.outlet.standCount));
       onOutletNameChange?.(res.outlet.name);
       setBanner({ kind: 'success', text: 'Outlet profile and QRIS settings saved.' });
     } catch (err) {
@@ -946,6 +964,16 @@ export function CouponSettingsPage({ onOutletNameChange }: CouponSettingsPagePro
                   }
                 />
               </div>
+
+              <LabeledInput
+                id="outlet-stand-count"
+                label="Number stands"
+                inputMode="numeric"
+                autoComplete="off"
+                hint={`How many numbered stands the cashier hands out for dine-in orders (${MIN_STAND_COUNT} to ${MAX_STAND_COUNT}).`}
+                value={standCountDraft}
+                onChange={(event) => setStandCountDraft(event.target.value)}
+              />
 
               <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
                 <input

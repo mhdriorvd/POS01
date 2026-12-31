@@ -3,6 +3,7 @@ import {
   DEFAULT_STAND_COUNT,
   MAX_STAND_COUNT,
   MIN_STAND_COUNT,
+  STAND_COUNT_MESSAGE,
   standLabel,
   standLabelSql,
 } from '../../src/shared/stands';
@@ -12,6 +13,10 @@ describe('number stands helper', () => {
     expect(MIN_STAND_COUNT).toBe(1);
     expect(MAX_STAND_COUNT).toBe(99);
     expect(DEFAULT_STAND_COUNT).toBe(30);
+  });
+
+  it('words the stand count error once, for the server and the settings form', () => {
+    expect(STAND_COUNT_MESSAGE).toBe('Number stands must be a whole number from 1 to 99.');
   });
 
   it('labels a stand number as "Stand N"', () => {

@@ -16,7 +16,7 @@ import type {
   TableStatus,
 } from '../../shared/types';
 import type { StandardGroupPreset, StandardOptionKey } from '../../shared/standardGroups';
-import { MAX_STAND_COUNT, MIN_STAND_COUNT } from '../../shared/stands';
+import { MAX_STAND_COUNT, MIN_STAND_COUNT, STAND_COUNT_MESSAGE } from '../../shared/stands';
 import { withTransaction } from '../db/client';
 import { recomputeProductAvailabilityForOutlet } from './inventoryService';
 
@@ -3401,11 +3401,7 @@ export function updateOutletProfile(
       input.standCount < MIN_STAND_COUNT ||
       input.standCount > MAX_STAND_COUNT
     ) {
-      throw new CatalogError(
-        400,
-        'VALIDATION_ERROR',
-        `Number stands must be a whole number from ${MIN_STAND_COUNT} to ${MAX_STAND_COUNT}.`,
-      );
+      throw new CatalogError(400, 'VALIDATION_ERROR', STAND_COUNT_MESSAGE);
     }
     updates.push('stand_count = ?');
     params.push(input.standCount);

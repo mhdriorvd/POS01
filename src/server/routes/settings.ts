@@ -8,10 +8,8 @@ import {
   updateOutletProfile,
   updateTaxRules,
 } from '../services/catalogService';
-import { MAX_STAND_COUNT, MIN_STAND_COUNT } from '../../shared/stands';
+import { MAX_STAND_COUNT, MIN_STAND_COUNT, STAND_COUNT_MESSAGE } from '../../shared/stands';
 import { formatZodErrorId } from './catalog';
-
-const STAND_COUNT_MESSAGE = `Number stands must be a whole number from ${MIN_STAND_COUNT} to ${MAX_STAND_COUNT}.`;
 
 const updateOutletSchema = z.object({
   name: z

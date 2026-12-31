@@ -1,12 +1,13 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowsClockwise,
   CheckCircle,
@@ -34,8 +35,17 @@ import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 import { HourlyOrdersChart } from './DailyDecisionDashboard';
 import type { OrderType, PaymentMethod } from '../../../shared/types';
 import { pageTitle } from '../../../shared/brand';
+import {
+  formatDateRange,
+  getTodayWibDateSlug,
+  isDateSlug,
+  monthRange,
+  shiftDateSlug,
+} from './reportDates';
 
 type ReportTab = 'financial' | 'products' | 'inventory' | 'shifts';
+type DateRange = { from: string; to: string };
+type PresetKey = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'last-month';
 
 const TABS: { id: ReportTab; label: string }[] = [
   { id: 'financial', label: 'Finance & payments' },
@@ -81,23 +91,42 @@ const PRODUCT_TYPE_LABELS: Record<string, string> = {
   CUSTOM: 'Custom',
 };
 
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const PRESETS: { key: PresetKey; label: string }[] = [
+  { key: 'today', label: 'Today' },
+  { key: 'yesterday', label: 'Yesterday' },
+  { key: '7d', label: 'Last 7 days' },
+  { key: '30d', label: 'Last 30 days' },
+  { key: 'month', label: 'This month' },
+  { key: 'last-month', label: 'Last month' },
+];
 
-function getTodayWibDateSlug(nowMs = Date.now()): string {
-  const shifted = new Date(nowMs + WIB_OFFSET_MS);
-  const y = shifted.getUTCFullYear();
-  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(shifted.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+function presetRange(preset: PresetKey, today: string): DateRange {
+  switch (preset) {
+    case 'today':
+      return { from: today, to: today };
+    case 'yesterday': {
+      const yesterday = shiftDateSlug(today, -1);
+      return { from: yesterday, to: yesterday };
+    }
+    case '7d':
+      return { from: shiftDateSlug(today, -6), to: today };
+    case '30d':
+      return { from: shiftDateSlug(today, -29), to: today };
+    case 'month':
+      return { from: monthRange(today, 0).from, to: today };
+    case 'last-month':
+      return monthRange(today, -1);
+  }
 }
 
-function shiftDateSlug(dateSlug: string, deltaDays: number): string {
-  const [y, m, d] = dateSlug.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
-  const yy = dt.getUTCFullYear();
-  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(dt.getUTCDate()).padStart(2, '0');
-  return `${yy}-${mm}-${dd}`;
+function parseTab(value: string | null): ReportTab {
+  return TABS.find((tab) => tab.id === value)?.id ?? 'financial';
+}
+
+/** A usable `?from=&to=` pair, or the single day `today` when either end is unusable. */
+function parseRange(from: string | null, to: string | null, today: string): DateRange {
+  if (isDateSlug(from) && isDateSlug(to) && from <= to) return { from, to };
+  return { from: today, to: today };
 }
 
 function getErrorMessage(err: unknown, fallback: string): string {
@@ -172,18 +201,35 @@ function ActiveShiftCard({ shift }: { shift: ShiftSummaryDto }) {
 }
 
 export function ReportsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const todaySlug = getTodayWibDateSlug();
-  const [activeTab, setActiveTab] = useState<ReportTab>('financial');
+  // The URL is the source of truth for the tab and the applied range, so a link such as
+  // ?tab=shifts&from=...&to=... opens exactly that view and a reload keeps it.
+  const activeTab = parseTab(searchParams.get('tab'));
+  const { from: rangeFrom, to: rangeTo } = parseRange(
+    searchParams.get('from'),
+    searchParams.get('to'),
+    todaySlug,
+  );
+  const activeRange = useMemo<DateRange>(
+    () => ({ from: rangeFrom, to: rangeTo }),
+    [rangeFrom, rangeTo],
+  );
   const tabRefs = useRef<Partial<Record<ReportTab, HTMLButtonElement | null>>>({});
 
-  const [draftFrom, setDraftFrom] = useState(todaySlug);
-  const [draftTo, setDraftTo] = useState(todaySlug);
-  const [activeRange, setActiveRange] = useState<{ from: string; to: string }>({
-    from: todaySlug,
-    to: todaySlug,
-  });
-  const [activePreset, setActivePreset] = useState<'today' | '7d' | '30d' | 'custom'>('today');
+  const [draftFrom, setDraftFrom] = useState(rangeFrom);
+  const [draftTo, setDraftTo] = useState(rangeTo);
   const [filterError, setFilterError] = useState('');
+
+  // When the applied range changes from outside (the URL, not this form), the date fields
+  // follow it. Adjusting state while rendering avoids a frame with stale dates.
+  const [syncedRangeKey, setSyncedRangeKey] = useState(`${rangeFrom}|${rangeTo}`);
+  if (syncedRangeKey !== `${rangeFrom}|${rangeTo}`) {
+    setSyncedRangeKey(`${rangeFrom}|${rangeTo}`);
+    setDraftFrom(rangeFrom);
+    setDraftTo(rangeTo);
+    setFilterError('');
+  }
 
   const [summary, setSummary] = useState<FinancialSummaryDto | null>(null);
   const [products, setProducts] = useState<ProductPerformanceReportDto | null>(null);
@@ -200,7 +246,7 @@ export function ReportsPage() {
     document.title = pageTitle('Reports');
   }, []);
 
-  const loadReports = useCallback(async (range: { from: string; to: string }) => {
+  const loadReports = useCallback(async (range: DateRange) => {
     const seq = ++reqSeqRef.current;
     setLoading(true);
     setError('');
@@ -244,25 +290,30 @@ export function ReportsPage() {
     if (nextIndex === null) return;
     event.preventDefault();
     const nextTab = TABS[nextIndex];
-    setActiveTab(nextTab.id);
+    selectTab(nextTab.id);
     tabRefs.current[nextTab.id]?.focus();
   }
 
-  function applyQuickRange(preset: 'today' | '7d' | '30d') {
-    const end = getTodayWibDateSlug();
-    const start =
-      preset === 'today' ? end : preset === '7d' ? shiftDateSlug(end, -6) : shiftDateSlug(end, -29);
+  function writeUrl(tab: ReportTab, range: DateRange) {
+    setSearchParams({ tab, from: range.from, to: range.to }, { replace: true });
+  }
+
+  function selectTab(tab: ReportTab) {
+    writeUrl(tab, activeRange);
+  }
+
+  function applyQuickRange(preset: PresetKey) {
+    const range = presetRange(preset, getTodayWibDateSlug());
     setFilterError('');
-    setDraftFrom(start);
-    setDraftTo(end);
-    setActivePreset(preset);
-    setActiveRange({ from: start, to: end });
+    setDraftFrom(range.from);
+    setDraftTo(range.to);
+    writeUrl(activeTab, range);
   }
 
   function handleApplyFilter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBanner(null);
-    if (!draftFrom || !draftTo) {
+    if (!isDateSlug(draftFrom) || !isDateSlug(draftTo)) {
       setFilterError('Enter a start date and an end date before applying the filter.');
       return;
     }
@@ -271,8 +322,7 @@ export function ReportsPage() {
       return;
     }
     setFilterError('');
-    setActivePreset('custom');
-    setActiveRange({ from: draftFrom, to: draftTo });
+    writeUrl(activeTab, { from: draftFrom, to: draftTo });
   }
 
   async function handleDownloadCsv(type: ReportExportType) {
@@ -290,6 +340,8 @@ export function ReportsPage() {
       setCsvDownloading(null);
     }
   }
+
+  const hasUnappliedDates = draftFrom !== activeRange.from || draftTo !== activeRange.to;
 
   const hasFinancialActivity =
     summary !== null &&
@@ -340,14 +392,11 @@ export function ReportsPage() {
             aria-label="Quick date ranges"
             className="flex flex-wrap gap-2"
           >
-            {(
-              [
-                { key: 'today', label: 'Today' },
-                { key: '7d', label: 'Last 7 days' },
-                { key: '30d', label: 'Last 30 days' },
-              ] as const
-            ).map((preset) => {
-              const pressed = activePreset === preset.key;
+            {PRESETS.map((preset) => {
+              // A preset is pressed only while the applied range is exactly its range
+              const presetDates = presetRange(preset.key, todaySlug);
+              const pressed =
+                presetDates.from === activeRange.from && presetDates.to === activeRange.to;
               return (
                 <button
                   key={preset.key}
@@ -375,8 +424,19 @@ export function ReportsPage() {
               <WarningCircle size={18} weight="fill" aria-hidden="true" className="shrink-0" />
               <span>{filterError}</span>
             </p>
+          ) : hasUnappliedDates ? (
+            <p className="text-body text-[var(--color-text-secondary)]">
+              Press Apply to show these dates.
+            </p>
           ) : null}
         </form>
+
+        <p
+          aria-live="polite"
+          className="mt-3 text-body font-semibold text-[var(--color-text-primary)] tabular-nums"
+        >
+          {`Showing ${formatDateRange(activeRange.from, activeRange.to)}`}
+        </p>
       </section>
 
       {/* Ekspor CSV */}
@@ -439,7 +499,7 @@ export function ReportsPage() {
               aria-selected={selected}
               aria-controls={`report-panel-${tab.id}`}
               tabIndex={selected ? 0 : -1}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => selectTab(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, index)}
               className={[
                 'pressable inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] px-4 text-body transition-colors',
@@ -476,7 +536,7 @@ export function ReportsPage() {
             <StateView
               status="empty"
               title="No transactions in this date range. Change the date filter or open a shift at the cashier."
-              description={`Current range: ${activeRange.from} to ${activeRange.to}.`}
+              description={`Current range: ${formatDateRange(activeRange.from, activeRange.to)}.`}
             />
           ) : (
             <div className="space-y-6">

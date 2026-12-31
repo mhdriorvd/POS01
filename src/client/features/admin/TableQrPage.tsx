@@ -126,7 +126,9 @@ export function TableQrPage() {
     document.title = pageTitle('Tables & QR');
   }, []);
 
-  const loadAll = useCallback(async () => {
+  // `nextAreaFilter` is set in the same update as the new lists, so the filter never points at a
+  // name the list on screen does not have yet (a renamed area, while its reload is on the way).
+  const loadAll = useCallback(async (nextAreaFilter?: string) => {
     setLoading(true);
     setError('');
     try {
@@ -136,6 +138,9 @@ export function TableQrPage() {
       ]);
       setTables(tableRes.tables);
       setAreas(areaRes.areas);
+      if (nextAreaFilter !== undefined) {
+        setAreaFilter(nextAreaFilter);
+      }
     } catch (err) {
       setError(getErrorMessage(err, "Couldn't load the table list from the server."));
     } finally {
@@ -146,13 +151,6 @@ export function TableQrPage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
-
-  // An area that was deleted (or renamed elsewhere) can no longer be the filter.
-  useEffect(() => {
-    if (areaFilter !== 'ALL' && !areas.some((area) => sameArea(area.name, areaFilter))) {
-      setAreaFilter('ALL');
-    }
-  }, [areas, areaFilter]);
 
   // Clean up blob URL when changed or unmounted
   useEffect(() => {
@@ -299,19 +297,18 @@ export function TableQrPage() {
   }
 
   function handleAreaSaved(message: string, saved: TableAreaDto, previousName: string | null) {
-    // The filter follows a renamed area.
-    if (previousName && sameArea(areaFilter, previousName)) {
-      setAreaFilter(saved.name);
-    }
     setBanner({ kind: 'success', text: message });
     setAreaForm(null);
-    void loadAll();
+    // The filter follows a renamed area, once the reload brings the new name.
+    const renamedFilter = previousName && sameArea(areaFilter, previousName) ? saved.name : undefined;
+    void loadAll(renamedFilter);
   }
 
   function handleAreaDeleted(area: TableAreaDto) {
     setBanner({ kind: 'success', text: `Area "${area.name}" deleted.` });
     setDeleteAreaTarget(null);
-    void loadAll();
+    // A deleted area cannot stay the filter.
+    void loadAll(sameArea(areaFilter, area.name) ? 'ALL' : undefined);
   }
 
   function handleAreaDeleteFailed(message: string) {

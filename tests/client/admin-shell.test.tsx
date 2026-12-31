@@ -2119,12 +2119,15 @@ describe('Tables & QR page', () => {
   let patchBodies: Array<Record<string, unknown>>;
   let areaCalls: Array<{ method: string; url: string; body: Record<string, unknown> | null }>;
   let areasState: AreaFixture[];
+  let tablesState: typeof TABLES;
   // Lets a test make the next area write fail, like the server's 409 does.
   let failAreaWrite: ((method: string) => Response | null) | null;
 
+  // Answers like the server does: a renamed area renames its tables, and an area in use cannot go.
+  // `delayMs` holds every answer back, so the page is seen between a save and its reload.
   function installFetch(
     qrResponse: (id: string) => Promise<Response>,
-    options: { areas?: AreaFixture[]; tables?: typeof TABLES } = {},
+    options: { areas?: AreaFixture[]; tables?: typeof TABLES; delayMs?: number } = {},
   ) {
     events = [];
     qrCalls = [];
@@ -2132,8 +2135,8 @@ describe('Tables & QR page', () => {
     areaCalls = [];
     failAreaWrite = null;
     areasState = (options.areas ?? AREAS).map((area) => ({ ...area }));
-    const tablesState = options.tables ?? TABLES;
-    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    tablesState = (options.tables ?? TABLES).map((table) => ({ ...table }));
+    const answer = (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const qr = /\/api\/catalog\/tables\/([^/?]+)\/qr-svg/.exec(url);
       if (qr) {
@@ -2158,23 +2161,53 @@ describe('Tables & QR page', () => {
           return Promise.resolve(jsonResponse({ area: created }, 201));
         }
         if (method === 'PATCH') {
+          const before = areasState.find((area) => area.id === id);
           areasState = areasState.map((area) => (area.id === id ? { ...area, ...body } : area));
+          if (before && typeof body?.name === 'string') {
+            tablesState = tablesState.map((table) =>
+              table.area === before.name ? { ...table, area: body.name as string } : table,
+            );
+          }
           return Promise.resolve(jsonResponse({ area: areasState.find((area) => area.id === id) }));
         }
         if (method === 'DELETE') {
+          const doomed = areasState.find((area) => area.id === id);
+          const inUse = tablesState.filter((table) => table.area === doomed?.name).length;
+          if (inUse > 0) {
+            return Promise.resolve(
+              jsonResponse(
+                {
+                  error: `The area still has ${inUse} ${inUse === 1 ? 'table' : 'tables'}. Move ${
+                    inUse === 1 ? 'it' : 'them'
+                  } to another area, or delete ${inUse === 1 ? 'it' : 'them'}, first.`,
+                  code: 'AREA_IN_USE',
+                },
+                409,
+              ),
+            );
+          }
           areasState = areasState.filter((area) => area.id !== id);
           return Promise.resolve(jsonResponse({ deletedId: id }));
         }
         return Promise.resolve(jsonResponse({ areas: areasState }));
       }
       if (init?.method === 'PATCH' && url.includes('/api/catalog/tables/')) {
-        patchBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        patchBodies.push(body);
+        const tableId = /tables\/([^/?]+)/.exec(url)?.[1];
+        tablesState = tablesState.map((table) => (table.id === tableId ? { ...table, ...body } : table));
         return Promise.resolve(jsonResponse({ table: TABLES[0] }));
       }
       if (url.includes('/api/catalog/tables')) {
         return Promise.resolve(jsonResponse({ tables: tablesState }));
       }
       return Promise.resolve(jsonResponse({}));
+    };
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const response = answer(input, init);
+      const delayMs = options.delayMs ?? 0;
+      if (delayMs === 0) return response;
+      return response.then((res) => new Promise<Response>((resolve) => setTimeout(() => resolve(res), delayMs)));
     }) as unknown as typeof fetch;
   }
 
@@ -2634,25 +2667,59 @@ describe('Tables & QR page', () => {
     expect(screen.getByRole('dialog', { name: 'New area' })).toBeInTheDocument();
   });
 
-  it('follows a renamed area in the filter, and drops the filter when its area is deleted', async () => {
-    installFetch(svgResponse);
+  it('keeps the filter on a renamed area through the reload, not only in an instant mock', async () => {
+    // Every answer takes 40 ms, and the mock renames the area's tables as the server does.
+    installFetch(svgResponse, { delayMs: 40 });
     await renderPage();
-    const chipsGroup = () => screen.getByRole('group', { name: 'Filter tables by area' });
+    const chips = () => screen.getByRole('group', { name: 'Filter tables by area' });
+    const chipState = () =>
+      within(chips())
+        .getAllByRole('button')
+        .map((chip) => `${chip.textContent}:${chip.getAttribute('aria-pressed')}`);
 
-    fireEvent.click(within(chipsGroup()).getByRole('button', { name: /^Outdoor/ }));
+    fireEvent.click(within(chips()).getByRole('button', { name: /^Outdoor/ }));
+    expect(chipState()).toEqual(['All5:false', 'Indoor3:false', 'Outdoor1:true', 'Patio1:false']);
     fireEvent.click(screen.getByRole('tab', { name: 'Areas' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit area Outdoor' }));
     fireEvent.change(screen.getByLabelText('Area name'), { target: { value: 'Garden' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save area' }));
-    await screen.findByRole('status');
+    await screen.findByText('Area "Garden" updated.');
     fireEvent.click(screen.getByRole('tab', { name: 'Tables' }));
-    expect(within(chipsGroup()).getByRole('button', { name: /^Garden/ })).toHaveAttribute('aria-pressed', 'true');
+
+    // The list reloads (40 ms), then Garden is the chip on screen and it is still the one pressed.
+    await waitFor(() => {
+      expect(chipState()).toEqual(['All5:false', 'Indoor3:false', 'Garden1:true', 'Patio1:false']);
+    });
+    expect(screen.getByText('Teras 04')).toBeInTheDocument();
+    expect(screen.queryByText('Meja 01')).toBeNull();
+  });
+
+  it('drops the filter once its area is deleted', async () => {
+    installFetch(svgResponse, { delayMs: 40 });
+    await renderPage();
+    const chips = () => screen.getByRole('group', { name: 'Filter tables by area' });
+
+    // Outdoor's only table moves to Indoor; the emptied Outdoor stays on screen as the chosen filter.
+    fireEvent.click(within(chips()).getByRole('button', { name: /^Outdoor/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Teras 04' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Area' }), { target: { value: 'Indoor' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save table/i }));
+    await screen.findByText('Table "Teras 04" updated.');
+    await waitFor(() => {
+      expect(within(chips()).getByRole('button', { name: /^Outdoor/ })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(screen.getByText('No tables in this area.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Areas' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete area Garden' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete area Outdoor' }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, delete area' }));
-    await screen.findByText('Area "Garden" deleted.');
+    await screen.findByText('Area "Outdoor" deleted.');
     fireEvent.click(screen.getByRole('tab', { name: 'Tables' }));
-    expect(within(chipsGroup()).getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+
+    await waitFor(() => {
+      expect(within(chips()).getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(within(chips()).queryByRole('button', { name: /^Outdoor/ })).toBeNull();
+    expect(screen.getByText('Teras 04')).toBeInTheDocument();
   });
 });

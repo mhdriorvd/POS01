@@ -10,6 +10,7 @@ import { parseUtcTimestampMs } from './paymentProvider';
 import { getActiveShift, getShiftSummary, type ShiftSummary } from './shiftService';
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const PAID_ORDER_STATUSES: ReadonlyArray<OrderStatus> = [
   'PAID',
@@ -83,6 +84,13 @@ export interface HourlyOrderBucket {
   totalRp: number;
 }
 
+export interface DailyBucket {
+  /** WIB calendar day as a `YYYY-MM-DD` slug. */
+  date: string;
+  orderCount: number;
+  totalRp: number;
+}
+
 export interface FinancialSummary {
   fromIso: string;
   toIso: string;
@@ -103,6 +111,8 @@ export interface FinancialSummary {
   byOrderType: Record<OrderType, ChannelBreakdownEntry>;
   bySource: Record<'POS' | 'QR', ChannelBreakdownEntry>;
   hourlyOrderCounts: HourlyOrderBucket[];
+  dailyBuckets: DailyBucket[];
+  paymentMethodCounts: Record<PaymentMethod, number>;
 }
 
 export interface ProductPerformanceItem {
@@ -545,6 +555,7 @@ export function getFinancialSummary(
     QR: emptyBreakdownEntry(),
   };
   const hourlyMap = new Map<number, { count: number; totalRp: number }>();
+  const dailyMap = new Map<number, { count: number; totalRp: number }>();
 
   for (const order of paidOrders) {
     grossSalesRp += order.subtotal;
@@ -568,10 +579,17 @@ export function getFinancialSummary(
       bucket.count += 1;
       bucket.totalRp += order.total_amount;
       hourlyMap.set(wibHour, bucket);
+
+      const wibDayIndex = Math.floor((paidMs + WIB_OFFSET_MS) / DAY_MS);
+      const dayBucket = dailyMap.get(wibDayIndex) ?? { count: 0, totalRp: 0 };
+      dayBucket.count += 1;
+      dayBucket.totalRp += order.total_amount;
+      dailyMap.set(wibDayIndex, dayBucket);
     }
   }
 
   const byPaymentMethod = emptyPaymentMethodMap();
+  const paymentMethodCounts = emptyPaymentMethodMap();
   if (paidOrderIds.size > 0) {
     const paymentRows = db
       .prepare(
@@ -585,6 +603,7 @@ export function getFinancialSummary(
       if (paidOrderIds.has(payment.order_id)) {
         if (ALL_PAYMENT_METHODS.includes(payment.method)) {
           byPaymentMethod[payment.method] += payment.amount;
+          paymentMethodCounts[payment.method] += 1;
         }
       }
     }
@@ -688,6 +707,29 @@ export function getFinancialSummary(
             totalRp: data.totalRp,
           }));
 
+  // One bucket per WIB calendar day from the range start through the day of `toMs - 1`,
+  // so days without orders are present with zeros. An order sitting exactly on the
+  // range edge still extends the series to its own day instead of being dropped.
+  const dailyBuckets: DailyBucket[] = [];
+  if (paidOrders.length > 0) {
+    const firstDayIndex = Math.floor((resolved.fromMs + WIB_OFFSET_MS) / DAY_MS);
+    let lastDayIndex = Math.max(
+      firstDayIndex,
+      Math.floor((resolved.toMs - 1 + WIB_OFFSET_MS) / DAY_MS),
+    );
+    for (const dayIndex of dailyMap.keys()) {
+      lastDayIndex = Math.max(lastDayIndex, dayIndex);
+    }
+    for (let dayIndex = firstDayIndex; dayIndex <= lastDayIndex; dayIndex += 1) {
+      const data = dailyMap.get(dayIndex);
+      dailyBuckets.push({
+        date: getWibDateSlugFromMs(dayIndex * DAY_MS - WIB_OFFSET_MS),
+        orderCount: data?.count ?? 0,
+        totalRp: data?.totalRp ?? 0,
+      });
+    }
+  }
+
   return {
     fromIso: resolved.fromIso,
     toIso: resolved.toIso,
@@ -708,6 +750,8 @@ export function getFinancialSummary(
     byOrderType,
     bySource,
     hourlyOrderCounts,
+    dailyBuckets,
+    paymentMethodCounts,
   };
 }
 

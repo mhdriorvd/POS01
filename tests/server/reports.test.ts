@@ -733,6 +733,168 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
     expect(Object.values(summary.byPaymentMethod).every((v) => v === 0)).toBe(
       true,
     );
+    expect(summary.dailyBuckets).toEqual([]);
+    expect(Object.values(summary.paymentMethodCounts).every((v) => v === 0)).toBe(
+      true,
+    );
+  });
+
+  describe('dailyBuckets and paymentMethodCounts', () => {
+    function setupCafe(): {
+      db: DatabaseSync;
+      outletId: string;
+      ownerId: string;
+      productId: string;
+    } {
+      const { db, outletId, ownerId } = setupEnv();
+      openShift(db, outletId, ownerId, 100_000);
+      const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
+      const menu = createProduct(db, outletId, {
+        categoryId: cat.id,
+        name: 'Latte',
+        productType: 'REGULAR',
+        station: 'BAR',
+        priceRp: 20_000,
+      });
+      return { db, outletId, ownerId, productId: menu.id };
+    }
+
+    // Takeaway Latte: 20.000 + 10% PB1 = 22.000.
+    function payTakeaway(
+      env: ReturnType<typeof setupCafe>,
+      paidAtUtc: string,
+      payments: Array<{ method: 'CASH' | 'QRIS_POS'; amountRp: number }>,
+    ): string {
+      const result = checkoutPosOrder(env.db, env.outletId, env.ownerId, {
+        orderType: 'TAKEAWAY',
+        items: [{ productId: env.productId, qty: 1 }],
+        payments,
+      });
+      env.db
+        .prepare(`UPDATE orders SET paid_at = ? WHERE id = ?`)
+        .run(paidAtUtc, result.order.id);
+      return result.order.id;
+    }
+
+    it('returns one bucket per WIB day with zeros for days without orders', () => {
+      const env = setupCafe();
+      // 10:15 WIB on day 1 and day 3
+      payTakeaway(env, '2026-12-01 03:15:00', [{ method: 'CASH', amountRp: 22_000 }]);
+      payTakeaway(env, '2026-12-03 03:15:00', [{ method: 'CASH', amountRp: 22_000 }]);
+      payTakeaway(env, '2026-12-03 04:15:00', [{ method: 'CASH', amountRp: 22_000 }]);
+
+      const summary = getFinancialSummary(env.db, env.outletId, {
+        fromIso: '2026-12-01T00:00:00.000+07:00',
+        toIso: '2026-12-03T23:59:59.999+07:00',
+      });
+
+      expect(summary.dailyBuckets).toEqual([
+        { date: '2026-12-01', orderCount: 1, totalRp: 22_000 },
+        { date: '2026-12-02', orderCount: 0, totalRp: 0 },
+        { date: '2026-12-03', orderCount: 2, totalRp: 44_000 },
+      ]);
+    });
+
+    it('lands an order paid at 00:30 WIB (17:30 UTC the previous day) on the WIB day', () => {
+      const env = setupCafe();
+      // 2026-12-01 17:30 UTC = 2026-12-02 00:30 WIB
+      payTakeaway(env, '2026-12-01 17:30:00', [{ method: 'CASH', amountRp: 22_000 }]);
+      // 2026-12-01 16:59:59 UTC = 2026-12-01 23:59:59 WIB
+      payTakeaway(env, '2026-12-01 16:59:59', [{ method: 'CASH', amountRp: 22_000 }]);
+
+      const summary = getFinancialSummary(env.db, env.outletId, {
+        fromIso: '2026-12-01T00:00:00.000+07:00',
+        toIso: '2026-12-02T23:59:59.999+07:00',
+      });
+
+      expect(summary.dailyBuckets).toEqual([
+        { date: '2026-12-01', orderCount: 1, totalRp: 22_000 },
+        { date: '2026-12-02', orderCount: 1, totalRp: 22_000 },
+      ]);
+    });
+
+    it('keeps every day of a 31+ day range in ascending order', () => {
+      const env = setupCafe();
+      // 10:15 WIB on 2026-12-05
+      payTakeaway(env, '2026-12-05 03:15:00', [{ method: 'CASH', amountRp: 22_000 }]);
+
+      const summary = getFinancialSummary(env.db, env.outletId, {
+        fromIso: '2026-12-01T00:00:00.000+07:00',
+        toIso: '2027-01-10T23:59:59.999+07:00',
+      });
+
+      // Dec 1 .. Jan 10 = 31 + 10 days
+      expect(summary.dailyBuckets).toHaveLength(41);
+      expect(summary.dailyBuckets[0]?.date).toBe('2026-12-01');
+      expect(summary.dailyBuckets[30]?.date).toBe('2026-12-31');
+      expect(summary.dailyBuckets[31]?.date).toBe('2027-01-01');
+      expect(summary.dailyBuckets[40]?.date).toBe('2027-01-10');
+      const dates = summary.dailyBuckets.map((b) => b.date);
+      expect(dates).toEqual([...dates].sort());
+      expect(new Set(dates).size).toBe(41);
+      expect(summary.dailyBuckets.filter((b) => b.orderCount > 0)).toEqual([
+        { date: '2026-12-05', orderCount: 1, totalRp: 22_000 },
+      ]);
+    });
+
+    it('returns no daily buckets when the range has no paid orders', () => {
+      const env = setupCafe();
+      const summary = getFinancialSummary(env.db, env.outletId, {
+        fromIso: '2026-12-01T00:00:00.000+07:00',
+        toIso: '2026-12-03T23:59:59.999+07:00',
+      });
+      expect(summary.dailyBuckets).toEqual([]);
+    });
+
+    it('counts a split CASH + QRIS_POS order once per method and leaves unused methods at 0', () => {
+      const env = setupCafe();
+      payTakeaway(env, '2026-12-01 03:15:00', [
+        { method: 'CASH', amountRp: 12_000 },
+        { method: 'QRIS_POS', amountRp: 10_000 },
+      ]);
+
+      const summary = getFinancialSummary(env.db, env.outletId, {
+        fromIso: '2026-12-01T00:00:00.000+07:00',
+        toIso: '2026-12-01T23:59:59.999+07:00',
+      });
+
+      expect(summary.paymentMethodCounts).toEqual({
+        CASH: 1,
+        QRIS_POS: 1,
+        QRIS_TABLE: 0,
+        CARD: 0,
+        TRANSFER: 0,
+        GOFOOD_SETTLEMENT: 0,
+        GRABFOOD_SETTLEMENT: 0,
+        SHOPEEFOOD_SETTLEMENT: 0,
+      });
+    });
+
+    it('ignores payments of orders outside the range and does not change counts on refund', () => {
+      const env = setupCafe();
+      const inRange = payTakeaway(env, '2026-12-01 03:15:00', [
+        { method: 'CASH', amountRp: 22_000 },
+      ]);
+      payTakeaway(env, '2026-12-01 04:15:00', [{ method: 'QRIS_POS', amountRp: 22_000 }]);
+      // Outside the range below
+      payTakeaway(env, '2026-12-02 03:15:00', [{ method: 'CASH', amountRp: 22_000 }]);
+
+      voidAndRefundOrder(env.db, env.outletId, env.ownerId, inRange, {
+        ownerPin: '1234',
+        reason: 'Pelanggan batal',
+        restockDecision: 'WASTE',
+        refundMethod: 'CASH',
+      });
+
+      const summary = getFinancialSummary(env.db, env.outletId, {
+        fromIso: '2026-12-01T00:00:00.000+07:00',
+        toIso: '2026-12-01T23:59:59.999+07:00',
+      });
+
+      expect(summary.paymentMethodCounts.CASH).toBe(1);
+      expect(summary.paymentMethodCounts.QRIS_POS).toBe(1);
+      expect(summary.paymentMethodCounts.CARD).toBe(0);
+    });
   });
 
   it('excludes DRAFT, AWAITING_PAYMENT, AWAITING_VERIFICATION, and CANCELLED orders', () => {

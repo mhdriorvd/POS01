@@ -1987,6 +1987,13 @@ export interface HourlyOrderBucketDto {
   totalRp: number;
 }
 
+export interface DailyBucketDto {
+  /** WIB calendar day as a `YYYY-MM-DD` slug. */
+  date: string;
+  orderCount: number;
+  totalRp: number;
+}
+
 export interface FinancialSummaryDto {
   fromIso: string;
   toIso: string;
@@ -2007,6 +2014,8 @@ export interface FinancialSummaryDto {
   byOrderType: Record<OrderType, ChannelBreakdownEntryDto>;
   bySource: Record<'POS' | 'QR', ChannelBreakdownEntryDto>;
   hourlyOrderCounts: HourlyOrderBucketDto[];
+  dailyBuckets: DailyBucketDto[];
+  paymentMethodCounts: Record<PaymentMethod, number>;
 }
 
 export interface ProductPerformanceItemDto {

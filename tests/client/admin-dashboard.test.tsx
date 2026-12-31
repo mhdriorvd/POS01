@@ -77,6 +77,17 @@ function makeSummary(overrides: Partial<FinancialSummaryDto> = {}): FinancialSum
       { hour: 10, label: '10:00', count: 3, totalRp: 93000 },
       { hour: 12, label: '12:00', count: 9, totalRp: 270000 },
     ],
+    dailyBuckets: [],
+    paymentMethodCounts: {
+      CASH: 0,
+      QRIS_POS: 0,
+      QRIS_TABLE: 0,
+      CARD: 0,
+      TRANSFER: 0,
+      GOFOOD_SETTLEMENT: 0,
+      GRABFOOD_SETTLEMENT: 0,
+      SHOPEEFOOD_SETTLEMENT: 0,
+    },
     ...overrides,
   };
 }

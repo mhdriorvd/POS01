@@ -13,6 +13,7 @@ import {
   catalogApi,
   setUnauthorizedHandler,
 } from '../../src/client/lib/api';
+import { formatTableCode } from '../../src/shared/tableCodes';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 
 const originalFetch = globalThis.fetch;
@@ -2507,6 +2508,7 @@ describe('Tables & QR page', () => {
   let events: string[];
   let qrCalls: string[];
   let patchBodies: Array<Record<string, unknown>>;
+  let tableCreateBodies: Array<Record<string, unknown>>;
   let tableDeleteCalls: Array<{ id: string; url: string }>;
   let areaCalls: Array<{ method: string; url: string; body: Record<string, unknown> | null }>;
   let areasState: AreaFixture[];
@@ -2525,6 +2527,7 @@ describe('Tables & QR page', () => {
     events = [];
     qrCalls = [];
     patchBodies = [];
+    tableCreateBodies = [];
     tableDeleteCalls = [];
     areaCalls = [];
     failAreaWrite = null;
@@ -2583,6 +2586,27 @@ describe('Tables & QR page', () => {
           return Promise.resolve(jsonResponse({ deletedId: id }));
         }
         return Promise.resolve(jsonResponse({ areas: [...areasState].sort(byName) }));
+      }
+      if (init?.method === 'POST' && /\/api\/catalog\/tables$/.test(url)) {
+        // Like the server: the table gets the area's next code, and the area's next code moves on by one.
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        tableCreateBodies.push(body);
+        const area = areasState.find((item) => item.name === body.area);
+        const number = Number(/(\d+)$/.exec(area?.nextCode ?? '')?.[1] ?? 1);
+        const created = tableFixture(
+          `tbl-new-${tableCreateBodies.length}`,
+          String(body.area),
+          area?.nextCode ?? formatTableCode('TBL', number),
+          String(body.label),
+          { isActive: body.isActive !== false },
+        );
+        tablesState = [...tablesState, created];
+        areasState = areasState.map((item) =>
+          item.name === body.area
+            ? { ...item, tableCount: item.tableCount + 1, nextCode: formatTableCode(item.codePrefix, number + 1) }
+            : item,
+        );
+        return Promise.resolve(jsonResponse({ table: created }, 201));
       }
       if (init?.method === 'DELETE' && /\/api\/catalog\/tables\/[^/?]+$/.test(url)) {
         const id = /tables\/([^/?]+)$/.exec(url)?.[1] ?? '';
@@ -2998,37 +3022,18 @@ describe('Tables & QR page', () => {
     expect(within(dialog).queryByRole('button', { name: 'Delete table' })).toBeNull();
     const area = within(dialog).getByRole('combobox', { name: 'Area' }) as HTMLSelectElement;
     expect(area.tagName).toBe('SELECT');
-    // Active areas A to Z: the hidden Patio is not offered for a new table.
-    expect(Array.from(area.options).map((option) => option.textContent)).toEqual(['Indoor', 'Lounge', 'Outdoor']);
-    expect(area.value).toBe('Indoor');
+    // A first option that is not an area, then the active areas A to Z: the hidden Patio is not offered.
+    expect(Array.from(area.options).map((option) => option.textContent)).toEqual([
+      'Choose an area',
+      'Indoor',
+      'Lounge',
+      'Outdoor',
+    ]);
+    expect(area.value).toBe('');
     expect(within(dialog).queryByRole('textbox', { name: 'Area' })).toBeNull();
     expect(within(dialog).getAllByRole('combobox')).toHaveLength(1);
     expectNoBorderedControls(document.body);
     expectNoLegacyThemeClasses(document.body);
-  });
-
-  it('starts a new table in the area of the chosen chip, else in the first active area', async () => {
-    installFetch(svgResponse);
-    await renderPage();
-    const chips = () => screen.getByRole('group', { name: 'Filter tables by area' });
-    const openNewTable = () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
-      const area = within(screen.getByRole('dialog', { name: 'New table' })).getByRole('combobox', {
-        name: 'Area',
-      }) as HTMLSelectElement;
-      const value = area.value;
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-      return value;
-    };
-
-    expect(openNewTable()).toBe('Indoor');
-
-    fireEvent.click(within(chips()).getByRole('button', { name: /^Outdoor/ }));
-    expect(openNewTable()).toBe('Outdoor');
-
-    // Patio is hidden, so it is not on offer: the first active area takes over.
-    fireEvent.click(within(chips()).getByRole('button', { name: /^Patio/ }));
-    expect(openNewTable()).toBe('Indoor');
   });
 
   it('sends the chosen area when a table is added', async () => {
@@ -3046,8 +3051,9 @@ describe('Tables & QR page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
     const dialog = screen.getByRole('dialog', { name: 'New table' });
-    fireEvent.change(within(dialog).getByLabelText('Table label'), { target: { value: 'Meja 09' } });
+    // The area comes first: the label is off until it is chosen.
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Area' }), { target: { value: 'Lounge' } });
+    fireEvent.change(within(dialog).getByLabelText('Table label'), { target: { value: 'Meja 09' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /Save table/i }));
 
     await waitFor(() => {
@@ -3070,6 +3076,9 @@ describe('Tables & QR page', () => {
     expect(within(dialog).getAllByRole('textbox').map((box) => box.id)).toEqual(['table-label']);
 
     const area = within(dialog).getByRole('combobox', { name: 'Area' });
+    // With no area chosen there is no code to show yet.
+    expect(within(dialog).queryByText(/^Code:/)).toBeNull();
+    fireEvent.change(area, { target: { value: 'Indoor' } });
     const code = within(dialog).getByText('Code: IND-04');
     expect(['INPUT', 'SELECT', 'TEXTAREA']).not.toContain(code.tagName);
     expect(area.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -3081,6 +3090,310 @@ describe('Tables & QR page', () => {
     expect(within(dialog).getByText('Code: LOU-01')).toBeInTheDocument();
     expectNoBorderedControls(document.body);
     expectNoLegacyThemeClasses(document.body);
+  });
+
+  // The New table form picks the area first, names the table from it, and remembers the area of the
+  // last table saved (owner 2026-12-31: "Indoor 9", "ingat area terakhir").
+  describe('New table label follows the area', () => {
+    const NAMED_AREAS = [
+      areaFixture('Indoor', { tableCount: 8, nextCode: 'IND-09' }),
+      areaFixture('Teras', { tableCount: 1, nextCode: 'TER-02' }),
+    ];
+    const NAMED_TABLES = [
+      tableFixture('tbl-1', 'Indoor', 'IND-01', 'Meja 01'),
+      tableFixture('tbl-2', 'Teras', 'TER-01', 'Teras 01'),
+    ];
+
+    async function renderNamed(options: { areas?: AreaFixture[]; tables?: typeof TABLES } = {}) {
+      installFetch(svgResponse, { areas: NAMED_AREAS, tables: NAMED_TABLES, ...options });
+      await renderPage();
+    }
+
+    function openNewTable(): HTMLElement {
+      fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
+      return screen.getByRole('dialog', { name: 'New table' });
+    }
+
+    const areaSelect = (dialog: HTMLElement) =>
+      within(dialog).getByRole('combobox', { name: 'Area' }) as HTMLSelectElement;
+    const labelField = (dialog: HTMLElement) => within(dialog).getByLabelText('Table label') as HTMLInputElement;
+    const pickArea = (dialog: HTMLElement, name: string) =>
+      fireEvent.change(areaSelect(dialog), { target: { value: name } });
+    const saveButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: /Save table/i });
+    const follows = (before: Element, after: Element) =>
+      Boolean(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    /** Saves the New table form as it is, then waits for the list to reload with the new table in it. */
+    async function saveNewTable(dialog: HTMLElement, label: string) {
+      fireEvent.click(saveButton(dialog));
+      expect(await screen.findByText(label, { selector: 'p' })).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+
+    it('opens with no area: the label is empty and off, with a hint under it, and there is no code line', async () => {
+      await renderNamed();
+      const dialog = openNewTable();
+
+      const area = areaSelect(dialog);
+      expect(area.value).toBe('');
+      expect(area).toHaveDisplayValue('Choose an area');
+      expect(within(dialog).getByRole('option', { name: 'Choose an area' })).toBeDisabled();
+
+      const label = labelField(dialog);
+      expect(label).toBeDisabled();
+      expect(label).toHaveValue('');
+      const hint = within(dialog).getByText('Choose an area first.');
+      expect(hint.className).toContain('text-meta');
+      expect(hint.className).toContain('var(--color-text-secondary)');
+      expect(label.getAttribute('aria-describedby')).toBe(hint.id);
+      expect(follows(label, hint)).toBe(true);
+      expect(within(dialog).queryByText(/^Code:/)).toBeNull();
+      expect(within(dialog).getAllByRole('textbox').map((box) => box.id)).toEqual(['table-label']);
+    });
+
+    it('fills the label from the chosen area, shows its code, and saves what is in the field', async () => {
+      await renderNamed();
+      const dialog = openNewTable();
+      pickArea(dialog, 'Indoor');
+
+      expect(labelField(dialog)).toBeEnabled();
+      expect(labelField(dialog)).toHaveValue('Indoor 9');
+      expect(within(dialog).queryByText('Choose an area first.')).toBeNull();
+      const code = within(dialog).getByText('Code: IND-09');
+      // Area first, its code line under it, then the label.
+      expect(follows(areaSelect(dialog), code)).toBe(true);
+      expect(follows(code, labelField(dialog))).toBe(true);
+      expectNoBorderedControls(document.body);
+      expectNoLegacyThemeClasses(document.body);
+
+      fireEvent.click(saveButton(dialog));
+      await waitFor(() => {
+        expect(tableCreateBodies).toHaveLength(1);
+      });
+      expect(tableCreateBodies[0]).toMatchObject({ area: 'Indoor', label: 'Indoor 9' });
+      expect(tableCreateBodies[0]).not.toHaveProperty('code');
+    });
+
+    it('keeps a label the owner typed when the area changes, and saves it', async () => {
+      await renderNamed();
+      const dialog = openNewTable();
+      pickArea(dialog, 'Indoor');
+      fireEvent.change(labelField(dialog), { target: { value: 'Window seat' } });
+
+      pickArea(dialog, 'Teras');
+      expect(labelField(dialog)).toHaveValue('Window seat');
+      expect(within(dialog).getByText('Code: TER-02')).toBeInTheDocument();
+
+      fireEvent.click(saveButton(dialog));
+      await waitFor(() => {
+        expect(tableCreateBodies).toHaveLength(1);
+      });
+      expect(tableCreateBodies[0]).toMatchObject({ area: 'Teras', label: 'Window seat' });
+    });
+
+    it('replaces the pre-fill with the new area\'s when it is untouched or emptied', async () => {
+      await renderNamed();
+      const dialog = openNewTable();
+      pickArea(dialog, 'Indoor');
+      expect(labelField(dialog)).toHaveValue('Indoor 9');
+
+      pickArea(dialog, 'Teras');
+      expect(labelField(dialog)).toHaveValue('Teras 2');
+
+      fireEvent.change(labelField(dialog), { target: { value: '' } });
+      pickArea(dialog, 'Indoor');
+      expect(labelField(dialog)).toHaveValue('Indoor 9');
+
+      // One character off the pre-fill counts as typed by the owner, so it stays.
+      fireEvent.change(labelField(dialog), { target: { value: 'Indoor 9 ' } });
+      pickArea(dialog, 'Teras');
+      expect(labelField(dialog)).toHaveValue('Indoor 9 ');
+    });
+
+    it('reads numbers of three digits, and leaves the label empty when the number cannot be read', async () => {
+      await renderNamed({
+        areas: [areaFixture('Indoor', { nextCode: 'IND-100' }), areaFixture('Teras', { nextCode: 'broken' })],
+      });
+      const dialog = openNewTable();
+
+      pickArea(dialog, 'Indoor');
+      expect(labelField(dialog)).toHaveValue('Indoor 100');
+      expect(within(dialog).getByText('Code: IND-100')).toBeInTheDocument();
+
+      // No guess: the owner types it, the field is on and the hint is gone.
+      pickArea(dialog, 'Teras');
+      expect(labelField(dialog)).toHaveValue('');
+      expect(labelField(dialog)).toBeEnabled();
+      expect(within(dialog).queryByText('Choose an area first.')).toBeNull();
+    });
+
+    it('opens the first New table with no area even when the list is filtered to one area', async () => {
+      await renderNamed();
+      const chips = screen.getByRole('group', { name: 'Filter tables by area' });
+      fireEvent.click(within(chips).getByRole('button', { name: /^Teras/ }));
+
+      const dialog = openNewTable();
+      expect(areaSelect(dialog).value).toBe('');
+      expect(labelField(dialog)).toBeDisabled();
+      expect(labelField(dialog)).toHaveValue('');
+      expect(within(dialog).queryByText(/^Code:/)).toBeNull();
+    });
+
+    it('opens the first New table with no area even when there is only one area', async () => {
+      await renderNamed({ areas: [areaFixture('Indoor', { tableCount: 1, nextCode: 'IND-02' })] });
+      const dialog = openNewTable();
+
+      expect(Array.from(areaSelect(dialog).options).map((option) => option.textContent)).toEqual([
+        'Choose an area',
+        'Indoor',
+      ]);
+      expect(areaSelect(dialog).value).toBe('');
+      expect(labelField(dialog)).toBeDisabled();
+    });
+
+    it('starts the next New table in the area of the table just saved, with the next number', async () => {
+      await renderNamed();
+      let dialog = openNewTable();
+      pickArea(dialog, 'Indoor');
+      await saveNewTable(dialog, 'Indoor 9');
+      expect(tableCreateBodies[0]).toMatchObject({ area: 'Indoor', label: 'Indoor 9' });
+
+      // The areas reloaded with IND-10: Indoor is already chosen and the label is filled.
+      dialog = openNewTable();
+      expect(areaSelect(dialog).value).toBe('Indoor');
+      expect(labelField(dialog)).toBeEnabled();
+      expect(labelField(dialog)).toHaveValue('Indoor 10');
+      expect(within(dialog).getByText('Code: IND-10')).toBeInTheDocument();
+      expect(within(dialog).queryByText('Choose an area first.')).toBeNull();
+
+      // Indoor 9, Indoor 10, Indoor 11 in a row.
+      await saveNewTable(dialog, 'Indoor 10');
+      dialog = openNewTable();
+      expect(areaSelect(dialog).value).toBe('Indoor');
+      expect(labelField(dialog)).toHaveValue('Indoor 11');
+      expect(tableCreateBodies.map((body) => body.label)).toEqual(['Indoor 9', 'Indoor 10']);
+
+      // The label can still be changed, and another area can still be picked.
+      pickArea(dialog, 'Teras');
+      expect(labelField(dialog)).toHaveValue('Teras 2');
+    });
+
+    it('remembers the area the table was saved in, not the one the list is filtered to', async () => {
+      await renderNamed();
+      let dialog = openNewTable();
+      pickArea(dialog, 'Teras');
+      await saveNewTable(dialog, 'Teras 2');
+
+      const chips = screen.getByRole('group', { name: 'Filter tables by area' });
+      fireEvent.click(within(chips).getByRole('button', { name: /^Indoor/ }));
+      dialog = openNewTable();
+      expect(areaSelect(dialog).value).toBe('Teras');
+      expect(labelField(dialog)).toHaveValue('Teras 3');
+    });
+
+    it('does not remember an area from a form that was cancelled or whose save failed', async () => {
+      await renderNamed();
+      let dialog = openNewTable();
+      pickArea(dialog, 'Indoor');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      dialog = openNewTable();
+      expect(areaSelect(dialog).value).toBe('');
+      expect(labelField(dialog)).toBeDisabled();
+
+      const base = globalThis.fetch;
+      globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/api/catalog/tables') && init?.method === 'POST') {
+          return Promise.resolve(jsonResponse({ error: 'The server is busy.', code: 'BUSY' }, 500));
+        }
+        return base(input, init);
+      }) as unknown as typeof fetch;
+      pickArea(dialog, 'Teras');
+      fireEvent.click(saveButton(dialog));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('The server is busy.');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      dialog = openNewTable();
+      expect(areaSelect(dialog).value).toBe('');
+    });
+
+    async function saveIndoorThenOpenAreasTab() {
+      await renderNamed();
+      const dialog = openNewTable();
+      pickArea(dialog, 'Indoor');
+      await saveNewTable(dialog, 'Indoor 9');
+      fireEvent.click(screen.getByRole('tab', { name: 'Areas' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit area Indoor' }));
+      return screen.getByRole('dialog', { name: 'Edit area' });
+    }
+
+    it('falls back to no area when the remembered area is hidden', async () => {
+      const areaDialog = await saveIndoorThenOpenAreasTab();
+      fireEvent.click(within(areaDialog).getByRole('checkbox', { name: 'Show in the table form' }));
+      fireEvent.click(within(areaDialog).getByRole('button', { name: 'Save area' }));
+      expect(await screen.findByText('Area "Indoor" updated.')).toBeInTheDocument();
+      await waitFor(() => {
+        const row = within(screen.getByRole('tabpanel')).getByText('Indoor').closest('tr') as HTMLElement;
+        expect(within(row).getByText('Hidden')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Tables' }));
+      const dialog = openNewTable();
+      expect(Array.from(areaSelect(dialog).options).map((option) => option.textContent)).toEqual([
+        'Choose an area',
+        'Teras',
+      ]);
+      expect(areaSelect(dialog).value).toBe('');
+      expect(labelField(dialog)).toBeDisabled();
+      expect(labelField(dialog)).toHaveValue('');
+    });
+
+    it('follows the remembered area when it is renamed, by its id', async () => {
+      const areaDialog = await saveIndoorThenOpenAreasTab();
+      fireEvent.change(within(areaDialog).getByLabelText('Area name'), { target: { value: 'Lantai 2' } });
+      fireEvent.click(within(areaDialog).getByRole('button', { name: 'Save area' }));
+      expect(await screen.findByText('Area "Lantai 2" updated.')).toBeInTheDocument();
+      await waitFor(() => {
+        expect(within(screen.getByRole('tabpanel')).getByText('Lantai 2')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Tables' }));
+      const dialog = openNewTable();
+      expect(areaSelect(dialog).value).toBe('Lantai 2');
+      expect(labelField(dialog)).toHaveValue('Lantai 2 10');
+    });
+
+    it('says to choose an area when saved with none, and to enter a label when the label is empty', async () => {
+      await renderNamed();
+      const dialog = openNewTable();
+
+      fireEvent.click(saveButton(dialog));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('Choose an area from the list.');
+      expect(tableCreateBodies).toEqual([]);
+
+      pickArea(dialog, 'Indoor');
+      fireEvent.change(labelField(dialog), { target: { value: '  ' } });
+      fireEvent.click(saveButton(dialog));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('Enter a table label.');
+      expect(tableCreateBodies).toEqual([]);
+    });
+
+    it('leaves the Edit form as it was: the stored label first and never regenerated, the area read-only', async () => {
+      await renderNamed();
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 01' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'Edit table' });
+      const label = labelField(dialog);
+      expect(label).toBeEnabled();
+      expect(label).toHaveValue('Meja 01');
+      expect(within(dialog).queryByText('Choose an area first.')).toBeNull();
+      expect(within(dialog).queryByRole('combobox')).toBeNull();
+      // Label first, then the area and its code, the opposite of the New table form.
+      const area = within(dialog).getByRole('group', { name: 'Area' });
+      expect(area).toHaveTextContent('Indoor');
+      expect(follows(label, area)).toBe(true);
+      expect(follows(area, within(dialog).getByText('Code: IND-01'))).toBe(true);
+    });
   });
 
   it('shows the area and code of an edited table as read-only text, with the hint to delete and add again', async () => {

@@ -25,6 +25,7 @@ import { Modal } from '../../components/ui/Modal';
 import { StateView } from '../../components/ui/StateView';
 import { ApiError, catalogApi, type TableAreaDto, type TableDto } from '../../lib/api';
 import { pageTitle } from '../../../shared/brand';
+import { tableCodeNumber } from '../../../shared/tableCodes';
 import {
   TableAreaDeleteDialog,
   TableAreaFormModal,
@@ -73,6 +74,16 @@ function sameArea(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
+/**
+ * The label a new table in this area starts with: the area's name and the number in the code it will get,
+ * with no leading zero ("Indoor 9" for IND-09). Empty when that number cannot be read, rather than a guess.
+ */
+function suggestedLabel(area: TableAreaDto | undefined): string {
+  if (!area) return '';
+  const number = tableCodeNumber(area.nextCode, area.codePrefix);
+  return number === null ? '' : `${area.name} ${number}`;
+}
+
 export function TableQrPage() {
   const [activeTab, setActiveTab] = useState<TableTab>('tables');
   const tabRefs = useRef<Partial<Record<TableTab, HTMLButtonElement | null>>>({});
@@ -89,6 +100,9 @@ export function TableQrPage() {
   const [formState, setFormState] = useState<TableFormState>(EMPTY_TABLE_FORM);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  // The area of the last table saved here, by id so a rename keeps it. Page state only: it is gone
+  // when the owner leaves the page, and only a saved table sets it, not a cancelled form.
+  const [lastAreaId, setLastAreaId] = useState<string | null>(null);
 
   // Delete table: opened from the Edit form, and answered in its own dialog
   const [deleteTarget, setDeleteTarget] = useState<TableDto | null>(null);
@@ -211,6 +225,20 @@ export function TableQrPage() {
     [areas, formState.area],
   );
 
+  // A new table has no label to type until its area is chosen: the label is made from the area.
+  const labelWaitsForArea = !editingTable && !formState.area;
+
+  const labelField = (
+    <LabeledInput
+      id="table-label"
+      label="Table label"
+      value={formState.label}
+      disabled={labelWaitsForArea}
+      hint={labelWaitsForArea ? 'Choose an area first.' : undefined}
+      onChange={(event) => setFormState((prev) => ({ ...prev, label: event.target.value }))}
+    />
+  );
+
   function resetRegenState() {
     setRegenConfirmOpen(false);
     setRegenError('');
@@ -229,9 +257,14 @@ export function TableQrPage() {
       openCreateArea();
       return;
     }
-    // A new table starts in the area on screen, or the first one when that is not on offer.
-    const chosen = activeAreas.find((area) => areaFilter !== 'ALL' && sameArea(area.name, areaFilter));
-    setFormState({ ...EMPTY_TABLE_FORM, area: (chosen ?? activeAreas[0]).name });
+    // The owner picks the area first. Only the area of the table saved just before is already chosen
+    // (Indoor 9, Indoor 10, Indoor 11 in a row), and only while it is still on offer.
+    const remembered = lastAreaId ? activeAreas.find((area) => area.id === lastAreaId) : undefined;
+    setFormState({
+      ...EMPTY_TABLE_FORM,
+      area: remembered?.name ?? '',
+      label: suggestedLabel(remembered),
+    });
     setFormError('');
     resetRegenState();
     setFormOpen(true);
@@ -249,6 +282,16 @@ export function TableQrPage() {
     setFormOpen(true);
   }
 
+  // The label follows the area while it is still the pre-fill (or empty); a label the owner typed stays.
+  function handleAreaChange(areaName: string) {
+    setFormState((prev) => {
+      const pickedBefore = areas.find((area) => sameArea(area.name, prev.area));
+      const picked = areas.find((area) => sameArea(area.name, areaName));
+      const untouched = prev.label === '' || prev.label === suggestedLabel(pickedBefore);
+      return { ...prev, area: areaName, label: untouched ? suggestedLabel(picked) : prev.label };
+    });
+  }
+
   async function handleSaveTable(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError('');
@@ -256,8 +299,9 @@ export function TableQrPage() {
     const label = formState.label.trim();
     const area = formState.area.trim();
 
-    if (!label) return setFormError('Enter a table label.');
+    // The area is asked for first: with none chosen the label is off, so it would always be empty.
     if (!formState.id && !area) return setFormError('Choose an area from the list.');
+    if (!label) return setFormError('Enter a table label.');
 
     setSaving(true);
     try {
@@ -269,11 +313,13 @@ export function TableQrPage() {
         });
         setBanner({ kind: 'success', text: `Table "${label}" updated.` });
       } else {
+        const savedAreaId = areas.find((item) => sameArea(item.name, area))?.id ?? null;
         await catalogApi.createTable({
           area,
           label,
           isActive: formState.isActive,
         });
+        setLastAreaId(savedAreaId);
         setBanner({ kind: 'success', text: `Table "${label}" added.` });
       }
       setFormOpen(false);
@@ -736,13 +782,8 @@ export function TableQrPage() {
             </div>
           ) : null}
 
-          <LabeledInput
-            id="table-label"
-            label="Table label"
-            placeholder="e.g. Table 01"
-            value={formState.label}
-            onChange={(event) => setFormState((prev) => ({ ...prev, label: event.target.value }))}
-          />
+          {/* Edit: the label, then the area it is fixed in. New: the area first, then the label made from it. */}
+          {editingTable ? labelField : null}
 
           {editingTable ? (
             <div className="flex flex-col gap-1.5">
@@ -770,9 +811,12 @@ export function TableQrPage() {
               <select
                 id="table-area"
                 value={formState.area}
-                onChange={(event) => setFormState((prev) => ({ ...prev, area: event.target.value }))}
+                onChange={(event) => handleAreaChange(event.target.value)}
                 className={SELECT_CLASS}
               >
+                <option value="" disabled>
+                  Choose an area
+                </option>
                 {areaOptions.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
@@ -784,6 +828,8 @@ export function TableQrPage() {
               ) : null}
             </div>
           )}
+
+          {editingTable ? null : labelField}
 
           <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
             <input

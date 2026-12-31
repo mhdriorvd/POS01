@@ -18,6 +18,7 @@ import {
   createTable,
   createTableArea,
   deleteCategory,
+  deleteTable,
   generateTableQrSvg,
   getCatalogWithAvailability,
   getOutletSettings,
@@ -1808,12 +1809,14 @@ describe('Table codes and Delete table', () => {
     status: string,
     source: 'POS' | 'QR' = 'POS',
     expiresAt: string | null = null,
+    createdAt: string | null = null,
+    orderNumber: string | null = null,
   ): string {
     const id = `ord-${Math.random().toString(36).slice(2, 10)}`;
     db.prepare(
-      `INSERT INTO orders (id, outlet_id, order_number, source, order_type, status, table_id, expires_at)
-       VALUES (?, ?, ?, ?, 'DINE_IN', ?, ?, ?)`,
-    ).run(id, outletId, `N-${id}`, source, status, tableId, expiresAt);
+      `INSERT INTO orders (id, outlet_id, order_number, source, order_type, status, table_id, expires_at, created_at)
+       VALUES (?, ?, ?, ?, 'DINE_IN', ?, ?, ?, COALESCE(?, datetime('now')))`,
+    ).run(id, outletId, orderNumber ?? `N-${id}`, source, status, tableId, expiresAt, createdAt);
     return id;
   }
 
@@ -2058,30 +2061,83 @@ describe('Table codes and Delete table', () => {
   });
 
   describe('a table with an order that is not finished', () => {
-    const message = 'This table still has an open order. Finish or cancel it first.';
-    const OPEN = ['DRAFT', 'AWAITING_PAYMENT', 'AWAITING_VERIFICATION', 'PAID', 'IN_PROGRESS', 'READY'];
     const FINISHED = ['COMPLETED', 'CANCELLED', 'VOIDED', 'REFUNDED'];
+    const openMessage = (orderNumber: string) =>
+      `Order ${orderNumber} on this table is still open. Finish or cancel it first.`;
 
-    it.each(OPEN)('cannot be deleted while an order is %s', async (status) => {
-      const { db, outletId, send, post } = await setupOwnerApp();
-      createTableArea(db, outletId, { name: 'Indoor' });
-      const { table } = await post('Indoor', 'Meja 1');
-      addOrder(db, outletId, table.id, status, status === 'AWAITING_VERIFICATION' ? 'QR' : 'POS');
+    async function setupTable() {
+      const app = await setupOwnerApp();
+      createTableArea(app.db, app.outletId, { name: 'Indoor' });
+      const { table } = await app.post('Indoor', 'Meja 1');
+      return { ...app, table };
+    }
+
+    const deletedAt = (db: DatabaseSync, tableId: string) =>
+      (db.prepare('SELECT deleted_at FROM tables WHERE id = ?').get(tableId) as { deleted_at: string | null })
+        .deleted_at;
+
+    it.each([
+      ['a held draft', 'DRAFT', 'POS'],
+      ['a QR order waiting for payment', 'AWAITING_PAYMENT', 'QR'],
+      ['a QR order waiting for the cashier', 'AWAITING_VERIFICATION', 'QR'],
+    ] as const)('cannot be deleted while it has %s, and the message names the order', async (_name, status, source) => {
+      const { db, outletId, send, table } = await setupTable();
+      addOrder(db, outletId, table.id, status, source, '2999-01-01 00:00:00', null, '#QR-0007');
 
       const res = await send('DELETE', `/api/catalog/tables/${table.id}`);
       expect(res.status).toBe(409);
-      expect(await res.json()).toEqual({ error: message, code: 'TABLE_HAS_OPEN_ORDER' });
+      expect(await res.json()).toEqual({ error: openMessage('#QR-0007'), code: 'TABLE_HAS_OPEN_ORDER' });
       expect(listTables(db, outletId)).toHaveLength(1);
+      expect(deletedAt(db, table.id)).toBeNull();
+    });
+
+    it('still blocks on a held draft or a QR order from an earlier day, since staff can still act on both', async () => {
+      const { db, outletId, send, table } = await setupTable();
+      const old = '2020-01-01 03:00:00';
+      const draft = addOrder(db, outletId, table.id, 'DRAFT', 'POS', null, old, 'POS-0001');
+      expect((await send('DELETE', `/api/catalog/tables/${table.id}`)).status).toBe(409);
+      db.prepare("UPDATE orders SET status = 'CANCELLED' WHERE id = ?").run(draft);
+
+      addOrder(db, outletId, table.id, 'AWAITING_VERIFICATION', 'QR', '2999-01-01 00:00:00', old, '#QR-0002');
+      const res = await send('DELETE', `/api/catalog/tables/${table.id}`);
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { error: string }).error).toBe(openMessage('#QR-0002'));
+    });
+
+    it('names the oldest open order when there are several', async () => {
+      const { db, outletId, send, table } = await setupTable();
+      addOrder(db, outletId, table.id, 'DRAFT', 'POS', null, '2026-01-02 03:00:00', 'POS-0002');
+      addOrder(db, outletId, table.id, 'DRAFT', 'POS', null, '2026-01-01 03:00:00', 'POS-0001');
+      const res = await send('DELETE', `/api/catalog/tables/${table.id}`);
+      expect(((await res.json()) as { error: string }).error).toBe(openMessage('POS-0001'));
+    });
+
+    it.each(['PAID', 'IN_PROGRESS', 'READY'])('is not blocked by a %s order, which nothing on the table can finish', async (status) => {
+      const { db, outletId, send, table } = await setupTable();
+      addOrder(db, outletId, table.id, status);
+      expect((await send('DELETE', `/api/catalog/tables/${table.id}`)).status).toBe(200);
+      expect(deletedAt(db, table.id)).not.toBeNull();
+    });
+
+    it('is not blocked by a PAID order with no kitchen ticket, yesterday\'s READY order or today\'s IN_PROGRESS order', async () => {
+      const { db, outletId, send, table } = await setupTable();
+      const paid = addOrder(db, outletId, table.id, 'PAID', 'POS', null, '2026-01-01 03:00:00', 'POS-0001');
+      addOrder(db, outletId, table.id, 'READY', 'POS', null, '2026-01-02 03:00:00', 'POS-0002');
+      addOrder(db, outletId, table.id, 'IN_PROGRESS', 'POS', null, null, 'POS-0003');
+      // The paid order really has nothing in the kitchen: no ticket will ever move it to COMPLETED.
       expect(
-        (db.prepare('SELECT deleted_at FROM tables WHERE id = ?').get(table.id) as { deleted_at: string | null })
-          .deleted_at,
-      ).toBeNull();
+        (db.prepare('SELECT COUNT(*) AS n FROM kds_tickets WHERE order_id = ?').get(paid) as { n: number }).n,
+      ).toBe(0);
+
+      expect((await send('DELETE', `/api/catalog/tables/${table.id}`)).status).toBe(200);
+      // The orders stay, joined to the deleted table, so its label still shows on them.
+      expect(
+        (db.prepare('SELECT COUNT(*) AS n FROM orders WHERE table_id = ?').get(table.id) as { n: number }).n,
+      ).toBe(3);
     });
 
     it.each(FINISHED)('can be deleted when its only order is %s', async (status) => {
-      const { db, outletId, send, post } = await setupOwnerApp();
-      createTableArea(db, outletId, { name: 'Indoor' });
-      const { table } = await post('Indoor', 'Meja 1');
+      const { db, outletId, send, table } = await setupTable();
       addOrder(db, outletId, table.id, status);
       expect((await send('DELETE', `/api/catalog/tables/${table.id}`)).status).toBe(200);
     });
@@ -2091,7 +2147,8 @@ describe('Table codes and Delete table', () => {
       createTableArea(db, outletId, { name: 'Indoor' });
       const a = (await post('Indoor', 'Meja 1')).table;
       const b = (await post('Indoor', 'Meja 2')).table;
-      addOrder(db, outletId, a.id, 'PAID');
+      addOrder(db, outletId, a.id, 'DRAFT');
+      addOrder(db, outletId, a.id, 'COMPLETED');
       addOrder(db, outletId, b.id, 'COMPLETED');
       addOrder(db, outletId, b.id, 'CANCELLED');
       expect((await send('DELETE', `/api/catalog/tables/${b.id}`)).status).toBe(200);
@@ -2118,7 +2175,35 @@ describe('Table codes and Delete table', () => {
       expect((await send('DELETE', `/api/catalog/tables/${second.id}`)).status).toBe(409);
     });
 
-    it('blocks on a real held draft saved for the table', async () => {
+    // The app never leaves a POS order in AWAITING_PAYMENT / AWAITING_VERIFICATION (it goes DRAFT, then PAID in
+    // one step) and no screen can finish or cancel one, so only a row from today's WIB day blocks.
+    describe('a POS order awaiting payment', () => {
+      // 12:00 on 31 Dec 2026 in WIB (05:00 UTC); the WIB day runs from 30 Dec 17:00 UTC to 31 Dec 16:59 UTC.
+      const nowMs = Date.parse('2026-12-31T05:00:00Z');
+
+      it.each(['AWAITING_PAYMENT', 'AWAITING_VERIFICATION'])('blocks when it was made today (%s)', async (status) => {
+        const { db, outletId, table } = await setupTable();
+        addOrder(db, outletId, table.id, status, 'POS', null, '2026-12-31 03:00:00', 'POS-0101');
+        expect(() => deleteTable(db, outletId, table.id, nowMs)).toThrow(openMessage('POS-0101'));
+        expect(deletedAt(db, table.id)).toBeNull();
+      });
+
+      it('blocks from the first minute of the WIB day', async () => {
+        const { db, outletId, table } = await setupTable();
+        addOrder(db, outletId, table.id, 'AWAITING_PAYMENT', 'POS', null, '2026-12-30 17:00:00', 'POS-0102');
+        expect(() => deleteTable(db, outletId, table.id, nowMs)).toThrow(openMessage('POS-0102'));
+      });
+
+      it.each(['AWAITING_PAYMENT', 'AWAITING_VERIFICATION'])('does not block when it is from an earlier WIB day (%s)', async (status) => {
+        const { db, outletId, table } = await setupTable();
+        // 23:59 WIB on 30 Dec: one minute before today starts.
+        addOrder(db, outletId, table.id, status, 'POS', null, '2026-12-30 16:59:00', 'POS-0100');
+        expect(deleteTable(db, outletId, table.id, nowMs)).toEqual({ deletedId: table.id });
+        expect(deletedAt(db, table.id)).not.toBeNull();
+      });
+    });
+
+    it('blocks on a real held draft saved for the table, and names its order number', async () => {
       const { db, outletId, ownerId, send, post } = await setupOwnerApp();
       createTableArea(db, outletId, { name: 'Indoor' });
       const { table } = await post('Indoor', 'Meja 1');
@@ -2138,7 +2223,10 @@ describe('Table codes and Delete table', () => {
 
       const blocked = await send('DELETE', `/api/catalog/tables/${table.id}`);
       expect(blocked.status).toBe(409);
-      expect(((await blocked.json()) as { code: string }).code).toBe('TABLE_HAS_OPEN_ORDER');
+      expect(await blocked.json()).toEqual({
+        error: openMessage(draft.orderNumber),
+        code: 'TABLE_HAS_OPEN_ORDER',
+      });
 
       deleteHoldDraft(db, outletId, draft.id);
       expect((await send('DELETE', `/api/catalog/tables/${table.id}`)).status).toBe(200);

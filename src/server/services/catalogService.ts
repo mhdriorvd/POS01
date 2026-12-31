@@ -24,7 +24,8 @@ import {
 } from '../../shared/tableCodes';
 import { withTransaction } from '../db/client';
 import { recomputeProductAvailabilityForOutlet } from './inventoryService';
-import { expireStaleQrOrders } from './paymentProvider';
+import { expireStaleQrOrders, parseUtcTimestampMs } from './paymentProvider';
+import { resolveReportDateRange } from './reportService';
 
 export type CouponDiscountType = 'PERCENT' | 'FIXED';
 export type CouponChannelScope = 'POS' | 'QR' | 'BOTH';
@@ -3151,44 +3152,66 @@ export function updateTable(
   return toTableRecord(requireTableRow(db, outletId, tableId));
 }
 
-/** An order in one of these is done with; any other status still has something left to do on the table. */
-const FINISHED_ORDER_STATUSES = [
-  'COMPLETED',
-  'CANCELLED',
-  'VOIDED',
-  'REFUNDED',
+/**
+ * Statuses where the order is not paid yet: it still waits for someone to act (finish the sale, or
+ * throw it away). A PAID, IN_PROGRESS or READY order is settled and never blocks, because nothing the
+ * cashier can do on a table would move it on (an order with no kitchen ticket stays PAID for good, and
+ * yesterday's READY order has no Picked up button left), so counting them would lock a table forever.
+ */
+const UNSETTLED_ORDER_STATUSES = [
+  'DRAFT',
+  'AWAITING_PAYMENT',
+  'AWAITING_VERIFICATION',
 ] as const satisfies readonly OrderStatus[];
 
 /**
  * Takes a table out of every list. The row stays, switched off and stamped, so past orders, receipts,
  * the kitchen history and reports keep showing its label, and its code (and number) is never given to
- * another table. Its QR sticker stops working at once. A table with an order that is not finished (a
- * held draft, a QR order waiting for payment or for the cashier, an order in the kitchen or waiting to
- * be picked up) is not deleted: the order would be left without a table to serve.
+ * another table. Its QR sticker stops working at once.
+ *
+ * A table is not deleted while an order on it is open, meaning money not settled yet that staff can
+ * still act on: a held draft (the Drafts list can resume or delete it), and a QR order waiting for
+ * payment or for the cashier's check (after the ones whose time ran out are cancelled). A POS order in
+ * AWAITING_PAYMENT / AWAITING_VERIFICATION has no screen to finish or cancel it (the app never leaves
+ * a POS order in either state: it goes DRAFT then PAID in one step; the history list only shows it),
+ * so it blocks only on the WIB business day it was made, the same day window the Orders in progress
+ * list uses. `nowMs` is the clock, for tests.
  */
 export function deleteTable(
   db: DatabaseSync,
   outletId: string,
   tableId: string,
+  nowMs: number = Date.now(),
 ): { deletedId: string } {
   return withTransaction(db, () => {
     requireTableRow(db, outletId, tableId);
     // A QR order whose payment time ran out is only cancelled when something next touches it, so it
     // is settled first: an order nobody can pay any more must not hold the table.
     expireStaleQrOrders(db, outletId);
-    const finished = FINISHED_ORDER_STATUSES.map(() => '?').join(', ');
-    const open = db
+    const unsettled = UNSETTLED_ORDER_STATUSES.map(() => '?').join(', ');
+    const rows = db
       .prepare(
-        `SELECT 1 FROM orders
-         WHERE outlet_id = ? AND table_id = ? AND status NOT IN (${finished})
-         LIMIT 1`,
+        `SELECT order_number, source, status, created_at FROM orders
+         WHERE outlet_id = ? AND table_id = ? AND status IN (${unsettled})
+         ORDER BY created_at ASC, rowid ASC`,
       )
-      .get(outletId, tableId, ...FINISHED_ORDER_STATUSES);
-    if (open) {
+      .all(outletId, tableId, ...UNSETTLED_ORDER_STATUSES) as Array<{
+      order_number: string;
+      source: string;
+      status: string;
+      created_at: string;
+    }>;
+    const { fromMs, toMs } = resolveReportDateRange({}, nowMs);
+    const blocking = rows.find((row) => {
+      if (row.status === 'DRAFT' || row.source === 'QR') return true;
+      const createdMs = parseUtcTimestampMs(row.created_at);
+      return createdMs !== null && createdMs >= fromMs && createdMs <= toMs;
+    });
+    if (blocking) {
       throw new CatalogError(
         409,
         'TABLE_HAS_OPEN_ORDER',
-        'This table still has an open order. Finish or cancel it first.',
+        `Order ${blocking.order_number} on this table is still open. Finish or cancel it first.`,
       );
     }
     db.prepare(

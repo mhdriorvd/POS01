@@ -1521,7 +1521,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     expect(env.db.prepare('SELECT COUNT(*) AS c FROM orders').get()).toEqual({ c: 0 });
   });
 
-  it('keeps a table with a pending QR order from being deleted until that order is over', async () => {
+  it('keeps a table with a pending QR order from being deleted until the cashier has confirmed it', async () => {
     const env = setupEnv();
     openShift(env.db, env.outletId, env.ownerId, 100_000);
     const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
@@ -1544,30 +1544,29 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       items: [{ productId: coffee.id, qty: 1 }],
     });
     expect(created.order.status).toBe('AWAITING_PAYMENT');
-    expect(() => deleteTable(env.db, env.outletId, table.id)).toThrow(
-      'This table still has an open order. Finish or cancel it first.',
-    );
+    // The message names the order, the same number the guest and the cashier see.
+    const openMessage = `Order ${created.order.orderNumber} on this table is still open. Finish or cancel it first.`;
+    expect(() => deleteTable(env.db, env.outletId, table.id)).toThrow(openMessage);
 
     // Paid by the guest, waiting for the cashier to check it.
     markQrOrderSubmitted(env.db, hub, created.order.id, created.trackingToken, {});
     expect(
       (env.db.prepare('SELECT status FROM orders WHERE id = ?').get(created.order.id) as { status: string }).status,
     ).toBe('AWAITING_VERIFICATION');
-    expect(() => deleteTable(env.db, env.outletId, table.id)).toThrow(/open order/);
+    expect(() => deleteTable(env.db, env.outletId, table.id)).toThrow(openMessage);
     expect(
       (env.db.prepare('SELECT deleted_at FROM tables WHERE id = ?').get(table.id) as { deleted_at: string | null })
         .deleted_at,
     ).toBeNull();
 
-    // The cashier confirms it: the order is paid and in the kitchen, which is still not finished.
+    // The cashier confirms it: the order is paid and nothing is left to settle, so the table can go
+    // (a paid order may stay PAID for good, e.g. one with nothing for the kitchen).
     confirmQrOrderByCashier(env.db, hub, env.outletId, env.cashierId, created.order.id);
     expect(
       (env.db.prepare('SELECT status FROM orders WHERE id = ?').get(created.order.id) as { status: string }).status,
     ).toBe('PAID');
-    expect(() => deleteTable(env.db, env.outletId, table.id)).toThrow(/open order/);
 
-    // Picked up: the table can go, and the order keeps pointing at it.
-    env.db.prepare("UPDATE orders SET status = 'COMPLETED' WHERE id = ?").run(created.order.id);
+    // The order keeps pointing at the deleted table, so its label still shows on it.
     expect(deleteTable(env.db, env.outletId, table.id)).toEqual({ deletedId: table.id });
     expect(
       (env.db.prepare('SELECT table_id FROM orders WHERE id = ?').get(created.order.id) as { table_id: string }).table_id,

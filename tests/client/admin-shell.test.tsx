@@ -2798,12 +2798,12 @@ describe('Tables & QR page', () => {
     expect(await screen.findByText('Area "Outdoor" deleted.')).toBeInTheDocument();
   });
 
-  it('shows the server message inside the dialog when the table still has an open order', async () => {
+  it('shows the server message, with the order number, inside the dialog when the table still has an open order', async () => {
     installFetch(svgResponse);
     await renderPage();
     failTableDelete = () =>
       jsonResponse(
-        { error: 'This table still has an open order. Finish or cancel it first.', code: 'TABLE_HAS_OPEN_ORDER' },
+        { error: 'Order POS-0012 on this table is still open. Finish or cancel it first.', code: 'TABLE_HAS_OPEN_ORDER' },
         409,
       );
 
@@ -2813,7 +2813,7 @@ describe('Tables & QR page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete table' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'This table still has an open order. Finish or cancel it first.',
+      'Order POS-0012 on this table is still open. Finish or cancel it first.',
     );
     // The dialog stays up, nothing was removed, and no success banner was shown.
     expect(screen.getByRole('dialog', { name: 'Delete Meja 01?' })).toBe(dialog);

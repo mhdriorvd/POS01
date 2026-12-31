@@ -43,9 +43,13 @@ function LedgerRow({ label, value, valueClassName }: LedgerRowProps) {
   );
 }
 
-/** A deduction: shown with a minus sign, or as Rp0 when there is none. */
+/**
+ * A deduction: shown with a minus sign, or as Rp0 when there is none. An amount below zero is a
+ * reversal (cost of goods restocked by a refund, for one) and shows without a sign, so the rows
+ * still add up to net sales and gross profit.
+ */
 function deduction(amountRp: number): string {
-  return amountRp > 0 ? formatRupiah(-amountRp) : 'Rp0';
+  return formatRupiah(-amountRp);
 }
 
 /**
@@ -83,10 +87,11 @@ export function ProfitLossList({ summary }: ProfitLossListProps) {
         </div>
         <LedgerRow
           label="Cost of goods (at time of sale)"
-          value={formatRupiah(summary.totalCogsRp)}
+          value={deduction(summary.totalCogsRp)}
         />
-        <div className="flex flex-wrap items-baseline justify-between gap-4 border-t border-dashed border-[var(--color-border-divider)] pt-3">
-          <dt>
+        {/* Label block on the left, figure on the right, on one baseline; only a phone wraps them */}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-dashed border-[var(--color-border-divider)] pt-3 sm:flex-nowrap">
+          <dt className="min-w-0">
             <span className="block text-lead font-extrabold text-[var(--color-text-primary)]">
               Gross profit
             </span>
@@ -94,7 +99,7 @@ export function ProfitLossList({ summary }: ProfitLossListProps) {
               Gross margin {formatPct(summary.grossMarginPct)}
             </span>
           </dt>
-          <dd className="text-heading font-extrabold text-[var(--color-text-primary)] tabular-nums">
+          <dd className="shrink-0 text-heading font-extrabold whitespace-nowrap text-[var(--color-text-primary)] tabular-nums">
             {formatRupiah(summary.grossProfitRp)}
           </dd>
         </div>

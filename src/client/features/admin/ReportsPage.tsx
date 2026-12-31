@@ -218,7 +218,8 @@ function PaymentMethodTable({ summary }: { summary: FinancialSummaryDto }) {
                 <td className="px-3 py-2.5 font-semibold">{pm.label}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{paymentCount}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
-                  {formatShare(amountRp, positiveTotalRp)}
+                  {/* No share for a method with nothing paid in, or only refunds */}
+                  {amountRp > 0 ? formatShare(amountRp, positiveTotalRp) : '-'}
                 </td>
                 <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
                   {formatRupiah(amountRp)}
@@ -445,11 +446,14 @@ export function ReportsPage() {
   }
 
   function selectTab(tab: ReportTab) {
+    // A download notice belongs to the tab it came from
+    setBanner(null);
     writeUrl(tab, activeRange);
   }
 
   function applyQuickRange(preset: PresetKey) {
     const range = presetRange(preset, getTodayWibDateSlug());
+    setBanner(null);
     setFilterError('');
     setDraftFrom(range.from);
     setDraftTo(range.to);
@@ -586,39 +590,44 @@ export function ReportsPage() {
       </section>
 
       {/* Tab Navigasi */}
-      <div
-        role="tablist"
-        aria-label="Report category"
-        className="flex flex-wrap gap-x-2 border-b border-[var(--color-border-divider)]"
-      >
-        {TABS.map((tab, index) => {
-          const selected = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              ref={(el) => {
-                tabRefs.current[tab.id] = el;
-              }}
-              id={`report-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              aria-controls={`report-panel-${tab.id}`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => selectTab(tab.id)}
-              onKeyDown={(e) => handleTabKeyDown(e, index)}
-              className={[
-                // -mb-px lays the 3px underline over the divider line instead of above it
-                'pressable -mb-px inline-flex min-h-[48px] items-center justify-center border-b-[3px] px-4 text-body transition-colors',
-                selected
-                  ? 'border-[var(--color-ink)] font-bold text-[var(--color-text-primary)]'
-                  : 'border-transparent font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      <div className="border-b border-[var(--color-border-divider)]">
+        {/* One row that scrolls sideways when it does not fit, so the underline always sits on the
+            divider line. -mb-px lays the 3px underline over that line instead of above it; it is
+            on this row and not on the tabs, because a scrolling box would clip the tabs' overhang. */}
+        <div
+          role="tablist"
+          aria-label="Report category"
+          className="-mb-px flex flex-nowrap gap-x-2 overflow-x-auto"
+        >
+          {TABS.map((tab, index) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                id={`report-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`report-panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => selectTab(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
+                className={[
+                  // The focus ring is drawn inside the tab, where the scrolling row cannot clip it
+                  'pressable inline-flex min-h-[48px] shrink-0 items-center justify-center border-b-[3px] px-4 text-body whitespace-nowrap transition-colors focus-visible:outline-offset-[-3px]',
+                  selected
+                    ? 'border-[var(--color-ink)] font-bold text-[var(--color-text-primary)]'
+                    : 'border-transparent font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]',
+                ].join(' ')}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {banner ? (
@@ -677,11 +686,12 @@ export function ReportsPage() {
                 current={{ netSalesRp: summary.netSalesRp, orderCount: summary.orderCount }}
               />
 
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              {/* Side by side only where the payment table (4 columns) has room for every column */}
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
                 {/* Laba Rugi */}
                 <section
                   aria-labelledby="heading-report-pnl"
-                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-5 shadow-[var(--shadow-card)] lg:col-span-6"
+                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-5 shadow-[var(--shadow-card)] xl:col-span-5"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2
@@ -701,7 +711,7 @@ export function ReportsPage() {
                 {/* Metode Pembayaran */}
                 <section
                   aria-labelledby="heading-report-payments"
-                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)] lg:col-span-6"
+                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)] xl:col-span-7"
                 >
                   <h2
                     id="heading-report-payments"
@@ -713,67 +723,66 @@ export function ReportsPage() {
                 </section>
               </div>
 
-              {/* Per Tipe Pesanan & Sumber */}
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <section
-                  aria-labelledby="heading-report-order-type"
-                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
+              {/* Per Tipe Pesanan & Sumber: one full-width card each, so the Subtotal and Total
+                  columns are never pushed out of a half-width card */}
+              <section
+                aria-labelledby="heading-report-order-type"
+                className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
+              >
+                <h2
+                  id="heading-report-order-type"
+                  className="text-title font-bold text-[var(--color-text-primary)]"
                 >
-                  <h2
-                    id="heading-report-order-type"
-                    className="text-title font-bold text-[var(--color-text-primary)]"
-                  >
-                    Sales by order type
-                  </h2>
-                  <OrderTypeTable summary={summary} />
-                </section>
+                  Sales by order type
+                </h2>
+                <OrderTypeTable summary={summary} />
+              </section>
 
-                <section
-                  aria-labelledby="heading-report-source"
-                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
+              <section
+                aria-labelledby="heading-report-source"
+                className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
+              >
+                <h2
+                  id="heading-report-source"
+                  className="text-title font-bold text-[var(--color-text-primary)]"
                 >
-                  <h2
-                    id="heading-report-source"
-                    className="text-title font-bold text-[var(--color-text-primary)]"
-                  >
-                    Sales by order source
-                  </h2>
-                  <div className="mt-4 overflow-x-auto">
-                    <table className="w-full min-w-[340px] border-collapse text-left text-body">
-                      <thead>
-                        <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
-                          <th scope="col" className="px-3 py-2">Source</th>
-                          <th scope="col" className="px-3 py-2 text-right">Orders</th>
-                          <th scope="col" className="px-3 py-2 text-right">Subtotal</th>
-                          <th scope="col" className="px-3 py-2 text-right">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {SOURCE_ORDER.map((item) => {
-                          const entry = summary.bySource[item.key];
-                          return (
-                            <tr
-                              key={item.key}
-                              className="border-b border-[var(--color-border-divider)] last:border-b-0"
-                            >
-                              <td className="px-3 py-2.5 font-semibold">{item.label}</td>
-                              <td className="px-3 py-2.5 text-right tabular-nums">
-                                {entry.orderCount}
-                              </td>
-                              <td className="px-3 py-2.5 text-right tabular-nums">
-                                {formatRupiah(entry.subtotalRp)}
-                              </td>
-                              <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
-                                {formatRupiah(entry.totalRp)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              </div>
+                  Sales by order source
+                </h2>
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[340px] border-collapse text-left text-body">
+                    <thead>
+                      <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
+                        <th scope="col" className="px-3 py-2">Source</th>
+                        <th scope="col" className="px-3 py-2 text-right">Orders</th>
+                        <th scope="col" className="px-3 py-2 text-right">Subtotal</th>
+                        <th scope="col" className="px-3 py-2 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {SOURCE_ORDER.map((item) => {
+                        const entry = summary.bySource[item.key];
+                        return (
+                          <tr
+                            key={item.key}
+                            className="border-b border-[var(--color-border-divider)] last:border-b-0"
+                          >
+                            <td className="px-3 py-2.5 font-semibold">{item.label}</td>
+                            <td className="px-3 py-2.5 text-right tabular-nums">
+                              {entry.orderCount}
+                            </td>
+                            <td className="px-3 py-2.5 text-right tabular-nums">
+                              {formatRupiah(entry.subtotalRp)}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
+                              {formatRupiah(entry.totalRp)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
 
               {summary.dailyBuckets.length >= 2 ? (
                 <DailySalesTrend

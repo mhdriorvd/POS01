@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Table } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/Button';
 import type { DailyBucketDto } from '../../lib/api';
@@ -13,14 +13,24 @@ export interface DailySalesTrendProps {
 }
 
 const TITLE = 'Total paid per day';
-const MAX_X_LABELS = 10;
+const NOTE = 'Includes service charge and PB1 tax. Refunds are not subtracted.';
+
+/** The longest range the trend draws; beyond it the points would be thinner than a pixel line. */
+export const MAX_TREND_DAYS = 366;
+const TOO_LONG_MESSAGE = `The daily trend shows ranges up to ${MAX_TREND_DAYS} days. Pick a shorter range.`;
+
+/** Least space between two x labels, in px, so neighbouring labels never touch. */
+const MIN_LABEL_SPACING = 60;
 
 const CHART_PADDING_LEFT = 96;
 const CHART_PADDING_RIGHT = 24;
 const CHART_PADDING_TOP = 24;
 const CHART_PADDING_BOTTOM = 38;
 const PLOT_HEIGHT = 168;
+/** Narrower than this the chart scrolls sideways instead of squeezing its labels. */
 const MIN_CHART_WIDTH = 480;
+/** The width used until the card has been measured (and where nothing can measure it). */
+const UNMEASURED_CHART_WIDTH = 720;
 
 /** `1 Des`: the day and month of a slug, without the year. */
 function formatDayMonth(slug: string): string {
@@ -32,7 +42,7 @@ function formatAveragePerOrder(bucket: DailyBucketDto): string {
 }
 
 /**
- * Which days get an x label. Every k-th day, with k = ceil(days / 10), keeps a long range readable.
+ * Which days get an x label. Every `step`-th day keeps a long range readable.
  * The first and the last day are always named; a label too close to the last one is dropped.
  */
 function labelledIndexes(count: number, step: number): Set<number> {
@@ -48,9 +58,45 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+/** The width of the box `ref` points at, kept up to date while the card is resized. */
+function useMeasuredWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return undefined;
+    const measure = () => setWidth(element.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return { ref, width };
+}
+
+const CARD_CLASS =
+  'rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]';
+const TITLE_CLASS = 'text-title font-bold text-[var(--color-text-primary)]';
+
 export function DailySalesTrend({ buckets, from, to }: DailySalesTrendProps) {
+  if (buckets.length > MAX_TREND_DAYS) {
+    return (
+      <figure className={CARD_CLASS}>
+        <figcaption className={TITLE_CLASS}>{TITLE}</figcaption>
+        <p className="mt-3 text-body text-[var(--color-text-secondary)]">{TOO_LONG_MESSAGE}</p>
+      </figure>
+    );
+  }
+  return <TrendChart buckets={buckets} from={from} to={to} />;
+}
+
+function TrendChart({ buckets, from, to }: DailySalesTrendProps) {
   const [showTable, setShowTable] = useState(false);
   const tableId = useId();
+  const { ref: chartBoxRef, width: boxWidth } = useMeasuredWidth<HTMLDivElement>();
 
   const count = buckets.length;
   const maxTotalRp = buckets.reduce((max, bucket) => Math.max(max, bucket.totalRp), 0);
@@ -58,18 +104,17 @@ export function DailySalesTrend({ buckets, from, to }: DailySalesTrendProps) {
   const bestBucket =
     maxTotalRp > 0 ? buckets.reduce((best, bucket) => (bucket.totalRp > best.totalRp ? bucket : best)) : null;
 
-  const labelStep = Math.max(1, Math.ceil(count / MAX_X_LABELS));
-  const labelled = labelledIndexes(count, labelStep);
-
-  // Wide enough that two neighbouring labels never touch, whatever the thinning
-  const slotWidth = Math.max(8, Math.ceil(56 / labelStep));
-  const chartWidth = Math.max(
-    MIN_CHART_WIDTH,
-    CHART_PADDING_LEFT + CHART_PADDING_RIGHT + count * slotWidth,
-  );
+  // The chart is drawn at 1:1, as wide as its card, so the 13px labels keep their size on any
+  // screen. Only a card narrower than the minimum scrolls sideways.
+  const chartWidth = Math.max(MIN_CHART_WIDTH, boxWidth || UNMEASURED_CHART_WIDTH);
   const chartHeight = CHART_PADDING_TOP + PLOT_HEIGHT + CHART_PADDING_BOTTOM;
   const baselineY = CHART_PADDING_TOP + PLOT_HEIGHT;
   const plotWidth = chartWidth - CHART_PADDING_LEFT - CHART_PADDING_RIGHT;
+
+  // As many labels as fit: a wide card names more days than a narrow one
+  const maxLabels = Math.max(2, Math.floor(plotWidth / MIN_LABEL_SPACING));
+  const labelStep = Math.max(1, Math.ceil(count / maxLabels));
+  const labelled = labelledIndexes(count, labelStep);
 
   const points = buckets.map((bucket, index) => ({
     bucket,
@@ -79,6 +124,7 @@ export function DailySalesTrend({ buckets, from, to }: DailySalesTrendProps) {
         ? round1(baselineY - (Math.max(0, bucket.totalRp) / maxTotalRp) * PLOT_HEIGHT)
         : baselineY,
   }));
+  const pointRadius = count > 120 ? 2 : count > 31 ? 3 : 4;
 
   const rangeText = formatDateRange(from, to);
   const chartLabel = bestBucket
@@ -86,11 +132,12 @@ export function DailySalesTrend({ buckets, from, to }: DailySalesTrendProps) {
     : `${TITLE}. ${rangeText}. No paid orders in this range.`;
 
   return (
-    <figure className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
+    <figure className={CARD_CLASS}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <figcaption className="text-title font-bold text-[var(--color-text-primary)]">
-          {TITLE}
-        </figcaption>
+        <div>
+          <figcaption className={TITLE_CLASS}>{TITLE}</figcaption>
+          <p className="mt-0.5 text-body text-[var(--color-text-secondary)]">{NOTE}</p>
+        </div>
         <Button
           variant="secondary"
           aria-expanded={showTable}
@@ -102,8 +149,7 @@ export function DailySalesTrend({ buckets, from, to }: DailySalesTrendProps) {
         </Button>
       </div>
 
-      <div className="mt-4 overflow-x-auto">
-        {/* Fixed at its intrinsic width, so the 13px labels keep their size; a narrow card scrolls */}
+      <div ref={chartBoxRef} className="mt-4 overflow-x-auto">
         <svg
           role="img"
           aria-label={chartLabel}
@@ -159,7 +205,7 @@ export function DailySalesTrend({ buckets, from, to }: DailySalesTrendProps) {
               <circle
                 cx={point.x}
                 cy={point.y}
-                r={count > 31 ? 3 : 4}
+                r={pointRadius}
                 className="fill-[var(--color-ink)]"
               />
               {labelled.has(index) ? (
@@ -186,7 +232,7 @@ export function DailySalesTrend({ buckets, from, to }: DailySalesTrendProps) {
               <th scope="col" className="px-3 py-2.5">Date</th>
               <th scope="col" className="px-3 py-2.5 text-right">Orders</th>
               <th scope="col" className="px-3 py-2.5 text-right">Total paid</th>
-              <th scope="col" className="px-3 py-2.5 text-right">Average per order</th>
+              <th scope="col" className="px-3 py-2.5 text-right">Average paid per order</th>
             </tr>
           </thead>
           <tbody>

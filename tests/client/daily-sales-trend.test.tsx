@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { DailySalesTrend } from '../../src/client/features/admin/DailySalesTrend';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  DailySalesTrend,
+  MAX_TREND_DAYS,
+} from '../../src/client/features/admin/DailySalesTrend';
 import { shiftDateSlug } from '../../src/client/features/admin/reportDates';
 import type { DailyBucketDto } from '../../src/client/lib/api';
 import { expectNoBorderedControls } from './helpers/themeGuards';
@@ -30,6 +33,48 @@ function chart(): SVGElement {
   return screen.getByRole('img') as unknown as SVGElement;
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+/**
+ * jsdom measures nothing and has no ResizeObserver. This gives every box the width of `width`
+ * and records the observers, so a test can resize the card and fire the callbacks.
+ */
+function stubCardWidth(initial: number) {
+  const width = { current: initial };
+  const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
+  class RecordingResizeObserver {
+    private entry: { callback: ResizeObserverCallback; targets: Element[] };
+    constructor(callback: ResizeObserverCallback) {
+      this.entry = { callback, targets: [] };
+      observers.push(this.entry);
+    }
+    observe(target: Element) {
+      this.entry.targets.push(target);
+    }
+    unobserve() {}
+    disconnect() {
+      this.entry.targets = [];
+    }
+  }
+  vi.stubGlobal('ResizeObserver', RecordingResizeObserver);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => width.current);
+  return {
+    resizeTo(next: number) {
+      width.current = next;
+      act(() => {
+        for (const observer of observers) {
+          if (observer.targets.length > 0) {
+            observer.callback([], observer as unknown as ResizeObserver);
+          }
+        }
+      });
+    },
+  };
+}
+
 /** The day and month labels under the axis, for example `1 Des`. */
 function xLabels(svg: Element): string[] {
   return Array.from(svg.querySelectorAll('text'))
@@ -57,6 +102,14 @@ describe('DailySalesTrend', () => {
     expect(line).not.toBeNull();
     expect(line?.getAttribute('points')?.trim().split(/\s+/)).toHaveLength(3);
     expect(container.textContent).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('says under the title that the total includes service charge and PB1 and that refunds stay in', () => {
+    renderTrend(THREE_DAYS);
+
+    const note = screen.getByText('Includes service charge and PB1 tax. Refunds are not subtracted.');
+    expect(note.previousElementSibling).toHaveTextContent('Total paid per day');
+    expect(note).toHaveClass('text-[var(--color-text-secondary)]');
   });
 
   it('colours the line and points through the ink token only', () => {
@@ -143,7 +196,7 @@ describe('DailySalesTrend', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((h) => h.textContent),
-    ).toEqual(['Date', 'Orders', 'Total paid', 'Average per order']);
+    ).toEqual(['Date', 'Orders', 'Total paid', 'Average paid per order']);
 
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(3);
@@ -191,5 +244,102 @@ describe('DailySalesTrend', () => {
 
     expect(chart().querySelectorAll('circle')).toHaveLength(1);
     expect(container.textContent).not.toMatch(/NaN|Infinity/);
+  });
+});
+
+describe('DailySalesTrend width', () => {
+  function svgWidth(): number {
+    return Number(chart().getAttribute('width'));
+  }
+
+  it('is drawn as wide as its card, at 1:1, so the plot reaches the right edge', () => {
+    stubCardWidth(900);
+    renderTrend(THREE_DAYS);
+
+    const svg = chart();
+    expect(svgWidth()).toBe(900);
+    expect(svg.getAttribute('viewBox')).toBe(`0 0 900 ${svg.getAttribute('height')}`);
+    // The baseline runs to the right padding, 24px short of the card edge
+    const baseline = svg.querySelector('line');
+    expect(Number(baseline?.getAttribute('x2'))).toBe(900 - 24);
+    const xs = Array.from(svg.querySelectorAll('circle')).map((c) => Number(c.getAttribute('cx')));
+    expect(xs[2]).toBeGreaterThan(700);
+    expect(xs[2]).toBeLessThan(900 - 24);
+  });
+
+  it('follows the card when it is resized', () => {
+    const card = stubCardWidth(900);
+    renderTrend(THREE_DAYS);
+    expect(svgWidth()).toBe(900);
+
+    card.resizeTo(672);
+    expect(svgWidth()).toBe(672);
+    card.resizeTo(1200);
+    expect(svgWidth()).toBe(1200);
+  });
+
+  it('keeps a readable minimum and scrolls sideways inside a card narrower than it', () => {
+    stubCardWidth(320);
+    renderTrend(THREE_DAYS);
+
+    expect(svgWidth()).toBe(480);
+    expect(chart().parentElement).toHaveClass('overflow-x-auto');
+    expect(chart().getAttribute('class')).toContain('max-w-none');
+  });
+
+  it('falls back to a fixed width where nothing can be measured', () => {
+    renderTrend(THREE_DAYS);
+
+    expect(svgWidth()).toBe(720);
+  });
+
+  it('keeps the 13px labels at their size however wide the card is', () => {
+    stubCardWidth(1200);
+    renderTrend(THREE_DAYS);
+
+    for (const text of chart().querySelectorAll('text')) {
+      expect(text.getAttribute('font-size')).toBe('13');
+    }
+  });
+
+  it('names more days on a wide card than on a narrow one, and always the first and the last', () => {
+    const card = stubCardWidth(480);
+    renderTrend(makeDays(31));
+    const narrow = xLabels(chart());
+
+    card.resizeTo(1200);
+    const wide = xLabels(chart());
+
+    expect(wide.length).toBeGreaterThan(narrow.length);
+    for (const labels of [narrow, wide]) {
+      expect(labels[0]).toBe('1 Des');
+      expect(labels[labels.length - 1]).toBe('31 Des');
+    }
+    // Every day is still a point
+    expect(chart().querySelectorAll('circle')).toHaveLength(31);
+  });
+});
+
+describe('DailySalesTrend long ranges', () => {
+  it(`still draws a range of ${MAX_TREND_DAYS} days`, () => {
+    renderTrend(makeDays(MAX_TREND_DAYS));
+
+    expect(chart().querySelectorAll('circle')).toHaveLength(MAX_TREND_DAYS);
+    expect(screen.queryByText(/Pick a shorter range/)).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
+  });
+
+  it(`says to pick a shorter range instead of drawing more than ${MAX_TREND_DAYS} days`, () => {
+    renderTrend(makeDays(MAX_TREND_DAYS + 1));
+
+    expect(screen.getByText('Total paid per day')).toBeInTheDocument();
+    expect(
+      screen.getByText('The daily trend shows ranges up to 366 days. Pick a shorter range.'),
+    ).toBeInTheDocument();
+    // No chart, no table and no table toggle
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { hidden: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(document.querySelector('svg')).toBeNull();
   });
 });

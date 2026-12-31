@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { ReportsPage } from '../../src/client/features/admin/ReportsPage';
+import { shiftDateSlug } from '../../src/client/features/admin/reportDates';
 import {
   reportsApi,
   type FinancialSummaryDto,
@@ -325,6 +326,34 @@ describe('ReportsPage date presets', () => {
     expect(pressed).toEqual([label]);
   });
 
+  it('runs This month from the 1st to today when today is mid-month, not to the month end', async () => {
+    // 2026-12-15 12:00 WIB
+    vi.setSystemTime(new Date('2026-12-15T05:00:00.000Z'));
+    renderPage('/admin/reports?from=2026-10-05&to=2026-10-06');
+    await screen.findByText('Profit and loss summary');
+    const requestsBefore = getSummary.mock.calls.length;
+
+    fireEvent.click(screen.getByRole('button', { name: 'This month' }));
+
+    await waitFor(() => {
+      expect(getSummary.mock.calls.length).toBeGreaterThan(requestsBefore);
+    });
+    expect(lastRequestedRange()).toEqual({ from: '2026-12-01', to: '2026-12-15' });
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/admin/reports?tab=financial&from=2026-12-01&to=2026-12-15',
+    );
+    expect(screen.getByText('Showing 1 Des 2026 to 15 Des 2026')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'This month' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // Last month is still the whole of November
+    fireEvent.click(screen.getByRole('button', { name: 'Last month' }));
+    await waitFor(() => {
+      expect(lastRequestedRange()).toEqual({ from: '2026-11-01', to: '2026-11-30' });
+    });
+  });
+
   it('presses Today by default and no preset for a custom range', async () => {
     const { unmount } = renderPage();
     await screen.findByText('Profit and loss summary');
@@ -427,6 +456,7 @@ describe('ReportsPage active range', () => {
   });
 });
 
+// 14 paid orders, 14 payments, Rp370.000 in all: a method with a count has money, one without has none
 const PAYMENT_COUNTS: FinancialSummaryDto['paymentMethodCounts'] = {
   CASH: 6,
   QRIS_POS: 3,
@@ -435,6 +465,17 @@ const PAYMENT_COUNTS: FinancialSummaryDto['paymentMethodCounts'] = {
   TRANSFER: 0,
   GOFOOD_SETTLEMENT: 1,
   GRABFOOD_SETTLEMENT: 1,
+  SHOPEEFOOD_SETTLEMENT: 0,
+};
+
+const PAYMENT_AMOUNTS: FinancialSummaryDto['byPaymentMethod'] = {
+  CASH: 140000,
+  QRIS_POS: 90000,
+  QRIS_TABLE: 40000,
+  CARD: 30000,
+  TRANSFER: 0,
+  GOFOOD_SETTLEMENT: 45000,
+  GRABFOOD_SETTLEMENT: 25000,
   SHOPEEFOOD_SETTLEMENT: 0,
 };
 
@@ -546,7 +587,9 @@ describe('ReportsPage finance tab profit and loss', () => {
 
 describe('ReportsPage finance tab payments and order types', () => {
   it('shows each method with its payment count, share and net amount', async () => {
-    getSummary.mockResolvedValue(makeSummary({ paymentMethodCounts: PAYMENT_COUNTS }));
+    getSummary.mockResolvedValue(
+      makeSummary({ byPaymentMethod: PAYMENT_AMOUNTS, paymentMethodCounts: PAYMENT_COUNTS }),
+    );
     renderPage();
     const payments = await screen.findByRole('region', { name: 'Payment method breakdown' });
 
@@ -555,21 +598,46 @@ describe('ReportsPage finance tab payments and order types', () => {
         .getAllByRole('columnheader')
         .map((h) => h.textContent),
     ).toEqual(['Payment method', 'Payments', 'Share', 'Net amount']);
-    // Amounts add up to Rp370.000, so each share is amount / 370.000, to one decimal
+    // Amounts add up to Rp370.000, so each share is amount / 370.000, to one decimal;
+    // a method nothing was paid with has no share
     expect(tableRows(payments)).toEqual([
-      ['Cash', '6', '32,4%', 'Rp120.000'],
-      ['Cashier QRIS', '3', '21,6%', 'Rp80.000'],
+      ['Cash', '6', '37,8%', 'Rp140.000'],
+      ['Cashier QRIS', '3', '24,3%', 'Rp90.000'],
       ['Table QRIS', '2', '10,8%', 'Rp40.000'],
       ['Debit/credit card', '1', '8,1%', 'Rp30.000'],
-      ['Bank transfer', '0', '5,4%', 'Rp20.000'],
+      ['Bank transfer', '0', '-', 'Rp0'],
       ['GoFood settlement', '1', '12,2%', 'Rp45.000'],
       ['GrabFood settlement', '1', '6,8%', 'Rp25.000'],
-      ['ShopeeFood settlement', '0', '2,7%', 'Rp10.000'],
+      ['ShopeeFood settlement', '0', '-', 'Rp0'],
     ]);
   });
 
+  it('shows no share for a method whose net amount is below zero and keeps the others whole', async () => {
+    // Cash was refunded here without any cash payment in the range: -Rp22.000 net
+    getSummary.mockResolvedValue(
+      makeSummary({
+        refundCount: 1,
+        byPaymentMethod: { ...PAYMENT_AMOUNTS, CASH: -22000, QRIS_POS: 100000 },
+        paymentMethodCounts: { ...PAYMENT_COUNTS, CASH: 0 },
+      }),
+    );
+    renderPage();
+    const payments = await screen.findByRole('region', { name: 'Payment method breakdown' });
+
+    const rows = tableRows(payments);
+    expect(rows[0]).toEqual(['Cash', '0', '-', '-Rp22.000']);
+    // Shares are of the money that came in (100.000 + 40.000 + 30.000 + 45.000 + 25.000 = 240.000),
+    // so the refund does not shrink them and nothing negative is printed
+    expect(rows[1]).toEqual(['Cashier QRIS', '3', '41,7%', 'Rp100.000']);
+    expect(rows[2]).toEqual(['Table QRIS', '2', '16,7%', 'Rp40.000']);
+    expect(rows.map((row) => row[2]).filter((share) => share.startsWith('-') && share !== '-')).toEqual([]);
+    expect(payments.textContent).not.toMatch(/NaN|Infinity/);
+  });
+
   it('keeps methods with no payments in the table but in secondary text', async () => {
-    getSummary.mockResolvedValue(makeSummary({ paymentMethodCounts: PAYMENT_COUNTS }));
+    getSummary.mockResolvedValue(
+      makeSummary({ byPaymentMethod: PAYMENT_AMOUNTS, paymentMethodCounts: PAYMENT_COUNTS }),
+    );
     renderPage();
     const payments = await screen.findByRole('region', { name: 'Payment method breakdown' });
 
@@ -645,6 +713,56 @@ describe('ReportsPage finance tab payments and order types', () => {
   });
 });
 
+describe('ReportsPage finance tab layout', () => {
+  it('sets the profit and loss beside the payments only from the xl width, where the table fits', async () => {
+    renderPage();
+    const pnl = await screen.findByRole('region', { name: 'Profit and loss summary' });
+    const payments = screen.getByRole('region', { name: 'Payment method breakdown' });
+
+    expect(pnl.parentElement).toBe(payments.parentElement);
+    expect(pnl.parentElement).toHaveClass('grid', 'grid-cols-1', 'xl:grid-cols-12');
+    expect(pnl.parentElement?.className).not.toMatch(/(^|\s)lg:grid-cols/);
+    expect(pnl).toHaveClass('xl:col-span-5');
+    expect(payments).toHaveClass('xl:col-span-7');
+    expect(pnl.className).not.toMatch(/lg:col-span/);
+    expect(payments.className).not.toMatch(/lg:col-span/);
+  });
+
+  it('gives sales by order type and by order source a full-width card each, every column shown', async () => {
+    renderPage();
+    const byType = await screen.findByRole('region', { name: 'Sales by order type' });
+    const bySource = screen.getByRole('region', { name: 'Sales by order source' });
+
+    // Neither is squeezed into a half-width cell of a two-column grid
+    expect(byType.parentElement).toBe(bySource.parentElement);
+    expect(byType.parentElement).not.toHaveClass('grid');
+    for (const card of [byType, bySource]) {
+      expect(card.className).not.toMatch(/col-span/);
+    }
+    expect(follows(byType, bySource)).toBe(true);
+
+    expect(
+      within(bySource)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Source', 'Orders', 'Subtotal', 'Total']);
+    expect(tableRows(bySource)).toEqual([
+      ['POS cashier', '11', 'Rp340.000', 'Rp385.000'],
+      ['Table QR', '3', 'Rp80.000', 'Rp88.000'],
+    ]);
+  });
+
+  it('shows the cost of goods as a deduction in the profit and loss', async () => {
+    renderPage();
+    const pnl = await screen.findByRole('region', { name: 'Profit and loss summary' });
+
+    expect(
+      within(pnl).getByText('Cost of goods (at time of sale)').nextElementSibling,
+    ).toHaveTextContent('-Rp148.000');
+    expect(within(pnl).getByText('Discount').nextElementSibling).toHaveTextContent('-Rp20.000');
+  });
+});
+
 describe('ReportsPage finance tab daily trend', () => {
   it('draws the trend above the hourly chart when the range has two or more days', async () => {
     getSummary.mockResolvedValue(
@@ -684,6 +802,55 @@ describe('ReportsPage finance tab daily trend', () => {
       ['Rab, 30 Des 2026', '0', 'Rp0', '-'],
       ['Kam, 31 Des 2026', '9', 'Rp420.000', 'Rp46.667'],
     ]);
+  });
+
+  it('says what the trend counts and names its average so it is not read as the headline average', async () => {
+    getSummary.mockResolvedValue(
+      makeSummary({ dailyBuckets: THREE_DAY_BUCKETS, hourlyOrderCounts: HOURLY_BUCKETS }),
+    );
+    renderPage('/admin/reports?from=2026-12-29&to=2026-12-31');
+    const [trend] = await waitFor(() => {
+      const found = screen.getAllByRole('figure');
+      expect(found).toHaveLength(2);
+      return found;
+    });
+
+    expect(
+      within(trend).getByText('Includes service charge and PB1 tax. Refunds are not subtracted.'),
+    ).toBeInTheDocument();
+    fireEvent.click(within(trend).getByRole('button', { name: 'Show table' }));
+    expect(
+      within(trend)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Date', 'Orders', 'Total paid', 'Average paid per order']);
+    // The headline keeps its own figure: net sales over paid orders
+    const headline = screen.getByRole('region', { name: 'Sales headline' });
+    expect(within(headline).getByText('Average per order')).toBeInTheDocument();
+    expect(within(trend).queryByText('Average per order')).not.toBeInTheDocument();
+  });
+
+  it('asks for a shorter range instead of drawing a trend of more than 366 days', async () => {
+    const days = Array.from({ length: 367 }, (_unused, index) => ({
+      date: shiftDateSlug('2025-12-01', index),
+      orderCount: 1,
+      totalRp: 50000,
+    }));
+    getSummary.mockResolvedValue(
+      makeSummary({ dailyBuckets: days, hourlyOrderCounts: HOURLY_BUCKETS }),
+    );
+    renderPage('/admin/reports?from=2025-12-01&to=2026-12-02');
+
+    expect(await screen.findByText('Total paid per day')).toBeInTheDocument();
+    expect(
+      screen.getByText('The daily trend shows ranges up to 366 days. Pick a shorter range.'),
+    ).toBeInTheDocument();
+    // Only the hourly chart is left as a chart
+    const figures = screen.getAllByRole('figure');
+    expect(figures).toHaveLength(2);
+    expect(within(figures[0]).queryByRole('img')).not.toBeInTheDocument();
+    expect(within(figures[0]).queryByRole('table', { hidden: true })).not.toBeInTheDocument();
+    expect(within(figures[1]).getByRole('img')).toBeInTheDocument();
   });
 
   const NO_TREND_CASES: [string, FinancialSummaryDto['dailyBuckets']][] = [
@@ -767,10 +934,10 @@ describe('ReportsPage underline tabs', () => {
     renderPage();
     await screen.findByText('Profit and loss summary');
 
-    expect(screen.getByRole('tablist')).toHaveClass(
-      'border-b',
-      'border-[var(--color-border-divider)]',
-    );
+    // The divider line belongs to the box around the row; the row is lowered 1px onto it
+    const tablist = screen.getByRole('tablist');
+    expect(tablist.parentElement).toHaveClass('border-b', 'border-[var(--color-border-divider)]');
+    expect(tablist).toHaveClass('-mb-px');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Menu & combo performance' }));
     expect(screen.getByRole('tab', { name: 'Menu & combo performance' })).toHaveClass(
@@ -780,6 +947,21 @@ describe('ReportsPage underline tabs', () => {
     const finance = screen.getByRole('tab', { name: 'Finance & payments' });
     expect(finance).toHaveClass('border-transparent', 'font-semibold');
     expect(finance).not.toHaveClass('border-[var(--color-ink)]');
+  });
+
+  it('keeps the tabs on one row that scrolls sideways, so the underline never floats mid-container', async () => {
+    renderPage();
+    await screen.findByText('Profit and loss summary');
+
+    const tablist = screen.getByRole('tablist');
+    expect(tablist).toHaveClass('flex', 'flex-nowrap', 'overflow-x-auto');
+    expect(tablist.className).not.toContain('flex-wrap');
+    for (const tab of screen.getAllByRole('tab')) {
+      // A tab never shrinks or breaks its label, and its focus ring stays inside the scrolling row
+      expect(tab).toHaveClass('shrink-0', 'whitespace-nowrap', 'focus-visible:outline-offset-[-3px]');
+      // The -mb-px sits on the row: on a tab it would be clipped by the scrolling box
+      expect(tab.className).not.toContain('-mb-px');
+    }
   });
 
   it('keeps the tabs free of bordered controls', async () => {
@@ -910,6 +1092,26 @@ describe('ReportsPage CSV downloads per tab', () => {
     );
     expect(screen.getByRole('button', { name: 'Download waste CSV' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Download stock CSV' })).toBeEnabled();
+  });
+
+  it('clears the download notice when another tab or a quick range is picked', async () => {
+    vi.spyOn(reportsApi, 'downloadCsv').mockResolvedValue({ filename: 'report-orders.csv' });
+    renderPage();
+    await screen.findByText('Profit and loss summary');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download transactions CSV' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'CSV downloaded: report-orders.csv',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Menu & combo performance' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/CSV downloaded/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download menu CSV' }));
+    expect(await screen.findByText('CSV downloaded: report-orders.csv')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Yesterday' }));
+    expect(screen.queryByText(/CSV downloaded/)).not.toBeInTheDocument();
   });
 
   it('shows the banner directly above the tab panel and names a failed download', async () => {

@@ -344,7 +344,7 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
     expect(screen.getByText('Rp370.000')).toBeInTheDocument();
     expect(screen.getByText('Rp15.000')).toBeInTheDocument();
     expect(screen.getByText('Rp38.500')).toBeInTheDocument();
-    expect(screen.getByText('Rp148.000')).toBeInTheDocument();
+    expect(screen.getByText('-Rp148.000')).toBeInTheDocument();
     expect(screen.getByText('Rp222.000')).toBeInTheDocument();
     expect(screen.getByText(/60%/)).toBeInTheDocument();
     expect(screen.queryByText(/\+\d+%/)).not.toBeInTheDocument();

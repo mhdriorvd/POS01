@@ -51,6 +51,48 @@ describe('ProfitLossList', () => {
     expect(screen.getByText('Gross margin 60%')).toBeInTheDocument();
   });
 
+  it('shows the cost of goods as a deduction, like the discount and the commission', () => {
+    render(<ProfitLossList summary={makeSummary()} />);
+
+    expect(
+      screen.getByText('Cost of goods (at time of sale)').nextElementSibling,
+    ).toHaveTextContent('-Rp148.000');
+    expect(screen.getByText('Discount').nextElementSibling).toHaveTextContent('-Rp20.000');
+    expect(
+      screen.getByText('Estimated delivery app commission').nextElementSibling,
+    ).toHaveTextContent('-Rp30.000');
+  });
+
+  it('shows Rp0 for no cost of goods and an unsigned amount for a restocked refund', () => {
+    const { unmount } = render(<ProfitLossList summary={makeSummary({ totalCogsRp: 0 })} />);
+    expect(
+      screen.getByText('Cost of goods (at time of sale)').nextElementSibling,
+    ).toHaveTextContent(/^Rp0$/);
+    unmount();
+
+    // A refund that puts the stock back takes the cost back out: net -40.000, cost -4.000, profit -36.000
+    render(
+      <ProfitLossList
+        summary={makeSummary({ netSalesRp: -40000, totalCogsRp: -4000, grossProfitRp: -36000 })}
+      />,
+    );
+    expect(
+      screen.getByText('Cost of goods (at time of sale)').nextElementSibling,
+    ).toHaveTextContent(/^Rp4\.000$/);
+    expect(screen.getByText('Net sales').nextElementSibling).toHaveTextContent('-Rp40.000');
+  });
+
+  it('keeps the gross profit label block and figure on one baseline, wrapping only on a phone', () => {
+    render(<ProfitLossList summary={makeSummary()} />);
+
+    const figure = screen.getByText('Rp222.000');
+    const row = figure.parentElement as HTMLElement;
+    expect(row).toHaveClass('flex', 'items-baseline', 'justify-between', 'sm:flex-nowrap');
+    // The label may wrap inside its own box, but the figure keeps its line
+    expect(figure).toHaveClass('shrink-0', 'whitespace-nowrap');
+    expect(screen.getByText('Gross profit').closest('dt')).toHaveClass('min-w-0');
+  });
+
   it('puts service charge and PB1 tax after gross profit under their own heading', () => {
     render(<ProfitLossList summary={makeSummary()} />);
 

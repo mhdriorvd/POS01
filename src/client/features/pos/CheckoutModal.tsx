@@ -31,7 +31,10 @@ export interface CheckoutModalProps {
   totalRp: number;
   orderType: OrderType;
   deliveryChannel?: DeliveryChannelCode | null;
-  /** The method the cashier already chose on the cart's payment tiles; the modal opens on it. */
+  /**
+   * The method the modal opens on. The cashier picks the method here, not in the cart, so the cashier
+   * screen passes the order type's default; one this order does not offer opens on that default too.
+   */
   initialMethod?: PaymentMethod | null;
   isOnline: boolean;
   submitting?: boolean;
@@ -62,7 +65,7 @@ export const OFFLINE_BLOCKED_METHODS: ReadonlySet<PaymentMethod> = new Set<Payme
   'TRANSFER',
 ]);
 
-/** What the cashier takes at the counter (Dine in, Takeaway), in tile order. */
+/** What the cashier takes at the counter (Dine in, Takeaway), in the order the modal lists them. */
 const COUNTER_METHODS: PaymentMethod[] = ['CASH', 'QRIS_POS', 'CARD'];
 /** What a delivery driver pays with besides the app's settlement: no card on a delivery order. */
 const DELIVERY_METHODS: PaymentMethod[] = ['CASH', 'QRIS_POS'];
@@ -86,8 +89,8 @@ export function resolveDefaultSettlementMethod(
 /**
  * The payment methods offered for an order, default first. Dine in and Takeaway: Cash, QRIS, Card.
  * Delivery: the chosen delivery app's settlement (`In app`), Cash and QRIS; a channel with no
- * settlement (none chosen yet, or the cafe courier) offers Cash and QRIS. The cart tiles, the
- * checkout modal and its split-payment legs all read this list.
+ * settlement (none chosen yet, or the cafe courier) offers Cash and QRIS. The checkout modal and its
+ * split-payment legs both read this list.
  */
 export function listPaymentMethods(
   orderType: OrderType,
@@ -182,7 +185,7 @@ function methodSupportsReference(method: PaymentMethod): boolean {
   return method === 'CARD';
 }
 
-export function renderMethodIcon(method: PaymentMethod, size = 18) {
+function renderMethodIcon(method: PaymentMethod, size = 18) {
   if (method === 'CASH') return <Money size={size} weight="regular" aria-hidden="true" />;
   if (method === 'QRIS_POS' || method === 'QRIS_TABLE') {
     return <QrCode size={size} weight="regular" aria-hidden="true" />;
@@ -210,8 +213,8 @@ export function CheckoutModal({
   onClose,
   onConfirm,
 }: CheckoutModalProps) {
-  // Read when the modal opens, not tracked: a late change from the cart tiles (say the connection
-  // dropping) must not wipe what the cashier has typed since.
+  // Read when the modal opens, not tracked: a later change to the initial method (say a re-render
+  // with another one) must not wipe what the cashier has typed since.
   const initialMethodRef = useRef(initialMethod);
   initialMethodRef.current = initialMethod;
   // Read when the modal opens too: the split legs start on methods that work at that moment, and a

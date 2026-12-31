@@ -19,7 +19,6 @@ import type { OrderPricingResult, OrderTaxRuleInput } from '../../../shared/pric
 import type {
   DeliveryChannelCode,
   OrderType,
-  PaymentMethod,
   Station,
 } from '../../../shared/types';
 import { standLabel } from '../../../shared/stands';
@@ -28,7 +27,6 @@ import { countLabel, formatRupiah } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 import { CartItemRow } from './CartItemRow';
 import { COUNT_BADGE_BASE_CLASS } from './countBadge';
-import { PaymentMethodTiles } from './PaymentMethodTiles';
 
 export interface SelectedCartVariant {
   groupId: string;
@@ -111,11 +109,6 @@ export interface CartPanelProps {
   isCouponBelowMinimum?: boolean;
   onOpenCoupon: () => void;
   onRemoveCoupon: () => void;
-  /** Every method on offer for this order; the tiles show the default first. */
-  paymentMethods: PaymentMethod[];
-  selectedPaymentMethod: PaymentMethod;
-  isOnline: boolean;
-  onSelectPaymentMethod: (method: PaymentMethod) => void;
   onSaveDraft: () => void;
   savingDraft?: boolean;
   /** Saved drafts waiting to be resumed: the badge on Drafts. */
@@ -200,10 +193,6 @@ export function CartPanel({
   isCouponBelowMinimum = false,
   onOpenCoupon,
   onRemoveCoupon,
-  paymentMethods,
-  selectedPaymentMethod,
-  isOnline,
-  onSelectPaymentMethod,
   onSaveDraft,
   savingDraft = false,
   draftCount = 0,
@@ -578,19 +567,10 @@ export function CartPanel({
         ) : null}
       </div>
 
-      {/* 5. Bottom area, never scrolls: payment method tiles, the folded coupon field and receipt-style summary
-          (AUD-12) and Pay, with a safe-area bottom >= 20px above safe-area-inset-bottom (AUD-01, AUD-02, AUD-08) */}
+      {/* 5. Bottom area, never scrolls: the folded coupon field and receipt-style summary (AUD-12) and
+          Pay, with a safe-area bottom >= 20px above safe-area-inset-bottom (AUD-01, AUD-02, AUD-08).
+          The payment method is not chosen here: Pay opens the payment popup, which asks for it. */}
       <div className="space-y-2 border-t border-[var(--color-border-divider)] bg-[var(--color-surface)] px-4 pb-[calc(20px+env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-sticky)]">
-        {/* The footer stacks 8px apart; 4px more below makes the tiles sit 12px from what follows. */}
-        <div className="pb-1">
-          <PaymentMethodTiles
-            methods={paymentMethods}
-            selected={selectedPaymentMethod}
-            isOnline={isOnline}
-            onSelect={onSelectPaymentMethod}
-          />
-        </div>
-
         {/* The breakdown and the coupon field fold behind the Total row's toggle so the lines get the
             room (owner's call 2026-12-30: coupons are rare). An applied coupon stays in view while
             folded, with its discount and its min. spend warning, so the cashier sees it took effect
@@ -698,7 +678,8 @@ export function CartPanel({
           ) : null}
 
           {/* The row is 32px; the 48x48 toggle reaches 10px into the gap above and 6px into the gap
-              below (2px clear of the tiles and of Pay), so the target stays 48px without a 48px row. */}
+              below (2px clear of the footer's top edge and of Pay), so the target stays 48px without a
+              48px row. */}
           <div className="flex min-h-[32px] items-center justify-between gap-2">
             <div className="flex min-w-0 items-center">
               <span className="text-heading font-bold leading-tight text-[var(--color-text-primary)]">

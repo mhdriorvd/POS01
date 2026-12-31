@@ -1978,15 +1978,18 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(pay.className).toContain('text-[var(--color-on-pay)]');
     });
 
-    it('puts the payment tiles first in the footer, 12px from what follows them', () => {
+    it('keeps the footer to the Total row and Pay, with no payment buttons and the safe-area padding', () => {
       renderCart();
       const cart = screen.getByLabelText('Order cart');
-      const tiles = within(cart).getByRole('group', { name: 'Payment method' });
-      const footer = tiles.parentElement!.parentElement!;
-      // The footer stacks its parts 8px apart; the tiles' wrapper adds 4px below them.
+      expect(within(cart).queryByRole('group', { name: 'Payment method' })).not.toBeInTheDocument();
+      const pay = within(cart).getByRole('button', { name: 'Add a menu item first' });
+      const footer = pay.parentElement!;
+      // The Total row opens the footer and Pay closes it: nothing else sits between them.
+      expect(footer.children).toHaveLength(2);
+      expect(within(footer.firstElementChild as HTMLElement).getByText('Total')).toBeInTheDocument();
+      expect(footer.lastElementChild).toBe(pay);
       expect(footer.className).toContain('space-y-2');
-      expect(footer.firstElementChild).toBe(tiles.parentElement);
-      expect(tiles.parentElement!.className).toContain('pb-1');
+      expect(footer.className).toContain('pb-[calc(20px+env(safe-area-inset-bottom))]');
     });
 
     it('draws the name and stand as input-style fields with a warning when a stand is needed', () => {
@@ -2114,20 +2117,6 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       const rows = within(screen.getByLabelText('Order cart')).getAllByRole('listitem');
       expect(rows).toHaveLength(1);
       expect(within(rows[0]).getByText('Sirup Karamel')).toBeInTheDocument();
-    });
-
-    it('puts the payment tile back on the default when a draft of the same order type is resumed', async () => {
-      renderCart();
-      const tiles = () =>
-        within(screen.getByLabelText('Order cart')).getByRole('group', { name: 'Payment method' });
-      fireEvent.click(within(tiles()).getByRole('button', { name: 'Card' }));
-      expect(within(tiles()).getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'true');
-
-      // The draft is a Dine in order too, so the order type does not change; the tile still resets.
-      await resumeDraftWithCustomLine();
-
-      expect(within(tiles()).getByRole('button', { name: 'Cash' })).toHaveAttribute('aria-pressed', 'true');
-      expect(within(tiles()).getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'false');
     });
 
     it('puts the name and total on line 1, the short summary under it, then the stepper and Edit', () => {

@@ -96,7 +96,6 @@ describe('theme guard', () => {
       'src/client/features/pos/CatalogPanel.tsx',
       'src/client/features/pos/PosTopBar.tsx',
       'src/client/features/pos/CartPanel.tsx',
-      'src/client/features/pos/PaymentMethodTiles.tsx',
     ];
     const users = filesMatching(/--color-text-muted/);
     expect(users).toContain('src/client/styles/tokens.css');

@@ -67,7 +67,7 @@
   --color-pay-card-tint-hover: #DBEAFE;
   --color-pay-card-text: #1E40AF;      /* 8.01:1 di tint, 7.15:1 di hover tint (PASS) */
   --color-on-pay: #FFFFFF;             /* Teks di atas tile terpilih dan tombol Pay hijau (kontras per warna tercatat di baris masing-masing) */
-  --color-pay-confirm: #14532D;        /* Tombol Pay di Bill: hijau lebih tua dari Cash, 9.11:1 dgn #FFF (PASS) */
+  --color-pay-confirm: #14532D;        /* Tombol Pay di Bill: hijau tua, beda dari cokelat tombol `pay` di pop up bayar, 9.11:1 dgn #FFF (PASS) */
   --color-pay-confirm-pressed: #0F3F22; /* 11.97:1 dgn #FFF (PASS) */
   /* Gradasi lembut (permintaan pemilik 2026-12-30: "warna terlalu polos, buat sedikit gradasi"): atas warna
      dasar, bawah satu tingkat lebih tua, jadi teks putih tidak pernah di bawah kontras warna dasarnya. Tile tak

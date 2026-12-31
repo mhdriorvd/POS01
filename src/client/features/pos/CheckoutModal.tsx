@@ -55,6 +55,21 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 };
 
 /**
+ * What a method tile shows under its icon: short enough that three tiles share one row. The tile's
+ * accessible name stays the full `PAYMENT_METHOD_LABELS` value, which contains this text.
+ */
+const PAYMENT_METHOD_TILE_LABELS: Record<PaymentMethod, string> = {
+  CASH: 'Cash',
+  QRIS_POS: 'QRIS',
+  QRIS_TABLE: 'Table QRIS',
+  CARD: 'Card',
+  TRANSFER: 'Transfer',
+  GOFOOD_SETTLEMENT: 'GoFood',
+  GRABFOOD_SETTLEMENT: 'GrabFood',
+  SHOPEEFOOD_SETTLEMENT: 'ShopeeFood',
+};
+
+/**
  * Methods that need a connection: the complement of `OFFLINE_ALLOWED_PAYMENT_METHODS` in
  * offlineDb.ts. Transfer is on no cashier list, but stays here so an older choice can never be
  * queued offline.
@@ -186,13 +201,17 @@ function methodSupportsReference(method: PaymentMethod): boolean {
   return method === 'CARD';
 }
 
-function renderMethodIcon(method: PaymentMethod, size = 18) {
-  if (method === 'CASH') return <Money size={size} weight="regular" aria-hidden="true" />;
-  if (method === 'QRIS_POS' || method === 'QRIS_TABLE') {
-    return <QrCode size={size} weight="regular" aria-hidden="true" />;
+function renderMethodIcon(method: PaymentMethod, size = 18, className?: string) {
+  if (method === 'CASH') {
+    return <Money size={size} weight="regular" aria-hidden="true" className={className} />;
   }
-  if (method === 'CARD') return <CreditCard size={size} weight="regular" aria-hidden="true" />;
-  return <DeviceMobile size={size} weight="regular" aria-hidden="true" />;
+  if (method === 'QRIS_POS' || method === 'QRIS_TABLE') {
+    return <QrCode size={size} weight="regular" aria-hidden="true" className={className} />;
+  }
+  if (method === 'CARD') {
+    return <CreditCard size={size} weight="regular" aria-hidden="true" className={className} />;
+  }
+  return <DeviceMobile size={size} weight="regular" aria-hidden="true" className={className} />;
 }
 
 interface SplitLegState {
@@ -387,6 +406,13 @@ export function CheckoutModal({
     localError ||
     (splitMode ? splitValidation.error : singleValidationError);
 
+  // The same `•` as the cart's `Pay • Rp…`; split mode names the total too, as it must add up to it.
+  const payLabel = submitting
+    ? 'Processing payment...'
+    : totalRp === 0
+      ? 'Complete Rp0 order'
+      : `Complete payment • ${formatRupiah(totalRp)}`;
+
   const handleSubmit = () => {
     if (submitting) return;
     setLocalError('');
@@ -457,15 +483,15 @@ export function CheckoutModal({
           <Button variant="secondary" disabled={submitting} onClick={onClose}>
             Cancel
           </Button>
-          {isSingleCashMode ? null : (
-            <Button variant="pay" disabled={!canSubmit} onClick={handleSubmit}>
-              {submitting
-                ? 'Processing payment...'
-                : totalRp === 0
-                  ? 'Complete Rp0 order'
-                  : 'Complete payment'}
-            </Button>
-          )}
+          <Button
+            variant="pay"
+            size="lg"
+            disabled={!canSubmit}
+            onClick={handleSubmit}
+            className="flex-1 tabular-nums"
+          >
+            {payLabel}
+          </Button>
         </>
       }
     >
@@ -475,7 +501,7 @@ export function CheckoutModal({
             <p className="text-meta font-normal text-[var(--color-text-secondary)]">
               Total due
             </p>
-            <p className="text-heading font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
+            <p className="text-display font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)]">
               {formatRupiah(totalRp)}
             </p>
           </div>
@@ -487,10 +513,10 @@ export function CheckoutModal({
                 setLocalError('');
                 setSplitMode((prev) => !prev);
               }}
-              className={`pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-md)] border-2 px-4 text-body font-semibold text-[var(--color-text-primary)] ${
+              className={`pressable inline-flex min-h-[48px] items-center rounded-[var(--radius-md)] border-2 px-4 text-body font-semibold ${
                 splitMode
-                  ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)]'
-                  : 'border-transparent bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-subtle-hover)]'
+                  ? 'border-[var(--color-ink)] bg-[var(--color-surface-active)] text-[var(--color-text-primary)]'
+                  : 'border-transparent bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]'
               }`}
             >
               Split payment
@@ -667,17 +693,23 @@ export function CheckoutModal({
                 <p className="text-body font-semibold text-[var(--color-text-primary)]">
                   Payment method
                 </p>
-                <div className="grid grid-cols-2 gap-2">
+                <div
+                  className="grid gap-2"
+                  style={{ gridTemplateColumns: `repeat(${availableMethods.length}, minmax(0, 1fr))` }}
+                >
                   {availableMethods.map((method) => {
                     const isSelected = selectedMethod === method;
                     const disabledOffline =
                       !isOnline && OFFLINE_BLOCKED_METHODS.has(method);
+                    const offlineNoteId = `checkout-method-${method}-offline`;
                     return (
                       <button
                         key={method}
                         type="button"
                         disabled={disabledOffline}
                         aria-pressed={isSelected}
+                        aria-label={PAYMENT_METHOD_LABELS[method]}
+                        aria-describedby={disabledOffline ? offlineNoteId : undefined}
                         onClick={() => {
                           setLocalError('');
                           setSelectedMethod(method);
@@ -685,7 +717,7 @@ export function CheckoutModal({
                             setReferenceNo('');
                           }
                         }}
-                        className={`pressable flex min-h-[56px] flex-col items-start justify-center gap-0.5 rounded-[var(--radius-md)] border-2 px-3 py-2 text-left ${
+                        className={`pressable flex min-h-[80px] flex-col items-center justify-center gap-1 rounded-[var(--radius-md)] border-2 px-2 py-2 text-center text-body font-bold ${
                           disabledOffline
                             ? 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)] opacity-70'
                             : isSelected
@@ -693,12 +725,17 @@ export function CheckoutModal({
                               : 'border-transparent bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]'
                         }`}
                       >
-                        <span className="inline-flex items-center gap-2 text-body font-bold">
-                          {renderMethodIcon(method)}
-                          <span>{PAYMENT_METHOD_LABELS[method]}</span>
-                        </span>
+                        {renderMethodIcon(
+                          method,
+                          28,
+                          isSelected && !disabledOffline ? 'text-[var(--color-accent)]' : undefined,
+                        )}
+                        <span>{PAYMENT_METHOD_TILE_LABELS[method]}</span>
                         {disabledOffline ? (
-                          <span className="text-meta font-normal text-[var(--color-warning-text)]">
+                          <span
+                            id={offlineNoteId}
+                            className="text-meta font-normal text-[var(--color-warning-text)]"
+                          >
                             Needs a connection
                           </span>
                         ) : null}
@@ -716,10 +753,11 @@ export function CheckoutModal({
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
+                      aria-label={`Exact amount, ${formatRupiah(totalRp)}`}
                       onClick={() => setCashTenderStr(String(totalRp))}
-                      className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-body font-semibold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+                      className="pressable min-h-[48px] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 text-lead font-bold tabular-nums text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
                     >
-                      Exact ({formatRupiah(totalRp)})
+                      Exact
                     </button>
                     {quickCashTenders.map((amount) => (
                       <button
@@ -791,13 +829,8 @@ export function CheckoutModal({
                 <Numpad
                   value={cashTenderStr}
                   onChange={setCashTenderStr}
-                  onSubmit={handleSubmit}
-                  submitLabel={
-                    submitting ? 'Processing payment...' : 'Complete payment'
-                  }
+                  showSubmit={false}
                   disabled={submitting}
-                  submitDisabled={!canSubmit}
-                  submitVariant="pay"
                   maxLength={9}
                 />
               </div>

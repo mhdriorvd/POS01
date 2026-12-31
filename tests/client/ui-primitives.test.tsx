@@ -414,4 +414,19 @@ describe('Numpad', () => {
       expect(cls).not.toMatch(/\bborder\b|border-\[/);
     }
   });
+
+  it('shows its submit key unless showSubmit is off, and then holds only the 12 keys', () => {
+    const { unmount } = render(<Numpad value="12" onChange={vi.fn()} onSubmit={vi.fn()} />);
+    expect(within(screen.getByRole('group', { name: 'Number pad' })).getAllByRole('button')).toHaveLength(13);
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
+    unmount();
+
+    const onChange = vi.fn();
+    render(<Numpad value="12" onChange={onChange} showSubmit={false} />);
+    const pad = screen.getByRole('group', { name: 'Number pad' });
+    expect(within(pad).getAllByRole('button')).toHaveLength(12);
+    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
+    fireEvent.click(within(pad).getByRole('button', { name: '5' }));
+    expect(onChange).toHaveBeenCalledWith('125');
+  });
 });

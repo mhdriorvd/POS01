@@ -1,17 +1,21 @@
 import { Backspace } from '@phosphor-icons/react';
 import { Button } from './Button';
 
-export interface NumpadProps {
+interface NumpadBaseProps {
   value: string;
   onChange: (nextValue: string) => void;
-  onSubmit: () => void;
   submitLabel?: string;
   maxLength?: number;
   disabled?: boolean;
   submitDisabled?: boolean;
-  /** `pay` only when the submit key settles a payment (cash checkout). */
-  submitVariant?: 'primary' | 'pay';
 }
+
+/**
+ * The submit key is on unless `showSubmit` is false: a dialog that holds its action button in its
+ * own footer (the cashier's Order payment) takes the keys alone, and then has no `onSubmit` to give.
+ */
+export type NumpadProps = NumpadBaseProps &
+  ({ showSubmit?: true; onSubmit: () => void } | { showSubmit: false; onSubmit?: undefined });
 
 const DIGIT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
@@ -19,11 +23,11 @@ export function Numpad({
   value,
   onChange,
   onSubmit,
+  showSubmit = true,
   submitLabel = 'Apply',
   maxLength,
   disabled = false,
   submitDisabled = false,
-  submitVariant = 'primary',
 }: NumpadProps) {
   const appendDigit = (digit: string) => {
     if (disabled) {
@@ -94,15 +98,17 @@ export function Numpad({
           <Backspace size={22} weight="regular" aria-hidden="true" />
         </button>
       </div>
-      <Button
-        variant={submitVariant}
-        size="lg"
-        fullWidth
-        disabled={disabled || submitDisabled}
-        onClick={onSubmit}
-      >
-        {submitLabel}
-      </Button>
+      {showSubmit ? (
+        <Button
+          variant="primary"
+          size="lg"
+          fullWidth
+          disabled={disabled || submitDisabled}
+          onClick={onSubmit}
+        >
+          {submitLabel}
+        </Button>
+      ) : null}
     </div>
   );
 }

@@ -1,11 +1,12 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { openDB } from 'idb';
 import { MemoryRouter } from 'react-router-dom';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 import {
   CheckoutModal,
+  type CheckoutModalProps,
   listPaymentMethods,
   OFFLINE_BLOCKED_METHODS,
   PAYMENT_METHOD_LABELS,
@@ -491,7 +492,8 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       within(screen.getByText('Payment method').parentElement as HTMLElement)
         .getAllByRole('button')
         .map((button) => button.textContent);
-    expect(methodButtons()).toEqual(['Cash', 'Static QRIS', 'Debit/credit card']);
+    // The tile shows the short label; its accessible name stays the full one.
+    expect(methodButtons()).toEqual(['Cash', 'QRIS', 'Card']);
     expect(screen.queryByRole('button', { name: /Bank transfer/i })).not.toBeInTheDocument();
 
     rerender(
@@ -528,7 +530,7 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     const methodButtons = within(screen.getByText('Payment method').parentElement as HTMLElement)
       .getAllByRole('button')
       .map((button) => button.textContent);
-    expect(methodButtons).toEqual(['GoFood settlement', 'Cash', 'Static QRIS']);
+    expect(methodButtons).toEqual(['GoFood', 'Cash', 'QRIS']);
     expect(screen.getByRole('button', { name: /GoFood settlement/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('button', { name: /Debit\/credit card/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /GrabFood/i })).not.toBeInTheDocument();
@@ -553,7 +555,7 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
       within(screen.getByText('Payment method').parentElement as HTMLElement)
         .getAllByRole('button')
         .map((button) => button.textContent);
-    expect(methodButtons()).toEqual(['Cash', 'Static QRIS']);
+    expect(methodButtons()).toEqual(['Cash', 'QRIS']);
     expect(screen.getByRole('button', { name: /^Cash$/i })).toHaveAttribute('aria-pressed', 'true');
 
     rerender(
@@ -855,6 +857,317 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     expect(screen.getByText(/Total is Rp0\. No payment needed/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Complete Rp0 order/i }));
     expect(onConfirm).toHaveBeenCalledWith([]);
+  });
+
+  describe('the Order payment layout', () => {
+    const renderPayment = (props: Partial<CheckoutModalProps> = {}) => {
+      const onConfirm = vi.fn();
+      const view = render(
+        <CheckoutModal
+          open
+          totalRp={39270}
+          orderType="DINE_IN"
+          isOnline
+          onClose={vi.fn()}
+          onConfirm={onConfirm}
+          {...props}
+        />,
+      );
+      return { onConfirm, ...view };
+    };
+    const dialogParts = () => {
+      const dialog = screen.getByRole('dialog');
+      return {
+        dialog,
+        body: dialog.querySelector('.overflow-y-auto') as HTMLElement,
+        footer: dialog.lastElementChild as HTMLElement,
+      };
+    };
+    const methodTiles = () =>
+      within(screen.getByText('Payment method').parentElement as HTMLElement).getAllByRole('button');
+    // jsdom writes the 0 of minmax(0, 1fr) back as 0px; a browser keeps it.
+    const columnsOf = (count: number) => new RegExp(`^repeat\\(${count}, minmax\\(0(px)?, 1fr\\)\\)$`);
+
+    it('keeps the pay button in the footer, after Cancel and across the rest of the row, never in the scrolling body', () => {
+      const payInFooter = () => {
+        const { body, footer } = dialogParts();
+        const pay = within(footer).getByRole('button', { name: 'Complete payment • Rp39.270' });
+        expect(body).not.toContainElement(pay);
+        expect(within(body).queryByRole('button', { name: /^Complete payment/ })).not.toBeInTheDocument();
+        expect(within(footer).getAllByRole('button').map((button) => button.textContent)).toEqual([
+          'Cancel',
+          'Complete payment • Rp39.270',
+        ]);
+        expect(within(footer).getByRole('button', { name: 'Cancel' }).className).toContain(
+          'bg-[var(--color-surface-subtle)]',
+        );
+        expect(pay.className).toContain('bg-[var(--color-accent)]');
+        expect(pay.className).toContain('min-h-[56px]');
+        expect(pay.className).toContain('flex-1');
+        return pay;
+      };
+
+      // Single cash: the pay button used to sit under the keypad, inside the scrolling body.
+      const cash = renderPayment();
+      payInFooter();
+      cash.unmount();
+
+      // Single non-cash.
+      const card = renderPayment({ initialMethod: 'CARD' });
+      payInFooter();
+      card.unmount();
+
+      // Split.
+      renderPayment();
+      fireEvent.click(screen.getByRole('button', { name: /Split payment/i }));
+      payInFooter();
+    });
+
+    it('labels the pay button with the total, the submitting state and the Rp0 case, and keeps the canSubmit rule', () => {
+      const { onConfirm, rerender } = renderPayment();
+      const footerPay = () => within(dialogParts().footer).getByRole('button', { name: /^Complete|^Processing/ });
+      expect(footerPay()).toBeEnabled();
+
+      // Cash received is short: same rule as before, the button is off and the label keeps the amount.
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Cash received is short by Rp39.270.');
+      expect(footerPay()).toBeDisabled();
+      expect(footerPay()).toHaveTextContent('Complete payment • Rp39.270');
+      fireEvent.click(footerPay());
+      expect(onConfirm).not.toHaveBeenCalled();
+
+      rerender(
+        <CheckoutModal
+          open
+          totalRp={39270}
+          orderType="DINE_IN"
+          isOnline
+          submitting
+          onClose={vi.fn()}
+          onConfirm={onConfirm}
+        />,
+      );
+      expect(footerPay()).toHaveTextContent('Processing payment...');
+      expect(footerPay()).toBeDisabled();
+
+      rerender(
+        <CheckoutModal open totalRp={0} orderType="DINE_IN" isOnline onClose={vi.fn()} onConfirm={onConfirm} />,
+      );
+      expect(footerPay()).toHaveTextContent('Complete Rp0 order');
+      expect(footerPay()).toBeEnabled();
+    });
+
+    it('labels the split pay button with the total too, and keeps it off until the legs add up', () => {
+      const { onConfirm } = renderPayment();
+      fireEvent.click(screen.getByRole('button', { name: /Split payment/i }));
+      const pay = within(dialogParts().footer).getByRole('button', { name: /^Complete payment/ });
+      expect(pay).toHaveTextContent('Complete payment • Rp39.270');
+      expect(pay).toBeEnabled();
+
+      fireEvent.change(screen.getByLabelText('Method 1 amount (Rp)'), { target: { value: '10000' } });
+      expect(pay).toBeDisabled();
+      fireEvent.click(pay);
+      expect(onConfirm).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Fill remaining' })[0]);
+      expect(pay).toBeEnabled();
+      fireEvent.click(pay);
+      expect(onConfirm).toHaveBeenCalledWith([
+        { method: 'CASH', amountRp: 19635, tenderRp: 19635 },
+        { method: 'CARD', amountRp: 19635 },
+      ]);
+    });
+
+    it('gives the checkout keypad no submit key, while other keypads keep theirs', () => {
+      renderPayment();
+      const pad = screen.getByRole('group', { name: 'Number pad' });
+      // Digits 1 to 9, Clear, 0 and Delete: nothing else.
+      expect(within(pad).getAllByRole('button')).toHaveLength(12);
+      expect(within(pad).queryByRole('button', { name: /Complete payment/i })).not.toBeInTheDocument();
+      expect(within(pad).queryByRole('button', { name: /Apply/i })).not.toBeInTheDocument();
+      // Typing still sets the cash received.
+      fireEvent.click(within(pad).getByRole('button', { name: 'Clear' }));
+      for (const key of ['5', '0', '0', '0', '0']) {
+        fireEvent.click(within(pad).getByRole('button', { name: key }));
+      }
+      expect(within(screen.getByText('Cash received').parentElement as HTMLElement).getByText('Rp50.000')).toBeInTheDocument();
+      cleanup();
+
+      render(
+        <CustomItemModal
+          open
+          initialItem={{ name: 'Sirup', unitPriceRp: 5000, station: 'BAR', notes: '' }}
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+        />,
+      );
+      expect(
+        within(screen.getByRole('group', { name: 'Number pad' })).getByRole('button', {
+          name: 'Save custom item',
+        }),
+      ).toBeInTheDocument();
+    });
+
+    it('draws each method as a tile on one row: icon on top, the short label under it, the full name as its accessible name', () => {
+      renderPayment();
+      const tiles = methodTiles();
+      expect(tiles.map((tile) => tile.textContent)).toEqual(['Cash', 'QRIS', 'Card']);
+      expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual([
+        'Cash',
+        'Static QRIS',
+        'Debit/credit card',
+      ]);
+      // The full names still resolve, and the full name contains what the tile shows.
+      expect(screen.getByRole('button', { name: 'Static QRIS' })).toHaveTextContent('QRIS');
+      expect(screen.getByRole('button', { name: 'Debit/credit card' })).toHaveTextContent('Card');
+      for (const tile of tiles) {
+        expect(tile.className).toContain('min-h-[80px]');
+        expect(tile.className).toContain('flex-col');
+        expect(tile.className).toContain('items-center');
+        expect(tile.className).toContain('text-center');
+        expect(tile.className).toContain('text-body');
+        expect(tile.className).toContain('font-bold');
+        const icon = tile.querySelector('svg') as SVGElement;
+        expect(icon).toHaveAttribute('width', '28');
+        expect(icon).toHaveAttribute('aria-hidden', 'true');
+      }
+
+      // One row, as many equal columns as methods.
+      const row = tiles[0].parentElement as HTMLElement;
+      expect(row.className).toContain('grid');
+      expect(row.style.gridTemplateColumns).toMatch(columnsOf(3));
+      expect(tiles.every((tile) => tile.parentElement === row)).toBe(true);
+    });
+
+    it('shortens the delivery-app settlement tiles, and sizes the row to the methods on offer', () => {
+      for (const [channel, short, full] of [
+        ['GOFOOD', 'GoFood', 'GoFood settlement'],
+        ['GRABFOOD', 'GrabFood', 'GrabFood settlement'],
+        ['SHOPEEFOOD', 'ShopeeFood', 'ShopeeFood settlement'],
+      ] as const) {
+        const { unmount } = renderPayment({ orderType: 'DELIVERY', deliveryChannel: channel });
+        const tiles = methodTiles();
+        expect(tiles.map((tile) => tile.textContent), channel).toEqual([short, 'Cash', 'QRIS']);
+        expect(tiles[0], channel).toHaveAccessibleName(full);
+        expect(tiles[0], channel).toHaveAttribute('aria-pressed', 'true');
+        expect((tiles[0].parentElement as HTMLElement).style.gridTemplateColumns).toMatch(columnsOf(3));
+        unmount();
+      }
+
+      renderPayment({ orderType: 'DELIVERY', deliveryChannel: 'CAFE_COURIER' });
+      const tiles = methodTiles();
+      expect(tiles.map((tile) => tile.textContent)).toEqual(['Cash', 'QRIS']);
+      expect((tiles[0].parentElement as HTMLElement).style.gridTemplateColumns).toMatch(columnsOf(2));
+    });
+
+    it('colours the selected tile and its icon with the accent, and leaves the others quiet', () => {
+      renderPayment({ initialMethod: 'CARD' });
+      const [cash, qris, card] = methodTiles();
+      expect(card.className).toContain('border-[var(--color-accent)]');
+      expect(card.className).toContain('bg-[var(--color-surface-active)]');
+      expect(card.querySelector('svg')?.getAttribute('class')).toContain('text-[var(--color-accent)]');
+      for (const tile of [cash, qris]) {
+        expect(tile.className).toContain('border-transparent');
+        expect(tile.querySelector('svg')?.getAttribute('class') ?? '').not.toContain('accent');
+      }
+
+      fireEvent.click(cash);
+      expect(cash).toHaveAttribute('aria-pressed', 'true');
+      expect(cash.querySelector('svg')?.getAttribute('class')).toContain('text-[var(--color-accent)]');
+      expect(card.querySelector('svg')?.getAttribute('class') ?? '').not.toContain('accent');
+    });
+
+    it('keeps QRIS off offline with Needs a connection under its label', () => {
+      renderPayment({ isOnline: false });
+      const qris = screen.getByRole('button', { name: 'Static QRIS' });
+      expect(qris).toBeDisabled();
+      expect(qris).toHaveTextContent('QRIS');
+      expect(within(qris).getByText('Needs a connection')).toBeInTheDocument();
+      // The note is not part of the name, so it is the description a screen reader announces.
+      expect(qris).toHaveAccessibleDescription('Needs a connection');
+      expect(qris.className).toContain('opacity-70');
+      expect(screen.getByRole('button', { name: 'Cash' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Debit/credit card' })).toBeEnabled();
+    });
+
+    it('shows the total due as the biggest number and Split payment as a quiet toggle that still works', () => {
+      renderPayment();
+      const total = screen.getByText('Total due').nextElementSibling as HTMLElement;
+      expect(total).toHaveTextContent('Rp39.270');
+      expect(total.className).toContain('text-display');
+      expect(total.className).toContain('font-extrabold');
+      expect(total.className).toContain('tabular-nums');
+      // Cash received and Change stay smaller than the total.
+      expect(screen.getByText('Change').nextElementSibling?.className).toContain('text-heading');
+
+      const split = screen.getByRole('button', { name: 'Split payment' });
+      expect(split).toHaveAttribute('aria-pressed', 'false');
+      expect(split.className).toContain('min-h-[48px]');
+      expect(split.className).toContain('bg-transparent');
+      expect(split.className).not.toMatch(/(^|\s)bg-\[var\(--color-surface-subtle\)\]/);
+      expect(split.className).not.toContain('border-[var(--color-ink)]');
+      expect(screen.queryByLabelText('Payment method 1')).not.toBeInTheDocument();
+
+      fireEvent.click(split);
+      expect(split).toHaveAttribute('aria-pressed', 'true');
+      // The pressed state is the one it has always had, so the cashier can tell split mode is on.
+      expect(split.className).toContain('border-[var(--color-ink)]');
+      expect(split.className).toContain('bg-[var(--color-surface-active)]');
+      expect(screen.getByLabelText('Payment method 1')).toBeInTheDocument();
+
+      fireEvent.click(split);
+      expect(split).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.queryByLabelText('Payment method 1')).not.toBeInTheDocument();
+    });
+
+    it('reads Exact on the quick amount, names it with the amount, and sets the cash received to the total', () => {
+      const { onConfirm } = renderPayment({ totalRp: 124950 });
+      const exact = screen.getByRole('button', { name: 'Exact amount, Rp124.950' });
+      expect(exact).toHaveTextContent(/^Exact$/);
+      const other = screen.getByRole('button', { name: 'Rp130.000' });
+      for (const button of [exact, other]) {
+        expect(button.className).toContain('text-lead');
+        expect(button.className).toContain('font-bold');
+        expect(button.className).toContain('tabular-nums');
+        expect(button.className).toContain('min-h-[48px]');
+      }
+
+      const received = () => screen.getByText('Cash received').parentElement as HTMLElement;
+      fireEvent.click(other);
+      expect(within(received()).getByText('Rp130.000')).toBeInTheDocument();
+      fireEvent.click(exact);
+      expect(within(received()).getByText('Rp124.950')).toBeInTheDocument();
+      expect(screen.getByText('Change').nextElementSibling).toHaveTextContent('Rp0');
+
+      fireEvent.click(within(dialogParts().footer).getByRole('button', { name: /^Complete payment/ }));
+      expect(onConfirm).toHaveBeenCalledWith([{ method: 'CASH', amountRp: 124950, tenderRp: 124950 }]);
+    });
+
+    it('keeps two columns in cash mode and one narrow column for the other methods', () => {
+      const cash = renderPayment();
+      const { dialog } = dialogParts();
+      expect(dialog.className).toContain('max-w-3xl');
+      const columns = (screen.getByText('Payment method').closest('.md\\:grid-cols-2') as HTMLElement)
+        .children;
+      expect(columns).toHaveLength(2);
+      const [left, right] = Array.from(columns) as HTMLElement[];
+      expect(within(left).getByText('Payment method')).toBeInTheDocument();
+      expect(within(left).getByText('Quick amounts')).toBeInTheDocument();
+      expect(within(right).getByText('Cash received')).toBeInTheDocument();
+      expect(within(right).getByRole('group', { name: 'Number pad' })).toBeInTheDocument();
+      expect(within(right).queryByText('Quick amounts')).not.toBeInTheDocument();
+      for (const key of within(right).getByRole('group', { name: 'Number pad' }).querySelectorAll('button')) {
+        expect(key.className).toContain('min-h-[56px]');
+      }
+      cash.unmount();
+
+      renderPayment({ initialMethod: 'CARD' });
+      expect(dialogParts().dialog.className).toContain('max-w-xl');
+      expect(dialogParts().dialog.className).not.toContain('max-w-3xl');
+      expect(screen.getByText('Payment method').closest('.md\\:grid-cols-2')).toBeNull();
+      expect(screen.queryByRole('group', { name: 'Number pad' })).not.toBeInTheDocument();
+      expect(screen.queryByText('Quick amounts')).not.toBeInTheDocument();
+    });
   });
 
   it('requires Owner PIN and explicit Restock vs Waste choice on VoidRefundModal', () => {
@@ -3123,11 +3436,11 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     const openPayment = () => fireEvent.click(screen.getByRole('button', { name: /^Pay •/ }));
     const dialog = () => screen.getByRole('dialog', { name: 'Order payment' });
     const method = (name: RegExp) => within(dialog()).getByRole('button', { name });
-    /** The method buttons the popup lists, in its order. */
+    /** The method buttons the popup lists, in its order, by their full names (the tiles show shorter ones). */
     const methodLabels = () =>
       within(within(dialog()).getByText('Payment method').parentElement as HTMLElement)
         .getAllByRole('button')
-        .map((button) => button.textContent);
+        .map((button) => button.getAttribute('aria-label'));
     const pressed = (el: HTMLElement) => el.getAttribute('aria-pressed') === 'true';
 
     it('has no payment method buttons in the cart: the footer holds the Total row and Pay', () => {

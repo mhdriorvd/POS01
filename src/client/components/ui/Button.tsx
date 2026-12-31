@@ -19,9 +19,9 @@ const variantClasses: Record<ButtonVariant, string> = {
     'bg-[var(--color-ink)] text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)]',
   pay:
     'bg-[var(--color-accent)] text-[var(--color-on-accent)] enabled:hover:bg-[var(--color-accent-pressed)] enabled:active:bg-[var(--color-accent-pressed)]',
-  // The cashier Bill's Pay button: dark green, a shade darker than the Cash tile, with a soft top-to-bottom
-  // gradient and a thin gloss (owner's calls 2026-12-30). Hover and press drop the gradient for the flat
-  // pressed green.
+  // The cashier Bill's Pay button: dark green, set apart from the brown `pay` button of the payment popup it
+  // opens, with a soft top-to-bottom gradient and a thin gloss (owner's calls 2026-12-30). Hover and press
+  // drop the gradient for the flat pressed green.
   payConfirm:
     'bg-[var(--color-pay-confirm)] bg-[image:var(--gradient-pay-confirm)] text-[var(--color-on-pay)] shadow-[var(--shadow-pay-gloss)] enabled:hover:bg-none enabled:hover:bg-[var(--color-pay-confirm-pressed)] enabled:active:bg-none enabled:active:bg-[var(--color-pay-confirm-pressed)]',
   secondary:

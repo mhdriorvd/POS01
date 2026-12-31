@@ -111,7 +111,7 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
   it('keeps Combo order IN_PROGRESS until both BAR and KITCHEN tickets are READY, and supports Undo', () => {
     const { db, outletId, ownerId } = setupEnv();
 
-    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1, kind: 'DRINK' });
     const bar = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Kopi',
@@ -190,7 +190,7 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
     const { db, outletId, ownerId } = setupEnv();
     const hub = createRealtimeHub();
 
-    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1, kind: 'DRINK' });
     const bar = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Es Kopi',
@@ -246,7 +246,7 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
     const { db, outletId, ownerId } = setupEnv();
     const hub = createRealtimeHub();
 
-    const cat = createCategory(db, outletId, { name: 'Minuman', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Minuman', sortOrder: 1, kind: 'DRINK' });
     const bar = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Americano',
@@ -326,7 +326,7 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
     const { db, outletId, ownerId } = setupEnv();
     const hub = createRealtimeHub();
 
-    const cat = createCategory(db, outletId, { name: 'Minuman', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Minuman', sortOrder: 1, kind: 'DRINK' });
     const bar = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -392,7 +392,7 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
       area: 'Indoor',
       label: 'Meja 04',
     });
-    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1, kind: 'DRINK' });
     const kopi = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Kopi Susu',
@@ -592,7 +592,7 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
 
   it('shows the stand number as the location of a POS dine-in order', () => {
     const { db, outletId, ownerId } = setupEnv();
-    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1, kind: 'DRINK' });
     const kopi = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Kopi Susu',
@@ -619,7 +619,7 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
     const { db, outletId, ownerId } = setupEnv();
     const hub = createRealtimeHub();
 
-    const cat = createCategory(db, outletId, { name: 'Minuman', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Minuman', sortOrder: 1, kind: 'DRINK' });
     const bar = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Espresso',
@@ -700,7 +700,7 @@ describe('/api/kds HTTP routes, RBAC, SLA config, and outlet isolation', () => {
       kdsSlaCriticalMin: 12,
     });
 
-    const cat = createCategory(env.db, env.outletId, { name: 'Combo', sortOrder: 1 });
+    const cat = createCategory(env.db, env.outletId, { name: 'Combo', sortOrder: 1, kind: 'DRINK' });
     const bar = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Teh Tarik',

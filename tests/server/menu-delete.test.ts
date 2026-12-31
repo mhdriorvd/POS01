@@ -24,7 +24,7 @@ function setup() {
     ownerPassword: 'password123',
     ownerPin: '1234',
   });
-  const category = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+  const category = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
   const menu = (name: string, sku: string, extra: Record<string, unknown> = {}) =>
     createProduct(db, outletId, {
       categoryId: category.id,

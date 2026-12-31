@@ -22,6 +22,7 @@ import {
   inventoryApi,
   type CatalogProductDto,
   type CategoryDto,
+  type CategoryKindDto,
   type DeletedProductDto,
   type DeliveryChannelDto,
   type IngredientDto,
@@ -76,6 +77,22 @@ const STATION_CHOICES: readonly { value: Station; label: string }[] = [
   { value: 'KITCHEN', label: 'Kitchen' },
   { value: 'NONE', label: 'None' },
 ];
+
+const CATEGORY_KIND_CHOICES: readonly { value: CategoryKindDto; label: string }[] = [
+  { value: 'DRINK', label: 'Drink' },
+  { value: 'FOOD', label: 'Food' },
+];
+
+const CATEGORY_KIND_LABELS: Record<CategoryKindDto, string> = {
+  DRINK: 'Drink',
+  FOOD: 'Food',
+};
+
+/** Where a menu is made by default, from the type of its category. The owner can still change it per menu. */
+const STATION_OF_KIND: Record<CategoryKindDto, Station> = {
+  DRINK: 'BAR',
+  FOOD: 'KITCHEN',
+};
 
 const PRODUCT_TYPE_CHOICES: readonly { value: ProductType; label: string }[] = [
   { value: 'REGULAR', label: 'Regular' },
@@ -351,7 +368,9 @@ export function MenuRecipePage() {
     isActive: boolean;
     isAddon: boolean;
     addonKind: 'ADD' | 'SWAP';
-  }>({ id: null, name: '', sortOrder: '0', isActive: true, isAddon: false, addonKind: 'ADD' });
+    /** Kept while Add-on category is ticked, so unticking brings back the choice made before. */
+    kind: CategoryKindDto;
+  }>({ id: null, name: '', sortOrder: '0', isActive: true, isAddon: false, addonKind: 'ADD', kind: 'DRINK' });
   const [catError, setCatError] = useState('');
   const [savingCat, setSavingCat] = useState(false);
   const [deleteCatTarget, setDeleteCatTarget] = useState<CategoryDto | null>(null);
@@ -624,13 +643,19 @@ export function MenuRecipePage() {
         value={prodForm.categoryId}
         onChange={(event) => {
           const categoryId = event.target.value;
-          const addon = categories.some((cat) => cat.id === categoryId && cat.isAddon === true);
-          // Add-on items are plain items with no station of their own.
-          setProdForm((prev) =>
-            addon
-              ? { ...prev, categoryId, productType: 'REGULAR', station: 'NONE' }
-              : { ...prev, categoryId },
-          );
+          const picked = categories.find((cat) => cat.id === categoryId);
+          // Add-on items are plain items with no station of their own. A menu category sets Made at to its
+          // type (Drink to Bar, Food to Kitchen); one with no type (an old cached catalog) and No category
+          // leave it as it is. Only a change of category gets here, so opening a menu never moves its station.
+          setProdForm((prev) => {
+            if (picked?.isAddon === true) {
+              return { ...prev, categoryId, productType: 'REGULAR', station: 'NONE' };
+            }
+            if (picked?.kind) {
+              return { ...prev, categoryId, station: STATION_OF_KIND[picked.kind] };
+            }
+            return { ...prev, categoryId };
+          });
         }}
         className={SELECT_CLASS}
       >
@@ -653,6 +678,7 @@ export function MenuRecipePage() {
       isActive: true,
       isAddon: false,
       addonKind: 'ADD',
+      kind: 'DRINK',
     });
     setCatError('');
     setCatModalOpen(true);
@@ -666,6 +692,7 @@ export function MenuRecipePage() {
       isActive: cat.isActive,
       isAddon: cat.isAddon === true,
       addonKind: cat.addonKind === 'SWAP' ? 'SWAP' : 'ADD',
+      kind: cat.kind ?? 'DRINK',
     });
     setCatError('');
     setCatModalOpen(true);
@@ -688,6 +715,8 @@ export function MenuRecipePage() {
           isActive: catForm.isActive,
           isAddon: catForm.isAddon,
           addonKind: catForm.addonKind,
+          // An add-on category has no type; the server clears the one a menu category had.
+          ...(catForm.isAddon ? {} : { kind: catForm.kind }),
         });
         setBanner({ kind: 'success', text: `Category "${name}" updated.` });
       } else {
@@ -697,6 +726,7 @@ export function MenuRecipePage() {
           isActive: catForm.isActive,
           isAddon: catForm.isAddon,
           addonKind: catForm.addonKind,
+          ...(catForm.isAddon ? {} : { kind: catForm.kind }),
         });
         setBanner({ kind: 'success', text: `Category "${name}" added.` });
       }
@@ -1508,6 +1538,10 @@ export function MenuRecipePage() {
                             <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-active)] px-2 py-0.5 text-meta font-semibold text-[var(--color-ink)]">
                               {cat.addonKind === 'SWAP' ? 'Base' : 'Additional'}
                             </span>
+                          ) : cat.kind ? (
+                            <span className="rounded-[var(--radius-xs)] bg-[var(--color-surface-active)] px-2 py-0.5 text-meta font-semibold text-[var(--color-ink)]">
+                              {CATEGORY_KIND_LABELS[cat.kind]}
+                            </span>
                           ) : null}
                         </span>
                       </td>
@@ -1618,6 +1652,20 @@ export function MenuRecipePage() {
               </span>
             </span>
           </label>
+          {catForm.isAddon ? null : (
+            <div className="space-y-2">
+              <SegmentedChoice
+                legend="Type"
+                name="cat-kind"
+                value={catForm.kind}
+                options={CATEGORY_KIND_CHOICES}
+                onChange={(kind) => setCatForm((prev) => ({ ...prev, kind }))}
+              />
+              <p className="text-meta text-[var(--color-text-secondary)]">
+                New menus in a Drink category are made at the Bar, Food at the Kitchen. You can change it per menu.
+              </p>
+            </div>
+          )}
           {catForm.isAddon ? (
             <fieldset className="space-y-2">
               <legend className="mb-1 text-body font-semibold">Group in the menu form</legend>
@@ -1880,7 +1928,7 @@ export function MenuRecipePage() {
                     />
                   </div>
                   <p id="prod-highlight-hint" className="text-meta text-[var(--color-text-secondary)]">
-                    The menu label shows as a category on the cashier screen. Made at sends the order to that screen.
+                    The menu label shows as a category on the cashier screen. Made at sends the order to that screen. It follows the category type, Bar for Drink and Kitchen for Food, and you can change it.
                   </p>
                 </div>
 

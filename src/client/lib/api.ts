@@ -490,8 +490,15 @@ export interface CategoryDto {
   /** Add-on category (syrup, topping); missing in a catalog cached before add-ons existed. */
   isAddon?: boolean;
   addonKind?: 'ADD' | 'SWAP';
+  /**
+   * Drink or Food for a menu category (a menu picked into it is made at the Bar or the Kitchen by default);
+   * null for an add-on category. Missing in a catalog cached before category types existed.
+   */
+  kind?: CategoryKindDto | null;
   createdAt: string;
 }
+
+export type CategoryKindDto = 'DRINK' | 'FOOD';
 
 export interface ProductRecipeLineDto {
   ingredientId: string;
@@ -778,6 +785,8 @@ export const catalogApi = {
     isActive?: boolean;
     isAddon?: boolean;
     addonKind?: 'ADD' | 'SWAP';
+    /** Required for a menu category; leave it out for an add-on category. */
+    kind?: CategoryKindDto;
   }): Promise<{ category: CategoryDto }> {
     return apiRequest<{ category: CategoryDto }>('/api/catalog/categories', {
       method: 'POST',
@@ -786,7 +795,15 @@ export const catalogApi = {
   },
   updateCategory(
     id: string,
-    payload: { name?: string; sortOrder?: number; isActive?: boolean; isAddon?: boolean; addonKind?: 'ADD' | 'SWAP' },
+    payload: {
+      name?: string;
+      sortOrder?: number;
+      isActive?: boolean;
+      isAddon?: boolean;
+      addonKind?: 'ADD' | 'SWAP';
+      /** Needed when an add-on category becomes a menu category; the server clears it on an add-on. */
+      kind?: CategoryKindDto;
+    },
   ): Promise<{ category: CategoryDto }> {
     return apiRequest<{ category: CategoryDto }>(
       `/api/catalog/categories/${encodeURIComponent(id)}`,

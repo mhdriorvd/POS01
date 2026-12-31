@@ -145,6 +145,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     const cat = createCategory(db, outletId, {
       name: 'Paket Hemat',
       sortOrder: 1,
+      kind: 'DRINK',
     });
     const kopiMenu = createProduct(db, outletId, {
       categoryId: cat.id,
@@ -475,14 +476,15 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     const { db, outletId } = setupDb();
     const other = seedSecondOutlet(db);
 
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const otherCat = createCategory(db, other.outletId, {
       name: 'Kopi',
       sortOrder: 1,
+      kind: 'DRINK',
     });
     expect(otherCat.outletId).toBe(other.outletId);
     expect(() =>
-      createCategory(db, outletId, { name: 'Kopi', sortOrder: 2 }),
+      createCategory(db, outletId, { name: 'Kopi', sortOrder: 2, kind: 'DRINK' }),
     ).toThrow(/already used/);
 
     const updatedCat = updateCategory(db, outletId, cat.id, {
@@ -494,6 +496,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     const emptyCat = createCategory(db, outletId, {
       name: 'Free',
       sortOrder: 9,
+      kind: 'DRINK',
     });
     deleteCategory(db, outletId, emptyCat.id);
     expect(listCategories(db, outletId)).toHaveLength(1);
@@ -751,7 +754,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     const catRes = await app.request('/api/catalog/categories', {
       method: 'POST',
       headers: ownerHeaders,
-      body: JSON.stringify({ name: 'Minuman Dingin', sortOrder: 1 }),
+      body: JSON.stringify({ name: 'Minuman Dingin', sortOrder: 1, kind: 'DRINK' }),
     });
     expect(catRes.status).toBe(201);
     const { category } = (await catRes.json()) as { category: { id: string } };
@@ -1138,7 +1141,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     const unusedCatRes = await app.request('/api/catalog/categories', {
       method: 'POST',
       headers: ownerHeaders,
-      body: JSON.stringify({ name: 'Sementara' }),
+      body: JSON.stringify({ name: 'Sementara', kind: 'DRINK' }),
     });
     const unusedCat = (await unusedCatRes.json()) as {
       category: { id: string };

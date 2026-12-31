@@ -2056,6 +2056,388 @@ describe('Add-ons tab (owner 2026-12-31: add-ons no longer mix with the menus)',
   });
 });
 
+describe('Category type: Drink or Food (owner 2026-12-31)', () => {
+  const base = {
+    outletId: 'out-1',
+    barcode: null,
+    description: '',
+    imageUrl: null as string | null,
+    highlight: null,
+    productType: 'REGULAR',
+    isActive: true,
+    manualAvailableOverride: false,
+    isAvailable: true,
+    sortOrder: 0,
+    unavailableVariantIds: [],
+    channelPrices: {},
+    channelPriceOverrides: [],
+    estimatedCogsRp: 8000,
+    normalMarginPct: 60,
+    ojolNetMarginPct: {},
+    baseRecipe: [],
+    variantGroups: [],
+    comboItems: [],
+    createdAt: '2026-12-23T00:00:00.000Z',
+    updatedAt: '2026-12-23T00:00:00.000Z',
+  };
+  const category = (id: string, name: string, sortOrder: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    outletId: 'out-1',
+    name,
+    sortOrder,
+    isActive: true,
+    isAddon: false,
+    addonKind: 'ADD',
+    kind: null as string | null,
+    createdAt: '2026-12-23T00:00:00.000Z',
+    ...extra,
+  });
+  // 'Old tab' is a catalog cached before category types existed: it has no kind key at all.
+  const { kind: _noKind, ...oldCategory } = category('cat-old', 'Old tab', 2);
+  const categories = [
+    category('cat-coffee', 'Coffee', 0, { kind: 'DRINK' }),
+    category('cat-snack', 'Snack', 1, { kind: 'FOOD' }),
+    oldCategory,
+    category('cat-syrup', 'Syrup', 3, { isAddon: true, kind: null }),
+  ];
+  const products = [
+    { ...base, id: 'p-latte', sku: 'MNU-1', name: 'Latte', categoryId: 'cat-coffee', station: 'BAR', priceRp: 25000 },
+    // A Kitchen menu the owner put in a Drink category by hand: opening it must not move it to the Bar.
+    { ...base, id: 'p-dimsum', sku: 'MNU-2', name: 'Dim Sum', categoryId: 'cat-coffee', station: 'KITCHEN', priceRp: 18000 },
+  ];
+
+  async function renderPage() {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith('/api/catalog/categories') && (init?.method === 'PATCH' || init?.method === 'POST')) {
+        return Promise.resolve(jsonResponse({ category: categories[0] }, init.method === 'POST' ? 201 : 200));
+      }
+      if (url.startsWith('/api/catalog/products') && (init?.method === 'PATCH' || init?.method === 'POST')) {
+        return Promise.resolve(jsonResponse({ product: products[0] }, init.method === 'POST' ? 201 : 200));
+      }
+      if (url.includes('/api/catalog/products/deleted')) return Promise.resolve(jsonResponse({ products: [] }));
+      if (url.includes('/api/catalog')) {
+        return Promise.resolve(jsonResponse({ categories, products, deliveryChannels: [] }));
+      }
+      if (url.includes('/api/inventory/ingredients')) return Promise.resolve(jsonResponse({ ingredients: [] }));
+      return Promise.resolve(jsonResponse({}));
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    render(
+      <MemoryRouter>
+        <MenuRecipePage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Latte')).toBeInTheDocument();
+    });
+    return fetchMock;
+  }
+
+  const sentBody = (fetchMock: ReturnType<typeof vi.fn>, method: 'PATCH' | 'POST', path: string) => {
+    const call = fetchMock.mock.calls.find(
+      ([url, init]) => String(url).startsWith(path) && init?.method === method,
+    );
+    expect(call, `${method} ${path}`).toBeDefined();
+    return JSON.parse(String(call?.[1]?.body)) as Record<string, unknown>;
+  };
+
+  function openCategoriesTab() {
+    fireEvent.click(screen.getByRole('tab', { name: 'Menu categories' }));
+  }
+  const categoryRow = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
+
+  describe('category list and form', () => {
+    it('shows Drink or Food on each menu category row, and nothing new on add-on and untyped rows', async () => {
+      await renderPage();
+      openCategoriesTab();
+
+      expect(within(categoryRow('Coffee')).getByText('Drink')).toBeInTheDocument();
+      expect(within(categoryRow('Snack')).getByText('Food')).toBeInTheDocument();
+      for (const name of ['Old tab', 'Syrup']) {
+        const row = categoryRow(name);
+        expect(within(row).queryByText('Drink'), name).not.toBeInTheDocument();
+        expect(within(row).queryByText('Food'), name).not.toBeInTheDocument();
+      }
+      // The add-on row keeps the tag it had.
+      expect(within(categoryRow('Syrup')).getByText('Additional')).toBeInTheDocument();
+    });
+
+    it('starts Add category on Drink, explains what the type does, and sends kind FOOD when Food is chosen', async () => {
+      const fetchMock = await renderPage();
+      openCategoriesTab();
+      fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'Add category' });
+      const type = within(dialog).getByRole('group', { name: 'Type' });
+      expect(within(type).getAllByRole('radio').map((radio) => (radio as HTMLInputElement).labels?.[0]?.textContent)).toEqual([
+        'Drink',
+        'Food',
+      ]);
+      expect(within(type).getByRole('radio', { name: 'Drink' })).toBeChecked();
+      expect(within(type).getByRole('radio', { name: 'Food' })).not.toBeChecked();
+      expect(
+        within(dialog).getByText(
+          'New menus in a Drink category are made at the Bar, Food at the Kitchen. You can change it per menu.',
+        ),
+      ).toHaveClass('text-meta');
+
+      fireEvent.change(within(dialog).getByLabelText('Category name'), { target: { value: 'Pastry' } });
+      fireEvent.click(within(type).getByRole('radio', { name: 'Food' }));
+      expect(within(type).getByRole('radio', { name: 'Food' })).toBeChecked();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save category' }));
+
+      await waitFor(() => {
+        expect(sentBody(fetchMock, 'POST', '/api/catalog/categories')).toMatchObject({
+          name: 'Pastry',
+          isAddon: false,
+          kind: 'FOOD',
+        });
+      });
+    });
+
+    it('sends kind DRINK when the owner leaves the type alone', async () => {
+      const fetchMock = await renderPage();
+      openCategoriesTab();
+      fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+      const dialog = screen.getByRole('dialog', { name: 'Add category' });
+      fireEvent.change(within(dialog).getByLabelText('Category name'), { target: { value: 'Tea' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save category' }));
+
+      await waitFor(() => {
+        expect(sentBody(fetchMock, 'POST', '/api/catalog/categories')).toMatchObject({ name: 'Tea', kind: 'DRINK' });
+      });
+    });
+
+    it('hides Type while Add-on category is ticked, sends no kind, and shows it again when unticked', async () => {
+      const fetchMock = await renderPage();
+      openCategoriesTab();
+      fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+      const dialog = screen.getByRole('dialog', { name: 'Add category' });
+      fireEvent.change(within(dialog).getByLabelText('Category name'), { target: { value: 'Topping' } });
+      fireEvent.click(within(dialog).getByRole('radio', { name: 'Food' }));
+
+      const addon = within(dialog).getByRole('checkbox', { name: /Add-on category/ });
+      fireEvent.click(addon);
+      expect(within(dialog).queryByRole('group', { name: 'Type' })).not.toBeInTheDocument();
+      expect(
+        within(dialog).queryByText(/New menus in a Drink category are made at the Bar/),
+      ).not.toBeInTheDocument();
+
+      // Unticked again, Type is back with the choice made before.
+      fireEvent.click(addon);
+      expect(within(dialog).getByRole('radio', { name: 'Food' })).toBeChecked();
+
+      fireEvent.click(addon);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save category' }));
+      await waitFor(() => {
+        expect(sentBody(fetchMock, 'POST', '/api/catalog/categories')).toMatchObject({ name: 'Topping', isAddon: true });
+      });
+      expect(sentBody(fetchMock, 'POST', '/api/catalog/categories')).not.toHaveProperty('kind');
+    });
+
+    it('preselects the stored kind when editing, and Drink when the category has none', async () => {
+      const fetchMock = await renderPage();
+      openCategoriesTab();
+
+      fireEvent.click(within(categoryRow('Snack')).getByRole('button', { name: 'Edit' }));
+      let dialog = screen.getByRole('dialog', { name: 'Edit category' });
+      expect(within(dialog).getByRole('radio', { name: 'Food' })).toBeChecked();
+      fireEvent.change(within(dialog).getByLabelText('Category name'), { target: { value: 'Snacks' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save category' }));
+      await waitFor(() => {
+        expect(sentBody(fetchMock, 'PATCH', '/api/catalog/categories/cat-snack')).toMatchObject({
+          name: 'Snacks',
+          isAddon: false,
+          kind: 'FOOD',
+        });
+      });
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit category' })).not.toBeInTheDocument());
+
+      fireEvent.click(within(categoryRow('Old tab')).getByRole('button', { name: 'Edit' }));
+      dialog = screen.getByRole('dialog', { name: 'Edit category' });
+      expect(within(dialog).getByRole('radio', { name: 'Drink' })).toBeChecked();
+      expect(within(dialog).getByRole('radio', { name: 'Food' })).not.toBeChecked();
+    });
+
+    it('hides Type when editing an add-on category, and asks for one when it becomes a menu category', async () => {
+      const fetchMock = await renderPage();
+      openCategoriesTab();
+
+      fireEvent.click(within(categoryRow('Syrup')).getByRole('button', { name: 'Edit' }));
+      const dialog = screen.getByRole('dialog', { name: 'Edit category' });
+      expect(within(dialog).queryByRole('group', { name: 'Type' })).not.toBeInTheDocument();
+
+      fireEvent.click(within(dialog).getByRole('checkbox', { name: /Add-on category/ }));
+      const type = within(dialog).getByRole('group', { name: 'Type' });
+      expect(within(type).getByRole('radio', { name: 'Drink' })).toBeChecked();
+      fireEvent.click(within(type).getByRole('radio', { name: 'Food' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save category' }));
+
+      await waitFor(() => {
+        expect(sentBody(fetchMock, 'PATCH', '/api/catalog/categories/cat-syrup')).toMatchObject({
+          isAddon: false,
+          kind: 'FOOD',
+        });
+      });
+    });
+
+    it('sends no kind when a menu category is edited into an add-on category', async () => {
+      const fetchMock = await renderPage();
+      openCategoriesTab();
+
+      fireEvent.click(within(categoryRow('Snack')).getByRole('button', { name: 'Edit' }));
+      const dialog = screen.getByRole('dialog', { name: 'Edit category' });
+      fireEvent.click(within(dialog).getByRole('checkbox', { name: /Add-on category/ }));
+      expect(within(dialog).queryByRole('group', { name: 'Type' })).not.toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save category' }));
+
+      await waitFor(() => {
+        expect(sentBody(fetchMock, 'PATCH', '/api/catalog/categories/cat-snack')).toMatchObject({ isAddon: true });
+      });
+      expect(sentBody(fetchMock, 'PATCH', '/api/catalog/categories/cat-snack')).not.toHaveProperty('kind');
+    });
+  });
+
+  describe('Made at follows the category in the menu form', () => {
+    const madeAt = (dialog: HTMLElement) => within(dialog).getByRole('group', { name: 'Made at' });
+    const pickCategory = (dialog: HTMLElement, categoryId: string) =>
+      fireEvent.change(within(dialog).getByRole('combobox', { name: 'Category' }), { target: { value: categoryId } });
+    const fillNewMenu = (dialog: HTMLElement) => {
+      fireEvent.change(within(dialog).getByLabelText('Menu name'), { target: { value: 'Es Teh' } });
+      fireEvent.change(within(dialog).getByLabelText('Price (Rp)'), { target: { value: '12000' } });
+    };
+
+    it('sets Made at to Kitchen for a Food category and to Bar for a Drink category', async () => {
+      await renderPage();
+      fireEvent.click(screen.getByRole('button', { name: /Add menu/i }));
+      const dialog = screen.getByRole('dialog', { name: 'New menu' });
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Bar' })).toBeChecked();
+
+      pickCategory(dialog, 'cat-snack');
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Kitchen' })).toBeChecked();
+      pickCategory(dialog, 'cat-coffee');
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Bar' })).toBeChecked();
+    });
+
+    it('sends the station of the category picked, on create', async () => {
+      const fetchMock = await renderPage();
+      fireEvent.click(screen.getByRole('button', { name: /Add menu/i }));
+      const dialog = screen.getByRole('dialog', { name: 'New menu' });
+      fillNewMenu(dialog);
+      pickCategory(dialog, 'cat-snack');
+      fireEvent.click(screen.getByRole('button', { name: /Save menu/i }));
+
+      await waitFor(() => {
+        expect(sentBody(fetchMock, 'POST', '/api/catalog/products')).toMatchObject({
+          categoryId: 'cat-snack',
+          station: 'KITCHEN',
+        });
+      });
+    });
+
+    it('keeps a hand-picked Made at, and saves it, until the category changes again', async () => {
+      const fetchMock = await renderPage();
+      fireEvent.click(screen.getByRole('button', { name: /Add menu/i }));
+      const dialog = screen.getByRole('dialog', { name: 'New menu' });
+      fillNewMenu(dialog);
+
+      pickCategory(dialog, 'cat-snack');
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Kitchen' })).toBeChecked();
+      fireEvent.click(within(madeAt(dialog)).getByRole('radio', { name: 'Bar' }));
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Bar' })).toBeChecked();
+      fireEvent.click(screen.getByRole('button', { name: /Save menu/i }));
+
+      await waitFor(() => {
+        expect(sentBody(fetchMock, 'POST', '/api/catalog/products')).toMatchObject({
+          categoryId: 'cat-snack',
+          station: 'BAR',
+        });
+      });
+    });
+
+    it('goes back to the category default when the category changes again after a hand edit', async () => {
+      await renderPage();
+      fireEvent.click(screen.getByRole('button', { name: /Add menu/i }));
+      const dialog = screen.getByRole('dialog', { name: 'New menu' });
+
+      pickCategory(dialog, 'cat-coffee');
+      fireEvent.click(within(madeAt(dialog)).getByRole('radio', { name: 'None' }));
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'None' })).toBeChecked();
+      pickCategory(dialog, 'cat-snack');
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Kitchen' })).toBeChecked();
+    });
+
+    it('leaves Made at alone for a category with no type, and for No category', async () => {
+      await renderPage();
+      fireEvent.click(screen.getByRole('button', { name: /Add menu/i }));
+      const dialog = screen.getByRole('dialog', { name: 'New menu' });
+
+      pickCategory(dialog, 'cat-snack');
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Kitchen' })).toBeChecked();
+      pickCategory(dialog, 'cat-old');
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Kitchen' })).toBeChecked();
+      pickCategory(dialog, '');
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Kitchen' })).toBeChecked();
+    });
+
+    it('still sets an add-on item to no station when an add-on category is picked', async () => {
+      const fetchMock = await renderPage();
+      fireEvent.click(screen.getByRole('button', { name: /Add menu/i }));
+      const dialog = screen.getByRole('dialog', { name: 'New menu' });
+      pickCategory(dialog, 'cat-snack');
+      pickCategory(dialog, 'cat-syrup');
+      // The compact add-on form has no Made at choice, and saves the item without a station.
+      expect(within(dialog).queryByRole('group', { name: 'Made at' })).not.toBeInTheDocument();
+      fireEvent.change(within(dialog).getByLabelText('Menu name'), { target: { value: 'Vanilla syrup' } });
+      fireEvent.change(within(dialog).getByLabelText('Extra price (Rp)'), { target: { value: '5000' } });
+      fireEvent.click(screen.getByRole('button', { name: /Save add-on/i }));
+
+      await waitFor(() => {
+        expect(sentBody(fetchMock, 'POST', '/api/catalog/products')).toMatchObject({
+          categoryId: 'cat-syrup',
+          station: 'NONE',
+        });
+      });
+    });
+
+    it('opens an existing Kitchen menu in a Drink category on Kitchen, and saves it there', async () => {
+      const fetchMock = await renderPage();
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Dim Sum' }));
+      const dialog = screen.getByRole('dialog', { name: 'Edit menu & recipe' });
+      expect((within(dialog).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value).toBe('cat-coffee');
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Kitchen' })).toBeChecked();
+      fireEvent.click(screen.getByRole('button', { name: /Save menu/i }));
+
+      await waitFor(() => {
+        expect(sentBody(fetchMock, 'PATCH', '/api/catalog/products/p-dimsum')).toMatchObject({
+          categoryId: 'cat-coffee',
+          station: 'KITCHEN',
+        });
+      });
+    });
+
+    it('moves an existing menu to the new category station only when its category changes', async () => {
+      await renderPage();
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Latte' }));
+      const dialog = screen.getByRole('dialog', { name: 'Edit menu & recipe' });
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Bar' })).toBeChecked();
+      pickCategory(dialog, 'cat-snack');
+      expect(within(madeAt(dialog)).getByRole('radio', { name: 'Kitchen' })).toBeChecked();
+    });
+
+    it('tells the owner that Made at follows the category type and can be changed', async () => {
+      await renderPage();
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Latte' }));
+      const dialog = screen.getByRole('dialog', { name: 'Edit menu & recipe' });
+      const hint = within(dialog).getByRole('combobox', { name: 'Menu label' }).getAttribute('aria-describedby');
+      expect(document.getElementById(hint as string)).toHaveTextContent(
+        'Made at sends the order to that screen. It follows the category type, Bar for Drink and Kitchen for Food, and you can change it.',
+      );
+    });
+  });
+});
+
 describe('Tables & QR page', () => {
   function tableFixture(
     id: string,

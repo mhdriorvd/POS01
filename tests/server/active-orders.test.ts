@@ -82,7 +82,7 @@ function setupEnv(): TestEnv {
      VALUES (?, ?, 'Dapur Satu', NULL, NULL, ?, 'KITCHEN', 1)`,
   ).run(kitchenId, outletId, hashSecret('3456'));
 
-  const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1 });
+  const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1, kind: 'DRINK' });
   const bar = createProduct(db, outletId, {
     categoryId: cat.id,
     name: 'Kopi Susu',

@@ -122,7 +122,7 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
       totalCostRp: 100_000,
     });
 
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const americano = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Americano',
@@ -279,7 +279,7 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
       qtyBase: 500,
       totalCostRp: 100_000, // Rp200/g
     });
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const menu = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -396,7 +396,7 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
       qtyBase: 500,
       totalCostRp: 100_000, // Rp200/g
     });
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const menu = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Cappuccino',
@@ -550,7 +550,7 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
       qtyBase: 500,
       totalCostRp: 100_000, // Rp200/g
     });
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const americano = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Americano',
@@ -737,7 +737,7 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
 
   it('excludes DRAFT, AWAITING_PAYMENT, AWAITING_VERIFICATION, and CANCELLED orders', () => {
     const { db, outletId, ownerId } = setupEnv();
-    const cat = createCategory(db, outletId, { name: 'Teh', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Teh', sortOrder: 1, kind: 'DRINK' });
     const tea = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Teh',
@@ -953,7 +953,7 @@ describe('Reports HTTP API RBAC, outlet isolation, validation, and CSV download'
     ).run();
 
     // Primary outlet order with formula-injection customer note
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const menu = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Espresso',

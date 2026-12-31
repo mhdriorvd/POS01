@@ -175,6 +175,8 @@ const couponChannelScopeSchema = z.enum(['POS', 'QR', 'BOTH'], {
   message: 'Invalid coupon channel scope.',
 });
 
+const categoryKindSchema = z.enum(['DRINK', 'FOOD'], { message: 'Choose Drink or Food for this category.' });
+
 const createCategorySchema = z.object({
   name: z
     .string()
@@ -188,6 +190,7 @@ const createCategorySchema = z.object({
   isActive: z.boolean().optional(),
   isAddon: z.boolean().optional(),
   addonKind: z.enum(['ADD', 'SWAP'], { message: 'Pick how the add-on works.' }).optional(),
+  kind: categoryKindSchema.optional(),
 });
 
 const updateCategorySchema = z.object({
@@ -204,6 +207,7 @@ const updateCategorySchema = z.object({
   isActive: z.boolean().optional(),
   isAddon: z.boolean().optional(),
   addonKind: z.enum(['ADD', 'SWAP'], { message: 'Pick how the add-on works.' }).optional(),
+  kind: categoryKindSchema.optional(),
 });
 
 const tableAreaNameSchema = z

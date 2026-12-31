@@ -47,9 +47,9 @@ describe('Add-on categories', () => {
     const syrup = await call('POST', '/categories', { name: 'Syrup', isAddon: true });
     expect(syrup.status).toBe(201);
     expect(syrup.body.category.isAddon).toBe(true);
-    const coffee = await call('POST', '/categories', { name: 'Coffee' });
+    const coffee = await call('POST', '/categories', { name: 'Coffee', kind: 'DRINK' });
     expect(coffee.body.category.isAddon).toBe(false);
-    const off = await call('PATCH', `/categories/${syrup.body.category.id}`, { isAddon: false });
+    const off = await call('PATCH', `/categories/${syrup.body.category.id}`, { isAddon: false, kind: 'DRINK' });
     expect(off.status).toBe(200);
     expect(off.body.category.isAddon).toBe(false);
   });
@@ -60,7 +60,8 @@ type Call = Awaited<ReturnType<typeof client>>;
 async function menuWithSyrup() {
   const { db, outletId, hazelnut, milk } = setup();
   const call = await client(db);
-  const coffeeId: string = (await call('POST', '/categories', { name: 'Coffee', sortOrder: 1 })).body.category.id;
+  const coffeeId: string = (await call('POST', '/categories', { name: 'Coffee', sortOrder: 1, kind: 'DRINK' })).body
+    .category.id;
   const syrupId: string = (await call('POST', '/categories', { name: 'Syrup', sortOrder: 3, isAddon: true })).body
     .category.id;
   const item = async (name: string, priceRp: number, baseRecipe: unknown[] = []) =>
@@ -172,7 +173,7 @@ describe('Add-on option groups on menus', () => {
     expect(addonGroupOf(await latteOf(call, latteId))).toBeUndefined();
     await call('PATCH', `/categories/${syrupId}`, { isActive: true });
     expect(addonGroupOf(await latteOf(call, latteId)).id).toBe(groupId);
-    await call('PATCH', `/categories/${syrupId}`, { isAddon: false });
+    await call('PATCH', `/categories/${syrupId}`, { isAddon: false, kind: 'DRINK' });
     expect(addonGroupOf(await latteOf(call, latteId))).toBeUndefined();
     expect(db.prepare('SELECT COUNT(*) AS c FROM variant_groups WHERE addon_category_id IS NOT NULL').get()).toEqual({ c: 0 });
   });
@@ -205,7 +206,8 @@ async function menuWithMilkSwap() {
   const call = await client(db);
   const oat = createIngredient(db, outletId, { name: 'Oatside', sku: 'BB-OATS', ingredientType: 'RAW', baseUnit: 'ml', minStock: 0 }).id;
   db.prepare('UPDATE ingredients SET current_stock = 1000 WHERE id = ?').run(oat);
-  const coffeeId: string = (await call('POST', '/categories', { name: 'Coffee', sortOrder: 1 })).body.category.id;
+  const coffeeId: string = (await call('POST', '/categories', { name: 'Coffee', sortOrder: 1, kind: 'DRINK' })).body
+    .category.id;
   const milkType = await call('POST', '/categories', { name: 'Milk type', sortOrder: 5, isAddon: true, addonKind: 'SWAP' });
   expect(milkType.body.category).toMatchObject({ isAddon: true, addonKind: 'SWAP' });
   const milkTypeId: string = milkType.body.category.id;

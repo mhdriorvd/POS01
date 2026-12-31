@@ -62,6 +62,27 @@ describe('seedDemoData', () => {
     expect(existsSync(join('public', outlet.logo_url))).toBe(true);
   });
 
+  it('gives every menu category a Drink or Food type', () => {
+    const kinds = Object.fromEntries(
+      all<{ name: string; kind: string | null }>(
+        'SELECT name, kind FROM categories WHERE outlet_id = ? ORDER BY sort_order',
+        outletId,
+      ).map((c) => [c.name, c.kind]),
+    );
+    expect(kinds).toEqual({
+      Kopi: 'DRINK',
+      'Non-Kopi': 'DRINK',
+      Makanan: 'FOOD',
+      Camilan: 'FOOD',
+      Pastry: 'FOOD',
+      'Paket Hemat': 'FOOD',
+    });
+    // The demo has no add-on category; a menu category never stores a missing type.
+    expect(
+      one<{ n: number }>('SELECT COUNT(*) AS n FROM categories WHERE outlet_id = ? AND is_addon = 0 AND kind IS NULL', outletId).n,
+    ).toBe(0);
+  });
+
   it('labels four popular menus Best Seller and two menus New Menu so both cashier chips show on a fresh demo', () => {
     const labelled = (highlight: string) =>
       all<{ name: string }>(

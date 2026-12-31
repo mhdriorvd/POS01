@@ -126,7 +126,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       area: 'Indoor',
       label: 'Meja 1',
     });
-    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1, kind: 'DRINK' });
     const pBar = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -238,7 +238,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
 
   it('supports updating and deleting Hold Drafts', () => {
     const { db, outletId, ownerId } = setupEnv();
-    const cat = createCategory(db, outletId, { name: 'Minuman', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Minuman', sortOrder: 1, kind: 'DRINK' });
     const tea = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Teh Tawar',
@@ -293,7 +293,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       totalCostRp: 20_000,
     });
 
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Kopi Susu',
@@ -379,7 +379,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       qtyBase: 30,
       totalCostRp: 30_000,
     });
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const pBar = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -475,7 +475,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     const s1 = openShift(db, outletId, ownerId, 50_000);
     const s1Closed = closeShift(db, outletId, ownerId, 50_000);
 
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const p = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Americano',
@@ -515,7 +515,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       qtyBase: 100,
       totalCostRp: 20_000,
     });
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -605,7 +605,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     recordStockIn(db, outletId, ownerId, { ingredientId: coffee.id, qtyBase: 100, totalCostRp: 20_000 });
     recordStockIn(db, outletId, ownerId, { ingredientId: roti.id, qtyBase: 10, totalCostRp: 50_000 });
 
-    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1, kind: 'DRINK' });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -709,7 +709,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     const { db, outletId, ownerId } = setupEnv();
     openShift(db, outletId, ownerId, 0);
 
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const americano = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Americano',
@@ -795,7 +795,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
 
     const coffee = createIngredient(db, outletId, { name: 'Kopi', sku: 'K1', ingredientType: 'RAW', baseUnit: 'g' });
     recordStockIn(db, outletId, ownerId, { ingredientId: coffee.id, qtyBase: 100, totalCostRp: 20_000 });
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -976,7 +976,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     const { db, outletId, ownerId } = setupEnv();
     const coffee = createIngredient(db, outletId, { name: 'Kopi', sku: 'K1', ingredientType: 'RAW', baseUnit: 'g' });
     recordStockIn(db, outletId, ownerId, { ingredientId: coffee.id, qtyBase: 50, totalCostRp: 10_000 });
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const espresso = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Espresso',
@@ -1011,7 +1011,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     recordStockIn(db, outletId, ownerId, { ingredientId: coffee.id, qtyBase: 100, totalCostRp: 20_000 });
     recordStockIn(db, outletId, ownerId, { ingredientId: roti.id, qtyBase: 10, totalCostRp: 50_000 });
 
-    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1, kind: 'DRINK' });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -1066,7 +1066,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
 
     const coffee = createIngredient(db, outletId, { name: 'Kopi', sku: 'K1', ingredientType: 'RAW', baseUnit: 'g' });
     recordStockIn(db, outletId, ownerId, { ingredientId: coffee.id, qtyBase: 20, totalCostRp: 4_000 });
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -1141,7 +1141,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     recordStockIn(db, outletId, ownerId, { ingredientId: oat.id, qtyBase: 500, totalCostRp: 25_000 }); // 50 Rp/ml
     recordStockIn(db, outletId, ownerId, { ingredientId: roti.id, qtyBase: 10, totalCostRp: 50_000 }); // 5000 Rp/pcs
 
-    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1, kind: 'DRINK' });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -1253,7 +1253,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
 
   it('rejects checkoutPosOrder with NO_ACTIVE_SHIFT, INSUFFICIENT_CASH, and PAYMENT_AMOUNT_MISMATCH', () => {
     const { db, outletId, ownerId } = setupEnv();
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const p = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Americano',
@@ -1307,7 +1307,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
 
     const coffee = createIngredient(db, outletId, { name: 'Kopi', sku: 'K1', ingredientType: 'RAW', baseUnit: 'g' });
     recordStockIn(db, outletId, ownerId, { ingredientId: coffee.id, qtyBase: 10, totalCostRp: 2_000 });
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -1437,7 +1437,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       outletId,
     );
 
-    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1, kind: 'DRINK' });
     const barItem = createProduct(db, outletId, { categoryId: cat.id, name: 'Latte', productType: 'REGULAR', station: 'BAR', priceRp: 25_000 });
     const kitItem = createProduct(db, outletId, { categoryId: cat.id, name: 'Roti', productType: 'REGULAR', station: 'KITCHEN', priceRp: 20_000 });
     openShift(db, outletId, ownerId, 50_000);
@@ -1543,7 +1543,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     const { db, outletId, ownerId } = setupEnv();
     openShift(db, outletId, ownerId, 50_000);
 
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -1580,7 +1580,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     const { db, outletId, ownerId } = setupEnv();
     openShift(db, outletId, ownerId, 50_000);
 
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const kopi = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Espresso',
@@ -1623,7 +1623,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     const { db, outletId, ownerId } = setupEnv();
     openShift(db, outletId, ownerId, 50_000);
 
-    const cat = createCategory(db, outletId, { name: 'Promo', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Promo', sortOrder: 1, kind: 'DRINK' });
     const prod = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Kopi Hemat',
@@ -1670,7 +1670,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       qtyBase: 40,
       totalCostRp: 8_000,
     });
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const latte = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Latte Gratis',
@@ -1766,7 +1766,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
 describe('Number stands on POS dine-in orders', () => {
   function setupStandEnv() {
     const env = setupEnv();
-    const cat = createCategory(env.db, env.outletId, { name: 'Menu', sortOrder: 1 });
+    const cat = createCategory(env.db, env.outletId, { name: 'Menu', sortOrder: 1, kind: 'DRINK' });
     const kopi = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Kopi Susu',

@@ -308,12 +308,12 @@ type SubKey = keyof typeof SUB_RECIPES;
 type IngKey = RawKey | SubKey;
 
 const CATEGORIES = [
-  { key: 'kopi', name: 'Kopi' },
-  { key: 'nonKopi', name: 'Non-Kopi' },
-  { key: 'makanan', name: 'Makanan' },
-  { key: 'camilan', name: 'Camilan' },
-  { key: 'pastry', name: 'Pastry' },
-  { key: 'paket', name: 'Paket Hemat' },
+  { key: 'kopi', name: 'Kopi', kind: 'DRINK' },
+  { key: 'nonKopi', name: 'Non-Kopi', kind: 'DRINK' },
+  { key: 'makanan', name: 'Makanan', kind: 'FOOD' },
+  { key: 'camilan', name: 'Camilan', kind: 'FOOD' },
+  { key: 'pastry', name: 'Pastry', kind: 'FOOD' },
+  { key: 'paket', name: 'Paket Hemat', kind: 'FOOD' },
 ] as const;
 
 type CategoryKey = (typeof CATEGORIES)[number]['key'];
@@ -699,7 +699,7 @@ class DemoSeeder {
 
     const categoryIds = {} as Record<CategoryKey, string>;
     CATEGORIES.forEach((c, i) => {
-      categoryIds[c.key] = createCategory(db, outletId, { name: c.name, sortOrder: i + 1 }).id;
+      categoryIds[c.key] = createCategory(db, outletId, { name: c.name, sortOrder: i + 1, kind: c.kind }).id;
     });
 
     // Regular products first: combos reference them.

@@ -59,10 +59,17 @@ export interface CategoryRecord {
   isAddon: boolean;
   /** ADD puts the item on top of the drink; SWAP exchanges one recipe line (milk type, beans). */
   addonKind: AddonKind;
+  /**
+   * Drink or Food for a menu category: a menu picked into it is made at the Bar or the Kitchen by default.
+   * Always null for an add-on category.
+   */
+  kind: CategoryKind | null;
   createdAt: string;
 }
 
 export type AddonKind = 'ADD' | 'SWAP';
+
+export type CategoryKind = 'DRINK' | 'FOOD';
 
 export interface CreateCategoryInput {
   name: string;
@@ -70,6 +77,8 @@ export interface CreateCategoryInput {
   isActive?: boolean;
   isAddon?: boolean;
   addonKind?: AddonKind;
+  /** Required for a menu category. Ignored for an add-on category, which stores none. */
+  kind?: CategoryKind;
 }
 
 export interface UpdateCategoryInput {
@@ -78,6 +87,8 @@ export interface UpdateCategoryInput {
   isActive?: boolean;
   isAddon?: boolean;
   addonKind?: AddonKind;
+  /** Left as it is when omitted. An add-on category always ends with none. */
+  kind?: CategoryKind;
 }
 
 export interface RecipeLineInput {
@@ -451,6 +462,7 @@ interface CategoryRow {
   is_active: number;
   is_addon: number;
   addon_kind: AddonKind;
+  kind: CategoryKind | null;
   created_at: string;
 }
 
@@ -789,6 +801,7 @@ function toCategoryRecord(row: CategoryRow): CategoryRecord {
     isActive: row.is_active === 1,
     isAddon: row.is_addon === 1,
     addonKind: row.addon_kind === 'SWAP' ? 'SWAP' : 'ADD',
+    kind: row.kind === 'DRINK' || row.kind === 'FOOD' ? row.kind : null,
     createdAt: row.created_at,
   };
 }
@@ -2125,6 +2138,17 @@ export function listCategories(
   return rows.map(toCategoryRecord);
 }
 
+function categoryKindRequired(): CatalogError {
+  return new CatalogError(400, 'CATEGORY_KIND_REQUIRED', 'Choose Drink or Food for this category.');
+}
+
+function requireCategoryKind(kind: CategoryKind | undefined): CategoryKind {
+  if (kind !== 'DRINK' && kind !== 'FOOD') {
+    throw categoryKindRequired();
+  }
+  return kind;
+}
+
 export function createCategory(
   db: DatabaseSync,
   outletId: string,
@@ -2149,13 +2173,15 @@ export function createCategory(
   const isActive = input.isActive === false ? 0 : 1;
   const isAddon = input.isAddon ? 1 : 0;
   const addonKind: AddonKind = input.addonKind === 'SWAP' ? 'SWAP' : 'ADD';
+  // An add-on category has no type, whatever was sent; a menu category must have one.
+  const kind = isAddon ? null : requireCategoryKind(input.kind);
   const id = randomUUID();
 
   try {
     db.prepare(
-      `INSERT INTO categories (id, outlet_id, name, sort_order, is_active, is_addon, addon_kind)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(id, outletId, name, sortOrder, isActive, isAddon, addonKind);
+      `INSERT INTO categories (id, outlet_id, name, sort_order, is_active, is_addon, addon_kind, kind)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, outletId, name, sortOrder, isActive, isAddon, addonKind, kind);
   } catch (err) {
     if (isUniqueConstraintError(err)) {
       throw new CatalogError(
@@ -2178,7 +2204,7 @@ export function updateCategory(
 ): CategoryRecord {
   return withTransaction(db, () => {
     const before = requireCategoryRow(db, outletId, categoryId);
-    const record = updateCategoryRow(db, outletId, categoryId, input);
+    const record = updateCategoryRow(db, outletId, categoryId, input, before);
     if (before.is_addon === 1 || record.isAddon) {
       syncAddonCategory(db, outletId, categoryId);
     }
@@ -2191,9 +2217,10 @@ function updateCategoryRow(
   outletId: string,
   categoryId: string,
   input: UpdateCategoryInput,
+  before: CategoryRow,
 ): CategoryRecord {
   const updates: string[] = [];
-  const params: Array<string | number> = [];
+  const params: Array<string | number | null> = [];
 
   if (input.name !== undefined) {
     const name = input.name.trim();
@@ -2229,6 +2256,21 @@ function updateCategoryRow(
   if (input.addonKind !== undefined) {
     updates.push('addon_kind = ?');
     params.push(input.addonKind === 'SWAP' ? 'SWAP' : 'ADD');
+  }
+  // The type follows the add-on mark. An add-on category ends with none, whatever was sent (a type sent for
+  // one is acknowledged and dropped, so it is not an empty update). A menu category keeps its type unless one
+  // is sent, and an add-on turned into a menu category has to be given one.
+  const isAddonAfter = input.isAddon ?? before.is_addon === 1;
+  if (isAddonAfter) {
+    if (before.kind !== null || input.kind !== undefined) {
+      updates.push('kind = ?');
+      params.push(null);
+    }
+  } else if (input.kind !== undefined) {
+    updates.push('kind = ?');
+    params.push(requireCategoryKind(input.kind));
+  } else if (before.is_addon === 1) {
+    throw categoryKindRequired();
   }
 
   if (updates.length === 0) {

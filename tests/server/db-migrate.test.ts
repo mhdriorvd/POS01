@@ -117,7 +117,7 @@ describe('Database migrations and seed', () => {
     const migrationCount = (
       db.prepare('SELECT COUNT(*) as c FROM _migrations').get() as { c: number }
     ).c;
-    expect(migrationCount).toBe(15);
+    expect(migrationCount).toBe(16);
 
     expect(orderCols).toContain('stand_number');
     const standCountCol = (
@@ -181,7 +181,7 @@ describe('Database migrations and seed', () => {
     expect(areas('o2').map((a) => ({ ...a }))).toEqual([{ name: 'Teras', sortOrder: 10, isActive: 1 }]);
     expect(areas('o3')).toEqual([]);
 
-    runMigrations(db); // 014 and 015 are still to come
+    runMigrations(db); // 014 to 016 are still to come
 
     // The tables hold the area's name, as the list spells it.
     const tableAreas = (db.prepare('SELECT area FROM tables ORDER BY rowid').all() as Array<{ area: string }>).map(
@@ -313,7 +313,7 @@ describe('Database migrations and seed', () => {
 
       // Nothing else on the tables moved, and the QR tokens are the ones already printed.
       expect(db.prepare('SELECT id, qr_token, label, area, is_active FROM tables ORDER BY id').all()).toEqual(tokensBefore);
-      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(15);
+      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(16);
 
       // The migration only ever adds: live tables have no deleted_at.
       expect(
@@ -340,7 +340,7 @@ describe('Database migrations and seed', () => {
       const afterFirst = { o1: codes(db, 'o1'), o2: codes(db, 'o2'), p1: prefixes(db, 'o1') };
       runMigrations(db);
       expect({ o1: codes(db, 'o1'), o2: codes(db, 'o2'), p1: prefixes(db, 'o1') }).toEqual(afterFirst);
-      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(15);
+      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(16);
       db.close();
     });
 
@@ -415,7 +415,7 @@ describe('Database migrations and seed', () => {
     it('migrates an empty database and one with areas but no tables', () => {
       const empty = openDb(':memory:');
       runMigrations(empty);
-      expect((empty.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(15);
+      expect((empty.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(16);
       empty.close();
 
       const db = dbAt013((seedDb) => {
@@ -463,7 +463,7 @@ describe('Database migrations and seed', () => {
 
       runMigrations(db);
       expect(codes(db, 'o1')['i-bar']).toBe('IND-01');
-      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(15);
+      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(16);
       db.close();
     });
   });
@@ -553,7 +553,7 @@ describe('Database migrations and seed', () => {
       expect(
         (db.prepare("SELECT qr_token FROM tables WHERE id = 't2'").get() as { qr_token: string }).qr_token,
       ).toBe('tok-2');
-      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(15);
+      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(16);
       db.close();
     });
 
@@ -586,7 +586,7 @@ describe('Database migrations and seed', () => {
       const tablesAfterFirst = db.prepare(TABLE_ROWS).all();
       runMigrations(db);
       expect(db.prepare(TABLE_ROWS).all()).toEqual(tablesAfterFirst);
-      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(15);
+      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(16);
       db.close();
     });
 
@@ -596,6 +596,148 @@ describe('Database migrations and seed', () => {
       expect(columnsOf(db, 'tables')).not.toContain('capacity');
       expect(columnsOf(db, 'tables')).not.toContain('status');
       expect(columnsOf(db, 'table_areas')).not.toContain('sort_order');
+      db.close();
+    });
+  });
+
+  describe('016 category kind', () => {
+    const migrationsDir = fileURLToPath(new URL('../../src/server/db/migrations', import.meta.url));
+
+    const KINDS = 'SELECT id, kind FROM categories ORDER BY id';
+    const PRODUCT_ROWS = 'SELECT id, category_id, station, deleted_at, is_active FROM products ORDER BY id';
+
+    /**
+     * A database as the owner has it at 015, with one category for each way the backfill can go. Each product is
+     * [station, deleted]; a deleted one has a deleted_at and is inactive, as soft delete leaves it.
+     */
+    function dbAt015() {
+      const db = openDb(':memory:');
+      db.exec(`CREATE TABLE _migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')));`);
+      const before = readdirSync(migrationsDir)
+        .filter((filename) => filename.endsWith('.sql') && filename < '016')
+        .sort();
+      expect(before).toHaveLength(15);
+      for (const filename of before) {
+        // The data step of 014 is skipped: no table exists here.
+        db.exec(readFileSync(join(migrationsDir, filename), 'utf8'));
+        db.prepare('INSERT INTO _migrations (filename) VALUES (?)').run(filename);
+      }
+      db.prepare("INSERT INTO outlets (id, name) VALUES ('o1', 'Azhariv Coffee')").run();
+      db.prepare("INSERT INTO outlets (id, name) VALUES ('o2', 'Azhariv Dua')").run();
+      const insertCategory = db.prepare(
+        'INSERT INTO categories (id, outlet_id, name, sort_order, is_active, is_addon) VALUES (?, ?, ?, ?, ?, ?)',
+      );
+      const insertProduct = db.prepare(
+        `INSERT INTO products (id, outlet_id, category_id, sku, name, station, base_price, is_active, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, 20000, ?, ?)`,
+      );
+      let n = 0;
+      const category = (id: string, outlet: string, isAddon: 0 | 1, products: Array<[string, boolean?]>) => {
+        insertCategory.run(id, outlet, `Category ${id}`, 1, 1, isAddon);
+        for (const [station, deleted] of products) {
+          n += 1;
+          insertProduct.run(
+            `p${n}`,
+            outlet,
+            id,
+            `SKU-${n}`,
+            `Menu ${n}`,
+            station,
+            deleted ? 0 : 1,
+            deleted ? '2026-12-30 08:00:00' : null,
+          );
+        }
+      };
+      category('c-bar', 'o1', 0, [['BAR'], ['BAR'], ['KITCHEN']]);
+      category('c-kitchen', 'o1', 0, [['KITCHEN'], ['KITCHEN'], ['BAR']]);
+      category('c-tie', 'o1', 0, [['BAR'], ['KITCHEN']]);
+      category('c-empty', 'o1', 0, []);
+      category('c-none', 'o1', 0, [['NONE'], ['NONE']]);
+      // Deleted menus do not vote: the two deleted Kitchen menus would win, the live Bar menu must.
+      category('c-del-kitchen', 'o1', 0, [['BAR'], ['KITCHEN', true], ['KITCHEN', true]]);
+      // And the other way: the two deleted Bar menus would win, the live Kitchen menu must.
+      category('c-del-bar', 'o1', 0, [['KITCHEN'], ['BAR', true], ['BAR', true]]);
+      // Only NONE menus next to one Kitchen menu: NONE counts for neither side, so Kitchen leads.
+      category('c-none-kitchen', 'o1', 0, [['NONE'], ['NONE'], ['KITCHEN']]);
+      category('c-other-outlet', 'o2', 0, [['KITCHEN']]);
+      // An add-on category stays without a type, even with a Kitchen menu inside.
+      category('c-addon', 'o1', 1, [['NONE'], ['KITCHEN']]);
+      category('c-addon-empty', 'o1', 1, []);
+      return db;
+    }
+
+    it('adds a kind column that only holds DRINK, FOOD or nothing', () => {
+      const db = dbAt015();
+      runMigrations(db);
+      const column = (db.prepare('PRAGMA table_info(categories)').all() as Array<{
+        name: string;
+        notnull: number;
+        type: string;
+      }>).find((c) => c.name === 'kind');
+      expect(column).toMatchObject({ name: 'kind', type: 'TEXT', notnull: 0 });
+
+      const set = (value: string | null) =>
+        db.prepare("UPDATE categories SET kind = ? WHERE id = 'c-empty'").run(value);
+      set('FOOD');
+      set('DRINK');
+      set(null);
+      expect(() => set('SNACK')).toThrow();
+      expect(() => set('drink')).toThrow();
+      expect(() => set('')).toThrow();
+      db.close();
+    });
+
+    it('turns a Kitchen majority into FOOD and everything else into DRINK, counting live menus only', () => {
+      const db = dbAt015();
+      runMigrations(db);
+
+      const kinds = Object.fromEntries(
+        (db.prepare(KINDS).all() as Array<{ id: string; kind: string | null }>).map((row) => [row.id, row.kind]),
+      );
+      expect(kinds).toEqual({
+        'c-bar': 'DRINK', // 2 Bar, 1 Kitchen
+        'c-kitchen': 'FOOD', // 2 Kitchen, 1 Bar
+        'c-tie': 'DRINK', // 1 each: a tie is the Bar default
+        'c-empty': 'DRINK', // no menu to judge by
+        'c-none': 'DRINK', // only NONE menus
+        'c-del-kitchen': 'DRINK', // the deleted Kitchen menus do not count
+        'c-del-bar': 'FOOD', // the deleted Bar menus do not count
+        'c-none-kitchen': 'FOOD', // NONE is not a vote, so the one Kitchen menu leads
+        'c-other-outlet': 'FOOD',
+        'c-addon': null,
+        'c-addon-empty': null,
+      });
+      db.close();
+    });
+
+    it('changes no menu, no other category column, and adds nothing on a second start', () => {
+      const db = dbAt015();
+      const productsBefore = db.prepare(PRODUCT_ROWS).all();
+      const otherColumns = 'SELECT id, outlet_id, name, sort_order, is_active, is_addon, addon_kind, created_at FROM categories ORDER BY id';
+      const categoriesBefore = db.prepare(otherColumns).all();
+      expect(productsBefore).toHaveLength(22);
+
+      runMigrations(db);
+      expect(db.prepare(PRODUCT_ROWS).all()).toEqual(productsBefore);
+      expect(db.prepare(otherColumns).all()).toEqual(categoriesBefore);
+      expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(16);
+
+      // The owner's hand edit survives a second start: the backfill does not run again.
+      db.prepare("UPDATE categories SET kind = 'FOOD' WHERE id = 'c-bar'").run();
+      runMigrations(db);
+      expect(
+        (db.prepare("SELECT kind FROM categories WHERE id = 'c-bar'").get() as { kind: string }).kind,
+      ).toBe('FOOD');
+      db.close();
+    });
+
+    it('leaves a fresh database with the column and no category', () => {
+      const db = openDb(':memory:');
+      runMigrations(db);
+      expect(
+        (db.prepare('PRAGMA table_info(categories)').all() as Array<{ name: string }>).map((c) => c.name),
+      ).toContain('kind');
+      expect((db.prepare('SELECT COUNT(*) AS c FROM categories').get() as { c: number }).c).toBe(0);
       db.close();
     });
   });
@@ -651,7 +793,7 @@ describe('Database migrations and seed', () => {
       db.prepare("SELECT name FROM sqlite_master WHERE name IN ('product_favorites', 'idx_product_favorites_product')").all(),
     ).toEqual([]);
     expect((db.prepare('SELECT name FROM products WHERE id = ?').get('p1') as { name: string }).name).toBe('Latte');
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(15);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(16);
 
     // One label per menu, and only the two known labels.
     db.prepare("UPDATE products SET highlight = 'NEW_MENU' WHERE id = 'p2'").run();
@@ -659,7 +801,7 @@ describe('Database migrations and seed', () => {
 
     runMigrations(db); // a second start changes nothing
     expect(highlights()).toEqual({ p1: 'BEST_SELLER', p2: 'NEW_MENU' });
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(15);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(16);
 
     db.close();
   });
@@ -708,7 +850,7 @@ describe('Database migrations and seed', () => {
     expect(names('g-ice')).toEqual(['Ice 100%', 'Ice 50%', 'Ice 0%']);
     expect(names('g-sugar')).toEqual(['Sugar 100%', 'Sugar 50%', 'Sugar 0%']);
     expect(names('g-milk')).toEqual(['Oatside']);
-    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(15);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM _migrations').get() as { c: number }).c).toBe(16);
     db.close();
   });
 

@@ -145,7 +145,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       qtyBase: 250,
       totalCostRp: 25_000,
     });
-    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1 });
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
     const p1 = createProduct(db, outletId, {
       categoryId: cat.id,
       name: 'Oat Latte',
@@ -316,6 +316,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     const cat = createCategory(env.db, env.outletId, {
       name: 'Menu',
       sortOrder: 1,
+      kind: 'DRINK',
     });
     const latte = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
@@ -473,7 +474,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
   it('refuses a menu still at Rp0 as an order line with 409 PRODUCT_NO_PRICE', async () => {
     const env = setupEnv();
     openShift(env.db, env.outletId, env.ownerId, 50_000);
-    const food = createCategory(env.db, env.outletId, { name: 'Food', sortOrder: 1 });
+    const food = createCategory(env.db, env.outletId, { name: 'Food', sortOrder: 1, kind: 'FOOD' });
     const friedRice = createProduct(env.db, env.outletId, {
       categoryId: food.id,
       name: 'Fried Rice',
@@ -498,7 +499,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
   it('hides add-on categories from the public menu and refuses an add-on item as an order line', async () => {
     const env = setupEnv();
     openShift(env.db, env.outletId, env.ownerId, 50_000);
-    const coffee = createCategory(env.db, env.outletId, { name: 'Coffee', sortOrder: 1 });
+    const coffee = createCategory(env.db, env.outletId, { name: 'Coffee', sortOrder: 1, kind: 'DRINK' });
     const syrup = createCategory(env.db, env.outletId, { name: 'Syrup', sortOrder: 2, isAddon: true });
     const hazelnut = createProduct(env.db, env.outletId, {
       categoryId: syrup.id,
@@ -555,11 +556,13 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     const activeCat = createCategory(env.db, env.outletId, {
       name: 'Kopi',
       sortOrder: 1,
+      kind: 'DRINK',
     });
     const hiddenCat = createCategory(env.db, env.outletId, {
       name: 'Arsip',
       sortOrder: 2,
       isActive: false,
+      kind: 'DRINK',
     });
     const pActive = createProduct(env.db, env.outletId, {
       categoryId: activeCat.id,
@@ -653,7 +656,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
   it('enforces coupon rules strictly on QR checkout and validate-coupon preview (RF-3.2)', async () => {
     const env = setupEnv();
     openShift(env.db, env.outletId, env.ownerId, 100_000);
-    const cat = createCategory(env.db, env.outletId, { name: 'Minuman' });
+    const cat = createCategory(env.db, env.outletId, { name: 'Minuman', kind: 'DRINK' });
     const coffee = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Kopi Susu',
@@ -815,7 +818,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       qtyBase: 200,
       totalCostRp: 20_000,
     });
-    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi', kind: 'DRINK' });
     const coffee = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Espresso',
@@ -1061,7 +1064,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       qtyBase: 100,
       totalCostRp: 50_000,
     });
-    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi', kind: 'DRINK' });
     const coffee = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Latte',
@@ -1265,7 +1268,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
   it('enforces sliding-window rate limiting (429 RATE_LIMITED) on public QR endpoints', async () => {
     const env = setupEnv();
     openShift(env.db, env.outletId, env.ownerId, 50_000);
-    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi', kind: 'DRINK' });
     const coffee = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Tubruk',
@@ -1395,7 +1398,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
   it('orders from a table through a lower case address as well as an upper case one', async () => {
     const env = setupEnv();
     openShift(env.db, env.outletId, env.ownerId, 100_000);
-    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi', kind: 'DRINK' });
     const coffee = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Americano',
@@ -1469,7 +1472,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
   it('answers 404 for a deleted table on every QR address, as for a table that never existed', async () => {
     const env = setupEnv();
     openShift(env.db, env.outletId, env.ownerId, 100_000);
-    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi', kind: 'DRINK' });
     const coffee = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Americano',
@@ -1517,7 +1520,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
   it('keeps a table with a pending QR order from being deleted until the cashier has confirmed it', async () => {
     const env = setupEnv();
     openShift(env.db, env.outletId, env.ownerId, 100_000);
-    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi', kind: 'DRINK' });
     const coffee = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Americano',
@@ -1571,7 +1574,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     openShift(env.db, env.outletId, env.ownerId, 100_000);
     updateOutletProfile(env.db, env.outletId, { demoPaymentEnabled: true });
 
-    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi', kind: 'DRINK' });
     const coffee = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Americano',
@@ -1714,7 +1717,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     const env = setupEnv();
     const { otherCashierToken } = setupOtherOutlet(env.db);
     openShift(env.db, env.outletId, env.ownerId, 100_000);
-    const cat = createCategory(env.db, env.outletId, { name: 'Kopi' });
+    const cat = createCategory(env.db, env.outletId, { name: 'Kopi', kind: 'DRINK' });
     const coffee = createProduct(env.db, env.outletId, {
       categoryId: cat.id,
       name: 'Cappuccino',

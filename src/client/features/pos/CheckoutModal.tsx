@@ -203,7 +203,7 @@ function methodSupportsReference(method: PaymentMethod): boolean {
   return method === 'CARD';
 }
 
-function renderMethodIcon(method: PaymentMethod, size = 18, className?: string) {
+function renderMethodIcon(method: PaymentMethod, size: number, className?: string) {
   if (method === 'CASH') {
     return <Money size={size} weight="regular" aria-hidden="true" className={className} />;
   }

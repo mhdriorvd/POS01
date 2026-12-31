@@ -3664,6 +3664,34 @@ describe('PosWorkspace stand number', () => {
     expect(sent).not.toHaveProperty('tableId');
   });
 
+  it('pays once when Complete payment is pressed twice in a row', async () => {
+    let finishCheckout: (result: PaidOrderResultDto) => void = () => undefined;
+    const checkout = vi.spyOn(ordersApi, 'checkout').mockImplementation(
+      () =>
+        new Promise<PaidOrderResultDto>((resolve) => {
+          finishCheckout = resolve;
+        }),
+    );
+    render(cashier());
+
+    addCoffee();
+    fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Pay •/ }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Exact/ }));
+    const pay = within(dialog).getByRole('button', { name: /Complete payment/i });
+    fireEvent.click(pay);
+    fireEvent.click(pay);
+
+    await waitFor(() => expect(checkout).toHaveBeenCalled());
+    expect(checkout).toHaveBeenCalledTimes(1);
+    expect(pay).toBeDisabled();
+    await act(async () => {
+      finishCheckout(paidResult(null));
+    });
+    expect(checkout).toHaveBeenCalledTimes(1);
+  });
+
   it('carries the stand into the held draft, and none for takeaway', async () => {
     const onSaveDraft = vi.fn().mockResolvedValue(undefined);
     render(cashier({ onSaveDraft }));

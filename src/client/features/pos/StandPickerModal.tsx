@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
-import { standLabel } from '../../../shared/stands';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { MIN_STAND_COUNT, standLabel } from '../../../shared/stands';
 import { Button } from '../../components/ui/Button';
+import { LabeledInput } from '../../components/ui/LabeledInput';
 import { Modal } from '../../components/ui/Modal';
 
 export interface StandPickerModalProps {
@@ -37,13 +38,43 @@ export function StandPickerModal({
     () => Array.from({ length: standCount }, (_, index) => index + 1),
     [standCount],
   );
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [typed, setTyped] = useState('');
+  const [typedError, setTypedError] = useState('');
+
+  // Every opening starts with an empty field.
+  useEffect(() => {
+    if (open) {
+      setTyped('');
+      setTypedError('');
+    }
+  }, [open]);
+
+  // Typing the number is faster than scrolling when the outlet has many stands.
+  const handleTypedSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const raw = typed.trim();
+    const stand = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+    if (!Number.isInteger(stand)) {
+      setTypedError(`Type a number from ${MIN_STAND_COUNT} to ${standCount}.`);
+      return;
+    }
+    if (stand < MIN_STAND_COUNT || stand > standCount) {
+      setTypedError(
+        `Stand ${stand} doesn't exist. This outlet has stands ${MIN_STAND_COUNT} to ${standCount}.`,
+      );
+      return;
+    }
+    onSelect(stand);
+  };
 
   return (
     <Modal
       open={open}
       title="Choose stand number"
       onClose={onClose}
-      maxWidthClass="max-w-2xl"
+      maxWidthClass="max-w-lg"
+      initialFocusRef={inputRef}
       footer={
         <>
           {selectedStand !== null ? (
@@ -57,9 +88,32 @@ export function StandPickerModal({
         </>
       }
     >
-      {/* Five rows, numbers run down each column (1-5, then 6-10 in the next one), the
-          way the stands sit in their rack. Many stands scroll sideways. */}
-      <div className="grid grid-flow-col grid-rows-5 auto-cols-[minmax(72px,96px)] gap-2 overflow-x-auto p-0.5 pb-1.5">
+      <form onSubmit={handleTypedSubmit} noValidate className="mb-4 flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <LabeledInput
+            ref={inputRef}
+            id="stand-number-input"
+            label="Stand number"
+            srOnlyLabel
+            inputMode="numeric"
+            enterKeyHint="done"
+            autoComplete="off"
+            placeholder={`Type a number, ${MIN_STAND_COUNT} to ${standCount}`}
+            value={typed}
+            error={typedError || undefined}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              if (typedError) setTypedError('');
+            }}
+          />
+        </div>
+        <Button type="submit" variant="secondary" className="min-h-[48px] shrink-0">
+          Use
+        </Button>
+      </form>
+      {/* 5 x 5: numbers run left to right (1-5, then 6-10 on the next row) and five rows
+          show at once (5 x 56px tiles + 4 x 8px gaps). More stands scroll down. */}
+      <div className="grid max-h-[312px] grid-cols-5 gap-2 overflow-y-auto p-0.5">
         {stands.map((stand) => {
           const isSelected = selectedStand === stand;
           const isBusy = busyStands.has(stand);

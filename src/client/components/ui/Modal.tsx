@@ -8,6 +8,8 @@ export interface ModalProps {
   children: ReactNode;
   footer?: ReactNode;
   maxWidthClass?: string;
+  /** Takes focus on open instead of the first focusable element (the close button). */
+  initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -126,10 +128,11 @@ export function Modal({
   children,
   footer,
   maxWidthClass = 'max-w-lg',
+  initialFocusRef,
 }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
-  useModalDialog(open, dialogRef, onClose);
+  useModalDialog(open, dialogRef, onClose, { initialFocusRef });
 
   if (!open) {
     return null;

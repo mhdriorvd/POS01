@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, Ref } from 'react';
 import { WarningCircle } from '@phosphor-icons/react';
 
 export interface LabeledInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
@@ -7,6 +7,8 @@ export interface LabeledInputProps extends Omit<InputHTMLAttributes<HTMLInputEle
   error?: string;
   hint?: string;
   srOnlyLabel?: boolean;
+  /** React 19 passes ref as a plain prop; it lands on the input through ...rest. */
+  ref?: Ref<HTMLInputElement>;
 }
 
 export function LabeledInput({

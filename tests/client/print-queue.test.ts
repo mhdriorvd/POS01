@@ -1020,6 +1020,13 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /^(?!(?:Add|Remove) ).*Es Kopi Susu/i }));
+    // Dine-in needs a stand number before Pay shows.
+    fireEvent.click(screen.getByRole('button', { name: 'Stand no.' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Choose stand number' })).getByRole('button', {
+        name: 'Stand 12',
+      }),
+    );
     fireEvent.click(screen.getByRole('button', { name: /Pay • Rp20\.000/i }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: /Complete payment/i }));
@@ -1151,6 +1158,13 @@ describe('POS and KDS non-blocking Bluetooth print toast integration', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /^(?!(?:Add|Remove) ).*Es Kopi Susu/i }));
+    // Dine-in needs a stand number before Pay shows.
+    fireEvent.click(screen.getByRole('button', { name: 'Stand no.' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Choose stand number' })).getByRole('button', {
+        name: 'Stand 12',
+      }),
+    );
     fireEvent.click(screen.getByRole('button', { name: /Pay • Rp20\.000/i }));
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', {

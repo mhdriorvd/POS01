@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PosGuard } from '../../src/client/App';
 import { PosPage, PosWorkspace } from '../../src/client/features/pos/PosPage';
 import { CartItemRow } from '../../src/client/features/pos/CartItemRow';
+import type { AndroidHardwareBridge } from '../../src/client/lib/hardware/androidBridge';
 import type { PosCartItem, SelectedCartVariant } from '../../src/client/features/pos/CartPanel';
 import { ProductCard, StationPlaceholderIcon } from '../../src/client/features/pos/ProductCard';
 import { expectNoBorderedControls } from './helpers/themeGuards';
@@ -15,11 +16,15 @@ import {
   catalogApi,
   ordersApi,
   setUnauthorizedHandler,
+  settingsApi,
   shiftsApi,
+  type ActiveOrderSummaryDto,
   type CatalogResponseDto,
   type CouponDto,
   type OrderRecordDto,
+  type PaidOrderResultDto,
   type PublicUserDto,
+  type SettingsResponseDto,
   type TableDto,
 } from '../../src/client/lib/api';
 import {
@@ -27,7 +32,18 @@ import {
   clearOfflineDb,
   enqueueOfflineOrder,
   getCachedCatalogSnapshot,
+  getPendingOfflineOrders,
 } from '../../src/client/lib/offlineDb';
+
+/** Dine-in shows Pay only after a stand number: open the stand picker from the cart and pick one. */
+const pickStandFromCart = (stand = 12) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Stand no.' }));
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: 'Choose stand number' })).getByRole('button', {
+      name: `Stand ${stand}`,
+    }),
+  );
+};
 
 /** The options popup (a modal dialog over the screen). */
 const optionsPanel = () => screen.getByRole('dialog', { name: /^Options for / });
@@ -340,6 +356,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
 
     const productBtn = screen.getByRole('button', { name: /Es Kopi Susu/i });
     fireEvent.click(productBtn);
+    pickStandFromCart();
 
     const cart = screen.getByLabelText('Order cart');
     // The Bill line repeats the menu photo small at its start.
@@ -367,6 +384,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     );
     for (const ch of '89912345') fireEvent.keyDown(window, { key: ch });
     fireEvent.keyDown(window, { key: 'Enter' });
+    pickStandFromCart();
     expect(screen.getByRole('button', { name: /Pay • Rp23\.100/i })).toBeInTheDocument();
 
     for (const ch of '899999990001') fireEvent.keyDown(window, { key: ch });
@@ -508,6 +526,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(within(cart).getAllByRole('listitem')).toHaveLength(2);
     expect(within(cart).getByText('Es Kopi Susu')).toBeInTheDocument();
+    pickStandFromCart();
     expect(screen.getByRole('button', { name: /Pay • Rp55\.440/i })).toBeInTheDocument();
   });
 
@@ -640,6 +659,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+    pickStandFromCart();
     expect(screen.getByRole('button', { name: /Pay • Rp23\.100/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Es Kopi Susu' }));
@@ -680,7 +700,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     // AUD-03 gap-2 on order type tablist & AUD-04 dynamic context strip
     const orderTypeTablist = screen.getByRole('tablist', { name: 'Order type' });
     expect(orderTypeTablist.className).toContain('gap-2');
-    expect(screen.getByRole('button', { name: 'Choose table' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stand no.' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Name / queue no.' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
@@ -760,6 +780,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(scroller.className).toContain('-m-1');
     expect(scroller.className).not.toContain('pr-0.5');
     // The Bill's Pay is dark green, a shade darker than the Cash tile (owner's call 2026-12-30).
+    pickStandFromCart();
     expect(screen.getByRole('button', { name: /Pay • Rp/ }).className).toContain('bg-[var(--color-pay-confirm)]');
     expectNoBorderedControls(document.body);
   });
@@ -1915,7 +1936,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Show price details and coupon' }));
       const fields = [
         screen.getByRole('button', { name: 'Name / queue no.' }),
-        screen.getByRole('button', { name: 'Choose table' }),
+        screen.getByRole('button', { name: 'Stand no.' }),
         screen.getByRole('button', { name: 'Coupon code' }),
       ];
       fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
@@ -1970,47 +1991,55 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       expect(tiles.parentElement!.className).toContain('pb-1');
     });
 
-    it('draws the name and table as input-style fields with a warning when a table is needed', () => {
-      renderCart({ initialTables: [sampleTable] });
+    it('draws the name and stand as input-style fields with a warning when a stand is needed', () => {
+      renderCart();
 
       const name = screen.getByRole('button', { name: 'Name / queue no.' });
-      const table = screen.getByRole('button', { name: 'Choose table' });
-      for (const field of [name, table]) {
+      const stand = screen.getByRole('button', { name: 'Stand no.' });
+      for (const field of [name, stand]) {
         expect(field).toHaveAttribute('data-input-field');
         expect(field.className).toContain('border-[var(--color-border-input)]');
         expect(field.className).toContain('bg-[var(--color-surface)]');
         expect(field.className).toContain('rounded-[var(--radius-md)]');
         expect(field.className).toContain('min-h-[48px]');
-        expect(within(field).getByText(/^(Name \/ queue no\.|Choose table)$/).className).toContain(
+        expect(within(field).getByText(/^(Name \/ queue no\.|Stand no\.)$/).className).toContain(
           'text-[var(--color-text-muted)]',
         );
       }
       // An empty cart asks for nothing yet.
-      expect(table.className).not.toContain('bg-[var(--color-warning-bg)]');
+      expect(stand.className).not.toContain('bg-[var(--color-warning-bg)]');
+      expect(stand).not.toHaveAttribute('aria-describedby');
+      expect(screen.queryByText('Dine-in orders need a stand number.')).not.toBeInTheDocument();
       expectNoBorderedControls(document.body);
 
-      // With an item and no table the field turns to the warning state, still a text field.
+      // With an item and no stand the field turns to the warning state, still a text field.
       fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
-      const warned = screen.getByRole('button', { name: 'Choose table' });
+      const warned = screen.getByRole('button', { name: 'Stand no.' });
       expect(warned).toHaveAttribute('data-input-field');
       expect(warned.className).toContain('bg-[var(--color-warning-bg)]');
       expect(warned.className).toContain('border-[var(--color-warning-border)]');
       expect(warned.className).not.toContain('border-[var(--color-border-input)]');
       expect(warned.querySelector('svg')).not.toBeNull();
+      expect(warned).toHaveAttribute('aria-describedby', 'pos-stand-required-hint');
+      expect(screen.getByText('Dine-in orders need a stand number.')).toHaveAttribute(
+        'id',
+        'pos-stand-required-hint',
+      );
       expectNoBorderedControls(document.body);
 
-      // A chosen table reads in ink; the name reads in ink once typed.
+      // A chosen stand reads in ink; the name reads in ink once typed.
       fireEvent.click(warned);
       fireEvent.click(
-        within(screen.getByRole('dialog', { name: 'Choose table' })).getByRole('button', {
-          name: /Meja 01/i,
+        within(screen.getByRole('dialog', { name: 'Choose stand number' })).getByRole('button', {
+          name: 'Stand 12',
         }),
       );
-      const chosen = screen.getByRole('button', { name: 'Meja 01' });
+      const chosen = screen.getByRole('button', { name: 'Stand 12' });
       expect(chosen.className).not.toContain('bg-[var(--color-warning-bg)]');
       expect(chosen.className).toContain('border-[var(--color-border-input)]');
-      expect(within(chosen).getByText('Meja 01').className).toContain('text-[var(--color-text-primary)]');
-      expect(within(chosen).getByText('Meja 01').className).not.toContain('text-muted');
+      expect(within(chosen).getByText('Stand 12').className).toContain('text-[var(--color-text-primary)]');
+      expect(within(chosen).getByText('Stand 12').className).not.toContain('text-muted');
+      expect(screen.queryByText('Dine-in orders need a stand number.')).not.toBeInTheDocument();
 
       fireEvent.click(name);
       fireEvent.change(screen.getByLabelText('Customer name (optional)'), {
@@ -2025,8 +2054,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
       // Takeaway keeps only the name field.
       fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
       expect(screen.getByRole('button', { name: 'Rina' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Meja 01' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Choose table' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Stand 12' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Stand no.' })).not.toBeInTheDocument();
     });
 
     it('draws a small photo or the station icon on each line and sums up the options in one short line', async () => {
@@ -2240,6 +2269,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     it('folds Subtotal, Service and Tax behind a price details toggle on the Total row', () => {
       renderCart();
       fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+      pickStandFromCart();
       const cart = screen.getByLabelText('Order cart');
 
       // Collapsed to start: only the Total row, and Pay is unchanged.
@@ -2519,6 +2549,7 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Kopi Hitam/i }));
+    pickStandFromCart();
     expect(screen.getByRole('button', { name: /Pay • Rp23\.100/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Delivery' }));
@@ -3544,6 +3575,311 @@ describe('PosPage IndexedDB cache & offline fallback', () => {
     await waitFor(() => {
       expect(getCatalogSpy.mock.calls.length).toBeGreaterThan(callsBeforeVoid);
     });
+  });
+});
+
+describe('PosWorkspace stand number', () => {
+  const cashier = (props: Partial<ComponentProps<typeof PosWorkspace>> = {}) => (
+    <MemoryRouter>
+      <PosWorkspace
+        initialCatalog={sampleCatalog}
+        activeShift={{ id: 's1' } as any}
+        currentUser={makeUser('CASHIER')}
+        outletName="Kopi Nusantara"
+        isOnlineOverride
+        {...props}
+      />
+    </MemoryRouter>
+  );
+
+  const addCoffee = () => fireEvent.click(screen.getByRole('button', { name: /Es Kopi Susu/i }));
+  const standDialog = () => screen.getByRole('dialog', { name: 'Choose stand number' });
+
+  /** The server's answer to a paid cash order, enough for the receipt step. */
+  const paidResult = (standNumber: number | null): PaidOrderResultDto => ({
+    order: {
+      ...makeDraft('ord-1'),
+      orderNumber: '#001',
+      status: 'PAID',
+      orderType: standNumber === null ? 'TAKEAWAY' : 'DINE_IN',
+      standNumber,
+      totalRp: 23100,
+      paidAt: '2026-12-31T02:10:00.000Z',
+    },
+    kdsTickets: [],
+    printJobs: [],
+    hasStockAnomaly: false,
+    negativeStockIngredients: [],
+  });
+
+  const payExact = () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Pay •/ }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Exact/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Complete payment/i }));
+  };
+
+  it('opens the stand picker from the pay button, shows the choice in the field, and pays with the stand but no table', async () => {
+    const checkout = vi.spyOn(ordersApi, 'checkout').mockResolvedValue(paidResult(12));
+    render(cashier());
+
+    addCoffee();
+    expect(screen.queryByRole('button', { name: /^Pay •/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a stand first' }));
+    expect(standDialog()).toBeInTheDocument();
+
+    fireEvent.click(
+      within(standDialog()).getByRole('button', { name: 'Stand 12' }),
+    );
+    // Picking a stand closes the picker and the field reads it back.
+    expect(screen.queryByRole('dialog', { name: 'Choose stand number' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stand 12' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stand no.' })).not.toBeInTheDocument();
+
+    payExact();
+    await waitFor(() => expect(checkout).toHaveBeenCalledTimes(1));
+    const sent = checkout.mock.calls[0][0];
+    expect(sent.orderType).toBe('DINE_IN');
+    expect(sent.standNumber).toBe(12);
+    expect(sent).not.toHaveProperty('tableId');
+
+    // The next order starts without a stand.
+    expect(await screen.findByRole('button', { name: 'Stand no.' })).toBeInTheDocument();
+  });
+
+  it('sends no stand when the cashier picks one and then switches to takeaway', async () => {
+    const checkout = vi.spyOn(ordersApi, 'checkout').mockResolvedValue(paidResult(null));
+    render(cashier());
+
+    addCoffee();
+    pickStandFromCart(12);
+    fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
+    payExact();
+
+    await waitFor(() => expect(checkout).toHaveBeenCalledTimes(1));
+    const sent = checkout.mock.calls[0][0];
+    expect(sent.orderType).toBe('TAKEAWAY');
+    expect(sent.standNumber).toBeNull();
+    expect(sent).not.toHaveProperty('tableId');
+  });
+
+  it('carries the stand into the held draft, and none for takeaway', async () => {
+    const onSaveDraft = vi.fn().mockResolvedValue(undefined);
+    render(cashier({ onSaveDraft }));
+
+    addCoffee();
+    pickStandFromCart(7);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(1));
+    expect(onSaveDraft.mock.calls[0][0]).toMatchObject({ orderType: 'DINE_IN', standNumber: 7 });
+    expect(onSaveDraft.mock.calls[0][0]).not.toHaveProperty('tableId');
+    // Holding the order starts the cart over, stand included.
+    expect(await screen.findByRole('button', { name: 'Stand no.' })).toBeInTheDocument();
+
+    addCoffee();
+    pickStandFromCart(9);
+    fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(2));
+    expect(onSaveDraft.mock.calls[1][0]).toMatchObject({ orderType: 'TAKEAWAY', standNumber: null });
+  });
+
+  it('forgets the stand when the cart is cleared', () => {
+    render(cashier());
+
+    addCoffee();
+    pickStandFromCart(12);
+    fireEvent.click(screen.getByRole('button', { name: 'Order options' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Clear cart' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear now' }));
+
+    expect(screen.getByRole('button', { name: 'Stand no.' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stand 12' })).not.toBeInTheDocument();
+  });
+
+  describe('offline', () => {
+    const printRaw = vi.fn<(macAddress: string, base64Bytes: string) => Promise<void>>();
+    const bridge: AndroidHardwareBridge = {
+      isNativeAndroid: () => true,
+      enableKioskMode: vi.fn().mockResolvedValue(undefined),
+      disableKioskMode: vi.fn().mockResolvedValue(undefined),
+      listPairedBluetoothPrinters: vi.fn().mockResolvedValue([]),
+      printEscPosRaw: printRaw,
+    };
+    const printerConfig = {
+      paperWidth: 58 as const,
+      receipt: { enabled: true, macAddress: 'AA:BB:CC:DD:EE:01', name: 'Cashier' },
+      bar: { enabled: true, macAddress: 'AA:BB:CC:DD:EE:02', name: 'Bar', relayMode: 'POS' as const },
+      kitchen: {
+        enabled: true,
+        macAddress: 'AA:BB:CC:DD:EE:03',
+        name: 'Kitchen',
+        relayMode: 'POS' as const,
+      },
+    };
+    const printed = (mac: string): string => {
+      const call = printRaw.mock.calls.find((c) => c[0] === mac);
+      expect(call).toBeDefined();
+      return Buffer.from(call![1], 'base64').toString('latin1');
+    };
+
+    beforeEach(() => {
+      printRaw.mockReset().mockResolvedValue(undefined);
+    });
+
+    it('queues the stand number and prints it on the receipt and the bar ticket', async () => {
+      render(cashier({ isOnlineOverride: false, hardwareBridge: bridge, printerConfig }));
+
+      addCoffee();
+      pickStandFromCart(12);
+      payExact();
+
+      await waitFor(() => expect(printRaw).toHaveBeenCalledTimes(2));
+      const pending = await getPendingOfflineOrders();
+      expect(pending).toHaveLength(1);
+      expect(pending[0].standNumber).toBe(12);
+      expect(pending[0]).not.toHaveProperty('tableId');
+      expect(printed('AA:BB:CC:DD:EE:01')).toContain('Stand 12');
+      expect(printed('AA:BB:CC:DD:EE:02')).toContain('Stand 12');
+    });
+
+    it('queues and prints no stand once the order is takeaway', async () => {
+      render(cashier({ isOnlineOverride: false, hardwareBridge: bridge, printerConfig }));
+
+      addCoffee();
+      pickStandFromCart(12);
+      fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
+      payExact();
+
+      await waitFor(() => expect(printRaw).toHaveBeenCalledTimes(2));
+      const pending = await getPendingOfflineOrders();
+      expect(pending[0].standNumber).toBeNull();
+      expect(printed('AA:BB:CC:DD:EE:01')).not.toContain('Stand');
+      expect(printed('AA:BB:CC:DD:EE:02')).not.toContain('Stand');
+    });
+  });
+
+  it('puts a saved draft back with its stand number', async () => {
+    const draft: OrderRecordDto = {
+      ...makeDraft('d8'),
+      orderType: 'DINE_IN',
+      standNumber: 8,
+    };
+    vi.spyOn(ordersApi, 'listDrafts').mockResolvedValueOnce({ drafts: [draft] });
+    render(cashier());
+
+    fireEvent.click(
+      within(screen.getByLabelText('Order cart')).getByRole('button', { name: /^Drafts/ }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByRole('button', { name: 'Stand 8' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stand no.' })).not.toBeInTheDocument();
+  });
+
+  it('marks the stands still on a ready or in-kitchen order but lets the cashier pick them', () => {
+    const order = (id: string, standNumber: number | null): ActiveOrderSummaryDto => ({
+      id,
+      orderNumber: `A${id}`,
+      orderType: standNumber === null ? 'TAKEAWAY' : 'DINE_IN',
+      source: 'POS',
+      customerName: '',
+      queueNumber: null,
+      tableCode: null,
+      tableLabel: standNumber === null ? null : `Stand ${standNumber}`,
+      standNumber,
+      deliveryChannel: null,
+      externalOrderRef: null,
+      locationLabel: standNumber === null ? 'Takeaway' : `Stand ${standNumber}`,
+      status: 'READY',
+      createdAt: '2026-12-31T02:00:00.000Z',
+      readyAt: null,
+      stations: [],
+    });
+    render(
+      cashier({
+        activeOrders: {
+          ready: [order('1', 3), order('2', null)],
+          inKitchen: [order('3', 5)],
+        },
+      }),
+    );
+
+    addCoffee();
+    fireEvent.click(screen.getByRole('button', { name: 'Stand no.' }));
+    const dialog = standDialog();
+    expect(within(dialog).getByRole('button', { name: 'Stand 3, still on an open order' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Stand 5, still on an open order' })).toBeEnabled();
+    expect(within(dialog).getAllByText('Open order')).toHaveLength(2);
+    expect(within(dialog).getByRole('button', { name: 'Stand 4' })).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stand 3, still on an open order' }));
+    expect(screen.getByRole('button', { name: 'Stand 3' })).toBeInTheDocument();
+  });
+
+  it('offers as many stands as the outlet count', () => {
+    render(cashier({ standCount: 8 }));
+
+    addCoffee();
+    fireEvent.click(screen.getByRole('button', { name: 'Stand no.' }));
+    expect(within(standDialog()).getAllByRole('button', { name: /^Stand \d+$/ })).toHaveLength(8);
+    expect(screen.queryByRole('button', { name: 'Stand 9' })).not.toBeInTheDocument();
+  });
+
+  it('offers 30 stands when the settings carry no count', () => {
+    render(cashier());
+
+    addCoffee();
+    fireEvent.click(screen.getByRole('button', { name: 'Stand no.' }));
+    expect(within(standDialog()).getAllByRole('button', { name: /^Stand \d+$/ })).toHaveLength(30);
+  });
+});
+
+describe('PosPage stand count', () => {
+  const settingsWith = (standCount?: number): SettingsResponseDto =>
+    ({
+      outlet: { name: 'Kopi Nusantara', address: '', phone: '', logoUrl: null, printerConfig: {}, standCount },
+      taxRules: [],
+      deliveryChannels: [],
+    }) as unknown as SettingsResponseDto;
+
+  const renderPage = () => {
+    vi.spyOn(catalogApi, 'getCatalog').mockResolvedValue(liveShapeCatalog);
+    vi.spyOn(shiftsApi, 'getActive').mockResolvedValue({ shift: null, summary: null, cashMovements: [] });
+    vi.spyOn(catalogApi, 'listTables').mockResolvedValue({ tables: [] });
+    vi.spyOn(catalogApi, 'listCoupons').mockResolvedValue({ coupons: [] });
+    vi.spyOn(ordersApi, 'listDrafts').mockResolvedValue({ drafts: [] });
+    // The queue and the active orders are unreachable here.
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    return render(
+      <MemoryRouter>
+        <PosPage currentUser={makeUser('CASHIER')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    );
+  };
+
+  const openPicker = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: /^Kopi Hitam/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stand no.' }));
+    return screen.getByRole('dialog', { name: 'Choose stand number' });
+  };
+
+  it('reads the number of stands from the outlet settings', async () => {
+    vi.spyOn(settingsApi, 'getSettings').mockResolvedValue(settingsWith(12));
+    renderPage();
+
+    const dialog = await openPicker();
+    await waitFor(() => {
+      expect(within(dialog).getAllByRole('button', { name: /^Stand \d+$/ })).toHaveLength(12);
+    });
+  });
+
+  it('falls back to 30 stands when the settings cannot be loaded', async () => {
+    vi.spyOn(settingsApi, 'getSettings').mockRejectedValue(new TypeError('Failed to fetch'));
+    renderPage();
+
+    const dialog = await openPicker();
+    expect(within(dialog).getAllByRole('button', { name: /^Stand \d+$/ })).toHaveLength(30);
   });
 });
 

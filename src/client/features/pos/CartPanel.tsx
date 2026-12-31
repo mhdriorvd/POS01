@@ -8,7 +8,6 @@ import {
   Moped,
   NotePencil,
   QrCode,
-  Table,
   Tag,
   Trash,
   Tray,
@@ -23,7 +22,8 @@ import type {
   PaymentMethod,
   Station,
 } from '../../../shared/types';
-import { formatPct, type TableDto } from '../../lib/api';
+import { standLabel } from '../../../shared/stands';
+import { formatPct } from '../../lib/api';
 import { countLabel, formatRupiah } from '../../lib/format';
 import { Button } from '../../components/ui/Button';
 import { CartItemRow } from './CartItemRow';
@@ -81,10 +81,10 @@ export interface CartPanelProps {
   deliveryChannels: NormalizedDeliveryChannel[];
   externalOrderRef: string;
   onExternalOrderRefChange: (value: string) => void;
-  selectedTable: TableDto | null;
-  onOpenTablePicker: () => void;
-  /** Dine-in needs a table before payment (only when the outlet has active tables). */
-  tableRequired?: boolean;
+  selectedStand: number | null;
+  onOpenStandPicker: () => void;
+  /** Dine-in needs a stand number before payment. */
+  standRequired?: boolean;
   customerName: string;
   onOpenCustomerModal: () => void;
   orderNumberLabel: string;
@@ -126,7 +126,7 @@ export interface CartPanelProps {
 }
 
 /**
- * A button drawn as a text field: the customer name, table and coupon pickers open a modal, but read
+ * A button drawn as a text field: the customer name, stand and coupon pickers open a modal, but read
  * and look like the inputs around them, so they carry the input border (`data-input-field` tells the
  * theme guard). Warning swaps the border and fill for the warning pair.
  */
@@ -176,9 +176,9 @@ export function CartPanel({
   deliveryChannels,
   externalOrderRef,
   onExternalOrderRefChange,
-  selectedTable,
-  onOpenTablePicker,
-  tableRequired = false,
+  selectedStand,
+  onOpenStandPicker,
+  standRequired = false,
   customerName,
   onOpenCustomerModal,
   orderNumberLabel,
@@ -220,7 +220,7 @@ export function CartPanel({
   const menuContainerRef = useRef<HTMLDivElement>(null);
 
   const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
-  const showTableWarning = tableRequired && items.length > 0;
+  const showStandWarning = standRequired && items.length > 0;
   const saveDisabled = items.length === 0 || savingDraft;
   const draftsName = draftCount > 0 ? `Drafts (${draftCount})` : 'Drafts';
 
@@ -425,7 +425,7 @@ export function CartPanel({
           })}
         </div>
 
-        {/* 3. Customer: name and table as input-style fields, or the delivery channel and order number */}
+        {/* 3. Customer: name and stand as input-style fields, or the delivery channel and order number */}
         <div className="mt-2.5 flex min-h-[48px] items-center gap-2">
           {orderType === 'DINE_IN' || orderType === 'TAKEAWAY' ? (
             <button
@@ -445,17 +445,17 @@ export function CartPanel({
             <button
               type="button"
               data-input-field
-              onClick={onOpenTablePicker}
-              aria-describedby={showTableWarning ? 'pos-table-required-hint' : undefined}
-              className={`${fieldClass(showTableWarning)} flex-[5]`}
+              onClick={onOpenStandPicker}
+              aria-describedby={showStandWarning ? 'pos-stand-required-hint' : undefined}
+              className={`${fieldClass(showStandWarning)} flex-[5]`}
             >
-              {showTableWarning ? (
+              {showStandWarning ? (
                 <Warning size={18} weight="fill" aria-hidden="true" className="shrink-0" />
               ) : (
-                <Table size={18} weight="regular" aria-hidden="true" className="shrink-0" />
+                <Hash size={18} weight="regular" aria-hidden="true" className="shrink-0" />
               )}
-              <span className={fieldTextClass(selectedTable !== null, showTableWarning)}>
-                {selectedTable ? selectedTable.label : 'Choose table'}
+              <span className={fieldTextClass(selectedStand !== null, showStandWarning)}>
+                {selectedStand !== null ? standLabel(selectedStand) : 'Stand no.'}
               </span>
             </button>
           ) : null}
@@ -729,9 +729,9 @@ export function CartPanel({
           </div>
         </div>
 
-        {showTableWarning ? (
-          <p id="pos-table-required-hint" className="sr-only">
-            Dine-in orders need a table number.
+        {showStandWarning ? (
+          <p id="pos-stand-required-hint" className="sr-only">
+            Dine-in orders need a stand number.
           </p>
         ) : null}
 
@@ -740,16 +740,16 @@ export function CartPanel({
           size="lg"
           fullWidth
           disabled={items.length === 0}
-          aria-describedby={showTableWarning ? 'pos-table-required-hint' : undefined}
-          onClick={showTableWarning ? onOpenTablePicker : onOpenCheckout}
+          aria-describedby={showStandWarning ? 'pos-stand-required-hint' : undefined}
+          onClick={showStandWarning ? onOpenStandPicker : onOpenCheckout}
           className="tabular-nums"
         >
           {items.length === 0 ? (
             'Add a menu item first'
-          ) : showTableWarning ? (
+          ) : showStandWarning ? (
             <>
-              <Table size={20} weight="bold" aria-hidden="true" className="shrink-0" />
-              <span>Choose a table first</span>
+              <Hash size={20} weight="bold" aria-hidden="true" className="shrink-0" />
+              <span>Choose a stand first</span>
             </>
           ) : (
             `Pay • ${formatRupiah(totals.totalRp)}`

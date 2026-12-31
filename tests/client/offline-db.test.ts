@@ -67,7 +67,7 @@ describe('Offline IndexedDB cache & outbox', () => {
   it('retains unacknowledged or failed items on partial flush failure and supports { results } response shape', async () => {
     const a = await enqueueOfflineOrder({
       orderType: 'DINE_IN',
-      tableId: 'tbl-1',
+      standNumber: 12,
       items: [{ productId: 'prod-1', qty: 1 }],
       payments: [{ method: 'CASH', amountRp: 25000, tenderRp: 30000 }],
     });

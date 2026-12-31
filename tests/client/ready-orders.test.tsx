@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { PosPage, PosWorkspace } from '../../src/client/features/pos/PosPage';
 import { ReadyOrdersDrawer } from '../../src/client/features/pos/ReadyOrdersDrawer';
 import {
+  busyStandNumbers,
   completeActionLabel,
   completeErrorMessage,
   readyAgoLabel,
@@ -77,6 +78,27 @@ describe('activeOrders helpers', () => {
       ),
     ).toBe('Table 4');
     expect(readyOrderWho(makeOrder())).toBeNull();
+  });
+
+  it('lists the stands still on an order in the kitchen or ready', () => {
+    expect(busyStandNumbers(null)).toEqual(new Set());
+    expect(busyStandNumbers({ ready: [], inKitchen: [] })).toEqual(new Set());
+    expect(
+      busyStandNumbers({
+        ready: [makeOrder({ orderType: 'DINE_IN', standNumber: 7 })],
+        inKitchen: [],
+      }),
+    ).toEqual(new Set([7]));
+    // Orders without a stand are ignored, and an in-kitchen order counts as busy too.
+    expect(
+      busyStandNumbers({
+        ready: [
+          makeOrder({ id: 'o-1', orderType: 'DINE_IN', standNumber: 7 }),
+          makeOrder({ id: 'o-2', standNumber: null }),
+        ],
+        inKitchen: [makeOrder({ id: 'o-3', orderType: 'DINE_IN', standNumber: 12 })],
+      }),
+    ).toEqual(new Set([7, 12]));
   });
 
   it('uses the server location label for delivery orders', () => {

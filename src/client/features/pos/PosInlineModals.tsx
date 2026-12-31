@@ -166,7 +166,6 @@ export interface PosInlineModalsProps {
   onCloseCouponModal: () => void;
   qrTableModalOpen: boolean;
   tables: TableDto[];
-  selectedTable: TableDto | null;
   onCloseQrTableModal: () => void;
   historyModalOpen: boolean;
   historyRefreshToken: number;
@@ -214,7 +213,6 @@ export function PosInlineModals({
   onCloseCouponModal,
   qrTableModalOpen,
   tables,
-  selectedTable,
   onCloseQrTableModal,
   historyModalOpen,
   historyRefreshToken,
@@ -246,9 +244,9 @@ export function PosInlineModals({
       if (prev && tables.some((t) => t.isActive && t.id === prev)) {
         return prev;
       }
-      return selectedTable?.id ?? firstActiveId;
+      return firstActiveId;
     });
-  }, [qrTableModalOpen, selectedTable?.id, tables]);
+  }, [qrTableModalOpen, tables]);
 
   useEffect(() => {
     if (!qrTableModalOpen || !qrTableId || !isOnline) {

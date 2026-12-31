@@ -1,5 +1,9 @@
 import type { KdsStatus, OrderType } from '../../../shared/types';
-import type { ActiveOrderStationDto, ActiveOrderSummaryDto } from '../../lib/api';
+import type {
+  ActiveOrderStationDto,
+  ActiveOrdersDto,
+  ActiveOrderSummaryDto,
+} from '../../lib/api';
 
 const MS_PER_MINUTE = 60_000;
 
@@ -42,6 +46,19 @@ export function readyOrderWho(order: ActiveOrderSummaryDto): string | null {
   if (queue) return `queue ${queue}`;
   const table = order.tableLabel?.trim() ?? '';
   return table || null;
+}
+
+/**
+ * The stand numbers still on an order that is ready or in the kitchen. The stand picker marks them
+ * so the cashier does not hand the same card to two customers; a marked stand can still be picked.
+ */
+export function busyStandNumbers(orders: ActiveOrdersDto | null): Set<number> {
+  const busy = new Set<number>();
+  if (!orders) return busy;
+  for (const order of [...orders.ready, ...orders.inKitchen]) {
+    if (order.standNumber !== null) busy.add(order.standNumber);
+  }
+  return busy;
 }
 
 /** Server timestamps are ISO; a bare SQLite `YYYY-MM-DD HH:MM:SS` is read as UTC. */

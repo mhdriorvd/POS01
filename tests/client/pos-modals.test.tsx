@@ -18,7 +18,7 @@ import { PosInlineModals } from '../../src/client/features/pos/PosInlineModals';
 import { PosWorkspace, syncOfflineOutboxBatched } from '../../src/client/features/pos/PosPage';
 import { ShiftModal } from '../../src/client/features/pos/ShiftModal';
 import { SwitchPinModal } from '../../src/client/features/pos/SwitchPinModal';
-import { TablePickerModal } from '../../src/client/features/pos/TablePickerModal';
+import { StandPickerModal } from '../../src/client/features/pos/StandPickerModal';
 import { OptionsPanel } from '../../src/client/features/pos/OptionsPanel';
 import { VoidRefundModal } from '../../src/client/features/pos/VoidRefundModal';
 import type { NormalizedPosProduct } from '../../src/client/features/pos/CatalogPanel';
@@ -84,11 +84,11 @@ const sampleTables: TableDto[] = [
   },
 ];
 
-/** Dine-in checkout needs a table once the outlet has active tables. */
-function pickTableFromCart(label: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Choose table' }));
-  const tableDialog = screen.getByRole('dialog', { name: 'Choose table' });
-  fireEvent.click(within(tableDialog).getByRole('button', { name: new RegExp(label, 'i') }));
+/** Dine-in checkout needs a stand number. */
+function pickStandFromCart(stand: number) {
+  fireEvent.click(screen.getByRole('button', { name: 'Stand no.' }));
+  const standDialog = screen.getByRole('dialog', { name: 'Choose stand number' });
+  fireEvent.click(within(standDialog).getByRole('button', { name: `Stand ${stand}` }));
 }
 
 const sampleDrinkProduct: NormalizedPosProduct = {
@@ -2063,32 +2063,110 @@ describe('OptionsPanel', () => {
   });
 });
 
-describe('TablePickerModal, CustomItemModal, SwitchPinModal, DraftsModal', () => {
-  it('groups tables by area, renders Kosong/Terisi/Dipilih, and allows clearing selection', () => {
+describe('StandPickerModal, CustomItemModal, SwitchPinModal, DraftsModal', () => {
+  const standTiles = () =>
+    within(screen.getByRole('dialog', { name: 'Choose stand number' })).getAllByRole('button', {
+      name: /^Stand \d+/,
+    });
+
+  it('draws one tile per stand number from 1 to the outlet count', () => {
+    render(
+      <StandPickerModal
+        open
+        standCount={5}
+        selectedStand={null}
+        busyStands={new Set()}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(standTiles().map((tile) => tile.getAttribute('aria-label'))).toEqual([
+      'Stand 1',
+      'Stand 2',
+      'Stand 3',
+      'Stand 4',
+      'Stand 5',
+    ]);
+    expect(screen.queryByRole('button', { name: 'Stand 6' })).not.toBeInTheDocument();
+    for (const tile of standTiles()) {
+      expect(tile.className).toContain('min-h-[56px]');
+      expect(tile).toHaveAttribute('aria-pressed', 'false');
+    }
+    // Nothing chosen yet, so there is nothing to clear.
+    expect(screen.queryByRole('button', { name: 'Clear stand' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expectNoBorderedControls(screen.getByRole('dialog'));
+  });
+
+  it('fills the chosen stand with the accent and hands a tapped stand to onSelect', () => {
     const onSelect = vi.fn();
     render(
-      <TablePickerModal
+      <StandPickerModal
         open
-        tables={sampleTables}
-        selectedTable={sampleTables[0]}
+        standCount={5}
+        selectedStand={2}
+        busyStands={new Set()}
         onSelect={onSelect}
         onClose={vi.fn()}
       />,
     );
 
-    expect(screen.getByText('Indoor')).toBeInTheDocument();
-    expect(screen.getByText('Outdoor')).toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /Meja 01/i })).getByText('Selected')).toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /Meja 02/i })).getByText('Occupied')).toBeInTheDocument();
-    expect(within(screen.getByRole('button', { name: /Teras 01/i })).getByText('Free')).toBeInTheDocument();
-    const selectedTile = screen.getByRole('button', { name: /Meja 01/i });
-    expect(selectedTile.className).toContain('border-[var(--color-ink)]');
-    expect(selectedTile.className).toContain('bg-[var(--color-surface-active)]');
-    expect(screen.getByRole('button', { name: /Teras 01/i }).className).toContain('border-transparent');
-    expectNoBorderedControls(screen.getByRole('dialog'));
+    const chosen = screen.getByRole('button', { name: 'Stand 2' });
+    expect(chosen).toHaveAttribute('aria-pressed', 'true');
+    expect(chosen.className).toContain('bg-[var(--color-accent)]');
+    expect(chosen.className).toContain('text-[var(--color-on-accent)]');
+    expect(screen.getByRole('button', { name: 'Stand 4' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Stand 4' }).className).not.toContain(
+      'bg-[var(--color-accent)]',
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Release table' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stand 4' }));
+    expect(onSelect).toHaveBeenCalledWith(4);
+  });
+
+  it('marks a stand that is still on an open order but lets the cashier pick it', () => {
+    const onSelect = vi.fn();
+    render(
+      <StandPickerModal
+        open
+        standCount={5}
+        selectedStand={null}
+        busyStands={new Set([3])}
+        onSelect={onSelect}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const busy = screen.getByRole('button', { name: 'Stand 3, still on an open order' });
+    expect(busy).toBeEnabled();
+    expect(within(busy).getByText('Open order')).toBeInTheDocument();
+    expect(screen.getAllByText('Open order')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Stand 2' })).toBeInTheDocument();
+
+    fireEvent.click(busy);
+    expect(onSelect).toHaveBeenCalledWith(3);
+  });
+
+  it('clears the chosen stand with Clear stand, and closes with Close', () => {
+    const onSelect = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <StandPickerModal
+        open
+        standCount={5}
+        selectedStand={2}
+        busyStands={new Set()}
+        onSelect={onSelect}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear stand' }));
     expect(onSelect).toHaveBeenCalledWith(null);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('edits a custom line in CustomItemModal: name, station, note and price', () => {
@@ -2250,7 +2328,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     vi.useRealTimers();
   });
 
-  it('requires a table before dine-in payment when the outlet has active tables', () => {
+  it('requires a stand number before dine-in payment, and takeaway never needs one', () => {
     render(
       <MemoryRouter>
         <PosWorkspace
@@ -2266,36 +2344,37 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
           }}
           activeShift={sampleActiveShift}
           shiftSummary={sampleShiftSummary}
-          initialTables={sampleTables}
           isOnlineOverride={false}
           outletName="Kopi Nusantara"
         />
       </MemoryRouter>,
     );
 
-    // Empty cart: no table warning yet.
-    expect(screen.queryByText(/Dine-in orders need a table number/i)).not.toBeInTheDocument();
+    // Empty cart: no stand warning yet.
+    expect(screen.queryByText(/Dine-in orders need a stand number/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Roti Bakar/i }));
-    expect(screen.getByText(/Dine-in orders need a table number/i)).toBeInTheDocument();
+    expect(screen.getByText(/Dine-in orders need a stand number/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Pay •/i })).not.toBeInTheDocument();
 
-    // The pay button routes to the table picker instead of checkout.
-    fireEvent.click(screen.getByRole('button', { name: 'Choose a table first' }));
-    const tableDialog = screen.getByRole('dialog', { name: 'Choose table' });
-    fireEvent.click(within(tableDialog).getByRole('button', { name: /Meja 01/i }));
+    // The pay button routes to the stand picker instead of checkout.
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a stand first' }));
+    const standDialog = screen.getByRole('dialog', { name: 'Choose stand number' });
+    // Picking a stand closes the picker.
+    fireEvent.click(within(standDialog).getByRole('button', { name: 'Stand 12' }));
+    expect(screen.queryByRole('dialog', { name: 'Choose stand number' })).not.toBeInTheDocument();
 
-    expect(screen.queryByText(/Dine-in orders need a table number/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Dine-in orders need a stand number/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Pay • Rp18\.000/i })).toBeEnabled();
 
-    // Takeaway never needs a table.
-    fireEvent.click(screen.getByRole('button', { name: 'Meja 01' }));
+    // Clearing the stand brings the warning back; Takeaway then needs none.
+    fireEvent.click(screen.getByRole('button', { name: 'Stand 12' }));
     fireEvent.click(
-      within(screen.getByRole('dialog', { name: 'Choose table' })).getByRole('button', {
-        name: 'Release table',
+      within(screen.getByRole('dialog', { name: 'Choose stand number' })).getByRole('button', {
+        name: 'Clear stand',
       }),
     );
-    expect(screen.getByRole('button', { name: 'Choose a table first' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose a stand first' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
     expect(screen.getByRole('button', { name: /Pay • Rp18\.000/i })).toBeInTheDocument();
   });
@@ -2675,6 +2754,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     it('keeps Pay from proceeding in add mode: notice, panel and picks stay, and Pay works once it is closed', () => {
       renderCashier([sampleDrinkProduct, sampleSnackProduct]);
       fireEvent.click(menuCard('Roti Bakar'));
+      pickStandFromCart(12);
       fireEvent.click(menuCard('Caffe Latte'));
       fireEvent.click(soy());
 
@@ -2696,6 +2776,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     it('keeps Pay from proceeding in edit mode with its own notice, and Pay works after Save changes', () => {
       renderCashier([sampleDrinkProduct]);
       addWithDefaults('Caffe Latte');
+      pickStandFromCart(12);
       fireEvent.click(within(cartRows()[0]).getByRole('button', { name: 'Edit Caffe Latte' }));
       fireEvent.click(soy());
 
@@ -3325,7 +3406,6 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
           }}
           activeShift={sampleActiveShift}
           shiftSummary={sampleShiftSummary}
-          initialTables={sampleTables}
           isOnlineOverride={false}
           outletName="Kopi Nusantara"
         />
@@ -3341,7 +3421,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(within(variantPanel).getByRole('radio', { name: /Oat Milk/i, hidden: true })).toBeDisabled();
     fireEvent.click(within(variantPanel).getByRole('button', { name: /Save changes/i }));
 
-    pickTableFromCart('Meja 01');
+    pickStandFromCart(12);
     fireEvent.click(screen.getByRole('button', { name: /Pay • Rp32\.340/i }));
     const checkoutDialog = screen.getByRole('dialog');
     expect(within(checkoutDialog).getByRole('button', { name: /Static QRIS/i })).toBeDisabled();
@@ -3357,6 +3437,8 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(pending).toHaveLength(1);
     expect(pending[0].localOrderNumber).toBe('#OFF-001');
     expect(pending[0].items[0].unitPriceRp).toBe(28000);
+    expect(pending[0].standNumber).toBe(12);
+    expect(pending[0]).not.toHaveProperty('tableId');
     expect(pending[0].payments).toEqual([
       { method: 'CASH', amountRp: 32340, tenderRp: 50000, cashReceivedRp: 50000 },
     ]);
@@ -3388,7 +3470,6 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
           }}
           activeShift={sampleActiveShift}
           shiftSummary={sampleShiftSummary}
-          initialTables={sampleTables}
           isOnlineOverride={false}
           outletName="Kopi Nusantara"
           hardwareBridge={nativeBridge}
@@ -3412,7 +3493,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     fireEvent.click(within(comboPanel).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.click(within(comboPanel).getByRole('button', { name: /Add to cart/i }));
 
-    pickTableFromCart('Meja 01');
+    pickStandFromCart(12);
     fireEvent.click(screen.getByRole('button', { name: /Pay • Rp78\.540/i }));
     const checkoutDialog = screen.getByRole('dialog');
     fireEvent.click(within(checkoutDialog).getByRole('button', { name: 'Rp100.000' }));
@@ -3556,7 +3637,6 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
         onCloseCouponModal={vi.fn()}
         qrTableModalOpen
         tables={sampleTables}
-        selectedTable={sampleTables[0]}
         onCloseQrTableModal={vi.fn()}
         historyModalOpen={false}
         historyRefreshToken={0}
@@ -3664,7 +3744,6 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
           }}
           activeShift={sampleActiveShift}
           shiftSummary={sampleShiftSummary}
-          initialTables={sampleTables}
           isOnlineOverride
           outletName="Kopi Nusantara"
         />
@@ -3676,7 +3755,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     fireEvent.click(within(comboPanel).getByRole('radio', { name: /Soy Milk/i, hidden: true }));
     fireEvent.click(within(comboPanel).getByRole('button', { name: /Add to cart/i }));
 
-    pickTableFromCart('Meja 01');
+    pickStandFromCart(12);
     fireEvent.click(screen.getByRole('button', { name: /Pay • Rp78\.540/i }));
     const checkoutDialog = screen.getByRole('dialog');
     fireEvent.click(within(checkoutDialog).getByRole('button', { name: 'Rp100.000' }));
@@ -3687,12 +3766,14 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(checkoutSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         orderType: 'DINE_IN',
-        tableId: 't1',
+        standNumber: 12,
         payments: [
           { method: 'CASH', amountRp: 78540, tenderRp: 100000, cashReceivedRp: 100000 },
         ],
       }),
     );
+    // A cashier order names a stand, never a table.
+    expect(checkoutSpy.mock.calls[0][0]).not.toHaveProperty('tableId');
     expect(screen.getByRole('button', { name: 'Add a menu item first' })).toBeDisabled();
   });
 
@@ -3809,6 +3890,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expectNoBorderedControls(screen.getByLabelText('Order cart'));
 
     // Online checkout omits couponCode
+    pickStandFromCart(12);
     fireEvent.click(screen.getByRole('button', { name: /Pay • Rp32\.340/i }));
     const onlineDialog = screen.getByRole('dialog');
     fireEvent.click(within(onlineDialog).getByRole('button', { name: /Complete payment/i }));
@@ -3864,6 +3946,7 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use coupon' }));
     fireEvent.click(screen.getByRole('button', { name: 'Decrease Caffe Latte quantity' }));
 
+    pickStandFromCart(12);
     fireEvent.click(screen.getByRole('button', { name: /Pay • Rp32\.340/i }));
     const offDialog = screen.getByRole('dialog');
     fireEvent.click(within(offDialog).getByRole('button', { name: /Complete payment/i }));
@@ -3980,7 +4063,6 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
         onCloseCouponModal={vi.fn()}
         qrTableModalOpen={false}
         tables={sampleTables}
-        selectedTable={null}
         onCloseQrTableModal={vi.fn()}
         historyModalOpen
         historyRefreshToken={0}

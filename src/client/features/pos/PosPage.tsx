@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { calculateOrderTotals, resolveUnitPriceRp } from '../../../shared/pricing';
+import { DEFAULT_STAND_COUNT, standLabel } from '../../../shared/stands';
 import type { DeliveryChannelCode, OrderType, PaymentMethod } from '../../../shared/types';
 import {
   ApiError,
@@ -76,7 +77,7 @@ import { OptionsPanel } from './OptionsPanel';
 import { PosInlineModals, type ReceiptModalState } from './PosInlineModals';
 import { PosTopBar } from './PosTopBar';
 import { QrQueueDrawer } from './QrQueueDrawer';
-import { completeErrorMessage, readyToastMessage } from './activeOrders';
+import { busyStandNumbers, completeErrorMessage, readyToastMessage } from './activeOrders';
 import {
   buildCategoryColumn,
   createLineId,
@@ -99,8 +100,8 @@ import {
 } from './posCatalog';
 import { ReadyOrdersDrawer } from './ReadyOrdersDrawer';
 import { ShiftModal } from './ShiftModal';
+import { StandPickerModal } from './StandPickerModal';
 import { SwitchPinModal } from './SwitchPinModal';
-import { TablePickerModal } from './TablePickerModal';
 import { useBarcodeScanner } from './useBarcodeScanner';
 import type { VariantComboSelectionResult } from './VariantComboForm';
 import { VoidRefundModal, type VoidRefundSubmission } from './VoidRefundModal';
@@ -138,7 +139,9 @@ export function syncOfflineOutboxBatched(): Promise<FlushOfflineOutboxResult> {
           orderType: item.orderType,
           deliveryChannel: item.deliveryChannel ?? null,
           externalOrderRef: item.externalOrderRef ?? null,
+          // Orders queued before stand numbers still carry their table; the server accepts it.
           tableId: item.tableId ?? null,
+          standNumber: item.standNumber ?? null,
           customerName: item.customerName,
           couponCode: item.couponCode ?? null,
           notes: item.notes,
@@ -181,7 +184,7 @@ export interface PosSaveDraftPayload {
   orderType: OrderType;
   deliveryChannel: DeliveryChannelCode | null;
   externalOrderRef: string | null;
-  tableId: string | null;
+  standNumber: number | null;
   customerName: string;
   couponCode: string | null;
   notes: string;
@@ -230,6 +233,8 @@ export interface PosWorkspaceProps {
   onActiveOrdersChanged?: () => void;
   syncingOutbox?: boolean;
   initialTables?: TableDto[];
+  /** How many numbered stands the outlet has; the stand picker offers 1 to this. */
+  standCount?: number;
   initialCoupons?: CouponDto[];
   onUserSwitched?: (user: PublicUserDto) => void;
   onLogout?: () => void;
@@ -242,13 +247,12 @@ export interface PosWorkspaceProps {
   onDraftsCounted?: (count: number) => void;
   /** A draft was saved, deleted or paid: the parent recounts the saved drafts. */
   onDraftsChanged?: () => void;
-  onOpenTablePicker?: (currentTable: TableDto | null) => void;
   onOpenCheckout?: (context: {
     items: PosCartItem[];
     orderType: OrderType;
     deliveryChannel: DeliveryChannelCode | null;
     externalOrderRef: string;
-    selectedTable: TableDto | null;
+    selectedStand: number | null;
     customerName: string;
     orderNotes: string;
     appliedCoupon: AppliedPosCoupon | null;
@@ -370,13 +374,13 @@ export function PosWorkspace({
   onActiveOrdersChanged,
   syncingOutbox = false,
   initialTables = [],
+  standCount = DEFAULT_STAND_COUNT,
   initialCoupons = [],
   onUserSwitched,
   onLogout,
   draftCount = 0,
   onDraftsCounted,
   onDraftsChanged,
-  onOpenTablePicker,
   onOpenCheckout,
   onOpenShift,
   onOpenDrafts,
@@ -472,14 +476,12 @@ export function PosWorkspace({
     }
   }, [isOnline, paymentMethod]);
 
-  const [selectedTable, setSelectedTable] = useState<TableDto | null>(null);
-  const hasActiveTables = useMemo(
-    () => initialTables.some((table) => table.isActive),
-    [initialTables],
-  );
-  // Dine-in orders must carry a table so KDS tickets and receipts show where to serve.
-  // Outlets without any active table keep the old behaviour (no table needed).
-  const tableRequired = orderType === 'DINE_IN' && selectedTable === null && hasActiveTables;
+  const [selectedStand, setSelectedStand] = useState<number | null>(null);
+  // Dine-in orders must carry a stand number so KDS tickets and receipts show where to serve.
+  const standRequired = orderType === 'DINE_IN' && selectedStand === null;
+  // The stand the order carries: a stand picked before switching to Takeaway or Delivery is dropped.
+  const orderStandNumber = orderType === 'DINE_IN' ? selectedStand : null;
+  const orderStandLabel = orderStandNumber !== null ? standLabel(orderStandNumber) : null;
   const [customerName, setCustomerName] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
   const [activeDraftId, setActiveDraftId] = useState<string | undefined>(undefined);
@@ -517,7 +519,7 @@ export function PosWorkspace({
   const [editItemTarget, setEditItemTarget] = useState<PosCartItem | null>(null);
   const [editItemNoteDraft, setEditItemNoteDraft] = useState('');
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
-  const [tableModalOpen, setTableModalOpen] = useState(false);
+  const [standModalOpen, setStandModalOpen] = useState(false);
   const [couponModalOpen, setCouponModalOpen] = useState(false);
   const [couponCodeDraft, setCouponCodeDraft] = useState('');
   const [couponError, setCouponError] = useState('');
@@ -627,6 +629,7 @@ export function PosWorkspace({
     [activeOrders, hiddenReadyIds],
   );
   const inKitchenOrders = activeOrders?.inKitchen ?? NO_ORDERS;
+  const busyStands = useMemo(() => busyStandNumbers(activeOrders), [activeOrders]);
 
   // Each new list: drop what belongs to orders that left Ready, and toast the orders that turned
   // ready since the list before. The first list only sets the baseline. The baseline moves on
@@ -689,7 +692,7 @@ export function PosWorkspace({
     setAppliedCoupon(null);
     setOrderNotes('');
     setActiveDraftId(undefined);
-    setSelectedTable(null);
+    setSelectedStand(null);
     setCustomerName('');
     setExternalOrderRef('');
     setPaymentMethod(defaultPaymentMethod);
@@ -1222,7 +1225,7 @@ export function PosWorkspace({
       orderType,
       deliveryChannel: orderType === 'DELIVERY' ? deliveryChannel : null,
       externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
-      tableId: orderType === 'DINE_IN' ? (selectedTable?.id ?? null) : null,
+      standNumber: orderStandNumber,
       customerName: customerName.trim(),
       couponCode: effectiveCouponCode ?? null,
       notes: orderNotes.trim(),
@@ -1258,7 +1261,7 @@ export function PosWorkspace({
         orderType: payload.orderType,
         deliveryChannel: payload.deliveryChannel,
         externalOrderRef: payload.externalOrderRef,
-        tableId: payload.tableId,
+        standNumber: payload.standNumber,
         customerName: payload.customerName,
         couponCode: payload.couponCode,
         notes: payload.notes,
@@ -1284,10 +1287,10 @@ export function PosWorkspace({
     onDraftsChanged,
     onSaveDraft,
     orderNotes,
+    orderStandNumber,
     orderType,
     resetCartState,
     savingDraft,
-    selectedTable?.id,
     showNotice,
   ]);
 
@@ -1302,9 +1305,7 @@ export function PosWorkspace({
       setExternalOrderRef(draft.externalOrderRef ?? '');
       setCustomerName(draft.customerName ?? '');
       setOrderNotes(draft.notes ?? '');
-      setSelectedTable(
-        draft.tableId ? (initialTables.find((t) => t.id === draft.tableId) ?? null) : null,
-      );
+      setSelectedStand(draft.standNumber ?? null);
       const restoredItems = orderRecordToCartItems(draft, productsById);
       setCartItems(restoredItems);
       if (draft.couponId) {
@@ -1321,7 +1322,7 @@ export function PosWorkspace({
       setDraftsModalOpen(false);
       showNotice(`Draft ${draft.orderNumber} moved back to the cart.`);
     },
-    [initialCoupons, initialTables, productsById, showNotice],
+    [initialCoupons, productsById, showNotice],
   );
 
   const handleApplyCouponCode = useCallback(
@@ -1373,7 +1374,7 @@ export function PosWorkspace({
             orderType,
             deliveryChannel: orderType === 'DELIVERY' ? deliveryChannel : null,
             externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
-            tableLabel: orderType === 'DINE_IN' ? (selectedTable?.label ?? null) : null,
+            tableLabel: orderStandLabel,
             customerName: customerName.trim(),
             orderNotes: orderNotes.trim(),
             items: cartItems,
@@ -1394,7 +1395,7 @@ export function PosWorkspace({
             orderType,
             deliveryChannel: orderType === 'DELIVERY' ? deliveryChannel : null,
             externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
-            tableId: orderType === 'DINE_IN' ? (selectedTable?.id ?? null) : null,
+            standNumber: orderStandNumber,
             customerName: customerName.trim(),
             couponCode: effectiveCouponCode ?? null,
             notes: orderNotes.trim(),
@@ -1411,7 +1412,7 @@ export function PosWorkspace({
             orderType,
             deliveryChannel: orderType === 'DELIVERY' ? deliveryChannel : null,
             externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
-            tableLabel: orderType === 'DINE_IN' ? (selectedTable?.label ?? null) : null,
+            tableLabel: orderStandLabel,
             customerName: customerName.trim(),
             orderNotes: orderNotes.trim(),
             // Offline combo components carry no station: resolve them from the catalog so
@@ -1451,26 +1452,24 @@ export function PosWorkspace({
           orderType,
           deliveryChannel: orderType === 'DELIVERY' ? deliveryChannel : null,
           externalOrderRef: orderType === 'DELIVERY' ? externalOrderRef.trim() || null : null,
-          tableId: orderType === 'DINE_IN' ? (selectedTable?.id ?? null) : null,
+          standNumber: orderStandNumber,
           customerName: customerName.trim(),
           couponCode: effectiveCouponCode ?? null,
           notes: orderNotes.trim(),
           items: onlineItemInputs,
           payments: paymentInputs,
         });
-        const onlineTableLabel =
-          orderType === 'DINE_IN' ? (selectedTable?.label ?? null) : null;
         const receiptPrintData = buildReceiptPrintDataFromOrder(
           result.order,
           { name: outletName, address: outletAddress, phone: outletPhone },
           currentUser?.name,
-          onlineTableLabel,
+          orderStandLabel,
         );
         if (activeBridge.isNativeAndroid()) {
           const stationTickets = buildStationTicketsFromOrder(
             result.order,
             result.kdsTickets,
-            onlineTableLabel,
+            orderStandLabel,
           );
           void enqueuePosPaidOrderPrint(
             printQueue,
@@ -1525,6 +1524,8 @@ export function PosWorkspace({
       onOfflineEnqueued,
       onOrderCompleted,
       orderNotes,
+      orderStandLabel,
+      orderStandNumber,
       orderType,
       outletAddress,
       outletName,
@@ -1532,8 +1533,6 @@ export function PosWorkspace({
       printQueue,
       productsById,
       resetCartState,
-      selectedTable?.id,
-      selectedTable?.label,
       totals.discountRp,
       totals.serviceChargeRp,
       totals.subtotalRp,
@@ -1688,15 +1687,9 @@ export function PosWorkspace({
           deliveryChannels={normalizedCatalog.deliveryChannels}
           externalOrderRef={externalOrderRef}
           onExternalOrderRefChange={setExternalOrderRef}
-          selectedTable={selectedTable}
-          onOpenTablePicker={() => {
-            if (onOpenTablePicker) {
-              onOpenTablePicker(selectedTable);
-            } else {
-              setTableModalOpen(true);
-            }
-          }}
-          tableRequired={tableRequired}
+          selectedStand={selectedStand}
+          onOpenStandPicker={() => setStandModalOpen(true)}
+          standRequired={standRequired}
           customerName={customerName}
           onOpenCustomerModal={() => {
             setCustomerDraft(customerName);
@@ -1762,12 +1755,8 @@ export function PosWorkspace({
           onOpenCheckout={() => {
             if (cartItems.length === 0) return;
             if (blockedByOpenOptionsPanel()) return;
-            if (tableRequired) {
-              if (onOpenTablePicker) {
-                onOpenTablePicker(selectedTable);
-              } else {
-                setTableModalOpen(true);
-              }
+            if (standRequired) {
+              setStandModalOpen(true);
               return;
             }
             if (onOpenCheckout) {
@@ -1776,7 +1765,7 @@ export function PosWorkspace({
                 orderType,
                 deliveryChannel,
                 externalOrderRef,
-                selectedTable,
+                selectedStand,
                 customerName,
                 orderNotes,
                 appliedCoupon: isCouponEligible ? appliedCoupon : null,
@@ -1907,15 +1896,16 @@ export function PosWorkspace({
         onSave={handleSaveCustomItem}
       />
 
-      <TablePickerModal
-        open={tableModalOpen}
-        tables={initialTables}
-        selectedTable={selectedTable}
-        onSelect={(table) => {
-          setSelectedTable(table);
-          setTableModalOpen(false);
+      <StandPickerModal
+        open={standModalOpen}
+        standCount={standCount}
+        selectedStand={selectedStand}
+        busyStands={busyStands}
+        onSelect={(stand) => {
+          setSelectedStand(stand);
+          setStandModalOpen(false);
         }}
-        onClose={() => setTableModalOpen(false)}
+        onClose={() => setStandModalOpen(false)}
       />
 
       {/* A menu with options, or ✎ on a line with options: the options popup over the screen. */}
@@ -2101,6 +2091,7 @@ export function PosWorkspace({
           setAppliedCoupon(null);
           setOrderNotes('');
           setActiveDraftId(undefined);
+          setSelectedStand(null);
           setPaymentMethod(defaultPaymentMethod);
           setClearConfirmOpen(false);
         }}
@@ -2124,7 +2115,6 @@ export function PosWorkspace({
         onCloseCouponModal={() => setCouponModalOpen(false)}
         qrTableModalOpen={qrTableModalOpen}
         tables={initialTables}
-        selectedTable={selectedTable}
         onCloseQrTableModal={() => setQrTableModalOpen(false)}
         historyModalOpen={historyModalOpen}
         historyRefreshToken={historyRefreshToken}
@@ -2230,6 +2220,7 @@ export function PosPage({
   const [outletAddress, setOutletAddress] = useState('');
   const [outletLogoUrl, setOutletLogoUrl] = useState<string | null>(null);
   const [outletPhone, setOutletPhone] = useState('');
+  const [standCount, setStandCount] = useState(DEFAULT_STAND_COUNT);
   const [printerConfig, setPrinterConfig] = useState<PrinterConfig>(() =>
     loadDevicePrinterConfig(),
   );
@@ -2502,6 +2493,7 @@ export function PosPage({
         setOutletAddress(res.outlet.address ?? '');
         setOutletLogoUrl(res.outlet.logoUrl ?? null);
         setOutletPhone(res.outlet.phone ?? '');
+        setStandCount(res.outlet.standCount ?? DEFAULT_STAND_COUNT);
         setPrinterConfig(loadDevicePrinterConfig(res.outlet.printerConfig));
       })
       .catch(() => undefined);
@@ -2650,6 +2642,7 @@ export function PosPage({
       onActiveOrdersChanged={() => void refreshActiveOrders()}
       syncingOutbox={syncingOutbox}
       initialTables={tables}
+      standCount={standCount}
       initialCoupons={coupons}
       onUserSwitched={onUserSwitched}
       onLogout={onLogout}

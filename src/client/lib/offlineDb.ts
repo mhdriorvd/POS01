@@ -86,7 +86,7 @@ export interface OfflineOrderEnqueueInput {
   orderType: OrderType;
   deliveryChannel?: DeliveryChannelCode | null;
   externalOrderRef?: string | null;
-  tableId?: string | null;
+  standNumber?: number | null;
   customerName?: string;
   couponCode?: string | null;
   notes?: string;
@@ -103,7 +103,10 @@ export interface OfflineOrderQueueItem {
   orderType: OrderType;
   deliveryChannel?: DeliveryChannelCode | null;
   externalOrderRef?: string | null;
+  /** Only on orders queued before stand numbers; a new queued order carries `standNumber`. */
   tableId?: string | null;
+  /** Orders queued before stand numbers have none. */
+  standNumber?: number | null;
   customerName?: string;
   couponCode?: string | null;
   notes?: string;
@@ -276,7 +279,7 @@ export async function enqueueOfflineOrder(
     orderType: payload.orderType,
     deliveryChannel: payload.deliveryChannel ?? null,
     externalOrderRef: payload.externalOrderRef ?? null,
-    tableId: payload.tableId ?? null,
+    standNumber: payload.standNumber ?? null,
     customerName: payload.customerName,
     couponCode: payload.couponCode ?? null,
     notes: payload.notes,

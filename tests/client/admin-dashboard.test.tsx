@@ -335,7 +335,9 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Daily summary' })).toBeInTheDocument();
+    // The page header (title, day picker, links) lives in DailyDecisionDashboard, not in the view
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: "Today's finances" })).toBeInTheDocument();
     expect(screen.getByText('Rp420.000')).toBeInTheDocument();
     expect(screen.getByText('-Rp20.000')).toBeInTheDocument();
     expect(screen.getByText('-Rp30.000')).toBeInTheDocument();
@@ -405,7 +407,7 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
     expectNoBorderedControls(container);
   });
 
-  it('colors the chart through theme classes and styles the dashboard links as ink or soft fill', () => {
+  it('colors the chart through theme classes and keeps the view free of bordered controls', () => {
     const summary = makeSummary();
     const { container } = render(
       <MemoryRouter>
@@ -429,51 +431,45 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
     for (const bar of chart.querySelectorAll('rect')) {
       expect(bar.getAttribute('class')).toContain('fill-[var(--color-ink)]');
     }
-
-    // The cashier shortcut is the one filled link; the rest are soft-fill links
-    const openCashier = screen.getByRole('link', { name: /Open cashier screen/i });
-    expect(openCashier.className).toContain('bg-[var(--color-ink)]');
-    expect(openCashier.className).toContain('hover:bg-[var(--color-ink-hover)]');
-    expect(screen.getByRole('link', { name: /See full report/i }).className).toContain(
-      'bg-[var(--color-surface-subtle)]',
-    );
     expectNoBorderedControls(container);
   });
 
   it('loads data, handles error retry, and falls back to latest shift history when no active shift exists', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse({ error: 'Server sibuk.', code: 'ERR' }, 500))
-      .mockResolvedValueOnce(jsonResponse(makeInventoryReport()))
-      .mockResolvedValueOnce(jsonResponse(makeShiftReport()))
-      .mockImplementation((input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.includes('/api/reports/summary')) {
-          return Promise.resolve(jsonResponse(makeSummary()));
-        }
-        if (url.includes('/api/reports/inventory')) {
-          return Promise.resolve(jsonResponse(makeInventoryReport()));
-        }
-        if (url.includes('/api/reports/shifts')) {
-          return Promise.resolve(jsonResponse({ fromIso: '', toIso: '', activeShift: null, shifts: [] }));
-        }
-        if (url.includes('/api/shifts/history')) {
-          return Promise.resolve(
-            jsonResponse({
-              shifts: [
-                makeShiftSummary({
-                  status: 'CLOSED',
-                  closedByName: 'Citra',
-                  actualCashRp: 455000,
-                  varianceRp: 5000,
-                  closedAt: '2026-12-22T15:00:00.000Z',
-                }),
-              ],
-            }),
-          );
-        }
-        return Promise.resolve(jsonResponse({}));
-      });
+    let summaryRequests = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/reports/summary')) {
+        // The first load asks for the day and the day before it; both fail until the retry
+        summaryRequests += 1;
+        return Promise.resolve(
+          summaryRequests <= 2
+            ? jsonResponse({ error: 'Server sibuk.', code: 'ERR' }, 500)
+            : jsonResponse(makeSummary()),
+        );
+      }
+      if (url.includes('/api/reports/inventory')) {
+        return Promise.resolve(jsonResponse(makeInventoryReport()));
+      }
+      if (url.includes('/api/reports/shifts')) {
+        return Promise.resolve(jsonResponse({ fromIso: '', toIso: '', activeShift: null, shifts: [] }));
+      }
+      if (url.includes('/api/shifts/history')) {
+        return Promise.resolve(
+          jsonResponse({
+            shifts: [
+              makeShiftSummary({
+                status: 'CLOSED',
+                closedByName: 'Citra',
+                actualCashRp: 455000,
+                varianceRp: 5000,
+                closedAt: '2026-12-22T15:00:00.000Z',
+              }),
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
     globalThis.fetch = fetchMock;
 
     render(

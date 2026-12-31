@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowsClockwise,
+  CaretLeft,
+  CaretRight,
   CheckCircle,
   Clock,
   Storefront,
@@ -11,6 +13,7 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/Button';
+import { LabeledInput } from '../../components/ui/LabeledInput';
 import { StateView } from '../../components/ui/StateView';
 import {
   ApiError,
@@ -18,12 +21,15 @@ import {
   formatQty,
   reportsApi,
   shiftsApi,
+  type FinancialSummaryDto,
   type HourlyOrderBucketDto,
   type LowStockItemDto,
   type ShiftSummaryDto,
 } from '../../lib/api';
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 import { pageTitle } from '../../../shared/brand';
+import { formatDayLabel, getTodayWibDateSlug, isDateSlug, shiftDateSlug } from './reportDates';
+import { SalesHeadline } from './SalesHeadline';
 
 export interface DailyDecisionDashboardSummary {
   grossSalesRp: number;
@@ -46,6 +52,8 @@ export interface DailyDecisionDashboardViewProps {
   summary: DailyDecisionDashboardSummary;
   lowStockItems: LowStockItemDto[];
   latestShift: ShiftSummaryDto | null;
+  /** The WIB day the figures belong to (`YYYY-MM-DD`). Defaults to today. */
+  date?: string;
 }
 
 export interface HourlyOrdersChartProps {
@@ -304,7 +312,12 @@ export function DailyDecisionDashboardView({
   summary,
   lowStockItems,
   latestShift,
+  date = getTodayWibDateSlug(),
 }: DailyDecisionDashboardViewProps) {
+  const isToday = date === getTodayWibDateSlug();
+  const dayLabel = formatDayLabel(date);
+  const hasOpenShift = latestShift?.status === 'OPEN';
+  const shiftHistoryHref = `/admin/reports?tab=shifts&from=${date}&to=${date}`;
   const hasTransactions =
     summary.orderCount > 0 ||
     (summary.refundCount ?? 0) > 0 ||
@@ -317,30 +330,6 @@ export function DailyDecisionDashboardView({
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
-        <div>
-          <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Daily summary
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/admin/reports"
-            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
-          >
-            <span>See full report</span>
-            <ArrowRight size={18} weight="regular" aria-hidden="true" />
-          </Link>
-          <Link
-            to="/pos"
-            className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 text-body font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)]"
-          >
-            <Storefront size={18} weight="regular" aria-hidden="true" />
-            <span>Open cashier screen</span>
-          </Link>
-        </div>
-      </header>
-
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Blok 1: Keuangan Hari Ini */}
         <section
@@ -352,7 +341,7 @@ export function DailyDecisionDashboardView({
               id="heading-daily-finance"
               className="text-title font-bold text-[var(--color-text-primary)]"
             >
-              Today's finances
+              {isToday ? "Today's finances" : `Finances on ${dayLabel}`}
             </h2>
             {hasTransactions ? (
               <p className="text-body font-normal text-[var(--color-text-secondary)] tabular-nums">
@@ -373,16 +362,20 @@ export function DailyDecisionDashboardView({
                 className="text-[var(--color-text-secondary)]"
               />
               <p className="text-lead font-semibold text-[var(--color-text-primary)]">
-                No transactions yet today.
+                {isToday ? 'No transactions yet today.' : `No transactions on ${dayLabel}.`}
               </p>
               <p className="text-body text-[var(--color-text-secondary)]">
-                Open a shift on the cashier screen to start recording sales, delivery app commissions, and gross profit.
+                {!isToday
+                  ? 'Pick another date or open the full report.'
+                  : hasOpenShift
+                    ? 'The shift is open. Sales show up here after the first payment.'
+                    : 'Open a shift on the cashier screen to start recording sales, delivery app commissions, and gross profit.'}
               </p>
               <Link
-                to="/pos"
+                to={isToday ? '/pos' : `/admin/reports?from=${date}&to=${date}`}
                 className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
-                <span>Open cashier</span>
+                <span>{isToday ? 'Open cashier' : 'Open full report'}</span>
                 <ArrowRight size={18} weight="regular" aria-hidden="true" />
               </Link>
             </div>
@@ -489,7 +482,7 @@ export function DailyDecisionDashboardView({
                 No cashier shifts recorded yet. Open a shift on the cashier screen before taking cash payments.
               </p>
               <Link
-                to="/admin/reports"
+                to={shiftHistoryHref}
                 className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <span>Shift history</span>
@@ -530,7 +523,7 @@ export function DailyDecisionDashboardView({
                 </div>
               </dl>
               <Link
-                to="/admin/reports"
+                to={shiftHistoryHref}
                 className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <span>See shift history</span>
@@ -585,7 +578,7 @@ export function DailyDecisionDashboardView({
                 ) : null}
               </dl>
               <Link
-                to="/admin/reports"
+                to={shiftHistoryHref}
                 className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
               >
                 <span>See shift history</span>
@@ -606,7 +599,7 @@ export function DailyDecisionDashboardView({
               id="heading-low-stock"
               className="text-title font-bold text-[var(--color-text-primary)]"
             >
-              Low-stock ingredients to buy today
+              {isToday ? 'Low-stock ingredients to buy today' : 'Low-stock ingredients right now'}
             </h2>
             <p className="mt-0.5 text-body text-[var(--color-text-secondary)]">
               Ingredients at or below their minimum stock.
@@ -687,17 +680,137 @@ export function DailyDecisionDashboardView({
 
       {/* Blok 4: Grafik Jam Ramai */}
       <HourlyOrdersChart
-        title="Orders by hour today"
+        title={isToday ? 'Orders by hour today' : `Orders by hour on ${dayLabel}`}
+        emptyMessage={
+          isToday ? 'No hourly orders to show yet today.' : `No hourly orders on ${dayLabel}.`
+        }
         buckets={summary.hourlyOrderCounts}
       />
     </div>
   );
 }
 
+const ICON_BUTTON_CLASS =
+  'pressable inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)] disabled:cursor-not-allowed disabled:opacity-60';
+
+interface DailySummaryHeaderProps {
+  date: string;
+  today: string;
+  onDateChange: (slug: string) => void;
+  onReload: () => void;
+}
+
+// The title, the day picker and the actions. It sits above the loading, error and loaded states
+// alike, so the controls never disappear while another day loads.
+function DailySummaryHeader({ date, today, onDateChange, onReload }: DailySummaryHeaderProps) {
+  const isToday = date === today;
+
+  // The field keeps what is being typed; the day only changes once it is a complete, real date.
+  const [draft, setDraft] = useState(date);
+  const [syncedDate, setSyncedDate] = useState(date);
+  if (syncedDate !== date) {
+    setSyncedDate(date);
+    setDraft(date);
+  }
+
+  function handleDraftChange(value: string) {
+    setDraft(value);
+    if (!isDateSlug(value)) return;
+    if (value > today) {
+      setDraft(today);
+      if (date !== today) onDateChange(today);
+      return;
+    }
+    if (value !== date) onDateChange(value);
+  }
+
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-divider)] pb-4">
+      <div className="space-y-3">
+        <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
+          Daily summary
+        </h1>
+        <div role="group" aria-label="Choose day" className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-label="Previous day"
+            className={ICON_BUTTON_CLASS}
+            onClick={() => onDateChange(shiftDateSlug(date, -1))}
+          >
+            <CaretLeft size={20} weight="bold" aria-hidden="true" />
+          </button>
+          <div className="w-48">
+            <LabeledInput
+              id="daily-summary-date"
+              type="date"
+              label="Date"
+              srOnlyLabel
+              value={draft}
+              max={today}
+              onChange={(event) => handleDraftChange(event.target.value)}
+              onBlur={() => {
+                if (!isDateSlug(draft)) setDraft(date);
+              }}
+            />
+          </div>
+          <button
+            type="button"
+            aria-label="Next day"
+            disabled={isToday}
+            className={ICON_BUTTON_CLASS}
+            onClick={() => onDateChange(shiftDateSlug(date, 1))}
+          >
+            <CaretRight size={20} weight="bold" aria-hidden="true" />
+          </button>
+          {!isToday ? (
+            <Button variant="secondary" onClick={() => onDateChange(today)}>
+              Today
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" onClick={onReload}>
+          <ArrowsClockwise size={18} weight="regular" aria-hidden="true" />
+          <span>Reload</span>
+        </Button>
+        <Link
+          to={`/admin/reports?from=${date}&to=${date}`}
+          className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-4 text-body font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]"
+        >
+          <span>See full report</span>
+          <ArrowRight size={18} weight="regular" aria-hidden="true" />
+        </Link>
+        <Link
+          to="/pos"
+          className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-ink)] px-4 text-body font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)] active:bg-[var(--color-ink)]"
+        >
+          <Storefront size={18} weight="regular" aria-hidden="true" />
+          <span>Open cashier screen</span>
+        </Link>
+      </div>
+    </header>
+  );
+}
+
+interface DashboardData {
+  /** The day this data was loaded for, so a new day never shows the old day's figures. */
+  date: string;
+  summary: FinancialSummaryDto;
+  /** The day before; null when its request failed, so the page still opens without a comparison. */
+  previous: FinancialSummaryDto | null;
+  lowStockItems: LowStockItemDto[];
+  latestShift: ShiftSummaryDto | null;
+}
+
 export function DailyDecisionDashboard() {
-  const [summary, setSummary] = useState<DailyDecisionDashboardSummary | null>(null);
-  const [lowStockItems, setLowStockItems] = useState<LowStockItemDto[]>([]);
-  const [latestShift, setLatestShift] = useState<ShiftSummaryDto | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const today = getTodayWibDateSlug();
+  // ?date= picks the day. Anything unusable, or a day that has not happened yet, means today.
+  const dateParam = searchParams.get('date');
+  const date = isDateSlug(dateParam) && dateParam <= today ? dateParam : today;
+
+  const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const reqSeqRef = useRef(0);
@@ -706,13 +819,29 @@ export function DailyDecisionDashboard() {
     document.title = pageTitle('Daily summary');
   }, []);
 
+  const goToDate = useCallback(
+    (slug: string) => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.set('date', slug);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
   const loadDashboard = useCallback(async () => {
     const seq = ++reqSeqRef.current;
+    const previousDate = shiftDateSlug(date, -1);
     setLoading(true);
     setError('');
     try {
-      const [summaryRes, inventoryRes, shiftRes] = await Promise.all([
-        reportsApi.getSummary(),
+      const [summaryRes, previousRes, inventoryRes, shiftRes] = await Promise.all([
+        reportsApi.getSummary({ from: date, to: date }),
+        reportsApi.getSummary({ from: previousDate, to: previousDate }).catch(() => null),
         reportsApi.getInventory(),
         reportsApi.getShifts(),
       ]);
@@ -730,9 +859,13 @@ export function DailyDecisionDashboard() {
       }
 
       if (seq !== reqSeqRef.current) return;
-      setSummary(summaryRes);
-      setLowStockItems(inventoryRes.lowStockItems);
-      setLatestShift(resolvedShift);
+      setData({
+        date,
+        summary: summaryRes,
+        previous: previousRes,
+        lowStockItems: inventoryRes.lowStockItems,
+        latestShift: resolvedShift,
+      });
     } catch (err) {
       if (seq !== reqSeqRef.current) return;
       setError(
@@ -743,57 +876,64 @@ export function DailyDecisionDashboard() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [date]);
 
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <header className="border-b border-[var(--color-border-divider)] pb-4">
-          <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Daily summary
-          </h1>
-        </header>
-        <StateView status="loading" title="Loading the daily summary..." />
-      </div>
-    );
-  }
+  // Between picking another day and its request starting, the old day's data is not shown.
+  const showLoading = loading || (data !== null && data.date !== date);
 
-  if (error || !summary) {
-    return (
-      <div className="space-y-6">
-        <header className="border-b border-[var(--color-border-divider)] pb-4">
-          <h1 className="text-heading font-extrabold tracking-tight text-[var(--color-text-primary)]">
-            Daily summary
-          </h1>
-        </header>
-        <StateView
-          status="error"
-          title="Couldn't load the daily summary."
-          description={error || "Summary data isn't available yet."}
-          actionLabel="Try again"
-          onAction={() => void loadDashboard()}
+  let body: ReactNode;
+  if (showLoading) {
+    body = <StateView status="loading" title="Loading the daily summary..." />;
+  } else if (error || !data) {
+    body = (
+      <StateView
+        status="error"
+        title="Couldn't load the daily summary."
+        description={error || "Summary data isn't available yet."}
+        actionLabel="Try again"
+        onAction={() => void loadDashboard()}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <SalesHeadline
+          current={{ netSalesRp: data.summary.netSalesRp, orderCount: data.summary.orderCount }}
+          previous={
+            data.previous
+              ? {
+                  figures: {
+                    netSalesRp: data.previous.netSalesRp,
+                    orderCount: data.previous.orderCount,
+                  },
+                  label: formatDayLabel(shiftDateSlug(data.date, -1)),
+                }
+              : null
+          }
         />
-      </div>
+        <DailyDecisionDashboardView
+          summary={data.summary}
+          lowStockItems={data.lowStockItems}
+          latestShift={data.latestShift}
+          date={data.date}
+        />
+      </>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <Button variant="secondary" onClick={() => void loadDashboard()}>
-          <ArrowsClockwise size={18} weight="regular" aria-hidden="true" />
-          <span>Reload</span>
-        </Button>
-      </div>
-      <DailyDecisionDashboardView
-        summary={summary}
-        lowStockItems={lowStockItems}
-        latestShift={latestShift}
+    <div className="space-y-6">
+      <DailySummaryHeader
+        date={date}
+        today={today}
+        onDateChange={goToDate}
+        onReload={() => void loadDashboard()}
       />
+      {body}
     </div>
   );
 }

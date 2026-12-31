@@ -170,10 +170,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The first day of every summary request, in call order. */
 function requestedDays(): string[] {
   return getSummary.mock.calls.map(([range]) => {
     if (!range?.from) throw new Error('getSummary needs a range');
-    expect(range.from).toBe(range.to);
     return range.from;
   });
 }
@@ -213,6 +213,26 @@ describe('Daily summary date picker', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(`Orders by hour on ${label}`)).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Low-stock ingredients right now' })).toBeInTheDocument();
+  });
+
+  it('names the shift card for right now on a past day, like the low-stock card', async () => {
+    renderPage(`/admin?date=${YESTERDAY}`);
+    await waitForLoaded();
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Cashier shift status right now' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Cashier shift status' })).toBeNull();
+  });
+
+  it('keeps the plain shift card title for today', async () => {
+    renderPage();
+    await waitForLoaded();
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Cashier shift status' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Cashier shift status right now')).not.toBeInTheDocument();
   });
 
   it.each([
@@ -259,6 +279,77 @@ describe('Daily summary date picker', () => {
     expect(screen.getByRole('heading', { level: 2, name: "Today's finances" })).toBeInTheDocument();
   });
 
+  it('writes no ?date= when Today or Next day lands on today, as for a plain visit', async () => {
+    renderPage(`/admin?date=${TWO_DAYS_AGO}`);
+    await waitForLoaded();
+    expect(screen.getByTestId('location')).toHaveTextContent(`/admin?date=${TWO_DAYS_AGO}`);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next day' }));
+    await waitForLoaded();
+    expect(screen.getByTestId('location')).toHaveTextContent(`/admin?date=${YESTERDAY}`);
+
+    // Next day onto today: the parameter goes, it is not rewritten as today's date
+    fireEvent.click(screen.getByRole('button', { name: 'Next day' }));
+    await waitForLoaded();
+    expect(screen.getByLabelText('Date')).toHaveValue(TODAY);
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/admin$/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous day' }));
+    await waitForLoaded();
+    expect(screen.getByTestId('location')).toHaveTextContent(`/admin?date=${YESTERDAY}`);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    await waitForLoaded();
+    expect(screen.getByLabelText('Date')).toHaveValue(TODAY);
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/admin$/);
+  });
+
+  it('keeps other query parameters when the day changes', async () => {
+    renderPage(`/admin?foo=bar&date=${YESTERDAY}`);
+    await waitForLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    await waitForLoaded();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/admin\?foo=bar$/);
+  });
+
+  it('moves focus to the date field when Next day or Today reach today and leave nothing to focus', async () => {
+    renderPage(`/admin?date=${YESTERDAY}`);
+    await waitForLoaded();
+
+    const next = screen.getByRole('button', { name: 'Next day' });
+    next.focus();
+    fireEvent.click(next);
+    await waitForLoaded();
+    expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled();
+    expect(screen.getByLabelText('Date')).toHaveFocus();
+
+    // The same for the Today button, which is removed once today is shown
+    fireEvent.click(screen.getByRole('button', { name: 'Previous day' }));
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous day' }));
+    await waitForLoaded();
+    const today = screen.getByRole('button', { name: 'Today' });
+    today.focus();
+    fireEvent.click(today);
+    await waitForLoaded();
+    expect(screen.queryByRole('button', { name: 'Today' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Date')).toHaveFocus();
+  });
+
+  it('leaves focus where it is when Next day lands on another past day', async () => {
+    renderPage(`/admin?date=${TWO_DAYS_AGO}`);
+    await waitForLoaded();
+
+    const next = screen.getByRole('button', { name: 'Next day' });
+    next.focus();
+    fireEvent.click(next);
+    await waitForLoaded();
+    expect(screen.getByLabelText('Date')).toHaveValue(YESTERDAY);
+    expect(screen.getByRole('button', { name: 'Next day' })).toBeEnabled();
+    expect(screen.getByLabelText('Date')).not.toHaveFocus();
+  });
+
   it('opens the day typed into the date field and clamps a future day to today', async () => {
     renderPage();
     await waitForLoaded();
@@ -291,6 +382,10 @@ describe('Daily summary date picker', () => {
   });
 });
 
+// It is 12:00 WIB in these tests, so today is compared with the day before up to 12.00
+const YESTERDAY_BY_NOW = `${formatDayLabel(YESTERDAY)} by 12.00`;
+const YESTERDAY_CUTOFF_ISO = '2026-12-30T05:00:00.000Z';
+
 describe('Daily summary previous-day comparison', () => {
   it('shows net sales 100000 against 80000 as +25% against the previous day', async () => {
     summaryByDay[TODAY] = makeSummary({ netSalesRp: 100000, orderCount: 10 });
@@ -298,7 +393,7 @@ describe('Daily summary previous-day comparison', () => {
     renderPage();
     await waitForLoaded();
 
-    const label = formatDayLabel(YESTERDAY);
+    const label = YESTERDAY_BY_NOW;
     const headline = screen.getByRole('region', { name: 'Sales headline' });
     expect(within(headline).getByText('Net sales')).toBeInTheDocument();
     expect(within(headline).getByText('Rp100.000')).toBeInTheDocument();
@@ -315,7 +410,7 @@ describe('Daily summary previous-day comparison', () => {
 
     const headline = screen.getByRole('region', { name: 'Sales headline' });
     // Net sales and the average per order both fell 8%; the order count did not move
-    const label = formatDayLabel(YESTERDAY);
+    const label = YESTERDAY_BY_NOW;
     expect(within(headline).getAllByText(`-8% vs ${label}`)).toHaveLength(2);
     expect(within(headline).getByText(`Same as ${label}`)).toBeInTheDocument();
   });
@@ -326,10 +421,72 @@ describe('Daily summary previous-day comparison', () => {
     renderPage();
     await waitForLoaded();
 
-    const label = formatDayLabel(YESTERDAY);
+    const label = YESTERDAY_BY_NOW;
     const headline = screen.getByRole('region', { name: 'Sales headline' });
     expect(within(headline).getAllByText(`No sales on ${label}`)).toHaveLength(3);
     expect(document.body.textContent).not.toMatch(/Infinity|NaN/);
+  });
+
+  it('reads the day before only up to the same time of day when today is shown', async () => {
+    renderPage();
+    await waitForLoaded();
+
+    // Today as a whole day, the day before from midnight to this time yesterday (12:00 WIB)
+    expect(getSummary).toHaveBeenCalledWith({ from: TODAY, to: TODAY });
+    expect(getSummary).toHaveBeenCalledWith({ from: YESTERDAY, to: YESTERDAY_CUTOFF_ISO });
+    expect(getSummary).not.toHaveBeenCalledWith({ from: YESTERDAY, to: YESTERDAY });
+    expect(getSummary).toHaveBeenCalledTimes(2);
+
+    // Both days have the same figures here, so every line is "Same as ... by 12.00"
+    const headline = screen.getByRole('region', { name: 'Sales headline' });
+    expect(within(headline).getAllByText(`Same as ${YESTERDAY_BY_NOW}`)).toHaveLength(3);
+  });
+
+  it('names the cut-off on every comparison line, whatever they say', async () => {
+    summaryByDay[TODAY] = makeSummary({ netSalesRp: 100000, orderCount: 10 });
+    summaryByDay[YESTERDAY] = makeSummary({ netSalesRp: 80000, orderCount: 10 });
+    renderPage();
+    await waitForLoaded();
+
+    const headline = screen.getByRole('region', { name: 'Sales headline' });
+    // Net sales and the average +25%, the order count unchanged
+    expect(within(headline).getAllByText(`+25% vs ${YESTERDAY_BY_NOW}`)).toHaveLength(2);
+    expect(within(headline).getByText(`Same as ${YESTERDAY_BY_NOW}`)).toBeInTheDocument();
+  });
+
+  it('uses the time of the latest load for the cut-off when the page is reloaded', async () => {
+    renderPage();
+    await waitForLoaded();
+
+    // 12:45 WIB: the day before is now read up to 12.45
+    vi.setSystemTime(new Date('2026-12-31T05:45:00.000Z'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    await waitFor(() => {
+      expect(getSummary).toHaveBeenCalledWith({
+        from: YESTERDAY,
+        to: '2026-12-30T05:45:00.000Z',
+      });
+    });
+    await waitForLoaded();
+    expect(
+      screen.getByRole('region', { name: 'Sales headline' }).textContent,
+    ).toContain(`${formatDayLabel(YESTERDAY)} by 12.45`);
+  });
+
+  it('compares a past day with the whole day before it, with no cut-off', async () => {
+    summaryByDay[YESTERDAY] = makeSummary({ netSalesRp: 100000, orderCount: 10 });
+    summaryByDay[TWO_DAYS_AGO] = makeSummary({ netSalesRp: 80000, orderCount: 8 });
+    renderPage(`/admin?date=${YESTERDAY}`);
+    await waitForLoaded();
+
+    expect(getSummary).toHaveBeenCalledWith({ from: YESTERDAY, to: YESTERDAY });
+    expect(getSummary).toHaveBeenCalledWith({ from: TWO_DAYS_AGO, to: TWO_DAYS_AGO });
+    expect(getSummary).toHaveBeenCalledTimes(2);
+
+    const label = formatDayLabel(TWO_DAYS_AGO);
+    const headline = screen.getByRole('region', { name: 'Sales headline' });
+    expect(within(headline).getAllByText(`+25% vs ${label}`)).toHaveLength(2);
+    expect(headline.textContent).not.toContain(' by ');
   });
 
   it('shows the page without a comparison when the previous day fails to load', async () => {

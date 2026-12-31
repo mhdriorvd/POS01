@@ -27,7 +27,13 @@ import {
 } from '../../lib/api';
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 import { pageTitle } from '../../../shared/brand';
-import { formatDayLabel, getTodayWibDateSlug, isDateSlug, shiftDateSlug } from './reportDates';
+import {
+  formatDayLabel,
+  getTodayWibDateSlug,
+  isDateSlug,
+  previousDayComparison,
+  shiftDateSlug,
+} from './reportDates';
 import { ProfitLossList } from './ProfitLossList';
 import { SalesHeadline } from './SalesHeadline';
 
@@ -388,7 +394,7 @@ export function DailyDecisionDashboardView({
             id="heading-daily-shift"
             className="text-title font-bold text-[var(--color-text-primary)]"
           >
-            Cashier shift status
+            {isToday ? 'Cashier shift status' : 'Cashier shift status right now'}
           </h2>
 
           {!latestShift ? (
@@ -619,6 +625,7 @@ interface DailySummaryHeaderProps {
 // alike, so the controls never disappear while another day loads.
 function DailySummaryHeader({ date, today, onDateChange, onReload }: DailySummaryHeaderProps) {
   const isToday = date === today;
+  const dateInputRef = useRef<HTMLInputElement>(null);
 
   // The field keeps what is being typed; the day only changes once it is a complete, real date.
   const [draft, setDraft] = useState(date);
@@ -626,6 +633,19 @@ function DailySummaryHeader({ date, today, onDateChange, onReload }: DailySummar
   if (syncedDate !== date) {
     setSyncedDate(date);
     setDraft(date);
+  }
+
+  function goToNextDay() {
+    const next = shiftDateSlug(date, 1);
+    onDateChange(next);
+    // Next day goes disabled once today is shown, which would leave keyboard focus on nothing
+    if (next >= today) dateInputRef.current?.focus();
+  }
+
+  function goToToday() {
+    onDateChange(today);
+    // The Today button is removed once today is shown, for the same reason
+    dateInputRef.current?.focus();
   }
 
   function handleDraftChange(value: string) {
@@ -657,6 +677,7 @@ function DailySummaryHeader({ date, today, onDateChange, onReload }: DailySummar
           <div className="w-48">
             <LabeledInput
               id="daily-summary-date"
+              ref={dateInputRef}
               type="date"
               label="Date"
               srOnlyLabel
@@ -673,12 +694,12 @@ function DailySummaryHeader({ date, today, onDateChange, onReload }: DailySummar
             aria-label="Next day"
             disabled={isToday}
             className={ICON_BUTTON_CLASS}
-            onClick={() => onDateChange(shiftDateSlug(date, 1))}
+            onClick={goToNextDay}
           >
             <CaretRight size={20} weight="bold" aria-hidden="true" />
           </button>
           {!isToday ? (
-            <Button variant="secondary" onClick={() => onDateChange(today)}>
+            <Button variant="secondary" onClick={goToToday}>
               Today
             </Button>
           ) : null}
@@ -714,6 +735,8 @@ interface DashboardData {
   summary: FinancialSummaryDto;
   /** The day before; null when its request failed, so the page still opens without a comparison. */
   previous: FinancialSummaryDto | null;
+  /** How `previous` is named next to a change; for today it says up to which time it was read. */
+  previousLabel: string;
   lowStockItems: LowStockItemDto[];
   latestShift: ShiftSummaryDto | null;
 }
@@ -739,7 +762,9 @@ export function DailyDecisionDashboard() {
       setSearchParams(
         (current) => {
           const next = new URLSearchParams(current);
-          next.set('date', slug);
+          // Today is the default, so it is the absence of ?date= and not a date that goes stale
+          if (slug === getTodayWibDateSlug()) next.delete('date');
+          else next.set('date', slug);
           return next;
         },
         { replace: true },
@@ -750,13 +775,14 @@ export function DailyDecisionDashboard() {
 
   const loadDashboard = useCallback(async () => {
     const seq = ++reqSeqRef.current;
-    const previousDate = shiftDateSlug(date, -1);
+    // Today is compared with the day before up to the same time of day, not with all of it
+    const comparison = previousDayComparison(date, Date.now());
     setLoading(true);
     setError('');
     try {
       const [summaryRes, previousRes, inventoryRes, shiftRes] = await Promise.all([
         reportsApi.getSummary({ from: date, to: date }),
-        reportsApi.getSummary({ from: previousDate, to: previousDate }).catch(() => null),
+        reportsApi.getSummary(comparison.range).catch(() => null),
         reportsApi.getInventory(),
         reportsApi.getShifts(),
       ]);
@@ -778,6 +804,7 @@ export function DailyDecisionDashboard() {
         date,
         summary: summaryRes,
         previous: previousRes,
+        previousLabel: comparison.label,
         lowStockItems: inventoryRes.lowStockItems,
         latestShift: resolvedShift,
       });
@@ -827,7 +854,7 @@ export function DailyDecisionDashboard() {
                     netSalesRp: data.previous.netSalesRp,
                     orderCount: data.previous.orderCount,
                   },
-                  label: formatDayLabel(shiftDateSlug(data.date, -1)),
+                  label: data.previousLabel,
                 }
               : null
           }

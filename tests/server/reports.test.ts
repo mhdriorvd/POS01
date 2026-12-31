@@ -885,15 +885,74 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
         restockDecision: 'WASTE',
         refundMethod: 'CASH',
       });
+      // The refund is stamped with the real clock; bring it into the tested day (12:00 WIB) so it counts
+      env.db
+        .prepare(`UPDATE refunds SET refunded_at = '2026-12-01 05:00:00' WHERE order_id = ?`)
+        .run(inRange);
 
       const summary = getFinancialSummary(env.db, env.outletId, {
         fromIso: '2026-12-01T00:00:00.000+07:00',
         toIso: '2026-12-01T23:59:59.999+07:00',
       });
 
+      // The refund is part of the range: it is counted and it cancels the cash that came in
+      expect(summary.refundCount).toBe(1);
+      expect(summary.refundsRp).toBe(22_000);
+      expect(summary.byPaymentMethod.CASH).toBe(0);
+      // ...but a refund does not take a payment away from the counts
       expect(summary.paymentMethodCounts.CASH).toBe(1);
       expect(summary.paymentMethodCounts.QRIS_POS).toBe(1);
       expect(summary.paymentMethodCounts.CARD).toBe(0);
+    });
+  });
+
+  describe('a range that ends part way through a day', () => {
+    it('counts only what was paid up to an ISO time given as the end, for the same-time comparison', () => {
+      const env = (() => {
+        const { db, outletId, ownerId } = setupEnv();
+        openShift(db, outletId, ownerId, 100_000);
+        const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
+        const menu = createProduct(db, outletId, {
+          categoryId: cat.id,
+          name: 'Latte',
+          productType: 'REGULAR',
+          station: 'BAR',
+          priceRp: 20_000,
+        });
+        return { db, outletId, ownerId, productId: menu.id };
+      })();
+      const payAt = (paidAtUtc: string) => {
+        const result = checkoutPosOrder(env.db, env.outletId, env.ownerId, {
+          orderType: 'TAKEAWAY',
+          items: [{ productId: env.productId, qty: 1 }],
+          payments: [{ method: 'CASH', amountRp: 22_000 }],
+        });
+        env.db
+          .prepare(`UPDATE orders SET paid_at = ? WHERE id = ?`)
+          .run(paidAtUtc, result.order.id);
+      };
+      // 2026-12-01 in WIB: 08:00, 11:59 and 15:30
+      payAt('2026-12-01 01:00:00');
+      payAt('2026-12-01 04:59:00');
+      payAt('2026-12-01 08:30:00');
+
+      // The shape the Daily summary sends: the whole date as from, the same time of day as to
+      const upToNoon = getFinancialSummary(env.db, env.outletId, {
+        fromIso: '2026-12-01',
+        toIso: '2026-12-01T05:00:00.000Z',
+      });
+      expect(upToNoon.orderCount).toBe(2);
+      expect(upToNoon.netSalesRp).toBe(40_000);
+      expect(upToNoon.dailyBuckets).toEqual([
+        { date: '2026-12-01', orderCount: 2, totalRp: 44_000 },
+      ]);
+
+      const wholeDay = getFinancialSummary(env.db, env.outletId, {
+        fromIso: '2026-12-01',
+        toIso: '2026-12-01',
+      });
+      expect(wholeDay.orderCount).toBe(3);
+      expect(wholeDay.netSalesRp).toBe(60_000);
     });
   });
 

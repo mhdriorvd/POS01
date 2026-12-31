@@ -2315,7 +2315,28 @@ describe('Category type: Drink or Food (owner 2026-12-31)', () => {
       });
     });
 
-    it('hides Type while Add-on category is ticked, sends no kind, and shows it again when unticked', async () => {
+    it('asks first what the category is for, with Menu chosen', async () => {
+      await renderPage();
+      openCategoriesTab();
+      fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+      const dialog = screen.getByRole('dialog', { name: 'Add category' });
+
+      const categoryFor = within(dialog).getByRole('group', { name: 'Category for' });
+      const firstField = dialog.querySelector('form')?.querySelector('input, select, textarea');
+      expect(categoryFor).toContainElement(firstField as HTMLElement);
+      expect(within(categoryFor).getByRole('radio', { name: 'Menu' })).toBeChecked();
+      expect(within(dialog).getByText('Sold in the cashier and QR menu.')).toBeInTheDocument();
+      expect(within(dialog).queryByRole('checkbox', { name: /Add-on/ })).not.toBeInTheDocument();
+
+      fireEvent.click(within(categoryFor).getByRole('radio', { name: 'Add-on' }));
+      expect(
+        within(dialog).getByText(
+          'Hidden from the cashier and QR menu. Its items show up as options in the menus that tick it.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('hides Type while Add-on is chosen, sends no kind, and shows it again for Menu', async () => {
       const fetchMock = await renderPage();
       openCategoriesTab();
       fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
@@ -2323,18 +2344,17 @@ describe('Category type: Drink or Food (owner 2026-12-31)', () => {
       fireEvent.change(within(dialog).getByLabelText('Category name'), { target: { value: 'Topping' } });
       fireEvent.click(within(dialog).getByRole('radio', { name: 'Food' }));
 
-      const addon = within(dialog).getByRole('checkbox', { name: /Add-on category/ });
-      fireEvent.click(addon);
+      fireEvent.click(within(dialog).getByRole('radio', { name: 'Add-on' }));
       expect(within(dialog).queryByRole('group', { name: 'Type' })).not.toBeInTheDocument();
       expect(
         within(dialog).queryByText(/New menus in a Drink category are made at the Bar/),
       ).not.toBeInTheDocument();
 
-      // Unticked again, Type is back with the choice made before.
-      fireEvent.click(addon);
+      // Back on Menu, Type is back with the choice made before.
+      fireEvent.click(within(dialog).getByRole('radio', { name: 'Menu' }));
       expect(within(dialog).getByRole('radio', { name: 'Food' })).toBeChecked();
 
-      fireEvent.click(addon);
+      fireEvent.click(within(dialog).getByRole('radio', { name: 'Add-on' }));
       fireEvent.click(within(dialog).getByRole('button', { name: 'Save category' }));
       await waitFor(() => {
         expect(sentBody(fetchMock, 'POST', '/api/catalog/categories')).toMatchObject({ name: 'Topping', isAddon: true });
@@ -2373,8 +2393,9 @@ describe('Category type: Drink or Food (owner 2026-12-31)', () => {
       fireEvent.click(within(categoryRow('Syrup')).getByRole('button', { name: 'Edit' }));
       const dialog = screen.getByRole('dialog', { name: 'Edit category' });
       expect(within(dialog).queryByRole('group', { name: 'Type' })).not.toBeInTheDocument();
+      expect(within(dialog).getByRole('radio', { name: 'Add-on' })).toBeChecked();
 
-      fireEvent.click(within(dialog).getByRole('checkbox', { name: /Add-on category/ }));
+      fireEvent.click(within(dialog).getByRole('radio', { name: 'Menu' }));
       const type = within(dialog).getByRole('group', { name: 'Type' });
       expect(within(type).getByRole('radio', { name: 'Drink' })).toBeChecked();
       fireEvent.click(within(type).getByRole('radio', { name: 'Food' }));
@@ -2394,7 +2415,7 @@ describe('Category type: Drink or Food (owner 2026-12-31)', () => {
 
       fireEvent.click(within(categoryRow('Snack')).getByRole('button', { name: 'Edit' }));
       const dialog = screen.getByRole('dialog', { name: 'Edit category' });
-      fireEvent.click(within(dialog).getByRole('checkbox', { name: /Add-on category/ }));
+      fireEvent.click(within(dialog).getByRole('radio', { name: 'Add-on' }));
       expect(within(dialog).queryByRole('group', { name: 'Type' })).not.toBeInTheDocument();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Save category' }));
 

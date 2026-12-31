@@ -128,7 +128,7 @@ export function AddonItemsPanel({
       <StateView
         status="empty"
         title="No add-on categories yet."
-        description="Add a category such as Syrup or Milk type in Menu categories and tick Add-on category. Its items are then listed here."
+        description="Add a category such as Syrup or Milk type in Menu categories and choose Add-on under Category for. Its items are then listed here."
         actionLabel="Open Menu categories"
         onAction={onOpenCategories}
       />

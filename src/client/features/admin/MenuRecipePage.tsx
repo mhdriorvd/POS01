@@ -83,6 +83,13 @@ const CATEGORY_KIND_CHOICES: readonly { value: CategoryKindDto; label: string }[
   { value: 'FOOD', label: 'Food' },
 ];
 
+type CategoryUse = 'MENU' | 'ADDON';
+
+const CATEGORY_USE_CHOICES: readonly { value: CategoryUse; label: string }[] = [
+  { value: 'MENU', label: 'Menu' },
+  { value: 'ADDON', label: 'Add-on' },
+];
+
 const CATEGORY_KIND_LABELS: Record<CategoryKindDto, string> = {
   DRINK: 'Drink',
   FOOD: 'Food',
@@ -368,7 +375,7 @@ export function MenuRecipePage() {
     isActive: boolean;
     isAddon: boolean;
     addonKind: 'ADD' | 'SWAP';
-    /** Kept while Add-on category is ticked, so unticking brings back the choice made before. */
+    /** Kept while Add-on is chosen, so going back to Menu brings back the choice made before. */
     kind: CategoryKindDto;
   }>({ id: null, name: '', sortOrder: '0', isActive: true, isAddon: false, addonKind: 'ADD', kind: 'DRINK' });
   const [catError, setCatError] = useState('');
@@ -1608,6 +1615,20 @@ export function MenuRecipePage() {
               <span>{catError}</span>
             </div>
           ) : null}
+          <div className="space-y-2">
+            <SegmentedChoice
+              legend="Category for"
+              name="cat-use"
+              value={catForm.isAddon ? 'ADDON' : 'MENU'}
+              options={CATEGORY_USE_CHOICES}
+              onChange={(use) => setCatForm((prev) => ({ ...prev, isAddon: use === 'ADDON' }))}
+            />
+            <p className="text-meta text-[var(--color-text-secondary)]">
+              {catForm.isAddon
+                ? 'Hidden from the cashier and QR menu. Its items show up as options in the menus that tick it.'
+                : 'Sold in the cashier and QR menu.'}
+            </p>
+          </div>
           <LabeledInput
             id="cat-name"
             label="Category name"
@@ -1634,23 +1655,6 @@ export function MenuRecipePage() {
               className="h-5 w-5 accent-[var(--color-ink)]"
             />
             <span className="text-body font-semibold">Active in the cashier and QR catalog</span>
-          </label>
-          <label className="flex min-h-[48px] items-start gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3 py-3">
-            <input
-              type="checkbox"
-              checked={catForm.isAddon}
-              onChange={(event) =>
-                setCatForm((prev) => ({ ...prev, isAddon: event.target.checked }))
-              }
-              className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-ink)]"
-            />
-            <span>
-              <span className="block text-body font-semibold">Add-on category</span>
-              <span className="block text-meta text-[var(--color-text-secondary)]">
-                Hidden from the cashier and QR menu. Its items show up as options in the menus
-                that tick it.
-              </span>
-            </span>
           </label>
           {catForm.isAddon ? null : (
             <div className="space-y-2">

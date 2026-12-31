@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { standLabelSql } from '../../shared/stands';
 import type {
   DeliveryChannelCode,
   KdsStatus,
@@ -28,7 +29,9 @@ export interface ActiveOrderSummary {
   customerName: string;
   queueNumber: string | null;
   tableCode: string | null;
+  /** The table label, or `Stand N` for a cashier order with a stand number. */
   tableLabel: string | null;
+  standNumber: number | null;
   deliveryChannel: DeliveryChannelCode | null;
   externalOrderRef: string | null;
   /** Same text the KDS card shows. */
@@ -59,6 +62,7 @@ interface ActiveOrderTicketRow {
   created_at: string;
   table_code: string | null;
   table_label: string | null;
+  stand_number: number | null;
   kds_station: 'BAR' | 'KITCHEN';
   kds_status: KdsStatus;
   ready_at: string | null;
@@ -85,7 +89,8 @@ const ORDER_TICKETS_SQL = `
     o.status,
     o.created_at,
     t.code AS table_code,
-    t.label AS table_label,
+    COALESCE(t.label, ${standLabelSql('o')}) AS table_label,
+    o.stand_number,
     kt.kds_station,
     kt.kds_status,
     kt.ready_at
@@ -149,6 +154,7 @@ function toSummary(group: ActiveOrderGroup): ActiveOrderSummary {
     queueNumber: head.queue_number,
     tableCode: head.table_code,
     tableLabel: head.table_label,
+    standNumber: head.stand_number,
     deliveryChannel: head.delivery_channel,
     externalOrderRef: head.external_order_ref,
     locationLabel: formatOrderLocationLabel({

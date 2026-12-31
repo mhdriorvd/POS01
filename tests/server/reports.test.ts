@@ -416,6 +416,7 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
     // 1. Same-day DINE_IN refund (subtotal 20.000 + service 1.000 + PB1 2.100 = 23.100)
     const dineIn = checkoutPosOrder(db, outletId, ownerId, {
       orderType: 'DINE_IN',
+      standNumber: 5,
       items: [{ productId: menu.id, qty: 1 }],
       payments: [{ method: 'CASH', amountRp: 23_100 }],
     });
@@ -448,6 +449,7 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
     // 2. Cross-day DINE_IN + GoFood + Rp0 FREE coupon VOIDED (all RESTOCK)
     const d1DineIn = checkoutPosOrder(db, outletId, ownerId, {
       orderType: 'DINE_IN',
+      standNumber: 5,
       items: [{ productId: menu.id, qty: 1 }],
       payments: [{ method: 'QRIS_POS', amountRp: 23_100 }],
     });

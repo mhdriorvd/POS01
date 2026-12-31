@@ -12,6 +12,7 @@ import {
   resolveUnitPriceRp,
   type CouponPricingInput,
 } from '../../shared/pricing';
+import { DEFAULT_STAND_COUNT, MIN_STAND_COUNT } from '../../shared/stands';
 import type {
   DeliveryChannelCode,
   KdsStatus,
@@ -123,6 +124,7 @@ export interface SaveHoldDraftInput {
   deliveryChannel?: DeliveryChannelCode | null;
   externalOrderRef?: string | null;
   tableId?: string | null;
+  standNumber?: number | null;
   customerName?: string;
   couponCode?: string | null;
   notes?: string;
@@ -135,6 +137,7 @@ export interface CheckoutPosOrderInput {
   deliveryChannel?: DeliveryChannelCode | null;
   externalOrderRef?: string | null;
   tableId?: string | null;
+  standNumber?: number | null;
   customerName?: string;
   couponCode?: string | null;
   notes?: string;
@@ -150,6 +153,7 @@ export interface OfflineOrderPayload {
   deliveryChannel?: DeliveryChannelCode | null;
   externalOrderRef?: string | null;
   tableId?: string | null;
+  standNumber?: number | null;
   customerName?: string;
   couponCode?: string | null;
   notes?: string;
@@ -293,6 +297,7 @@ export interface OrderRecord {
   deliveryChannel: DeliveryChannelCode | null;
   externalOrderRef: string | null;
   tableId: string | null;
+  standNumber: number | null;
   shiftId: string | null;
   cashierId: string | null;
   customerName: string;
@@ -359,6 +364,7 @@ interface OrderRow {
   delivery_channel: DeliveryChannelCode | null;
   external_order_ref: string | null;
   table_id: string | null;
+  stand_number: number | null;
   shift_id: string | null;
   cashier_id: string | null;
   customer_name: string;
@@ -557,6 +563,7 @@ interface ResolvedOrderContext {
   deliveryChannel: DeliveryChannelCode | null;
   externalOrderRef: string | null;
   tableId: string | null;
+  standNumber: number | null;
   customerName: string;
   notes: string;
   items: PreparedOrderItem[];
@@ -947,6 +954,7 @@ function resolveOrderContext(
     deliveryChannel?: DeliveryChannelCode | null;
     externalOrderRef?: string | null;
     tableId?: string | null;
+    standNumber?: number | null;
     customerName?: string;
     couponCode?: string | null;
     notes?: string;
@@ -981,6 +989,42 @@ function resolveOrderContext(
       );
     }
     tableId = tableRow.id;
+  }
+
+  // Cashier dine-in orders carry a stand number instead of a table. Held drafts may leave it
+  // out or keep a stale one; the range is enforced when the order is paid. Offline sync takes
+  // whatever the till queued (the request schema limits it to 1..99).
+  let standNumber: number | null = null;
+  if (input.orderType === 'DINE_IN') {
+    const requestedStand = input.standNumber ?? null;
+    if (requestedStand === null) {
+      if (options.source === 'POS' && options.strict && !isOfflineSync) {
+        throw new OrderError(
+          400,
+          'STAND_REQUIRED',
+          'Choose a stand number for this dine-in order.',
+        );
+      }
+    } else {
+      if (options.strict && !isOfflineSync) {
+        const outletRow = db
+          .prepare('SELECT stand_count FROM outlets WHERE id = ?')
+          .get(outletId) as { stand_count: number } | undefined;
+        const standCount = outletRow?.stand_count ?? DEFAULT_STAND_COUNT;
+        if (
+          !Number.isInteger(requestedStand) ||
+          requestedStand < MIN_STAND_COUNT ||
+          requestedStand > standCount
+        ) {
+          throw new OrderError(
+            400,
+            'STAND_OUT_OF_RANGE',
+            `Stand ${requestedStand} doesn't exist. This outlet has stands ${MIN_STAND_COUNT} to ${standCount}.`,
+          );
+        }
+      }
+      standNumber = requestedStand;
+    }
   }
 
   const channelCfg = resolveDeliveryChannelConfig(
@@ -1298,6 +1342,7 @@ function resolveOrderContext(
     deliveryChannel: channelCfg.deliveryChannel,
     externalOrderRef: input.externalOrderRef?.trim() || null,
     tableId,
+    standNumber,
     customerName: (input.customerName ?? '').trim(),
     notes: combinedNotes,
     items: preparedItems,
@@ -1638,6 +1683,7 @@ function hydrateOrders(db: DatabaseSync, rows: OrderRow[]): OrderRecord[] {
     deliveryChannel: row.delivery_channel,
     externalOrderRef: row.external_order_ref,
     tableId: row.table_id,
+    standNumber: row.stand_number,
     shiftId: row.shift_id,
     cashierId: row.cashier_id,
     customerName: row.customer_name,
@@ -1815,7 +1861,7 @@ export function saveHoldDraft(
       db.prepare(
         `UPDATE orders
          SET order_type = ?, delivery_channel = ?, external_order_ref = ?, table_id = ?,
-             cashier_id = ?, customer_name = ?, subtotal = ?, discount_amount = ?,
+             stand_number = ?, cashier_id = ?, customer_name = ?, subtotal = ?, discount_amount = ?,
              coupon_id = ?, service_charge_pct = ?, service_charge_amount = ?,
              tax_pct = ?, tax_amount = ?, total_amount = ?,
              platform_commission_pct = ?, platform_commission_amount = ?,
@@ -1826,6 +1872,7 @@ export function saveHoldDraft(
         ctx.deliveryChannel,
         ctx.externalOrderRef,
         ctx.tableId,
+        ctx.standNumber,
         userId,
         ctx.customerName,
         ctx.subtotalRp,
@@ -1848,12 +1895,12 @@ export function saveHoldDraft(
       db.prepare(
         `INSERT INTO orders (
            id, outlet_id, order_number, offline_client_id, source, order_type,
-           delivery_channel, external_order_ref, table_id, shift_id, cashier_id,
+           delivery_channel, external_order_ref, table_id, stand_number, shift_id, cashier_id,
            customer_name, status, subtotal, discount_amount, coupon_id,
            service_charge_pct, service_charge_amount, tax_pct, tax_amount,
            total_amount, platform_commission_pct, platform_commission_amount,
            total_cogs_snapshot, notes
-         ) VALUES (?, ?, ?, NULL, 'POS', ?, ?, ?, ?, NULL, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+         ) VALUES (?, ?, ?, NULL, 'POS', ?, ?, ?, ?, ?, NULL, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       ).run(
         orderId,
         outletId,
@@ -1862,6 +1909,7 @@ export function saveHoldDraft(
         ctx.deliveryChannel,
         ctx.externalOrderRef,
         ctx.tableId,
+        ctx.standNumber,
         userId,
         ctx.customerName,
         ctx.subtotalRp,
@@ -1918,7 +1966,7 @@ export function deleteHoldDraft(
  * to PAID: expands/resolves BOM for regular & combo items, validates/deducts stock,
  * records SALE movements & COGS snapshots, consumes coupon quota, splits BAR/KITCHEN
  * KDS tickets (tagging combo children with [Combo <comboName>]), queues print jobs,
- * marks DINE_IN table OCCUPIED, and recomputes product availability.
+ * marks a QR DINE_IN table OCCUPIED, and recomputes product availability.
  *
  * Exported for reuse by Plan 3 QR table ordering (qrOrderService.ts).
  */
@@ -2388,8 +2436,13 @@ export function finalizeOrderToPaid(
       );
     }
 
-    // Mark DINE_IN table OCCUPIED
-    if (orderRow.order_type === 'DINE_IN' && orderRow.table_id) {
+    // QR table orders still mark their table OCCUPIED (released from the QR queue). Cashier
+    // dine-in orders use stand numbers and never change a table's status.
+    if (
+      orderRow.source === 'QR' &&
+      orderRow.order_type === 'DINE_IN' &&
+      orderRow.table_id
+    ) {
       db.prepare(
         `UPDATE tables SET status = 'OCCUPIED', updated_at = datetime('now')
          WHERE id = ? AND outlet_id = ?`,
@@ -2648,7 +2701,7 @@ export function checkoutPosOrder(
       db.prepare(
         `UPDATE orders
          SET order_number = ?, order_type = ?, delivery_channel = ?, external_order_ref = ?,
-             table_id = ?, shift_id = ?, cashier_id = ?, customer_name = ?,
+             table_id = ?, stand_number = ?, shift_id = ?, cashier_id = ?, customer_name = ?,
              subtotal = ?, discount_amount = ?, coupon_id = ?,
              service_charge_pct = ?, service_charge_amount = ?,
              tax_pct = ?, tax_amount = ?, total_amount = ?,
@@ -2661,6 +2714,7 @@ export function checkoutPosOrder(
         ctx.deliveryChannel,
         ctx.externalOrderRef,
         ctx.tableId,
+        ctx.standNumber,
         activeShift.id,
         userId,
         ctx.customerName,
@@ -2683,12 +2737,12 @@ export function checkoutPosOrder(
       db.prepare(
         `INSERT INTO orders (
            id, outlet_id, order_number, offline_client_id, source, order_type,
-           delivery_channel, external_order_ref, table_id, shift_id, cashier_id,
+           delivery_channel, external_order_ref, table_id, stand_number, shift_id, cashier_id,
            customer_name, status, subtotal, discount_amount, coupon_id,
            service_charge_pct, service_charge_amount, tax_pct, tax_amount,
            total_amount, platform_commission_pct, platform_commission_amount,
            total_cogs_snapshot, notes
-         ) VALUES (?, ?, ?, NULL, 'POS', ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+         ) VALUES (?, ?, ?, NULL, 'POS', ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       ).run(
         orderId,
         outletId,
@@ -2697,6 +2751,7 @@ export function checkoutPosOrder(
         ctx.deliveryChannel,
         ctx.externalOrderRef,
         ctx.tableId,
+        ctx.standNumber,
         activeShift.id,
         userId,
         ctx.customerName,
@@ -2840,12 +2895,12 @@ export function syncOfflineOrders(
           db.prepare(
             `INSERT INTO orders (
                id, outlet_id, order_number, offline_client_id, source, order_type,
-               delivery_channel, external_order_ref, table_id, shift_id, cashier_id,
+               delivery_channel, external_order_ref, table_id, stand_number, shift_id, cashier_id,
                customer_name, status, subtotal, discount_amount, coupon_id,
                service_charge_pct, service_charge_amount, tax_pct, tax_amount,
                total_amount, platform_commission_pct, platform_commission_amount,
                total_cogs_snapshot, notes, created_at, updated_at
-             ) VALUES (?, ?, ?, ?, 'POS', ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, datetime('now'))`,
+             ) VALUES (?, ?, ?, ?, 'POS', ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, datetime('now'))`,
           ).run(
             orderId,
             outletId,
@@ -2855,6 +2910,7 @@ export function syncOfflineOrders(
             ctx.deliveryChannel,
             ctx.externalOrderRef,
             ctx.tableId,
+            ctx.standNumber,
             activeShift?.id ?? null,
             userId,
             ctx.customerName,
@@ -2875,12 +2931,12 @@ export function syncOfflineOrders(
           db.prepare(
             `INSERT INTO orders (
                id, outlet_id, order_number, offline_client_id, source, order_type,
-               delivery_channel, external_order_ref, table_id, shift_id, cashier_id,
+               delivery_channel, external_order_ref, table_id, stand_number, shift_id, cashier_id,
                customer_name, status, subtotal, discount_amount, coupon_id,
                service_charge_pct, service_charge_amount, tax_pct, tax_amount,
                total_amount, platform_commission_pct, platform_commission_amount,
                total_cogs_snapshot, notes
-             ) VALUES (?, ?, ?, ?, 'POS', ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+             ) VALUES (?, ?, ?, ?, 'POS', ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
           ).run(
             orderId,
             outletId,
@@ -2890,6 +2946,7 @@ export function syncOfflineOrders(
             ctx.deliveryChannel,
             ctx.externalOrderRef,
             ctx.tableId,
+            ctx.standNumber,
             activeShift?.id ?? null,
             userId,
             ctx.customerName,

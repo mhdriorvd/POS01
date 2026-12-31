@@ -89,7 +89,7 @@ function getStock(db: DatabaseSync, ingredientId: string): number {
 }
 
 describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shift Refund (RF-2.3)', () => {
-  it('keeps Hold Draft free of stock/KDS/table/coupon side effects, then converts draft to PAID with BOM, COGS, Combo KDS split, print jobs, and OCCUPIED table', () => {
+  it('keeps Hold Draft free of stock/KDS/table/coupon side effects, then converts draft to PAID with BOM, COGS, Combo KDS split, print jobs, and no OCCUPIED table', () => {
     const { db, outletId, ownerId } = setupEnv();
     openShift(db, outletId, ownerId, 100_000);
 
@@ -194,6 +194,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       draftId: draft.id,
       orderType: 'DINE_IN',
       tableId: table.id,
+      standNumber: 5,
       customerName: 'Budi',
       items: [{ productId: combo.id, qty: 1 }],
       payments: [{ method: 'QRIS_POS', amountRp: 46_200 }],
@@ -226,11 +227,11 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     // Print jobs created: RECEIPT + BAR + KITCHEN
     expect(paid.printJobs.map((j) => j.target).sort()).toEqual(['BAR', 'KITCHEN', 'RECEIPT']);
 
-    // Table marked OCCUPIED
+    // Paying a dine-in order no longer marks a table OCCUPIED
     expect(
       (db.prepare('SELECT status FROM tables WHERE id = ?').get(table.id) as { status: string })
         .status,
-    ).toBe('OCCUPIED');
+    ).toBe('AVAILABLE');
 
     // BOM deducted & SALE stock_movements recorded
     expect(getStock(db, coffee.id)).toBe(180);
@@ -536,6 +537,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
 
     const paid = checkoutPosOrder(db, outletId, ownerId, {
       orderType: 'DINE_IN',
+      standNumber: 5,
       items: [{ productId: latte.id, qty: 1 }],
       payments: [{ method: 'QRIS_POS', amountRp: 28_875 }], // 25_000 + 1_250 + 2_625
     });
@@ -767,6 +769,7 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     // 100% coupon yields totalRp === 0 and accepts payments: []
     const freePaid = checkoutPosOrder(db, outletId, ownerId, {
       orderType: 'DINE_IN',
+      standNumber: 5,
       couponCode: 'free100',
       items: [{ productId: americano.id, qty: 1 }],
       payments: [],
@@ -1767,5 +1770,376 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       reference_type: 'VOID_WASTE',
       reference_id: paidWaste.order.id,
     });
+  });
+});
+
+describe('Number stands on POS dine-in orders', () => {
+  function setupStandEnv() {
+    const env = setupEnv();
+    const cat = createCategory(env.db, env.outletId, { name: 'Menu', sortOrder: 1 });
+    const kopi = createProduct(env.db, env.outletId, {
+      categoryId: cat.id,
+      name: 'Kopi Susu',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20_000,
+    });
+    openShift(env.db, env.outletId, env.ownerId, 100_000);
+    return { ...env, kopi };
+  }
+
+  // 20_000 + 5% service charge + 10% PB1 on the taxed base = 23_100 for dine-in.
+  const DINE_IN_PAYMENTS = [{ method: 'CASH' as const, amountRp: 23_100 }];
+  // 20_000 + 10% PB1 = 22_000 for takeaway.
+  const TAKEAWAY_PAYMENTS = [{ method: 'CASH' as const, amountRp: 22_000 }];
+
+  function expectOrderError(
+    fn: () => unknown,
+    status: number,
+    code: string,
+    message: string,
+  ): void {
+    try {
+      fn();
+      expect.unreachable('should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(OrderError);
+      expect((err as OrderError).status).toBe(status);
+      expect((err as OrderError).code).toBe(code);
+      expect((err as OrderError).userMessage).toBe(message);
+    }
+  }
+
+  it('rejects a POS dine-in checkout without a stand number with STAND_REQUIRED', () => {
+    const { db, outletId, ownerId, kopi } = setupStandEnv();
+
+    expectOrderError(
+      () =>
+        checkoutPosOrder(db, outletId, ownerId, {
+          orderType: 'DINE_IN',
+          items: [{ productId: kopi.id, qty: 1 }],
+          payments: DINE_IN_PAYMENTS,
+        }),
+      400,
+      'STAND_REQUIRED',
+      'Choose a stand number for this dine-in order.',
+    );
+    expectOrderError(
+      () =>
+        checkoutPosOrder(db, outletId, ownerId, {
+          orderType: 'DINE_IN',
+          standNumber: null,
+          items: [{ productId: kopi.id, qty: 1 }],
+          payments: DINE_IN_PAYMENTS,
+        }),
+      400,
+      'STAND_REQUIRED',
+      'Choose a stand number for this dine-in order.',
+    );
+    expect(
+      (db.prepare('SELECT COUNT(*) AS c FROM orders').get() as { c: number }).c,
+    ).toBe(0);
+    db.close();
+  });
+
+  it('saves the stand number on a POS dine-in checkout without a table', () => {
+    const { db, outletId, ownerId, kopi } = setupStandEnv();
+    const table = createTable(db, outletId, {
+      area: 'Indoor',
+      code: 'm1',
+      label: 'Meja 1',
+      capacity: 4,
+    });
+
+    const paid = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'DINE_IN',
+      standNumber: 12,
+      items: [{ productId: kopi.id, qty: 1 }],
+      payments: DINE_IN_PAYMENTS,
+    });
+    expect(paid.order.status).toBe('PAID');
+    expect(paid.order.standNumber).toBe(12);
+    expect(paid.order.tableId).toBeNull();
+    expect(
+      (db.prepare('SELECT stand_number FROM orders WHERE id = ?').get(paid.order.id) as {
+        stand_number: number | null;
+      }).stand_number,
+    ).toBe(12);
+    expect(
+      (db.prepare('SELECT status FROM tables WHERE id = ?').get(table.id) as { status: string })
+        .status,
+    ).toBe('AVAILABLE');
+
+    // The boundary number itself (outlet default is 30 stands) is fine.
+    const last = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'DINE_IN',
+      standNumber: 30,
+      items: [{ productId: kopi.id, qty: 1 }],
+      payments: DINE_IN_PAYMENTS,
+    });
+    expect(last.order.standNumber).toBe(30);
+    db.close();
+  });
+
+  it('drops the stand number from non-dine-in orders', () => {
+    const { db, outletId, ownerId, kopi } = setupStandEnv();
+
+    const takeaway = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'TAKEAWAY',
+      standNumber: 12,
+      items: [{ productId: kopi.id, qty: 1 }],
+      payments: TAKEAWAY_PAYMENTS,
+    });
+    expect(takeaway.order.standNumber).toBeNull();
+    expect(
+      (db.prepare('SELECT stand_number FROM orders WHERE id = ?').get(takeaway.order.id) as {
+        stand_number: number | null;
+      }).stand_number,
+    ).toBeNull();
+
+    // Even an out-of-range number is ignored when the order is not dine-in.
+    const delivery = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'DELIVERY',
+      deliveryChannel: 'GOFOOD',
+      externalOrderRef: 'GF-1',
+      standNumber: 99,
+      items: [{ productId: kopi.id, qty: 1 }],
+      payments: [{ method: 'GOFOOD_SETTLEMENT', amountRp: 24_000 }],
+    });
+    expect(delivery.order.standNumber).toBeNull();
+    db.close();
+  });
+
+  it('rejects a stand number above the outlet stand count with STAND_OUT_OF_RANGE', () => {
+    const { db, outletId, ownerId, kopi } = setupStandEnv();
+
+    expectOrderError(
+      () =>
+        checkoutPosOrder(db, outletId, ownerId, {
+          orderType: 'DINE_IN',
+          standNumber: 31,
+          items: [{ productId: kopi.id, qty: 1 }],
+          payments: DINE_IN_PAYMENTS,
+        }),
+      400,
+      'STAND_OUT_OF_RANGE',
+      "Stand 31 doesn't exist. This outlet has stands 1 to 30.",
+    );
+    db.close();
+  });
+
+  it('lets a held draft keep an out-of-range stand but refuses to pay it (Review Focus 2)', () => {
+    const { db, outletId, ownerId, kopi } = setupStandEnv();
+    db.prepare('UPDATE outlets SET stand_count = 20 WHERE id = ?').run(outletId);
+
+    // Held drafts are not strict: no stand needed, and a stale number is stored as is.
+    const noStand = saveHoldDraft(db, outletId, ownerId, {
+      orderType: 'DINE_IN',
+      items: [{ productId: kopi.id, qty: 1 }],
+    });
+    expect(noStand.standNumber).toBeNull();
+
+    const draft = saveHoldDraft(db, outletId, ownerId, {
+      orderType: 'DINE_IN',
+      standNumber: 25,
+      items: [{ productId: kopi.id, qty: 1 }],
+    });
+    expect(draft.status).toBe('DRAFT');
+    expect(draft.standNumber).toBe(25);
+    expect(listHoldDrafts(db, outletId).find((d) => d.id === draft.id)?.standNumber).toBe(25);
+
+    // Updating the same draft rewrites the stand number.
+    const moved = saveHoldDraft(db, outletId, ownerId, {
+      draftId: draft.id,
+      orderType: 'DINE_IN',
+      standNumber: 9,
+      items: [{ productId: kopi.id, qty: 1 }],
+    });
+    expect(moved.standNumber).toBe(9);
+    const stale = saveHoldDraft(db, outletId, ownerId, {
+      draftId: draft.id,
+      orderType: 'DINE_IN',
+      standNumber: 25,
+      items: [{ productId: kopi.id, qty: 1 }],
+    });
+    expect(stale.standNumber).toBe(25);
+
+    expectOrderError(
+      () =>
+        checkoutPosOrder(db, outletId, ownerId, {
+          draftId: draft.id,
+          orderType: 'DINE_IN',
+          standNumber: 25,
+          items: [{ productId: kopi.id, qty: 1 }],
+          payments: DINE_IN_PAYMENTS,
+        }),
+      400,
+      'STAND_OUT_OF_RANGE',
+      "Stand 25 doesn't exist. This outlet has stands 1 to 20.",
+    );
+    // The failed payment left the draft untouched.
+    expect(
+      (db.prepare('SELECT status FROM orders WHERE id = ?').get(draft.id) as { status: string })
+        .status,
+    ).toBe('DRAFT');
+
+    const paid = checkoutPosOrder(db, outletId, ownerId, {
+      draftId: draft.id,
+      orderType: 'DINE_IN',
+      standNumber: 20,
+      items: [{ productId: kopi.id, qty: 1 }],
+      payments: DINE_IN_PAYMENTS,
+    });
+    expect(paid.order.id).toBe(draft.id);
+    expect(paid.order.standNumber).toBe(20);
+    db.close();
+  });
+
+  it('accepts offline-synced dine-in orders with or without a stand number (Review Focus 1)', () => {
+    const { db, outletId, ownerId, kopi } = setupStandEnv();
+    const table = createTable(db, outletId, {
+      area: 'Indoor',
+      code: 'm2',
+      label: 'Meja 2',
+      capacity: 4,
+    });
+
+    // An order queued before the stands release: an active table, no stand number.
+    const [legacy] = syncOfflineOrders(db, outletId, ownerId, [
+      {
+        offlineClientId: 'off-legacy-1',
+        localOrderNumber: '#OFF-LEGACY-1',
+        createdAt: new Date().toISOString(),
+        orderType: 'DINE_IN',
+        tableId: table.id,
+        items: [{ productId: kopi.id, qty: 1 }],
+        payments: DINE_IN_PAYMENTS,
+      },
+    ]);
+    expect(legacy.ok).toBe(true);
+    expect(legacy.order?.tableId).toBe(table.id);
+    expect(legacy.order?.standNumber).toBeNull();
+    expect(
+      (db
+        .prepare('SELECT stand_number FROM orders WHERE offline_client_id = ?')
+        .get('off-legacy-1') as { stand_number: number | null }).stand_number,
+    ).toBeNull();
+
+    // No table and no stand at all is also accepted offline.
+    const [bare] = syncOfflineOrders(db, outletId, ownerId, [
+      {
+        offlineClientId: 'off-bare-1',
+        localOrderNumber: '#OFF-BARE-1',
+        createdAt: new Date().toISOString(),
+        orderType: 'DINE_IN',
+        items: [{ productId: kopi.id, qty: 1 }],
+        payments: DINE_IN_PAYMENTS,
+      },
+    ]);
+    expect(bare.ok).toBe(true);
+    expect(bare.order?.standNumber).toBeNull();
+
+    // A queued stand number is kept, and the outlet stand count is not enforced on sync.
+    db.prepare('UPDATE outlets SET stand_count = 20 WHERE id = ?').run(outletId);
+    const [withStand] = syncOfflineOrders(db, outletId, ownerId, [
+      {
+        offlineClientId: 'off-stand-1',
+        localOrderNumber: '#OFF-STAND-1',
+        createdAt: new Date().toISOString(),
+        orderType: 'DINE_IN',
+        standNumber: 25,
+        items: [{ productId: kopi.id, qty: 1 }],
+        payments: DINE_IN_PAYMENTS,
+      },
+    ]);
+    expect(withStand.ok).toBe(true);
+    expect(withStand.order?.standNumber).toBe(25);
+    db.close();
+  });
+
+  it('reads and writes standNumber over the HTTP routes', async () => {
+    const { db, cashierToken, kopi } = setupStandEnv();
+    const app = createApp(db);
+    const post = (path: string, body: unknown) =>
+      app.request(path, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${cashierToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const items = [{ productId: kopi.id, qty: 1 }];
+
+    const missing = await post('/api/orders/checkout', {
+      orderType: 'DINE_IN',
+      items,
+      payments: DINE_IN_PAYMENTS,
+    });
+    expect(missing.status).toBe(400);
+    expect(await missing.json()).toEqual({
+      error: 'Choose a stand number for this dine-in order.',
+      code: 'STAND_REQUIRED',
+    });
+
+    const tooHigh = await post('/api/orders/checkout', {
+      orderType: 'DINE_IN',
+      standNumber: 45,
+      items,
+      payments: DINE_IN_PAYMENTS,
+    });
+    expect(tooHigh.status).toBe(400);
+    expect(await tooHigh.json()).toEqual({
+      error: "Stand 45 doesn't exist. This outlet has stands 1 to 30.",
+      code: 'STAND_OUT_OF_RANGE',
+    });
+
+    // The request schema only allows whole numbers from 1 to 99.
+    for (const standNumber of [0, 100, 2.5]) {
+      const res = await post('/api/orders/checkout', {
+        orderType: 'DINE_IN',
+        standNumber,
+        items,
+        payments: DINE_IN_PAYMENTS,
+      });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { code: string }).code).toBe('VALIDATION_ERROR');
+    }
+
+    const ok = await post('/api/orders/checkout', {
+      orderType: 'DINE_IN',
+      standNumber: 7,
+      items,
+      payments: DINE_IN_PAYMENTS,
+    });
+    expect(ok.status).toBe(201);
+    const okBody = (await ok.json()) as { order: { standNumber: number | null; tableId: string | null } };
+    expect(okBody.order.standNumber).toBe(7);
+    expect(okBody.order.tableId).toBeNull();
+
+    const draft = await post('/api/orders/drafts', { orderType: 'DINE_IN', standNumber: 3, items });
+    expect(draft.status).toBe(201);
+    expect(((await draft.json()) as { draft: { standNumber: number | null } }).draft.standNumber).toBe(3);
+
+    const noStandDraft = await post('/api/orders/drafts', { orderType: 'DINE_IN', standNumber: null, items });
+    expect(noStandDraft.status).toBe(201);
+
+    const synced = await post('/api/orders/sync-offline', {
+      orders: [
+        {
+          offlineClientId: 'http-stand-1',
+          localOrderNumber: '#OFF-HTTP-1',
+          createdAt: new Date().toISOString(),
+          orderType: 'DINE_IN',
+          standNumber: 4,
+          items,
+          payments: DINE_IN_PAYMENTS,
+        },
+      ],
+    });
+    expect(synced.status).toBe(200);
+    const syncedBody = (await synced.json()) as {
+      results: Array<{ ok: boolean; order?: { standNumber: number | null } }>;
+    };
+    expect(syncedBody.results[0].ok).toBe(true);
+    expect(syncedBody.results[0].order?.standNumber).toBe(4);
+    db.close();
   });
 });

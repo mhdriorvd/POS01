@@ -151,6 +151,39 @@ describe('seedDemoData', () => {
     ).toBe(1);
   });
 
+  it('gives dine-in orders a stand number, never a table, and leaves every table available', () => {
+    const dineIn = one<{ n: number; withStand: number; inRange: number; withTable: number }>(
+      `SELECT COUNT(*) AS n,
+              SUM(stand_number IS NOT NULL) AS withStand,
+              SUM(stand_number BETWEEN 1 AND 30) AS inRange,
+              SUM(table_id IS NOT NULL) AS withTable
+       FROM orders WHERE outlet_id = ? AND order_type = 'DINE_IN' AND status <> 'DRAFT'`,
+      outletId,
+    );
+    expect(dineIn.n).toBeGreaterThan(10);
+    expect(dineIn.withStand).toBe(dineIn.n);
+    expect(dineIn.inRange).toBe(dineIn.n);
+    expect(dineIn.withTable).toBe(0);
+    expect(
+      one<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM orders WHERE outlet_id = ? AND order_type <> 'DINE_IN' AND stand_number IS NOT NULL",
+        outletId,
+      ).n,
+    ).toBe(0);
+    expect(
+      one<{ standNumber: number | null; tableId: string | null }>(
+        "SELECT stand_number AS standNumber, table_id AS tableId FROM orders WHERE outlet_id = ? AND status = 'DRAFT'",
+        outletId,
+      ),
+    ).toEqual({ standNumber: 8, tableId: null });
+    expect(
+      one<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM tables WHERE outlet_id = ? AND status <> 'AVAILABLE'",
+        outletId,
+      ).n,
+    ).toBe(0);
+  });
+
   it('ends with a short low-stock list and no negative stock', () => {
     const low = all<{ name: string; current_stock: number; min_stock: number }>(
       'SELECT name, current_stock, min_stock FROM ingredients WHERE outlet_id = ? AND current_stock < min_stock',

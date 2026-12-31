@@ -37,6 +37,7 @@ function makeOrder(overrides: Partial<ActiveOrderSummaryDto> = {}): ActiveOrderS
     queueNumber: null,
     tableCode: null,
     tableLabel: null,
+    standNumber: null,
     deliveryChannel: null,
     externalOrderRef: null,
     locationLabel: 'Takeaway',

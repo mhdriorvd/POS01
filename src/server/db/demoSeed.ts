@@ -10,6 +10,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { DeliveryChannelCode, OrderType, PaymentMethod, ProductHighlight } from '../../shared/types';
 import { APP_NAME, BRAND_LOGO } from '../../shared/brand';
+import { DEFAULT_STAND_COUNT } from '../../shared/stands';
 import { createStaffUser } from '../services/authService';
 import {
   createCategory,
@@ -553,7 +554,6 @@ class DemoSeeder {
   private readonly ingByIdIsSub = new Map<string, boolean>();
   private readonly products = new Map<string, SeededProduct>();
   private readonly staff = {} as Record<(typeof DEMO_STAFF)[number]['key'], string>;
-  private tableIds: string[] = [];
   /** Estimated daily use per ingredient (base units), learnt from the simulation. */
   private readonly dailyUse = new Map<string, number>();
   private stockAfterMorning = new Map<string, number>();
@@ -627,22 +627,20 @@ class DemoSeeder {
     }
 
     for (let i = 1; i <= 8; i += 1) {
-      const t = createTable(db, outletId, {
+      createTable(db, outletId, {
         area: 'Indoor',
         code: `A${pad2(i)}`,
         label: `Meja ${i}`,
         capacity: i <= 4 ? 2 : 4,
       });
-      this.tableIds.push(t.id);
     }
     for (let i = 1; i <= 4; i += 1) {
-      const t = createTable(db, outletId, {
+      createTable(db, outletId, {
         area: 'Teras',
         code: `T${pad2(i)}`,
         label: `Teras ${i}`,
         capacity: 4,
       });
-      this.tableIds.push(t.id);
     }
 
     createCoupon(db, outletId, {
@@ -945,11 +943,10 @@ class DemoSeeder {
   private holdDraftForDemo(): void {
     const latte = this.mustProduct('caffe-latte').record;
     const pisang = this.mustProduct('pisang-goreng-keju').record;
-    const tableId = this.tableIds[this.tableIds.length - 3];
     try {
       saveHoldDraft(this.db, this.opts.outletId, this.staff.kasirPagi, {
         orderType: 'DINE_IN',
-        tableId,
+        standNumber: 8,
         notes: 'Menunggu teman datang, bayar nanti',
         items: [
           { productId: latte.id, qty: 2, variantIds: this.defaultVariantIds(latte) },
@@ -1104,7 +1101,7 @@ class DemoSeeder {
     if (items.length === 0) return null;
 
     const customerName = orderType === 'DINE_IN' ? '' : pickOne(this.rng, CUSTOMER_NAMES);
-    const tableId = orderType === 'DINE_IN' ? pickOne(this.rng, this.tableIds) : null;
+    const standNumber = orderType === 'DINE_IN' ? randInt(this.rng, 1, DEFAULT_STAND_COUNT) : null;
     const externalOrderRef =
       deliveryChannel === 'GOFOOD'
         ? `F-${randInt(this.rng, 100000000, 999999999)}`
@@ -1120,7 +1117,7 @@ class DemoSeeder {
       else if (this.rng() < 0.06) couponCode = 'HEMAT10';
     }
 
-    const base = { orderType, deliveryChannel, externalOrderRef, tableId, customerName, items };
+    const base = { orderType, deliveryChannel, externalOrderRef, standNumber, customerName, items };
     const at = wibMs(slug, minute);
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -1256,7 +1253,7 @@ class DemoSeeder {
     }
   }
 
-  /** Marks the day's kitchen tickets, orders, tables and print jobs as done. */
+  /** Marks the day's kitchen tickets, orders and print jobs as done. */
   private settleDay(slug: string, isToday: boolean): void {
     const dayStart = sqliteTs(wibMs(slug, 0));
     const liveFrom = isToday ? sqliteTs(this.opts.nowMs - 25 * MINUTE_MS) : '9999-12-31 00:00:00';
@@ -1288,23 +1285,6 @@ class DemoSeeder {
          WHERE outlet_id = ? AND status <> 'PRINTED'`,
       )
       .run(this.opts.outletId);
-    if (isToday) {
-      // Keep only the tables of still-running dine-in orders occupied.
-      this.db
-        .prepare(
-          `UPDATE tables SET status = CASE WHEN id IN (
-             SELECT table_id FROM orders
-             WHERE outlet_id = ? AND table_id IS NOT NULL
-               AND status IN ('PAID', 'IN_PROGRESS', 'READY')
-           ) THEN 'OCCUPIED' ELSE 'AVAILABLE' END
-           WHERE outlet_id = ?`,
-        )
-        .run(this.opts.outletId, this.opts.outletId);
-    } else {
-      this.db
-        .prepare("UPDATE tables SET status = 'AVAILABLE' WHERE outlet_id = ?")
-        .run(this.opts.outletId);
-    }
   }
 
   // ----- final touches -------------------------------------------------------

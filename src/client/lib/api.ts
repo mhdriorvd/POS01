@@ -1108,6 +1108,7 @@ export interface SaveDraftPayload {
   deliveryChannel?: DeliveryChannelCode | null;
   externalOrderRef?: string | null;
   tableId?: string | null;
+  standNumber?: number | null;
   customerName?: string;
   couponCode?: string | null;
   notes?: string;
@@ -1120,6 +1121,7 @@ export interface CheckoutPosPayload {
   deliveryChannel?: DeliveryChannelCode | null;
   externalOrderRef?: string | null;
   tableId?: string | null;
+  standNumber?: number | null;
   customerName?: string;
   couponCode?: string | null;
   notes?: string;
@@ -1135,6 +1137,7 @@ export interface OfflineOrderSyncItemDto {
   deliveryChannel?: DeliveryChannelCode | null;
   externalOrderRef?: string | null;
   tableId?: string | null;
+  standNumber?: number | null;
   customerName?: string;
   couponCode?: string | null;
   notes?: string;
@@ -1265,6 +1268,7 @@ export interface OrderRecordDto {
   deliveryChannel: DeliveryChannelCode | null;
   externalOrderRef: string | null;
   tableId: string | null;
+  standNumber: number | null;
   shiftId: string | null;
   cashierId: string | null;
   customerName: string;
@@ -1335,7 +1339,9 @@ export interface ActiveOrderSummaryDto {
   customerName: string;
   queueNumber: string | null;
   tableCode: string | null;
+  /** The table label, or `Stand N` for a cashier order with a stand number. */
   tableLabel: string | null;
+  standNumber: number | null;
   deliveryChannel: DeliveryChannelCode | null;
   externalOrderRef: string | null;
   /** Same text the KDS card shows. */

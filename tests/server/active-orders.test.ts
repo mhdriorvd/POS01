@@ -434,10 +434,22 @@ describe('listActiveOrders', () => {
       .run(takeaway.order.id);
     const dineIn = checkoutPinned(env, {
       orderType: 'DINE_IN',
-      tableId: table.id,
+      standNumber: 7,
       items: [{ productId: env.bar.id, qty: 1 }],
       payments: [{ method: 'CASH', amountRp: 23_100 }],
     });
+    // A QR order still goes by its table: same shape as a paid QR order, no stand number.
+    const qrDineIn = checkoutPinned(env, {
+      orderType: 'DINE_IN',
+      standNumber: 7,
+      items: [{ productId: env.bar.id, qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 23_100 }],
+    });
+    env.db
+      .prepare(
+        "UPDATE orders SET source = 'QR', table_id = ?, stand_number = NULL WHERE id = ?",
+      )
+      .run(table.id, qrDineIn.order.id);
     const delivery = checkoutPinned(env, {
       orderType: 'DELIVERY',
       deliveryChannel: 'GOFOOD',
@@ -453,9 +465,16 @@ describe('listActiveOrders', () => {
     );
     expect(byId.get(takeaway.order.id)?.customerName).toBe('Budi');
     expect(byId.get(takeaway.order.id)?.queueNumber).toBe('12');
-    expect(byId.get(dineIn.order.id)?.locationLabel).toBe('Meja 04');
-    expect(byId.get(dineIn.order.id)?.tableCode).toBe(table.code);
-    expect(byId.get(dineIn.order.id)?.tableLabel).toBe('Meja 04');
+    expect(byId.get(dineIn.order.id)?.locationLabel).toBe('Stand 7');
+    expect(byId.get(dineIn.order.id)?.standNumber).toBe(7);
+    expect(byId.get(dineIn.order.id)?.tableCode).toBeNull();
+    expect(byId.get(dineIn.order.id)?.tableLabel).toBe('Stand 7');
+    expect(byId.get(qrDineIn.order.id)?.locationLabel).toBe('Meja 04');
+    expect(byId.get(qrDineIn.order.id)?.standNumber).toBeNull();
+    expect(byId.get(qrDineIn.order.id)?.tableCode).toBe(table.code);
+    expect(byId.get(qrDineIn.order.id)?.tableLabel).toBe('Meja 04');
+    expect(byId.get(takeaway.order.id)?.standNumber).toBeNull();
+    expect(byId.get(takeaway.order.id)?.tableLabel).toBeNull();
     expect(byId.get(delivery.order.id)?.locationLabel).toBe('GoFood #GF-882');
     expect(byId.get(delivery.order.id)?.deliveryChannel).toBe('GOFOOD');
     expect(byId.get(delivery.order.id)?.externalOrderRef).toBe('#GF-882');
@@ -560,6 +579,7 @@ describe('GET /api/orders/active', () => {
             'queueNumber',
             'tableCode',
             'tableLabel',
+            'standNumber',
             'deliveryChannel',
             'externalOrderRef',
             'locationLabel',
@@ -764,6 +784,7 @@ describe('completeReadyOrder', () => {
     const order = checkoutPinned(env, {
       orderType: 'DINE_IN',
       tableId: table.id,
+      standNumber: 7,
       items: [{ productId: env.bar.id, qty: 1 }],
       payments: [{ method: 'CASH', amountRp: 23_100 }],
     });

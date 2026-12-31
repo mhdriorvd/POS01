@@ -94,6 +94,7 @@ const makePendingOrder = (
   deliveryChannel: null,
   externalOrderRef: null,
   tableId: 'tbl-4',
+  standNumber: null,
   shiftId: null,
   cashierId: null,
   customerName: 'Rina',

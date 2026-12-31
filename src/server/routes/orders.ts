@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
+import { MAX_STAND_COUNT, MIN_STAND_COUNT } from '../../shared/stands';
 import {
   RATE_LIMIT_MESSAGE,
   createFailedAttemptLimiter,
@@ -114,12 +115,27 @@ const orderPaymentSchema = z.object({
     .optional(),
 });
 
+const standNumberSchema = z
+  .number({ message: 'The stand number must be a number.' })
+  .int('The stand number must be a whole number.')
+  .min(
+    MIN_STAND_COUNT,
+    `The stand number must be between ${MIN_STAND_COUNT} and ${MAX_STAND_COUNT}.`,
+  )
+  .max(
+    MAX_STAND_COUNT,
+    `The stand number must be between ${MIN_STAND_COUNT} and ${MAX_STAND_COUNT}.`,
+  )
+  .nullable()
+  .optional();
+
 const saveDraftSchema = z.object({
   draftId: z.string().min(1).optional(),
   orderType: orderTypeSchema,
   deliveryChannel: deliveryChannelSchema.nullable().optional(),
   externalOrderRef: z.string().max(100).nullable().optional(),
   tableId: z.string().min(1).nullable().optional(),
+  standNumber: standNumberSchema,
   customerName: z.string().max(120).optional(),
   couponCode: z.string().max(40).nullable().optional(),
   notes: z.string().max(500).optional(),
@@ -134,6 +150,7 @@ const checkoutSchema = z.object({
   deliveryChannel: deliveryChannelSchema.nullable().optional(),
   externalOrderRef: z.string().max(100).nullable().optional(),
   tableId: z.string().min(1).nullable().optional(),
+  standNumber: standNumberSchema,
   customerName: z.string().max(120).optional(),
   couponCode: z.string().max(40).nullable().optional(),
   notes: z.string().max(500).optional(),
@@ -159,6 +176,7 @@ const offlineOrderSchema = z.object({
   deliveryChannel: deliveryChannelSchema.nullable().optional(),
   externalOrderRef: z.string().max(100).nullable().optional(),
   tableId: z.string().min(1).nullable().optional(),
+  standNumber: standNumberSchema,
   customerName: z.string().max(120).optional(),
   couponCode: z.string().max(40).nullable().optional(),
   notes: z.string().max(500).optional(),

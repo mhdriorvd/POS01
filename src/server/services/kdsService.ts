@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { standLabelSql } from '../../shared/stands';
 import type {
   DeliveryChannelCode,
   KdsStatus,
@@ -88,6 +89,7 @@ interface KdsTicketJoinedRow {
   delivery_channel: DeliveryChannelCode | null;
   external_order_ref: string | null;
   table_id: string | null;
+  stand_number: number | null;
   customer_name: string;
   queue_number: string | null;
   order_status: OrderStatus;
@@ -131,11 +133,12 @@ const TICKET_SELECT_SQL = `
     o.delivery_channel,
     o.external_order_ref,
     o.table_id,
+    o.stand_number,
     o.customer_name,
     o.queue_number,
     o.status AS order_status,
     o.updated_at AS order_updated_at,
-    t.label AS table_label
+    COALESCE(t.label, ${standLabelSql('o')}) AS table_label
   FROM kds_tickets kt
   INNER JOIN orders o
     ON o.id = kt.order_id AND o.outlet_id = kt.outlet_id

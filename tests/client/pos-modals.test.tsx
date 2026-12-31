@@ -269,6 +269,7 @@ const sampleDraft: OrderRecordDto = {
   deliveryChannel: null,
   externalOrderRef: null,
   tableId: 't1',
+  standNumber: null,
   shiftId: null,
   cashierId: 'u1',
   customerName: 'Rina',

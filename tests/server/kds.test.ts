@@ -458,10 +458,11 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
     const lessIceId = kopiVariants.find((v) => v.name === 'Less ice')!.id;
     const oatMilkId = kopiVariants.find((v) => v.name === 'Oat Milk')!.id;
 
-    // Order 1: Dine-in with table, Paket Hemat + variants + notes
+    // Order 1: Dine-in with table (a table label wins over the stand label), Paket Hemat + variants + notes
     const dineIn = checkoutPosOrder(db, outletId, ownerId, {
       orderType: 'DINE_IN',
       tableId: table.id,
+      standNumber: 5,
       items: [
         {
           productId: paketHemat.id,
@@ -585,6 +586,31 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
     const readyList = listKdsTickets(db, outletId, { station: 'ALL', status: 'READY' });
     expect(readyList.map((t) => t.id)).toEqual([deliveryKitId, dineInKitId]);
     expect(readyList[0]!.readyAt).toBe('2026-12-23T11:05:00.000Z');
+
+    db.close();
+  });
+
+  it('shows the stand number as the location of a POS dine-in order', () => {
+    const { db, outletId, ownerId } = setupEnv();
+    const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1 });
+    const kopi = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Kopi Susu',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20_000,
+    });
+
+    const paid = checkoutPosOrder(db, outletId, ownerId, {
+      orderType: 'DINE_IN',
+      standNumber: 7,
+      items: [{ productId: kopi.id, qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 23_100 }],
+    });
+
+    const [ticket] = listKdsTickets(db, outletId, { status: 'ACTIVE' });
+    expect(ticket.id).toBe(paid.kdsTickets[0]!.id);
+    expect(ticket.locationLabel).toBe('Stand 7');
 
     db.close();
   });
@@ -828,12 +854,16 @@ describe('/api/kds HTTP routes, RBAC, SLA config, and outlet isolation', () => {
     const readyBody = (await readyRes.json()) as { tickets: Array<{ id: string }> };
     expect(readyBody.tickets.map((t) => t.id)).toEqual([barTicketId]);
 
-    // DINE_IN fallback label + TAKEAWAY queueNumber label
+    // DINE_IN fallback label (an order with no table and no stand) + TAKEAWAY queueNumber label
     const dineInFallback = checkoutPosOrder(env.db, env.outletId, env.ownerId, {
       orderType: 'DINE_IN',
+      standNumber: 5,
       items: [{ productId: bar.id, qty: 1 }],
       payments: [{ method: 'CASH', amountRp: 20_790 }],
     });
+    env.db
+      .prepare('UPDATE orders SET stand_number = NULL WHERE id = ?')
+      .run(dineInFallback.order.id);
     const takeawayQueue = checkoutPosOrder(env.db, env.outletId, env.ownerId, {
       orderType: 'TAKEAWAY',
       items: [{ productId: kit.id, qty: 1 }],

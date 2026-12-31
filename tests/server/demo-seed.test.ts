@@ -176,12 +176,6 @@ describe('seedDemoData', () => {
         outletId,
       ),
     ).toEqual({ standNumber: 8, tableId: null });
-    expect(
-      one<{ n: number }>(
-        "SELECT COUNT(*) AS n FROM tables WHERE outlet_id = ? AND status <> 'AVAILABLE'",
-        outletId,
-      ).n,
-    ).toBe(0);
   });
 
   it('ends with a short low-stock list and no negative stock', () => {

@@ -47,7 +47,6 @@ interface TableFormState {
   id: string | null;
   area: string;
   label: string;
-  capacity: string;
   isActive: boolean;
 }
 
@@ -55,7 +54,6 @@ const EMPTY_TABLE_FORM: TableFormState = {
   id: null,
   area: '',
   label: '',
-  capacity: '4',
   isActive: true,
 };
 
@@ -244,7 +242,6 @@ export function TableQrPage() {
       id: table.id,
       area: areas.find((area) => sameArea(area.name, table.area))?.name ?? table.area,
       label: table.label,
-      capacity: String(table.capacity),
       isActive: table.isActive,
     });
     setFormError('');
@@ -258,13 +255,9 @@ export function TableQrPage() {
 
     const label = formState.label.trim();
     const area = formState.area.trim();
-    const capacity = Number(formState.capacity);
 
     if (!label) return setFormError('Enter a table label.');
     if (!formState.id && !area) return setFormError('Choose an area from the list.');
-    if (!Number.isInteger(capacity) || capacity <= 0) {
-      return setFormError('Table capacity must be a whole number greater than 0.');
-    }
 
     setSaving(true);
     try {
@@ -272,7 +265,6 @@ export function TableQrPage() {
         // Neither the area nor the code is sent: both are fixed once the table is made.
         await catalogApi.updateTable(formState.id, {
           label,
-          capacity,
           isActive: formState.isActive,
         });
         setBanner({ kind: 'success', text: `Table "${label}" updated.` });
@@ -280,7 +272,6 @@ export function TableQrPage() {
         await catalogApi.createTable({
           area,
           label,
-          capacity,
           isActive: formState.isActive,
         });
         setBanner({ kind: 'success', text: `Table "${label}" added.` });
@@ -744,26 +735,13 @@ export function TableQrPage() {
             </div>
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <LabeledInput
-              id="table-label"
-              label="Table label"
-              placeholder="e.g. Table 01"
-              value={formState.label}
-              onChange={(event) => setFormState((prev) => ({ ...prev, label: event.target.value }))}
-            />
-            <LabeledInput
-              id="table-capacity"
-              label="Seats"
-              type="number"
-              step="1"
-              min="1"
-              value={formState.capacity}
-              onChange={(event) =>
-                setFormState((prev) => ({ ...prev, capacity: event.target.value }))
-              }
-            />
-          </div>
+          <LabeledInput
+            id="table-label"
+            label="Table label"
+            placeholder="e.g. Table 01"
+            value={formState.label}
+            onChange={(event) => setFormState((prev) => ({ ...prev, label: event.target.value }))}
+          />
 
           {editingTable ? (
             <div className="flex flex-col gap-1.5">

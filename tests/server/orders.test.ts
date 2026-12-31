@@ -90,7 +90,7 @@ function getStock(db: DatabaseSync, ingredientId: string): number {
 }
 
 describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shift Refund (RF-2.3)', () => {
-  it('keeps Hold Draft free of stock/KDS/table/coupon side effects, then converts draft to PAID with BOM, COGS, Combo KDS split, print jobs, and no OCCUPIED table', () => {
+  it('keeps Hold Draft free of stock/KDS/table/coupon side effects, then converts draft to PAID with BOM, COGS, Combo KDS split, and print jobs', () => {
     const { db, outletId, ownerId } = setupEnv();
     openShift(db, outletId, ownerId, 100_000);
 
@@ -125,7 +125,6 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
     const table = createTable(db, outletId, {
       area: 'Indoor',
       label: 'Meja 1',
-      capacity: 4,
     });
     const cat = createCategory(db, outletId, { name: 'Combo', sortOrder: 1 });
     const pBar = createProduct(db, outletId, {
@@ -182,10 +181,6 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
       (db.prepare('SELECT COUNT(*) as c FROM print_jobs').get() as { c: number }).c,
     ).toBe(0);
     expect(
-      (db.prepare('SELECT status FROM tables WHERE id = ?').get(table.id) as { status: string })
-        .status,
-    ).toBe('AVAILABLE');
-    expect(
       (db.prepare('SELECT used_count FROM coupons WHERE id = ?').get(coupon.id) as { used_count: number })
         .used_count,
     ).toBe(0);
@@ -227,12 +222,6 @@ describe('Order checkout, Combo KDS split, Offline Sync (RF-2.1), and Cross-Shif
 
     // Print jobs created: RECEIPT + BAR + KITCHEN
     expect(paid.printJobs.map((j) => j.target).sort()).toEqual(['BAR', 'KITCHEN', 'RECEIPT']);
-
-    // Paying a dine-in order no longer marks a table OCCUPIED
-    expect(
-      (db.prepare('SELECT status FROM tables WHERE id = ?').get(table.id) as { status: string })
-        .status,
-    ).toBe('AVAILABLE');
 
     // BOM deducted & SALE stock_movements recorded
     expect(getStock(db, coffee.id)).toBe(180);
@@ -1846,10 +1835,10 @@ describe('Number stands on POS dine-in orders', () => {
   it('saves the stand number on a POS dine-in checkout without a table', () => {
     const { db, outletId, ownerId, kopi } = setupStandEnv();
     createTableArea(db, outletId, { name: 'Indoor' });
-    const table = createTable(db, outletId, {
+    // A table exists, but a stand-number order is not tied to it.
+    createTable(db, outletId, {
       area: 'Indoor',
       label: 'Meja 1',
-      capacity: 4,
     });
 
     const paid = checkoutPosOrder(db, outletId, ownerId, {
@@ -1866,10 +1855,6 @@ describe('Number stands on POS dine-in orders', () => {
         stand_number: number | null;
       }).stand_number,
     ).toBe(12);
-    expect(
-      (db.prepare('SELECT status FROM tables WHERE id = ?').get(table.id) as { status: string })
-        .status,
-    ).toBe('AVAILABLE');
 
     // The boundary number itself (outlet default is 30 stands) is fine.
     const last = checkoutPosOrder(db, outletId, ownerId, {
@@ -2002,7 +1987,6 @@ describe('Number stands on POS dine-in orders', () => {
     const table = createTable(db, outletId, {
       area: 'Indoor',
       label: 'Meja 2',
-      capacity: 4,
     });
 
     // An order queued before the stands release: an active table, no stand number.

@@ -657,7 +657,6 @@ export interface TableDto {
   code: string;
   label: string;
   qrToken: string;
-  capacity: number;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -888,7 +887,6 @@ export const catalogApi = {
   createTable(payload: {
     area: string;
     label: string;
-    capacity?: number;
     isActive?: boolean;
   }): Promise<{ table: TableDto }> {
     return apiRequest<{ table: TableDto }>('/api/catalog/tables', {
@@ -900,7 +898,6 @@ export const catalogApi = {
     id: string,
     payload: {
       label?: string;
-      capacity?: number;
       isActive?: boolean;
     },
   ): Promise<{ table: TableDto }> {

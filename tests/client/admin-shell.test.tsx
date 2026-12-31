@@ -543,7 +543,6 @@ describe('Fix Round 1 regression tests', () => {
         code: 'IND-01',
         label: 'Meja 01',
         qrToken: 'abcdef1234567890',
-        capacity: 4,
         isActive: true,
         createdAt: '2026-12-23T00:00:00.000Z',
         updatedAt: '2026-12-23T00:00:00.000Z',
@@ -555,7 +554,6 @@ describe('Fix Round 1 regression tests', () => {
         code: 'OUT-01',
         label: 'Meja 02',
         qrToken: '1234567890abcdef',
-        capacity: 2,
         isActive: true,
         createdAt: '2026-12-23T00:00:00.000Z',
         updatedAt: '2026-12-23T00:00:00.000Z',
@@ -638,7 +636,6 @@ describe('Fix Round 1 regression tests', () => {
       code: 'IND-01',
       label: 'Meja 01',
       qrToken: token,
-      capacity: 4,
       isActive: true,
       createdAt: '2026-12-23T00:00:00.000Z',
       updatedAt: '2026-12-23T00:00:00.000Z',
@@ -1309,7 +1306,6 @@ describe('Final fix wave regression tests', () => {
                 code: 'IND-01',
                 label: 'Meja 01',
                 qrToken: 'abcdef1234567890',
-                capacity: 4,
                 isActive: true,
                 createdAt: '',
                 updatedAt: '',
@@ -2075,7 +2071,6 @@ describe('Tables & QR page', () => {
       code,
       label,
       qrToken: `tok-${id}-1234567890`,
-      capacity: 4,
       isActive: true,
       createdAt: '2026-12-23T00:00:00.000Z',
       updatedAt: '2026-12-23T00:00:00.000Z',
@@ -2083,10 +2078,9 @@ describe('Tables & QR page', () => {
     };
   }
 
-  // An old database can still hold OCCUPIED rows; the page must not show them.
   const TABLES = [
     tableFixture('tbl-1', 'Indoor', 'IND-01', 'Meja 01'),
-    tableFixture('tbl-2', 'Indoor', 'IND-02', 'Meja 02', { status: 'OCCUPIED' }),
+    tableFixture('tbl-2', 'Indoor', 'IND-02', 'Meja 02'),
     tableFixture('tbl-3', 'Indoor', 'IND-03', 'Meja 03', { isActive: false }),
     tableFixture('tbl-4', 'Outdoor', 'OUT-01', 'Teras 04'),
     tableFixture('tbl-5', 'Patio', 'PAT-01', 'Patio 05', { isActive: false }),
@@ -2313,7 +2307,31 @@ describe('Tables & QR page', () => {
     // Neither the code nor the area is sent: both are fixed once the table is made.
     expect(patchBodies[0]).not.toHaveProperty('code');
     expect(patchBodies[0]).not.toHaveProperty('area');
-    expect(patchBodies[0]).toMatchObject({ label: 'Meja 02', capacity: 4, isActive: true });
+    expect(patchBodies[0]).toMatchObject({ label: 'Meja 02', isActive: true });
+    // Seats is gone from the form, so no capacity is sent either.
+    expect(patchBodies[0]).not.toHaveProperty('capacity');
+  });
+
+  it('has no Seats field in New table or Edit table, and Table label has the row to itself', async () => {
+    installFetch(svgResponse);
+    await renderPage();
+
+    const expectNoSeats = (dialog: HTMLElement) => {
+      expect(within(dialog).queryByLabelText('Seats')).toBeNull();
+      expect(within(dialog).queryByText(/seats/i)).toBeNull();
+      expect(within(dialog).queryByRole('spinbutton')).toBeNull();
+      expect(dialog.querySelector('#table-capacity')).toBeNull();
+      // The label is the only typed field, and it is not a half-width cell of a two-column grid.
+      expect(within(dialog).getAllByRole('textbox').map((box) => box.id)).toEqual(['table-label']);
+      expect(within(dialog).getByLabelText('Table label').closest('[class*="grid-cols"]')).toBeNull();
+    };
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
+    expectNoSeats(screen.getByRole('dialog', { name: 'New table' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 02' }));
+    expectNoSeats(screen.getByRole('dialog', { name: 'Edit table' }));
   });
 
   it('filters by area with compact chips that carry a count, inactive tables included', async () => {
@@ -2654,8 +2672,9 @@ describe('Tables & QR page', () => {
       expect(created).toHaveLength(1);
     });
     expect(created[0]).toMatchObject({ area: 'Lounge', label: 'Meja 09' });
-    // The server makes the code, so none is sent.
+    // The server makes the code, so none is sent, and there are no seats to send.
     expect(created[0]).not.toHaveProperty('code');
+    expect(created[0]).not.toHaveProperty('capacity');
   });
 
   it('has no code field: a new table shows the code it will get under the Area select, and it follows the area', async () => {

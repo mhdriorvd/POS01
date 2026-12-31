@@ -1354,7 +1354,7 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     expect(badChannelBody.error).not.toMatch(/Invalid input|expected \w+, received|Too small|Too big/i);
   });
 
-  it('ignores a status sent with a table change and leaves the stored column alone', async () => {
+  it('ignores the capacity and status an older admin page still sends with a table', async () => {
     const { db, outletId } = setupDb();
     const app = createApp(db);
     const ownerToken = await loginAsOwner(app);
@@ -1363,27 +1363,60 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
       'Content-Type': 'application/json',
     };
     createTableArea(db, outletId, { name: 'Indoor' });
-    const table = createTable(db, outletId, { area: 'Indoor', label: 'Meja 01' });
-    const storedStatus = () =>
-      (db.prepare('SELECT status FROM tables WHERE id = ?').get(table.id) as { status: string })
-        .status;
-    expect(storedStatus()).toBe('AVAILABLE');
 
-    // zod drops the unknown key, so the label changes and the status does not.
-    const res = await app.request(`/api/catalog/tables/${table.id}`, {
+    // zod drops the unknown keys, so the table is made and the response does not carry them.
+    const createRes = await app.request('/api/catalog/tables', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ area: 'Indoor', label: 'Meja 01', capacity: 4, status: 'OCCUPIED', isActive: true }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { table: Record<string, unknown> };
+    expect(created.table).toMatchObject({ area: 'Indoor', code: 'IND-01', label: 'Meja 01', isActive: true });
+    expect(created.table).not.toHaveProperty('capacity');
+    expect(created.table).not.toHaveProperty('status');
+
+    // Even a capacity the old rules rejected (0) is dropped, not rejected.
+    const oddRes = await app.request('/api/catalog/tables', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ area: 'Indoor', label: 'Meja 02', capacity: 0 }),
+    });
+    expect(oddRes.status).toBe(201);
+
+    const tableId = (created.table as { id: string }).id;
+    const patchRes = await app.request(`/api/catalog/tables/${tableId}`, {
       method: 'PATCH',
       headers: ownerHeaders,
-      body: JSON.stringify({ label: 'Meja 1', status: 'OCCUPIED' }),
+      body: JSON.stringify({ label: 'Meja 1', capacity: 6, status: 'OCCUPIED', isActive: false }),
     });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { table: Record<string, unknown> };
-    expect(body.table.label).toBe('Meja 1');
-    expect(body.table).not.toHaveProperty('status');
-    expect(storedStatus()).toBe('AVAILABLE');
+    expect(patchRes.status).toBe(200);
+    const patched = (await patchRes.json()) as { table: Record<string, unknown> };
+    expect(patched.table).toMatchObject({ label: 'Meja 1', isActive: false });
+    expect(patched.table).not.toHaveProperty('capacity');
+    expect(patched.table).not.toHaveProperty('status');
+
+    // A change made only of those leftovers changes nothing, so it is the usual empty update.
+    const emptyRes = await app.request(`/api/catalog/tables/${tableId}`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({ capacity: 6 }),
+    });
+    expect(emptyRes.status).toBe(400);
+    expect(((await emptyRes.json()) as { code: string }).code).toBe('EMPTY_UPDATE');
 
     const listRes = await app.request('/api/catalog/tables', { headers: ownerHeaders });
     const list = (await listRes.json()) as { tables: Array<Record<string, unknown>> };
-    expect(list.tables[0]).not.toHaveProperty('status');
+    expect(list.tables).toHaveLength(2);
+    for (const row of list.tables) {
+      expect(row).not.toHaveProperty('capacity');
+      expect(row).not.toHaveProperty('status');
+    }
+
+    // The columns are gone from the database too.
+    const columns = (db.prepare('PRAGMA table_info(tables)').all() as Array<{ name: string }>).map((c) => c.name);
+    expect(columns).not.toContain('capacity');
+    expect(columns).not.toContain('status');
   });
 
   it('keeps the number stand count in the outlet settings (default 30, whole number 1 to 99)', async () => {
@@ -1767,7 +1800,7 @@ describe('Table areas', () => {
     // The table in the hidden area can still be edited, with or without sending its area.
     const rename = await send('PATCH', `/api/catalog/tables/${inTeras.id}`, { label: 'Teras one' });
     expect(rename.status).toBe(200);
-    const same = await send('PATCH', `/api/catalog/tables/${inTeras.id}`, { area: 'teras', capacity: 6 });
+    const same = await send('PATCH', `/api/catalog/tables/${inTeras.id}`, { area: 'teras', label: 'Teras two' });
     expect(same.status).toBe(200);
     expect(((await same.json()) as { table: { area: string } }).table.area).toBe('Teras');
 

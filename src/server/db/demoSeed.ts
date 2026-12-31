@@ -633,14 +633,12 @@ class DemoSeeder {
       createTable(db, outletId, {
         area: 'Indoor',
         label: `Meja ${i}`,
-        capacity: i <= 4 ? 2 : 4,
       });
     }
     for (let i = 1; i <= 4; i += 1) {
       createTable(db, outletId, {
         area: 'Teras',
         label: `Teras ${i}`,
-        capacity: 4,
       });
     }
 

@@ -391,7 +391,6 @@ describe('KDS station splitting, Combo global order sync, and Undo (RF-3.3)', ()
     const table = createTable(db, outletId, {
       area: 'Indoor',
       label: 'Meja 04',
-      capacity: 4,
     });
     const cat = createCategory(db, outletId, { name: 'Menu', sortOrder: 1 });
     const kopi = createProduct(db, outletId, {

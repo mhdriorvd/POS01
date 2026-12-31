@@ -1205,7 +1205,7 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
       ).current_stock,
     ).toBe(100);
 
-    // Confirm o2 -> PAID. The table is never marked OCCUPIED and the queue has no occupiedTables.
+    // Confirm o2 -> PAID. The queue has no occupiedTables.
     const confRes = await app.request(
       `/api/pos/qr-queue/${o2.order.id}/confirm`,
       {
@@ -1226,13 +1226,6 @@ describe('QR Table Menu orders (RF-3.1, RF-3.2, RF-3.5)', () => {
     ).json()) as Record<string, unknown>;
     expect(queueAfter.pendingOrders).toHaveLength(0);
     expect('occupiedTables' in queueAfter).toBe(false);
-    expect(
-      (
-        env.db
-          .prepare('SELECT status FROM tables WHERE id = ?')
-          .get(table.id) as { status: string }
-      ).status,
-    ).toBe('AVAILABLE');
 
     // The release route is gone, for the owning outlet and for another one
     for (const token of [env.cashierToken, otherCashierToken]) {

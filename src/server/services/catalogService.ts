@@ -270,7 +270,6 @@ export interface TableRecord {
   code: string;
   label: string;
   qrToken: string;
-  capacity: number;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -306,7 +305,6 @@ export interface UpdateTableAreaInput {
 export interface CreateTableInput {
   area?: string;
   label: string;
-  capacity?: number;
   isActive?: boolean;
 }
 
@@ -314,7 +312,6 @@ export interface CreateTableInput {
 export interface UpdateTableInput {
   area?: string;
   label?: string;
-  capacity?: number;
   isActive?: boolean;
 }
 
@@ -546,7 +543,6 @@ interface TableRow {
   code: string;
   label: string;
   qr_token: string;
-  capacity: number;
   is_active: number;
   created_at: string;
   updated_at: string;
@@ -805,7 +801,6 @@ function toTableRecord(row: TableRow): TableRecord {
     code: row.code,
     label: row.label,
     qrToken: row.qr_token,
-    capacity: row.capacity,
     isActive: row.is_active === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -3057,14 +3052,6 @@ export function createTable(
   if (!label) {
     throw new CatalogError(400, 'VALIDATION_ERROR', 'Enter a table label.');
   }
-  const capacity = input.capacity ?? 2;
-  if (!Number.isSafeInteger(capacity) || capacity <= 0) {
-    throw new CatalogError(
-      400,
-      'VALIDATION_ERROR',
-      'Table capacity must be a whole number greater than 0.',
-    );
-  }
   const id = randomUUID();
   const qrToken = generateQrToken();
 
@@ -3073,8 +3060,8 @@ export function createTable(
     const area = resolveTableArea(db, outletId, input.area);
     const code = nextTableCode(db, outletId, area.codePrefix);
     db.prepare(
-      `INSERT INTO tables (id, outlet_id, area, code, label, qr_token, capacity, status, is_active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'AVAILABLE', ?)`,
+      `INSERT INTO tables (id, outlet_id, area, code, label, qr_token, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       outletId,
@@ -3082,7 +3069,6 @@ export function createTable(
       code,
       label,
       qrToken,
-      capacity,
       input.isActive === false ? 0 : 1,
     );
     return toTableRecord(requireTableRow(db, outletId, id));
@@ -3122,17 +3108,6 @@ export function updateTable(
     }
     updates.push('label = ?');
     params.push(label);
-  }
-  if (input.capacity !== undefined) {
-    if (!Number.isSafeInteger(input.capacity) || input.capacity <= 0) {
-      throw new CatalogError(
-        400,
-        'VALIDATION_ERROR',
-        'Table capacity must be a whole number greater than 0.',
-      );
-    }
-    updates.push('capacity = ?');
-    params.push(input.capacity);
   }
   if (input.isActive !== undefined) {
     updates.push('is_active = ?');

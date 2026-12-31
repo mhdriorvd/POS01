@@ -260,7 +260,6 @@ const sampleTable: TableDto = {
   code: 'M01',
   label: 'Meja 01',
   qrToken: 'tok-1',
-  capacity: 4,
   isActive: true,
   createdAt: '2026-12-23T00:00:00.000Z',
   updatedAt: '2026-12-23T00:00:00.000Z',

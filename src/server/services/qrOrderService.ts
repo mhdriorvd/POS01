@@ -19,7 +19,6 @@ import type {
   ProductType,
   RecipeRuleType,
   Station,
-  TableStatus,
 } from '../../shared/types';
 import type { StandardGroupPreset, StandardOptionKey } from '../../shared/standardGroups';
 import { afterCommit, withTransaction } from '../db/client';
@@ -342,8 +341,6 @@ interface TableRow {
   code: string;
   label: string;
   qr_token: string;
-  capacity: number;
-  status: TableStatus;
   is_active: number;
   updated_at: string;
 }

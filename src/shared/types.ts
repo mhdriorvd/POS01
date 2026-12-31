@@ -45,8 +45,6 @@ export type PaymentMethod =
   | 'GRABFOOD_SETTLEMENT'
   | 'SHOPEEFOOD_SETTLEMENT';
 
-export type TableStatus = 'AVAILABLE' | 'OCCUPIED';
-
 export interface Outlet {
   id: string;
   name: string;
@@ -137,8 +135,6 @@ export interface TableItem {
   code: string;
   label: string;
   qr_token: string;
-  capacity: number;
-  status: TableStatus;
   is_active: boolean;
 }
 

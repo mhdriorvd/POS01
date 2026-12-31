@@ -421,7 +421,6 @@ describe('listActiveOrders', () => {
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
       label: 'Meja 04',
-      capacity: 4,
     });
 
     const takeaway = checkoutPinned(env, {
@@ -780,7 +779,6 @@ describe('completeReadyOrder', () => {
     const table = createTable(env.db, env.outletId, {
       area: 'Indoor',
       label: 'Meja 07',
-      capacity: 4,
     });
     const order = checkoutPinned(env, {
       orderType: 'DINE_IN',

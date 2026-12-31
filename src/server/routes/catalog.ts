@@ -87,7 +87,6 @@ const FIELD_LABELS: Record<string, string> = {
   area: 'table area',
   code: 'code',
   label: 'table label',
-  capacity: 'table capacity',
   discountType: 'discount type',
   discountValue: 'discount value',
   maxDiscountAmount: 'maximum discount',
@@ -451,7 +450,8 @@ const manualOverrideSchema = z.object({
   }),
 });
 
-// The code is made from the area, so a code in the body is dropped (zod strips unknown keys).
+// The code is made from the area, so a code in the body is dropped (zod strips unknown keys). So is
+// the `capacity` (Seats) and `status` an older admin page may still send: those columns are gone.
 const createTableSchema = z.object({
   area: z.string().trim().max(60, 'The table area can be at most 60 characters.').optional(),
   label: z
@@ -459,11 +459,6 @@ const createTableSchema = z.object({
     .trim()
     .min(1, 'Enter a table label.')
     .max(60, 'The table label can be at most 60 characters.'),
-  capacity: z
-    .number()
-    .int('Table capacity must be a whole number.')
-    .positive('Table capacity must be greater than 0.')
-    .optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -475,11 +470,6 @@ const updateTableSchema = z.object({
     .trim()
     .min(1, 'Enter a table label.')
     .max(60, 'The table label can be at most 60 characters.')
-    .optional(),
-  capacity: z
-    .number()
-    .int('Table capacity must be a whole number.')
-    .positive('Table capacity must be greater than 0.')
     .optional(),
   isActive: z.boolean().optional(),
 });

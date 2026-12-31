@@ -777,7 +777,8 @@ describe('POS Screen (design.md compliance + RF-2.2 + RF-2.5)', () => {
     expect(scroller.className).toContain('p-1');
     expect(scroller.className).toContain('-m-1');
     expect(scroller.className).not.toContain('pr-0.5');
-    // The Bill's Pay is dark green, a shade darker than the Cash tile (owner's call 2026-12-30).
+    // The Bill's Pay is dark green (the pay-confirm token), apart from the brown `pay` button of the
+    // payment popup (owner's call 2026-12-30).
     pickStandFromCart();
     expect(screen.getByRole('button', { name: /Pay • Rp/ }).className).toContain('bg-[var(--color-pay-confirm)]');
     expectNoBorderedControls(document.body);

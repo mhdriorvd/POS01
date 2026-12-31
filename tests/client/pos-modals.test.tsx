@@ -450,7 +450,7 @@ describe('POS CheckoutModal & VoidRefundModal', () => {
     ]);
   });
 
-  it('offers Cash, QRIS and Card at the counter, and only In app, Cash and QRIS on a delivery order', () => {
+  it('offers Cash, QRIS and Card at the counter, and only the channel settlement, Cash and QRIS on a delivery order', () => {
     expect(listPaymentMethods('DINE_IN')).toEqual(['CASH', 'QRIS_POS', 'CARD']);
     expect(listPaymentMethods('TAKEAWAY', 'GOFOOD')).toEqual(['CASH', 'QRIS_POS', 'CARD']);
     // The driver pays in the app, in cash or by QRIS: no card on a delivery order.

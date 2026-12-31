@@ -88,9 +88,10 @@ export function resolveDefaultSettlementMethod(
 
 /**
  * The payment methods offered for an order, default first. Dine in and Takeaway: Cash, QRIS, Card.
- * Delivery: the chosen delivery app's settlement (`In app`), Cash and QRIS; a channel with no
- * settlement (none chosen yet, or the cafe courier) offers Cash and QRIS. The checkout modal and its
- * split-payment legs both read this list.
+ * Delivery: the chosen delivery app's settlement (`GoFood settlement`, `GrabFood settlement` or
+ * `ShopeeFood settlement`), Cash and QRIS; a channel with no settlement (none chosen yet, or the
+ * cafe courier) offers Cash and QRIS. The checkout modal and its split-payment legs both read this
+ * list.
  */
 export function listPaymentMethods(
   orderType: OrderType,

@@ -83,7 +83,6 @@ const FIELD_LABELS: Record<string, string> = {
   code: 'code',
   label: 'table label',
   capacity: 'table capacity',
-  status: 'table status',
   discountType: 'discount type',
   discountValue: 'discount value',
   maxDiscountAmount: 'maximum discount',
@@ -164,9 +163,6 @@ const deliveryChannelCodeSchema = z.enum(
 );
 const recipeRuleTypeSchema = z.enum(['ADD', 'REPLACE', 'REMOVE', 'SCALE'], {
   message: 'Invalid variant recipe rule type.',
-});
-const tableStatusSchema = z.enum(['AVAILABLE', 'OCCUPIED'], {
-  message: 'Invalid table status.',
 });
 const couponDiscountTypeSchema = z.enum(['PERCENT', 'FIXED'], {
   message: 'Invalid coupon discount type.',
@@ -476,7 +472,6 @@ const updateTableSchema = z.object({
     .int('Table capacity must be a whole number.')
     .positive('Table capacity must be greater than 0.')
     .optional(),
-  status: tableStatusSchema.optional(),
   isActive: z.boolean().optional(),
 });
 

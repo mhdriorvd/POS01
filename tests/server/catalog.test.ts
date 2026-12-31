@@ -1346,6 +1346,37 @@ describe('Catalog, Combo, Ojol Prices, and QR Tables', () => {
     expect(badChannelBody.error).not.toMatch(/Invalid input|expected \w+, received|Too small|Too big/i);
   });
 
+  it('ignores a status sent with a table change and leaves the stored column alone', async () => {
+    const { db, outletId } = setupDb();
+    const app = createApp(db);
+    const ownerToken = await loginAsOwner(app);
+    const ownerHeaders = {
+      Authorization: `Bearer ${ownerToken}`,
+      'Content-Type': 'application/json',
+    };
+    const table = createTable(db, outletId, { code: 'meja-01', label: 'Meja 01' });
+    const storedStatus = () =>
+      (db.prepare('SELECT status FROM tables WHERE id = ?').get(table.id) as { status: string })
+        .status;
+    expect(storedStatus()).toBe('AVAILABLE');
+
+    // zod drops the unknown key, so the label changes and the status does not.
+    const res = await app.request(`/api/catalog/tables/${table.id}`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({ label: 'Meja 1', status: 'OCCUPIED' }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { table: Record<string, unknown> };
+    expect(body.table.label).toBe('Meja 1');
+    expect(body.table).not.toHaveProperty('status');
+    expect(storedStatus()).toBe('AVAILABLE');
+
+    const listRes = await app.request('/api/catalog/tables', { headers: ownerHeaders });
+    const list = (await listRes.json()) as { tables: Array<Record<string, unknown>> };
+    expect(list.tables[0]).not.toHaveProperty('status');
+  });
+
   it('keeps the number stand count in the outlet settings (default 30, whole number 1 to 99)', async () => {
     const { db, outletId } = setupDb();
     const app = createApp(db);

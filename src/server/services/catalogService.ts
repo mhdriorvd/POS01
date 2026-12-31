@@ -13,7 +13,6 @@ import type {
   ProductType,
   RecipeRuleType,
   Station,
-  TableStatus,
 } from '../../shared/types';
 import type { StandardGroupPreset, StandardOptionKey } from '../../shared/standardGroups';
 import { MAX_STAND_COUNT, MIN_STAND_COUNT, STAND_COUNT_MESSAGE } from '../../shared/stands';
@@ -264,7 +263,6 @@ export interface TableRecord {
   label: string;
   qrToken: string;
   capacity: number;
-  status: TableStatus;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -283,7 +281,6 @@ export interface UpdateTableInput {
   code?: string;
   label?: string;
   capacity?: number;
-  status?: TableStatus;
   isActive?: boolean;
 }
 
@@ -516,7 +513,6 @@ interface TableRow {
   label: string;
   qr_token: string;
   capacity: number;
-  status: TableStatus;
   is_active: number;
   created_at: string;
   updated_at: string;
@@ -780,7 +776,6 @@ function toTableRecord(row: TableRow): TableRecord {
     label: row.label,
     qrToken: row.qr_token,
     capacity: row.capacity,
-    status: row.status,
     isActive: row.is_active === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -2867,10 +2862,6 @@ export function updateTable(
     }
     updates.push('capacity = ?');
     params.push(input.capacity);
-  }
-  if (input.status !== undefined) {
-    updates.push('status = ?');
-    params.push(input.status);
   }
   if (input.isActive !== undefined) {
     updates.push('is_active = ?');

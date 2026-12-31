@@ -544,7 +544,6 @@ describe('Fix Round 1 regression tests', () => {
         label: 'Meja 01',
         qrToken: 'abcdef1234567890',
         capacity: 4,
-        status: 'AVAILABLE',
         isActive: true,
         createdAt: '2026-12-23T00:00:00.000Z',
         updatedAt: '2026-12-23T00:00:00.000Z',
@@ -557,7 +556,6 @@ describe('Fix Round 1 regression tests', () => {
         label: 'Meja 02',
         qrToken: '1234567890abcdef',
         capacity: 2,
-        status: 'AVAILABLE',
         isActive: true,
         createdAt: '2026-12-23T00:00:00.000Z',
         updatedAt: '2026-12-23T00:00:00.000Z',
@@ -588,16 +586,16 @@ describe('Fix Round 1 regression tests', () => {
     });
 
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-    const filterGroup = screen.getByRole('group', { name: /Table area filter/i });
+    const filterGroup = screen.getByRole('group', { name: 'Filter tables by area' });
     expect(filterGroup).toBeInTheDocument();
 
-    const indoorBtn = screen.getByRole('button', { name: 'Indoor' });
+    const indoorBtn = within(filterGroup).getByRole('button', { name: /^Indoor/ });
     fireEvent.click(indoorBtn);
     expect(indoorBtn).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByText('Meja 02')).not.toBeInTheDocument();
-    // Pressed filter is ink, unpressed is a soft fill, and no control keeps an outline
-    expect(indoorBtn.className).toContain('bg-[var(--color-ink)]');
-    expect(screen.getByRole('button', { name: 'All areas' }).className).toContain(
+    // Pressed filter is a tinted pill with an ink ring, unpressed is a soft fill, and no control keeps an outline
+    expect(indoorBtn.className).toContain('bg-[var(--color-surface-active)]');
+    expect(within(filterGroup).getByRole('button', { name: /^All/ }).className).toContain(
       'bg-[var(--color-surface-subtle)]',
     );
     expectNoBorderedControls(document.body);
@@ -630,7 +628,6 @@ describe('Fix Round 1 regression tests', () => {
       label: 'Meja 01',
       qrToken: token,
       capacity: 4,
-      status: 'AVAILABLE',
       isActive: true,
       createdAt: '2026-12-23T00:00:00.000Z',
       updatedAt: '2026-12-23T00:00:00.000Z',
@@ -1288,7 +1285,6 @@ describe('Final fix wave regression tests', () => {
                 label: 'Meja 01',
                 qrToken: 'abcdef1234567890',
                 capacity: 4,
-                status: 'AVAILABLE',
                 isActive: true,
                 createdAt: '',
                 updatedAt: '',
@@ -2036,5 +2032,237 @@ describe('Add-ons tab (owner 2026-12-31: add-ons no longer mix with the menus)',
     expect((within(dialog).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value).toBe('cat-syrup');
     expect(within(dialog).getByLabelText('Extra price (Rp)')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Save add-on' })).toBeInTheDocument();
+  });
+});
+
+describe('Tables & QR page', () => {
+  function tableFixture(
+    id: string,
+    area: string,
+    code: string,
+    label: string,
+    extra: Record<string, unknown> = {},
+  ) {
+    return {
+      id,
+      outletId: 'out-1',
+      area,
+      code,
+      label,
+      qrToken: `tok-${id}-1234567890`,
+      capacity: 4,
+      isActive: true,
+      createdAt: '2026-12-23T00:00:00.000Z',
+      updatedAt: '2026-12-23T00:00:00.000Z',
+      ...extra,
+    };
+  }
+
+  // An old database can still hold OCCUPIED rows; the page must not show them.
+  const TABLES = [
+    tableFixture('tbl-1', 'Indoor', 'T01', 'Meja 01'),
+    tableFixture('tbl-2', 'Indoor', 'T02', 'Meja 02', { status: 'OCCUPIED' }),
+    tableFixture('tbl-3', 'Indoor', 'T03', 'Meja 03', { isActive: false }),
+    tableFixture('tbl-4', 'Outdoor', 'T04', 'Teras 04'),
+    tableFixture('tbl-5', 'Patio', 'T05', 'Patio 05', { isActive: false }),
+  ];
+
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+
+  let events: string[];
+  let qrCalls: string[];
+  let patchBodies: Array<Record<string, unknown>>;
+
+  function installFetch(qrResponse: (id: string) => Promise<Response>) {
+    events = [];
+    qrCalls = [];
+    patchBodies = [];
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const qr = /\/api\/catalog\/tables\/([^/?]+)\/qr-svg/.exec(url);
+      if (qr) {
+        qrCalls.push(qr[1]);
+        events.push(`fetch:${qr[1]}`);
+        return qrResponse(qr[1]);
+      }
+      if (init?.method === 'PATCH' && url.includes('/api/catalog/tables/')) {
+        patchBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return Promise.resolve(jsonResponse({ table: TABLES[0] }));
+      }
+      if (url.includes('/api/catalog/tables')) {
+        return Promise.resolve(jsonResponse({ tables: TABLES }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    }) as unknown as typeof fetch;
+  }
+
+  function svgResponse(): Promise<Response> {
+    return Promise.resolve(
+      new Response(SVG, { status: 200, headers: { 'Content-Type': 'image/svg+xml' } }),
+    );
+  }
+
+  function makePopup() {
+    return {
+      opener: window as unknown,
+      close: vi.fn(),
+      document: { open: vi.fn(), write: vi.fn(), close: vi.fn() },
+    };
+  }
+
+  async function renderPage() {
+    render(
+      <MemoryRouter>
+        <TableQrPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Meja 01')).toBeInTheDocument();
+    });
+  }
+
+  it('lists Table, Area and Action only, with no status or token text', async () => {
+    installFetch(svgResponse);
+    await renderPage();
+
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
+      'Table',
+      'Area',
+      'Action',
+    ]);
+    expect(screen.queryByText(/^(Free|Occupied)$/)).toBeNull();
+    expect(screen.queryByText(/QR token/i)).toBeNull();
+    expect(screen.queryByText(/tok-tbl-1/)).toBeNull();
+
+    // An inactive table is marked inside its Table cell, so it is clear why it is not printed.
+    const inactiveRow = screen.getByText('Meja 03').closest('tr') as HTMLElement;
+    expect(within(inactiveRow).getByText('Inactive')).toBeInTheDocument();
+    expect(within(screen.getByText('Meja 01').closest('tr') as HTMLElement).queryByText('Inactive')).toBeNull();
+  });
+
+  it('drops the Table status field from the Edit form and saves without a status', async () => {
+    installFetch(svgResponse);
+    await renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Meja 02' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit table' });
+    expect(within(dialog).queryByRole('combobox', { name: 'Table status' })).toBeNull();
+    expect(within(dialog).queryByRole('combobox')).toBeNull();
+    expect(within(dialog).queryByText(/^(Free|Occupied)$/)).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Save table/i }));
+    await waitFor(() => {
+      expect(patchBodies).toHaveLength(1);
+    });
+    expect(patchBodies[0]).not.toHaveProperty('status');
+    expect(patchBodies[0]).toMatchObject({ code: 'T02', label: 'Meja 02', area: 'Indoor' });
+  });
+
+  it('filters by area with compact chips that carry a count, inactive tables included', async () => {
+    installFetch(svgResponse);
+    await renderPage();
+
+    const chips = screen.getByRole('group', { name: 'Filter tables by area' });
+    expect(chips).toHaveAttribute('data-size', 'compact');
+    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'All5',
+      'Indoor3',
+      'Outdoor1',
+      'Patio1',
+    ]);
+    expect(within(chips).getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(within(chips).getByRole('button', { name: /^Outdoor/ }));
+    expect(screen.getByText('Teras 04')).toBeInTheDocument();
+    expect(screen.queryByText('Meja 01')).toBeNull();
+  });
+
+  it('shows the pop-up blocked banner and fetches nothing when Print all stickers is blocked', async () => {
+    installFetch(svgResponse);
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    await renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Print all stickers' }));
+
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(openSpy).toHaveBeenCalledWith('', '_blank', 'width=900,height=700');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The browser blocked the print window. Allow pop-ups or use Download SVG.',
+    );
+    expect(qrCalls).toEqual([]);
+  });
+
+  it('opens the print window before any QR is fetched, then prints one sticker per active table in the chosen area', async () => {
+    const pending = new Map<string, (res: Response) => void>();
+    installFetch(
+      (id) =>
+        new Promise<Response>((resolve) => {
+          pending.set(id, resolve);
+        }),
+    );
+    const popup = makePopup();
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => {
+      events.push('open');
+      return popup as unknown as Window;
+    });
+    await renderPage();
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Filter tables by area' })).getByRole('button', { name: /^Indoor/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Print all stickers' }));
+
+    // Still waiting on the server: the window is already open and says so.
+    expect(openSpy).toHaveBeenCalledWith('', '_blank', 'width=900,height=700');
+    expect(events[0]).toBe('open');
+    expect(popup.opener).toBeNull();
+    expect(popup.document.write).toHaveBeenCalledTimes(1);
+    expect(String(popup.document.write.mock.calls[0][0])).toContain('Preparing QR stickers...');
+    // The inactive Meja 03 and the Outdoor table are left out.
+    expect([...qrCalls].sort()).toEqual(['tbl-1', 'tbl-2']);
+
+    for (const resolve of pending.values()) resolve(new Response(SVG, { status: 200 }));
+    await waitFor(() => {
+      expect(popup.document.write).toHaveBeenCalledTimes(2);
+    });
+    const sheet = String(popup.document.write.mock.calls[1][0]);
+    expect(sheet.match(/class="sticker"/g)).toHaveLength(2);
+    expect(sheet).toContain('Meja 01');
+    expect(sheet).toContain('Meja 02');
+    expect(sheet).not.toContain('Meja 03');
+    expect(sheet).not.toContain('Teras 04');
+    expect(sheet).toContain('<title>QR stickers</title>');
+    expect(popup.document.close).toHaveBeenCalledTimes(2);
+    expect(popup.close).not.toHaveBeenCalled();
+  });
+
+  it('closes the print window and says so when a QR cannot be fetched', async () => {
+    installFetch((id) =>
+      id === 'tbl-2'
+        ? Promise.resolve(jsonResponse({ error: 'The QR service is down.', code: 'QR_FAILED' }, 500))
+        : svgResponse(),
+    );
+    const popup = makePopup();
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    await renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Print all stickers' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't prepare the QR stickers. The QR service is down.",
+    );
+    expect(popup.close).toHaveBeenCalledTimes(1);
+    expect(popup.document.write).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables Print all stickers when no active table is listed', async () => {
+    installFetch(svgResponse);
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    await renderPage();
+
+    const printAll = screen.getByRole('button', { name: 'Print all stickers' });
+    expect(printAll).toBeEnabled();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Filter tables by area' })).getByRole('button', { name: /^Patio/ }));
+    expect(printAll).toBeDisabled();
+    fireEvent.click(printAll);
+    expect(openSpy).not.toHaveBeenCalled();
   });
 });

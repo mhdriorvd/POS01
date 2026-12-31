@@ -10,13 +10,13 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/Button';
+import { FilterChips } from '../../components/ui/FilterChips';
 import { LabeledInput } from '../../components/ui/LabeledInput';
 import { Modal } from '../../components/ui/Modal';
 import { StateView } from '../../components/ui/StateView';
 import { ApiError, catalogApi, type TableDto } from '../../lib/api';
-import type { TableStatus } from '../../../shared/types';
-import { countLabel } from '../../lib/format';
 import { pageTitle } from '../../../shared/brand';
+import { buildStickerSheetHtml } from './tableStickers';
 
 interface TableFormState {
   id: string | null;
@@ -24,7 +24,6 @@ interface TableFormState {
   code: string;
   label: string;
   capacity: string;
-  status: TableStatus;
   isActive: boolean;
 }
 
@@ -34,18 +33,15 @@ const EMPTY_TABLE_FORM: TableFormState = {
   code: '',
   label: '',
   capacity: '4',
-  status: 'AVAILABLE',
   isActive: true,
 };
 
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
+const PRINT_BLOCKED_TEXT = 'The browser blocked the print window. Allow pop-ups or use Download SVG.';
+
+// Shown in the print window while the QR images are fetched. Plain and unstyled: it is gone in a moment.
+const PREPARING_STICKERS_HTML =
+  '<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>QR stickers</title></head>' +
+  '<body style="font-family: system-ui, sans-serif; padding: 32px;"><p>Preparing QR stickers...</p></body></html>';
 
 function getErrorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
@@ -57,6 +53,7 @@ export function TableQrPage() {
   const [error, setError] = useState('');
   const [areaFilter, setAreaFilter] = useState('ALL');
   const [banner, setBanner] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [printingAll, setPrintingAll] = useState(false);
 
   // Create/edit modal
   const [formOpen, setFormOpen] = useState(false);
@@ -137,6 +134,30 @@ export function TableQrPage() {
     return tables.filter((table) => table.area.trim() === areaFilter);
   }, [tables, areaFilter]);
 
+  // All, then each area, each with the tables listed under it (inactive ones included, as the
+  // list shows them). A chosen area whose last table just moved away stays as a chip, so the
+  // filter is still visible and can be changed.
+  const areaChips = useMemo(() => {
+    const names = new Set(areas);
+    if (areaFilter !== 'ALL') names.add(areaFilter);
+    return [
+      { value: 'ALL', label: 'All', count: tables.length },
+      ...Array.from(names)
+        .sort((a, b) => a.localeCompare(b, 'id-ID'))
+        .map((area) => ({
+          value: area,
+          label: area,
+          count: tables.filter((table) => table.area.trim() === area).length,
+        })),
+    ];
+  }, [areas, areaFilter, tables]);
+
+  // Print all stickers covers the active tables of the area on screen.
+  const printableTables = useMemo(
+    () => filteredTables.filter((table) => table.isActive),
+    [filteredTables],
+  );
+
   const editingTable = formState.id
     ? tables.find((table) => table.id === formState.id) ?? null
     : null;
@@ -161,7 +182,6 @@ export function TableQrPage() {
       code: table.code,
       label: table.label,
       capacity: String(table.capacity),
-      status: table.status,
       isActive: table.isActive,
     });
     setFormError('');
@@ -192,7 +212,6 @@ export function TableQrPage() {
           code,
           label,
           capacity,
-          status: formState.status,
           isActive: formState.isActive,
         });
         setBanner({ kind: 'success', text: `Table "${label}" updated.` });
@@ -245,44 +264,64 @@ export function TableQrPage() {
     if (!qrTable || !qrSvgText) return;
     const popup = window.open('', '_blank', 'width=480,height=640');
     if (!popup) {
-      setBanner({
-        kind: 'error',
-        text: 'The browser blocked the print window. Allow pop-ups or use Download SVG.',
-      });
+      setBanner({ kind: 'error', text: PRINT_BLOCKED_TEXT });
       return;
     }
     popup.opener = null;
 
-    const svgDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvgText)}`;
-    const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <title>QR sticker ${escapeHtml(qrTable.label)}</title>
-  <style>
-    body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; margin: 0; padding: 32px; display: flex; justify-content: center; color: #1C1917; }
-    .sticker { border: 2px solid #1C1917; border-radius: 16px; padding: 28px; text-align: center; width: 320px; }
-    .label { font-size: 28px; font-weight: 800; margin: 0 0 4px; }
-    .meta { font-size: 14px; color: #57534E; margin: 0 0 18px; }
-    img { width: 240px; height: 240px; display: block; margin: 0 auto 16px; }
-    .hint { font-size: 14px; font-weight: 600; margin: 0; }
-    .code { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #57534E; margin-top: 8px; }
-  </style>
-</head>
-<body>
-  <div class="sticker">
-    <p class="label">${escapeHtml(qrTable.label)}</p>
-    <p class="meta">Area: ${escapeHtml(qrTable.area || 'Main')}</p>
-    <img src="${svgDataUri}" alt="QR code for ${escapeHtml(qrTable.label)}" />
-    <p class="hint">Scan to see the menu and order</p>
-    <p class="code">${escapeHtml(qrTable.code)}</p>
-  </div>
-  <script>window.onload = function() { window.print(); };</script>
-</body>
-</html>`;
+    const html = buildStickerSheetHtml(
+      [{ label: qrTable.label, area: qrTable.area, code: qrTable.code, svgText: qrSvgText }],
+      `QR sticker ${qrTable.label}`,
+    );
     popup.document.open();
     popup.document.write(html);
     popup.document.close();
+  }
+
+  async function handlePrintAllStickers() {
+    if (printingAll || printableTables.length === 0) return;
+    // The window opens here, before any await, so the browser still counts it as the click's doing.
+    const popup = window.open('', '_blank', 'width=900,height=700');
+    if (!popup) {
+      setBanner({ kind: 'error', text: PRINT_BLOCKED_TEXT });
+      return;
+    }
+    popup.opener = null;
+    popup.document.open();
+    popup.document.write(PREPARING_STICKERS_HTML);
+    popup.document.close();
+
+    const toPrint = printableTables;
+    const origin = window.location.origin;
+    setBanner(null);
+    setPrintingAll(true);
+    try {
+      const svgs = await Promise.all(
+        toPrint.map((table) => catalogApi.fetchTableQrSvg(table.id, origin)),
+      );
+      // Closed while waiting: nothing left to write to.
+      if (popup.closed) return;
+      const html = buildStickerSheetHtml(
+        toPrint.map((table, index) => ({
+          label: table.label,
+          area: table.area,
+          code: table.code,
+          svgText: svgs[index],
+        })),
+        'QR stickers',
+      );
+      popup.document.open();
+      popup.document.write(html);
+      popup.document.close();
+    } catch (err) {
+      popup.close();
+      setBanner({
+        kind: 'error',
+        text: `Couldn't prepare the QR stickers. ${getErrorMessage(err, 'Try again in a moment.')}`,
+      });
+    } finally {
+      setPrintingAll(false);
+    }
   }
 
   async function handleConfirmRegenerate() {
@@ -322,10 +361,20 @@ export function TableQrPage() {
             Print a QR sticker for each table.
           </p>
         </div>
-        <Button variant="primary" onClick={openCreateModal}>
-          <Plus size={18} weight="regular" aria-hidden="true" />
-          <span>Add table</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            disabled={printingAll || printableTables.length === 0}
+            onClick={() => void handlePrintAllStickers()}
+          >
+            <Printer size={18} weight="regular" aria-hidden="true" />
+            <span>Print all stickers</span>
+          </Button>
+          <Button variant="primary" onClick={openCreateModal}>
+            <Plus size={18} weight="regular" aria-hidden="true" />
+            <span>Add table</span>
+          </Button>
+        </div>
       </header>
 
       {banner ? (
@@ -375,37 +424,13 @@ export function TableQrPage() {
       ) : (
         <>
           {areas.length > 0 ? (
-            <div role="group" aria-label="Table area filter" className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                aria-pressed={areaFilter === 'ALL'}
-                onClick={() => setAreaFilter('ALL')}
-                className={[
-                  'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-body',
-                  areaFilter === 'ALL'
-                    ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
-                    : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
-                ].join(' ')}
-              >
-                All areas
-              </button>
-              {areas.map((area) => (
-                <button
-                  key={area}
-                  type="button"
-                  aria-pressed={areaFilter === area}
-                  onClick={() => setAreaFilter(area)}
-                  className={[
-                    'pressable min-h-[48px] rounded-[var(--radius-md)] px-4 text-body',
-                    areaFilter === area
-                      ? 'bg-[var(--color-ink)] font-bold text-[var(--color-on-ink)] hover:bg-[var(--color-ink-hover)]'
-                      : 'bg-[var(--color-surface-subtle)] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle-hover)]',
-                  ].join(' ')}
-                >
-                  {area}
-                </button>
-              ))}
-            </div>
+            <FilterChips
+              label="Filter tables by area"
+              chips={areaChips}
+              value={areaFilter}
+              onChange={setAreaFilter}
+              size="compact"
+            />
           ) : null}
 
           {filteredTables.length === 0 ? (
@@ -418,14 +443,11 @@ export function TableQrPage() {
             />
           ) : (
             <div className="overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-surface)] shadow-[var(--shadow-card)]">
-              <table className="w-full min-w-[720px] border-collapse text-left text-body">
+              <table className="w-full min-w-[480px] border-collapse text-left text-body">
                 <thead>
                   <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-meta font-semibold text-[var(--color-text-secondary)]">
                     <th className="px-4 py-3">Table</th>
                     <th className="px-4 py-3">Area</th>
-                    <th className="px-4 py-3 text-right">Capacity</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">QR token</th>
                     <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
@@ -433,32 +455,20 @@ export function TableQrPage() {
                   {filteredTables.map((table) => (
                     <tr key={table.id}>
                       <td className="px-4 py-3">
-                        <p className="font-semibold">{table.label}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold">{table.label}</p>
+                          {!table.isActive ? (
+                            <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-secondary)]">
+                              Inactive
+                            </span>
+                          ) : null}
+                        </div>
                         <p className="font-mono-code text-meta text-[var(--color-text-secondary)]">
                           {table.code}
                         </p>
                       </td>
                       <td className="px-4 py-3 text-[var(--color-text-secondary)]">
                         {table.area || 'Main'}
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums">{countLabel(table.capacity, 'seat')}</td>
-                      <td className="px-4 py-3">
-                        {!table.isActive ? (
-                          <span className="inline-flex rounded-[var(--radius-xs)] bg-[var(--color-surface-subtle)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-secondary)]">
-                            Inactive
-                          </span>
-                        ) : table.status === 'OCCUPIED' ? (
-                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-2 py-0.5 text-meta font-semibold text-[var(--color-warning-text)]">
-                            Occupied
-                          </span>
-                        ) : (
-                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--color-border-divider)] bg-[var(--color-surface)] px-2 py-0.5 text-meta font-semibold text-[var(--color-text-primary)]">
-                            Free
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 font-mono-code text-meta text-[var(--color-text-secondary)]">
-                        {table.qrToken.slice(0, 8)}...
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap justify-end gap-2">
@@ -549,28 +559,6 @@ export function TableQrPage() {
               }
             />
           </div>
-
-          {formState.id ? (
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="table-status" className="text-body font-semibold">
-                Table status
-              </label>
-              <select
-                id="table-status"
-                value={formState.status}
-                onChange={(event) =>
-                  setFormState((prev) => ({
-                    ...prev,
-                    status: event.target.value as TableStatus,
-                  }))
-                }
-                className="min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead"
-              >
-                <option value="AVAILABLE">Free</option>
-                <option value="OCCUPIED">Occupied</option>
-              </select>
-            </div>
-          ) : null}
 
           <label className="flex min-h-[48px] items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border-divider)] px-3">
             <input

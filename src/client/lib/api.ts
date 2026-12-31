@@ -11,7 +11,6 @@ import type {
   RestockDecision,
   Role,
   Station,
-  TableStatus,
 } from '../../shared/types';
 import type { StandardGroupPreset, StandardOptionKey } from '../../shared/standardGroups';
 import type { IngredientCategory } from '../../shared/ingredientCategories';
@@ -658,7 +657,6 @@ export interface TableDto {
   label: string;
   qrToken: string;
   capacity: number;
-  status: TableStatus;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -860,7 +858,6 @@ export const catalogApi = {
       code?: string;
       label?: string;
       capacity?: number;
-      status?: TableStatus;
       isActive?: boolean;
     },
   ): Promise<{ table: TableDto }> {

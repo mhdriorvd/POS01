@@ -226,7 +226,6 @@ describe('Offline IndexedDB cache & outbox', () => {
           label: 'Meja 1',
           qrToken: 'qr-1',
           capacity: 4,
-          status: 'AVAILABLE',
           isActive: true,
           createdAt: '2026-12-23T00:00:00.000Z',
           updatedAt: '2026-12-23T00:00:00.000Z',

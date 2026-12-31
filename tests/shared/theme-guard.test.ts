@@ -44,8 +44,8 @@ describe('theme guard', () => {
 
   it('has no raw hex color in components except print-only output', () => {
     const hex = /#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b|\[#[0-9A-Fa-f]{3}\]/;
-    // Both files emit standalone printed pages (QR sticker, browser-print receipt), not themed UI.
-    const printOnly = ['src/client/features/admin/TableQrPage.tsx', 'src/client/lib/hardware/androidBridge.ts'];
+    // Both files emit standalone printed pages (QR sticker sheet, browser-print receipt), not themed UI.
+    const printOnly = ['src/client/features/admin/tableStickers.ts', 'src/client/lib/hardware/androidBridge.ts'];
     expect(filesMatching(hex, { ext: ['.tsx', '.ts'], allow: printOnly })).toEqual([]);
   });
 

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { openDB } from 'idb';
 import { MemoryRouter } from 'react-router-dom';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 import {
@@ -3693,6 +3694,41 @@ describe('PosWorkspace modal wiring & offline checkout / batch sync', () => {
     expect(remaining.every((item) => item.lastError === 'Koneksi terputus di batch kedua')).toBe(
       true,
     );
+  });
+
+  it('still sends the table of an order queued before stand numbers, with no stand', async () => {
+    const { offlineClientId } = await enqueueOfflineOrder({
+      orderType: 'DINE_IN',
+      items: [{ productId: 'p-roti', qty: 1, unitPriceRp: 18000 }],
+      payments: [{ method: 'CASH', amountRp: 19800, tenderRp: 20000, cashReceivedRp: 20000 }],
+    });
+    // Rewrite the queued entry as the app stored it before stand numbers: a table and no stand key.
+    const db = await openDB('pos01-offline');
+    const stored = await db.get('outbox', offlineClientId);
+    const legacy: Record<string, unknown> = { ...stored, tableId: 'tbl-1' };
+    delete legacy.standNumber;
+    await db.put('outbox', legacy);
+    db.close();
+
+    const syncSpy = vi.spyOn(ordersApi, 'syncOffline').mockImplementation(async (batch) => ({
+      results: batch.map((order) => ({
+        offlineClientId: order.offlineClientId,
+        localOrderNumber: order.localOrderNumber,
+        ok: true,
+        duplicate: false,
+        hasStockAnomaly: false,
+      })),
+    }));
+
+    const result = await syncOfflineOutboxBatched();
+
+    expect(result).toEqual({ syncedCount: 1, failedCount: 0 });
+    expect(syncSpy).toHaveBeenCalledTimes(1);
+    const [sent] = syncSpy.mock.calls[0][0];
+    expect(sent.offlineClientId).toBe(offlineClientId);
+    expect(sent.tableId).toBe('tbl-1');
+    expect(sent.standNumber).toBeNull();
+    expect(await getPendingOfflineOrders()).toHaveLength(0);
   });
 
   it('opens the options panel for a combo product and completes online checkout with receipt modal', async () => {

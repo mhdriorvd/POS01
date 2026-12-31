@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { calculateOrderTotals, resolveUnitPriceRp } from '../../../shared/pricing';
-import { DEFAULT_STAND_COUNT, standLabel } from '../../../shared/stands';
+import {
+  DEFAULT_STAND_COUNT,
+  MAX_STAND_COUNT,
+  MIN_STAND_COUNT,
+  standLabel,
+} from '../../../shared/stands';
 import type { DeliveryChannelCode, OrderType, PaymentMethod } from '../../../shared/types';
 import {
   ApiError,
@@ -120,6 +125,40 @@ export {
 export const OFFLINE_SYNC_BATCH_LIMIT = 100;
 
 const ACTIVE_ORDERS_DEBOUNCE_MS = 300;
+
+/**
+ * The outlet's stand count from the last online load, kept so a reload while offline still offers
+ * the right stands.
+ */
+const STAND_COUNT_STORAGE_KEY = 'pos01.standCount';
+
+function isStandCount(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= MIN_STAND_COUNT &&
+    value <= MAX_STAND_COUNT
+  );
+}
+
+function readCachedStandCount(): number {
+  try {
+    const raw = window.localStorage.getItem(STAND_COUNT_STORAGE_KEY);
+    const stored = raw !== null && /^\d+$/.test(raw) ? Number(raw) : null;
+    return isStandCount(stored) ? stored : DEFAULT_STAND_COUNT;
+  } catch {
+    // Storage blocked (private mode): the default count.
+    return DEFAULT_STAND_COUNT;
+  }
+}
+
+function writeCachedStandCount(count: number): void {
+  try {
+    window.localStorage.setItem(STAND_COUNT_STORAGE_KEY, String(count));
+  } catch {
+    // Storage blocked or full: the count only lives for this page load.
+  }
+}
 
 /**
  * Flushes pending offline orders in FIFO order, chunking requests to at most
@@ -2220,7 +2259,7 @@ export function PosPage({
   const [outletAddress, setOutletAddress] = useState('');
   const [outletLogoUrl, setOutletLogoUrl] = useState<string | null>(null);
   const [outletPhone, setOutletPhone] = useState('');
-  const [standCount, setStandCount] = useState(DEFAULT_STAND_COUNT);
+  const [standCount, setStandCount] = useState(readCachedStandCount);
   const [printerConfig, setPrinterConfig] = useState<PrinterConfig>(() =>
     loadDevicePrinterConfig(),
   );
@@ -2493,7 +2532,11 @@ export function PosPage({
         setOutletAddress(res.outlet.address ?? '');
         setOutletLogoUrl(res.outlet.logoUrl ?? null);
         setOutletPhone(res.outlet.phone ?? '');
-        setStandCount(res.outlet.standCount ?? DEFAULT_STAND_COUNT);
+        // A settings answer without a valid count keeps the cached one (or the default).
+        if (isStandCount(res.outlet.standCount)) {
+          setStandCount(res.outlet.standCount);
+          writeCachedStandCount(res.outlet.standCount);
+        }
         setPrinterConfig(loadDevicePrinterConfig(res.outlet.printerConfig));
       })
       .catch(() => undefined);

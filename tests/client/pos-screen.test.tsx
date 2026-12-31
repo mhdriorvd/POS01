@@ -3836,6 +3836,16 @@ describe('PosWorkspace stand number', () => {
 });
 
 describe('PosPage stand count', () => {
+  const STAND_COUNT_KEY = 'pos01.standCount';
+
+  beforeEach(() => {
+    window.localStorage.removeItem(STAND_COUNT_KEY);
+  });
+
+  afterEach(() => {
+    window.localStorage.removeItem(STAND_COUNT_KEY);
+  });
+
   const settingsWith = (standCount?: number): SettingsResponseDto =>
     ({
       outlet: { name: 'Kopi Nusantara', address: '', phone: '', logoUrl: null, printerConfig: {}, standCount },
@@ -3880,6 +3890,69 @@ describe('PosPage stand count', () => {
 
     const dialog = await openPicker();
     expect(within(dialog).getAllByRole('button', { name: /^Stand \d+$/ })).toHaveLength(30);
+  });
+
+  it('keeps the count from the settings for the next page load', async () => {
+    const getSettings = vi.spyOn(settingsApi, 'getSettings').mockResolvedValue(settingsWith(12));
+    renderPage();
+
+    await waitFor(() => expect(getSettings).toHaveBeenCalled());
+    await waitFor(() => expect(window.localStorage.getItem(STAND_COUNT_KEY)).toBe('12'));
+  });
+
+  it('offers the cached count when the page loads offline and the settings cannot be fetched', async () => {
+    window.localStorage.setItem(STAND_COUNT_KEY, '5');
+    vi.spyOn(settingsApi, 'getSettings').mockRejectedValue(new TypeError('Failed to fetch'));
+    renderPage();
+
+    const dialog = await openPicker();
+    expect(
+      within(dialog)
+        .getAllByRole('button', { name: /^Stand \d+$/ })
+        .map((tile) => tile.getAttribute('aria-label')),
+    ).toEqual(['Stand 1', 'Stand 2', 'Stand 3', 'Stand 4', 'Stand 5']);
+  });
+
+  it.each(['0', '100', '-3', '12.5', 'abc', ''])(
+    'ignores a cached count of "%s" that is not a whole number from 1 to 99',
+    async (stored) => {
+      window.localStorage.setItem(STAND_COUNT_KEY, stored);
+      vi.spyOn(settingsApi, 'getSettings').mockRejectedValue(new TypeError('Failed to fetch'));
+      renderPage();
+
+      const dialog = await openPicker();
+      expect(within(dialog).getAllByRole('button', { name: /^Stand \d+$/ })).toHaveLength(30);
+    },
+  );
+
+  it('stores nothing when the settings answer carries no count', async () => {
+    const getSettings = vi
+      .spyOn(settingsApi, 'getSettings')
+      .mockResolvedValue(settingsWith(undefined));
+    renderPage();
+
+    const dialog = await openPicker();
+    await waitFor(() => expect(getSettings).toHaveBeenCalled());
+    expect(within(dialog).getAllByRole('button', { name: /^Stand \d+$/ })).toHaveLength(30);
+    expect(window.localStorage.getItem(STAND_COUNT_KEY)).toBeNull();
+  });
+
+  it('still opens with the default count when the storage throws', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key) => {
+      if (key === STAND_COUNT_KEY) throw new Error('Storage is blocked');
+      return null;
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key) => {
+      if (key === STAND_COUNT_KEY) throw new Error('Storage is blocked');
+    });
+    vi.spyOn(settingsApi, 'getSettings').mockResolvedValue(settingsWith(12));
+    renderPage();
+
+    const dialog = await openPicker();
+    // The settings answer still sets the count for this page load.
+    await waitFor(() => {
+      expect(within(dialog).getAllByRole('button', { name: /^Stand \d+$/ })).toHaveLength(12);
+    });
   });
 });
 

@@ -2564,9 +2564,6 @@ export function PosPage({
         void refreshQrQueue({ silent: true });
         scheduleActiveOrdersRefresh();
       },
-      'table.updated': () => {
-        void refreshQrQueue({ silent: true });
-      },
       'kds.ticket.updated': () => {
         void refreshQrQueue({ silent: true });
         scheduleActiveOrdersRefresh();

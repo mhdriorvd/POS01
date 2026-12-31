@@ -67,6 +67,16 @@ describe('StandPickerModal typed stand number', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('is tall enough for five full rows of tiles, so no row is clipped', () => {
+    const { dialog } = renderPicker();
+    const grid = within(dialog).getByRole('button', { name: 'Stand 1' }).parentElement as HTMLElement;
+    // jsdom does not lay out, so check the arithmetic the class stands for: 5 tiles of 56px
+    // + 4 gaps of 8px + the grid's 2px padding top and bottom (border-box) = 316px.
+    expect(grid.className).toContain('p-0.5');
+    expect(grid.className).toContain('gap-2');
+    expect(grid.className).toContain(`max-h-[${5 * 56 + 4 * 8 + 2 * 2}px]`);
+  });
+
   it('starts empty every time the picker opens', () => {
     const props = {
       standCount: 30,

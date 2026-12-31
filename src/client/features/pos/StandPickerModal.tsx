@@ -112,8 +112,9 @@ export function StandPickerModal({
         </Button>
       </form>
       {/* 5 x 5: numbers run left to right (1-5, then 6-10 on the next row) and five rows
-          show at once (5 x 56px tiles + 4 x 8px gaps). More stands scroll down. */}
-      <div className="grid max-h-[312px] grid-cols-5 gap-2 overflow-y-auto p-0.5">
+          show at once: 5 x 56px tiles + 4 x 8px gaps = 312px, plus the 2px padding top and
+          bottom (border-box, so it counts inside max-height) = 316px. More stands scroll down. */}
+      <div className="grid max-h-[316px] grid-cols-5 gap-2 overflow-y-auto p-0.5">
         {stands.map((stand) => {
           const isSelected = selectedStand === stand;
           const isBusy = busyStands.has(stand);

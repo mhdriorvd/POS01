@@ -1306,4 +1306,53 @@ describe('PosPage SSE wiring for QR queue badge, notice, and catalog refresh', (
       expect(getCatalogSpy.mock.calls.length).toBeGreaterThan(catalogCallsBefore);
     });
   });
+
+  it('does not react to table.updated, which nothing publishes any more, but still reacts to order.updated', async () => {
+    vi.spyOn(catalogApi, 'getCatalog').mockResolvedValue({
+      categories: [],
+      products: [],
+      deliveryChannels: [],
+      taxRules: [],
+    });
+    vi.spyOn(shiftsApi, 'getActive').mockResolvedValue({
+      shift: null,
+      summary: null,
+      cashMovements: [],
+    });
+    vi.spyOn(catalogApi, 'listTables').mockResolvedValue({ tables: [] });
+    vi.spyOn(catalogApi, 'listCoupons').mockResolvedValue({ coupons: [] });
+    const getQueueSpy = vi.spyOn(posQrApi, 'getQueue').mockResolvedValue({ pendingOrders: [] });
+
+    render(
+      <MemoryRouter initialEntries={['/pos']}>
+        <PosPage
+          currentUser={makeUser('CASHIER', 'Sari')}
+          outletName="Kopi Nusantara"
+          onLogout={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(FakeEventSource.instances).toHaveLength(1);
+    });
+    const es = FakeEventSource.instances[0];
+    await waitFor(() => {
+      expect(getQueueSpy).toHaveBeenCalled();
+    });
+
+    // No await between the count and the event, so only the event can change the count.
+    const callsBefore = getQueueSpy.mock.calls.length;
+    act(() => {
+      es.emitMessage('table.updated', { tableId: 'tbl-1' });
+    });
+    expect(getQueueSpy.mock.calls.length).toBe(callsBefore);
+
+    act(() => {
+      es.emitMessage('order.updated', { orderId: 'ord-1' });
+    });
+    await waitFor(() => {
+      expect(getQueueSpy.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+  });
 });

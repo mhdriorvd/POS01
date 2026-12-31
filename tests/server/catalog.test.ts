@@ -2208,6 +2208,29 @@ describe('Table codes and Delete table', () => {
       expect((await send('DELETE', `/api/catalog/tables/${second.id}`)).status).toBe(409);
     });
 
+    it('judges a QR order\'s payment time by the clock it is given, not the real one', async () => {
+      const { db, outletId, table } = await setupTable();
+      const statusOf = (id: string) =>
+        (db.prepare('SELECT status FROM orders WHERE id = ?').get(id) as { status: string }).status;
+
+      // Past its time by the real clock, but not yet on the clock deleteTable is given: it still holds the table.
+      const early = addOrder(db, outletId, table.id, 'AWAITING_PAYMENT', 'QR', '2000-01-01 00:00:00', null, 'QR-0001');
+      expect(() => deleteTable(db, outletId, table.id, Date.parse('1999-06-01T00:00:00Z'))).toThrow(
+        openMessage('QR-0001'),
+      );
+      expect(statusOf(early)).toBe('AWAITING_PAYMENT');
+      expect(deletedAt(db, table.id)).toBeNull();
+
+      // Far from its time by the real clock, but past it on the given clock: it is cancelled and lets the table go.
+      db.prepare('DELETE FROM orders WHERE id = ?').run(early);
+      const late = addOrder(db, outletId, table.id, 'AWAITING_PAYMENT', 'QR', '2999-01-01 00:00:00', null, 'QR-0002');
+      expect(deleteTable(db, outletId, table.id, Date.parse('3000-01-01T00:00:00Z'))).toEqual({
+        deletedId: table.id,
+      });
+      expect(statusOf(late)).toBe('CANCELLED');
+      expect(deletedAt(db, table.id)).not.toBeNull();
+    });
+
     // The app never leaves a POS order in AWAITING_PAYMENT / AWAITING_VERIFICATION (it goes DRAFT, then PAID in
     // one step) and no screen can finish or cancel one, so only a row from today's WIB day blocks.
     describe('a POS order awaiting payment', () => {

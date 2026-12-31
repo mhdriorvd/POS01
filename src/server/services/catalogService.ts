@@ -3161,8 +3161,9 @@ export function deleteTable(
   return withTransaction(db, () => {
     requireTableRow(db, outletId, tableId);
     // A QR order whose payment time ran out is only cancelled when something next touches it, so it
-    // is settled first: an order nobody can pay any more must not hold the table.
-    expireStaleQrOrders(db, outletId);
+    // is settled first: an order nobody can pay any more must not hold the table. It is judged by the
+    // same clock as the WIB day window below.
+    expireStaleQrOrders(db, outletId, undefined, new Date(nowMs).toISOString());
     const unsettled = UNSETTLED_ORDER_STATUSES.map(() => '?').join(', ');
     const rows = db
       .prepare(

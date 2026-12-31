@@ -2426,18 +2426,18 @@ describe('Tables & QR page', () => {
 
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
+      'Display order',
       'Area',
       'Tables',
-      'Order',
       'Status',
       'Action',
     ]);
     const rows = within(panel).getAllByRole('row').slice(1);
     expect(rows.map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent))).toEqual([
-      ['Indoor', '3 tables', '10', 'Active', 'EditDelete'],
-      ['Outdoor', '1 table', '20', 'Active', 'EditDelete'],
-      ['Patio', '1 table', '30', 'Hidden', 'EditDelete'],
-      ['Lounge', 'No tables yet', '40', 'Active', 'EditDelete'],
+      ['10', 'Indoor', '3 tables', 'Active', 'EditDelete'],
+      ['20', 'Outdoor', '1 table', 'Active', 'EditDelete'],
+      ['30', 'Patio', '1 table', 'Hidden', 'EditDelete'],
+      ['40', 'Lounge', 'No tables yet', 'Active', 'EditDelete'],
     ]);
     expect(within(rows[0]).getByRole('button', { name: 'Edit area Indoor' })).toBeInTheDocument();
     expect(within(rows[0]).getByRole('button', { name: 'Delete area Indoor' })).toBeInTheDocument();

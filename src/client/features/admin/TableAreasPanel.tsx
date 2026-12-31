@@ -49,9 +49,11 @@ export function TableAreasPanel({
       <table className="w-full min-w-[540px] border-collapse text-left text-body">
         <thead>
           <tr className="border-b border-[var(--color-border-divider)] bg-[var(--color-surface-receipt)] text-meta font-semibold text-[var(--color-text-secondary)]">
+            {/* Display order sits first, away from the table count, so the two numbers are not
+                read as the same thing (owner 2026-12-31). */}
+            <th className="w-[1%] whitespace-nowrap px-4 py-3">Display order</th>
             <th className="px-4 py-3">Area</th>
             <th className="px-4 py-3">Tables</th>
-            <th className="px-4 py-3 text-right">Order</th>
             <th className="px-4 py-3">Status</th>
             <th className="px-4 py-3 text-right">Action</th>
           </tr>
@@ -59,11 +61,13 @@ export function TableAreasPanel({
         <tbody className="divide-y divide-[var(--color-border-divider)]">
           {areas.map((area) => (
             <tr key={area.id}>
+              <td className="px-4 py-3 tabular-nums text-[var(--color-text-secondary)]">
+                {area.sortOrder}
+              </td>
               <td className="px-4 py-3 font-semibold">{area.name}</td>
               <td className="px-4 py-3 text-[var(--color-text-secondary)]">
                 {tableCountLabel(area.tableCount)}
               </td>
-              <td className="px-4 py-3 text-right tabular-nums">{area.sortOrder}</td>
               <td className="px-4 py-3">
                 <span
                   className={

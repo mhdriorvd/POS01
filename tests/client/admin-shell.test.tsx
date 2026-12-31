@@ -573,8 +573,8 @@ describe('Fix Round 1 regression tests', () => {
         return Promise.resolve(
           jsonResponse({
             areas: [
-              { id: 'area-1', name: 'Indoor', sortOrder: 10, isActive: true, tableCount: 1 },
-              { id: 'area-2', name: 'Outdoor', sortOrder: 20, isActive: true, tableCount: 1 },
+              { id: 'area-1', name: 'Indoor', isActive: true, tableCount: 1 },
+              { id: 'area-2', name: 'Outdoor', isActive: true, tableCount: 1 },
             ],
           }),
         );
@@ -652,7 +652,7 @@ describe('Fix Round 1 regression tests', () => {
       if (url.includes('/api/catalog/table-areas')) {
         return Promise.resolve(
           jsonResponse({
-            areas: [{ id: 'area-1', name: 'Indoor', sortOrder: 10, isActive: true, tableCount: 1 }],
+            areas: [{ id: 'area-1', name: 'Indoor', isActive: true, tableCount: 1 }],
           }),
         );
       }
@@ -1294,7 +1294,7 @@ describe('Final fix wave regression tests', () => {
       if (url.includes('/api/catalog/table-areas')) {
         return Promise.resolve(
           jsonResponse({
-            areas: [{ id: 'area-1', name: 'Indoor', sortOrder: 10, isActive: true, tableCount: 1 }],
+            areas: [{ id: 'area-1', name: 'Indoor', isActive: true, tableCount: 1 }],
           }),
         );
       }
@@ -2095,21 +2095,23 @@ describe('Tables & QR page', () => {
   interface AreaFixture {
     id: string;
     name: string;
-    sortOrder: number;
     isActive: boolean;
     tableCount: number;
   }
 
-  function areaFixture(name: string, sortOrder: number, extra: Partial<AreaFixture> = {}): AreaFixture {
-    return { id: `area-${name.toLowerCase()}`, name, sortOrder, isActive: true, tableCount: 0, ...extra };
+  function areaFixture(name: string, extra: Partial<AreaFixture> = {}): AreaFixture {
+    return { id: `area-${name.toLowerCase()}`, name, isActive: true, tableCount: 0, ...extra };
   }
+
+  // The API lists areas A to Z, letter case ignored.
+  const byName = (a: AreaFixture, b: AreaFixture) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
 
   // Patio is hidden but still holds a table; Lounge holds none.
   const AREAS = [
-    areaFixture('Indoor', 10, { tableCount: 3 }),
-    areaFixture('Outdoor', 20, { tableCount: 1 }),
-    areaFixture('Patio', 30, { tableCount: 1, isActive: false }),
-    areaFixture('Lounge', 40),
+    areaFixture('Indoor', { tableCount: 3 }),
+    areaFixture('Lounge'),
+    areaFixture('Outdoor', { tableCount: 1 }),
+    areaFixture('Patio', { tableCount: 1, isActive: false }),
   ];
 
   const SVG = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
@@ -2154,9 +2156,7 @@ describe('Tables & QR page', () => {
           if (failure) return Promise.resolve(failure);
         }
         if (method === 'POST') {
-          const created = areaFixture(String(body?.name), Number(body?.sortOrder ?? 0), {
-            isActive: body?.isActive !== false,
-          });
+          const created = areaFixture(String(body?.name), { isActive: body?.isActive !== false });
           areasState = [...areasState, created];
           return Promise.resolve(jsonResponse({ area: created }, 201));
         }
@@ -2179,7 +2179,7 @@ describe('Tables & QR page', () => {
                 {
                   error: `The area still has ${inUse} ${inUse === 1 ? 'table' : 'tables'}. Move ${
                     inUse === 1 ? 'it' : 'them'
-                  } to another area, or delete ${inUse === 1 ? 'it' : 'them'}, first.`,
+                  } to another area first.`,
                   code: 'AREA_IN_USE',
                 },
                 409,
@@ -2189,7 +2189,7 @@ describe('Tables & QR page', () => {
           areasState = areasState.filter((area) => area.id !== id);
           return Promise.resolve(jsonResponse({ deletedId: id }));
         }
-        return Promise.resolve(jsonResponse({ areas: areasState }));
+        return Promise.resolve(jsonResponse({ areas: [...areasState].sort(byName) }));
       }
       if (init?.method === 'PATCH' && url.includes('/api/catalog/tables/')) {
         const body = JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -2419,25 +2419,25 @@ describe('Tables & QR page', () => {
     expect(tablesTab).toHaveFocus();
   });
 
-  it('lists areas with their table count, order and status on the Areas tab', async () => {
+  it('lists areas A to Z with their table count and status on the Areas tab, with no display order', async () => {
     installFetch(svgResponse);
     await renderPage();
     fireEvent.click(screen.getByRole('tab', { name: 'Areas' }));
 
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
-      'Display order',
       'Area',
       'Tables',
       'Status',
       'Action',
     ]);
+    expect(within(panel).queryByText('Display order')).toBeNull();
     const rows = within(panel).getAllByRole('row').slice(1);
     expect(rows.map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent))).toEqual([
-      ['10', 'Indoor', '3 tables', 'Active', 'EditDelete'],
-      ['20', 'Outdoor', '1 table', 'Active', 'EditDelete'],
-      ['30', 'Patio', '1 table', 'Hidden', 'EditDelete'],
-      ['40', 'Lounge', 'No tables yet', 'Active', 'EditDelete'],
+      ['Indoor', '3 tables', 'Active', 'EditDelete'],
+      ['Lounge', 'No tables yet', 'Active', 'EditDelete'],
+      ['Outdoor', '1 table', 'Active', 'EditDelete'],
+      ['Patio', '1 table', 'Hidden', 'EditDelete'],
     ]);
     expect(within(rows[0]).getByRole('button', { name: 'Edit area Indoor' })).toBeInTheDocument();
     expect(within(rows[0]).getByRole('button', { name: 'Delete area Indoor' })).toBeInTheDocument();
@@ -2445,7 +2445,7 @@ describe('Tables & QR page', () => {
     expectNoLegacyThemeClasses(document.body);
   });
 
-  it('adds an area from the form and lists it, with the order after the last one by default', async () => {
+  it('adds an area from the form with no display order, and lists it in its alphabetical place', async () => {
     installFetch(svgResponse);
     await renderPage();
     fireEvent.click(screen.getByRole('tab', { name: 'Areas' }));
@@ -2453,7 +2453,8 @@ describe('Tables & QR page', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'New area' });
     expect(within(dialog).getByLabelText('Area name')).toHaveValue('');
-    expect(within(dialog).getByLabelText('Display order')).toHaveValue(50);
+    expect(within(dialog).queryByLabelText('Display order')).toBeNull();
+    expect(within(dialog).queryByRole('spinbutton')).toBeNull();
     expect(within(dialog).getByRole('checkbox', { name: 'Show in the table form' })).toBeChecked();
     expectNoBorderedControls(document.body);
 
@@ -2471,10 +2472,18 @@ describe('Tables & QR page', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Area "Lantai 2" added.');
     expect(areaCalls).toHaveLength(1);
     expect(areaCalls[0].method).toBe('POST');
-    expect(areaCalls[0].body).toEqual({ name: 'Lantai 2', sortOrder: 50, isActive: true });
+    expect(areaCalls[0].body).toEqual({ name: 'Lantai 2', isActive: true });
     expect(screen.queryByRole('dialog')).toBeNull();
+    // Added last, but listed between Indoor and Lounge, as the API answers after the reload.
     const panel = screen.getByRole('tabpanel');
-    expect(within(panel).getByText('Lantai 2')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        within(panel)
+          .getAllByRole('row')
+          .slice(1)
+          .map((row) => within(row).getAllByRole('cell')[0].textContent),
+      ).toEqual(['Indoor', 'Lantai 2', 'Lounge', 'Outdoor', 'Patio']);
+    });
   });
 
   it('edits an area, and shows the server message when the name is taken', async () => {
@@ -2485,7 +2494,7 @@ describe('Tables & QR page', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Edit area' });
     expect(within(dialog).getByLabelText('Area name')).toHaveValue('Lounge');
-    expect(within(dialog).getByLabelText('Display order')).toHaveValue(40);
+    expect(within(dialog).queryByLabelText('Display order')).toBeNull();
 
     failAreaWrite = () =>
       jsonResponse({ error: 'There is already an area called Indoor.', code: 'AREA_NAME_TAKEN' }, 409);
@@ -2495,7 +2504,6 @@ describe('Tables & QR page', () => {
 
     failAreaWrite = null;
     fireEvent.change(within(dialog).getByLabelText('Area name'), { target: { value: 'Lantai 2' } });
-    fireEvent.change(within(dialog).getByLabelText('Display order'), { target: { value: '15' } });
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Show in the table form' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save area' }));
 
@@ -2503,7 +2511,7 @@ describe('Tables & QR page', () => {
     const saved = areaCalls[areaCalls.length - 1];
     expect(saved.method).toBe('PATCH');
     expect(saved.url).toContain('/api/catalog/table-areas/area-lounge');
-    expect(saved.body).toEqual({ name: 'Lantai 2', sortOrder: 15, isActive: false });
+    expect(saved.body).toEqual({ name: 'Lantai 2', isActive: false });
     const row = within(screen.getByRole('tabpanel')).getByText('Lantai 2').closest('tr') as HTMLElement;
     expect(within(row).getByText('Hidden')).toBeInTheDocument();
   });
@@ -2523,7 +2531,7 @@ describe('Tables & QR page', () => {
     failAreaWrite = () =>
       jsonResponse(
         {
-          error: 'The area still has 3 tables. Move them to another area, or delete them, first.',
+          error: 'The area still has 3 tables. Move them to another area first.',
           code: 'AREA_IN_USE',
         },
         409,
@@ -2532,7 +2540,7 @@ describe('Tables & QR page', () => {
     dialog = screen.getByRole('dialog', { name: 'Delete area?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Yes, delete area' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The area still has 3 tables. Move them to another area, or delete them, first.',
+      'The area still has 3 tables. Move them to another area first.',
     );
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(within(screen.getByRole('tabpanel')).getByText('Indoor')).toBeInTheDocument();
@@ -2556,8 +2564,8 @@ describe('Tables & QR page', () => {
     const dialog = screen.getByRole('dialog', { name: 'New table' });
     const area = within(dialog).getByRole('combobox', { name: 'Area' }) as HTMLSelectElement;
     expect(area.tagName).toBe('SELECT');
-    // Active areas in their order: the hidden Patio is not offered for a new table.
-    expect(Array.from(area.options).map((option) => option.textContent)).toEqual(['Indoor', 'Outdoor', 'Lounge']);
+    // Active areas A to Z: the hidden Patio is not offered for a new table.
+    expect(Array.from(area.options).map((option) => option.textContent)).toEqual(['Indoor', 'Lounge', 'Outdoor']);
     expect(area.value).toBe('Indoor');
     expect(within(dialog).queryByRole('textbox', { name: 'Area' })).toBeNull();
     expect(within(dialog).getAllByRole('combobox')).toHaveLength(1);
@@ -2624,22 +2632,22 @@ describe('Tables & QR page', () => {
     const area = within(dialog).getByRole('combobox', { name: 'Area' }) as HTMLSelectElement;
     expect(Array.from(area.options).map((option) => option.textContent)).toEqual([
       'Indoor',
+      'Lounge',
       'Outdoor',
       'Patio (hidden)',
-      'Lounge',
     ]);
     expect(area.value).toBe('Patio');
   });
 
-  it('builds the area chips from the areas list, in its order, for areas that hold a table', async () => {
+  it('builds the area chips from the areas list, A to Z, for areas that hold a table', async () => {
     installFetch(svgResponse, {
-      areas: [areaFixture('Teras', 10, { tableCount: 1 }), areaFixture('Indoor', 20, { tableCount: 1 }), areaFixture('Lounge', 30)],
+      areas: [areaFixture('Teras', { tableCount: 1 }), areaFixture('Indoor', { tableCount: 1 }), areaFixture('Lounge')],
       tables: [tableFixture('tbl-1', 'Indoor', 'T01', 'Meja 01'), tableFixture('tbl-2', 'Teras', 'T02', 'Teras 02')],
     });
     await renderPage();
 
     const chips = screen.getByRole('group', { name: 'Filter tables by area' });
-    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All2', 'Teras1', 'Indoor1']);
+    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All2', 'Indoor1', 'Teras1']);
   });
 
   it('sends Add table to a new area form when there is no area to put a table in', async () => {
@@ -2650,8 +2658,7 @@ describe('Tables & QR page', () => {
     expect(screen.getByRole('tab', { name: 'Areas' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('dialog', { name: 'New area' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'New table' })).toBeNull();
-    // Nothing is listed yet, so the first area gets the first slot.
-    expect(screen.getByLabelText('Display order')).toHaveValue(10);
+    expect(screen.queryByLabelText('Display order')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByText('No areas yet.')).toBeInTheDocument();
@@ -2660,7 +2667,7 @@ describe('Tables & QR page', () => {
   });
 
   it('treats only hidden areas like no areas when a table is added', async () => {
-    installFetch(svgResponse, { areas: [areaFixture('Patio', 10, { isActive: false })], tables: [] });
+    installFetch(svgResponse, { areas: [areaFixture('Patio', { isActive: false })], tables: [] });
     await renderEmptyPage();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Add table' })[0]);
@@ -2686,9 +2693,9 @@ describe('Tables & QR page', () => {
     await screen.findByText('Area "Garden" updated.');
     fireEvent.click(screen.getByRole('tab', { name: 'Tables' }));
 
-    // The list reloads (40 ms), then Garden is the chip on screen and it is still the one pressed.
+    // The list reloads (40 ms), then Garden is the chip on screen, in its A to Z place, and it is still the one pressed.
     await waitFor(() => {
-      expect(chipState()).toEqual(['All5:false', 'Indoor3:false', 'Garden1:true', 'Patio1:false']);
+      expect(chipState()).toEqual(['All5:false', 'Garden1:true', 'Indoor3:false', 'Patio1:false']);
     });
     expect(screen.getByText('Teras 04')).toBeInTheDocument();
     expect(screen.queryByText('Meja 01')).toBeNull();

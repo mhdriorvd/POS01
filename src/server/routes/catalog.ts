@@ -212,15 +212,15 @@ const tableAreaNameSchema = z
   .min(1, 'Enter an area name.')
   .max(40, 'The area name can be at most 40 characters.');
 
+// Areas are listed A to Z with no ordering setting. z.object drops unknown keys, so an older
+// client that still sends sortOrder is accepted and the value is ignored.
 const createTableAreaSchema = z.object({
   name: tableAreaNameSchema,
-  sortOrder: z.number().int('Area order must be a whole number.').optional(),
   isActive: z.boolean().optional(),
 });
 
 const updateTableAreaSchema = z.object({
   name: tableAreaNameSchema.optional(),
-  sortOrder: z.number().int('Area order must be a whole number.').optional(),
   isActive: z.boolean().optional(),
 });
 

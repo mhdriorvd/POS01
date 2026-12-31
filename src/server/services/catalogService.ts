@@ -268,11 +268,13 @@ export interface TableRecord {
   updatedAt: string;
 }
 
-/** A named place tables are grouped in (Indoor, Teras). `tables.area` holds the name, so a rename moves the tables. */
+/**
+ * A named place tables are grouped in (Indoor, Teras). `tables.area` holds the name, so a rename moves the tables.
+ * Areas have no ordering setting: they are always listed A to Z (owner 2026-12-31).
+ */
 export interface TableAreaRecord {
   id: string;
   name: string;
-  sortOrder: number;
   isActive: boolean;
   /** Tables of this outlet whose area is this name, letter case ignored. */
   tableCount: number;
@@ -280,13 +282,11 @@ export interface TableAreaRecord {
 
 export interface CreateTableAreaInput {
   name: string;
-  sortOrder?: number;
   isActive?: boolean;
 }
 
 export interface UpdateTableAreaInput {
   name?: string;
-  sortOrder?: number;
   isActive?: boolean;
 }
 
@@ -544,7 +544,6 @@ interface TableAreaRow {
   id: string;
   outlet_id: string;
   name: string;
-  sort_order: number;
   is_active: number;
   table_count: number;
 }
@@ -817,7 +816,6 @@ function toTableAreaRecord(row: TableAreaRow): TableAreaRecord {
   return {
     id: row.id,
     name: row.name,
-    sortOrder: row.sort_order,
     isActive: row.is_active === 1,
     tableCount: row.table_count,
   };
@@ -2817,16 +2815,6 @@ function normalizeTableAreaName(raw: string): string {
   return name;
 }
 
-function assertTableAreaOrder(sortOrder: number): void {
-  if (!Number.isSafeInteger(sortOrder)) {
-    throw new CatalogError(
-      400,
-      'VALIDATION_ERROR',
-      'Area order must be a whole number.',
-    );
-  }
-}
-
 /** Throws when another area of the outlet already has this name, letter case ignored. */
 function assertTableAreaNameFree(
   db: DatabaseSync,
@@ -2857,7 +2845,7 @@ export function listTableAreas(
     .prepare(
       `${TABLE_AREA_SELECT}
        WHERE a.outlet_id = ?
-       ORDER BY a.sort_order ASC, a.name ASC`,
+       ORDER BY a.name COLLATE NOCASE ASC`,
     )
     .all(outletId) as unknown as TableAreaRow[];
   return rows.map(toTableAreaRecord);
@@ -2869,17 +2857,16 @@ export function createTableArea(
   input: CreateTableAreaInput,
 ): TableAreaRecord {
   const name = normalizeTableAreaName(input.name);
-  const sortOrder = input.sortOrder ?? 0;
-  assertTableAreaOrder(sortOrder);
   const isActive = input.isActive === false ? 0 : 1;
   const id = randomUUID();
 
   return withTransaction(db, () => {
     assertTableAreaNameFree(db, outletId, name, null);
+    // sort_order is left to its column default: areas are listed by name.
     db.prepare(
-      `INSERT INTO table_areas (id, outlet_id, name, sort_order, is_active)
-       VALUES (?, ?, ?, ?, ?)`,
-    ).run(id, outletId, name, sortOrder, isActive);
+      `INSERT INTO table_areas (id, outlet_id, name, is_active)
+       VALUES (?, ?, ?, ?)`,
+    ).run(id, outletId, name, isActive);
     return toTableAreaRecord(requireTableAreaRow(db, outletId, id));
   });
 }
@@ -2905,11 +2892,6 @@ export function updateTableArea(
       if (name !== before.name) {
         renamedTo = name;
       }
-    }
-    if (input.sortOrder !== undefined) {
-      assertTableAreaOrder(input.sortOrder);
-      updates.push('sort_order = ?');
-      params.push(input.sortOrder);
     }
     if (input.isActive !== undefined) {
       updates.push('is_active = ?');
@@ -2942,13 +2924,14 @@ export function deleteTableArea(
   return withTransaction(db, () => {
     const area = requireTableAreaRow(db, outletId, areaId);
     if (area.table_count > 0) {
+      // Tables cannot be deleted (they only get hidden), so the only way out is to move them.
       const one = area.table_count === 1;
       throw new CatalogError(
         409,
         'AREA_IN_USE',
         `The area still has ${one ? '1 table' : `${area.table_count} tables`}. Move ${
           one ? 'it' : 'them'
-        } to another area, or delete ${one ? 'it' : 'them'}, first.`,
+        } to another area first.`,
       );
     }
     db.prepare('DELETE FROM table_areas WHERE id = ? AND outlet_id = ?').run(

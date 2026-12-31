@@ -41,9 +41,6 @@ const TABLE_TABS: { id: TableTab; label: string }[] = [
 const SELECT_CLASS =
   'min-h-[48px] w-full rounded-[var(--radius-md)] border border-[var(--color-border-input)] bg-[var(--color-surface)] px-3.5 py-2 text-lead text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-60';
 
-/** The step between the orders areas start with, so the owner can slot a new one in between. */
-const AREA_ORDER_STEP = 10;
-
 interface TableFormState {
   id: string | null;
   area: string;
@@ -171,7 +168,7 @@ export function TableQrPage() {
     return tables.filter((table) => sameArea(table.area, areaFilter));
   }, [tables, areaFilter]);
 
-  // All, then the areas in the owner's order that have a table listed under them (inactive tables
+  // All, then the areas (A to Z, as the API lists them) that have a table listed under them (inactive tables
   // included, as the list shows them). A chosen area whose last table just moved away stays as a
   // chip, so the filter is still visible and can be changed.
   const areaChips = useMemo(
@@ -198,7 +195,7 @@ export function TableQrPage() {
     ? tables.find((table) => table.id === formState.id) ?? null
     : null;
 
-  // The areas a table can be put in: the active ones, in the owner's order, plus the one the table
+  // The areas a table can be put in: the active ones, A to Z, plus the one the table
   // being edited already sits in even when it is hidden (marked), so editing never drops it.
   const areaOptions = useMemo(() => {
     const options = areas
@@ -664,9 +661,6 @@ export function TableQrPage() {
       {areaForm ? (
         <TableAreaFormModal
           area={areaForm.area}
-          defaultOrder={
-            areas.length === 0 ? AREA_ORDER_STEP : Math.max(...areas.map((area) => area.sortOrder)) + AREA_ORDER_STEP
-          }
           onClose={() => setAreaForm(null)}
           onSaved={handleAreaSaved}
         />

@@ -627,8 +627,8 @@ class DemoSeeder {
       this.result.staff.push({ name: s.name, role: s.role, email: s.email, password: s.password, pin: s.pin });
     }
 
-    createTableArea(db, outletId, { name: 'Indoor', sortOrder: 10 });
-    createTableArea(db, outletId, { name: 'Teras', sortOrder: 20 });
+    createTableArea(db, outletId, { name: 'Indoor' });
+    createTableArea(db, outletId, { name: 'Teras' });
     for (let i = 1; i <= 8; i += 1) {
       createTable(db, outletId, {
         area: 'Indoor',

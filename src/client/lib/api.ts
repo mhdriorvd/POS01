@@ -662,11 +662,10 @@ export interface TableDto {
   updatedAt: string;
 }
 
-/** A place tables are grouped in (Indoor, Teras). A table holds its area's name in `TableDto.area`. */
+/** A place tables are grouped in (Indoor, Teras). A table holds its area's name in `TableDto.area`. The API lists areas A to Z. */
 export interface TableAreaDto {
   id: string;
   name: string;
-  sortOrder: number;
   isActive: boolean;
   tableCount: number;
 }
@@ -849,7 +848,6 @@ export const catalogApi = {
   },
   createTableArea(payload: {
     name: string;
-    sortOrder?: number;
     isActive?: boolean;
   }): Promise<{ area: TableAreaDto }> {
     return apiRequest<{ area: TableAreaDto }>('/api/catalog/table-areas', {
@@ -859,7 +857,7 @@ export const catalogApi = {
   },
   updateTableArea(
     id: string,
-    payload: { name?: string; sortOrder?: number; isActive?: boolean },
+    payload: { name?: string; isActive?: boolean },
   ): Promise<{ area: TableAreaDto }> {
     return apiRequest<{ area: TableAreaDto }>(
       `/api/catalog/table-areas/${encodeURIComponent(id)}`,

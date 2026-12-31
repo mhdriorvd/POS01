@@ -1450,20 +1450,21 @@ describe('Table areas', () => {
     return { db, outletId, app, send };
   }
 
-  const areaShape = (name: string, sortOrder: number, isActive: boolean, tableCount: number) => ({
+  const areaShape = (name: string, isActive: boolean, tableCount: number) => ({
     id: expect.any(String),
     name,
-    sortOrder,
     isActive,
     tableCount,
   });
 
-  it('lists areas by order, then name, with how many tables each one holds', () => {
+  it('lists areas A to Z, letter case ignored, with how many tables each one holds', () => {
     const { db, outletId } = setupDb();
     const other = seedSecondOutlet(db);
-    createTableArea(db, outletId, { name: 'Teras', sortOrder: 20 });
-    createTableArea(db, outletId, { name: 'Indoor', sortOrder: 10 });
-    createTableArea(db, outletId, { name: 'Balkon', sortOrder: 20, isActive: false });
+    createTableArea(db, outletId, { name: 'Teras' });
+    createTableArea(db, outletId, { name: 'Indoor' });
+    // A lowercase name sorts among the others by its letter, not after every capital.
+    createTableArea(db, outletId, { name: 'balkon', isActive: false });
+    createTableArea(db, outletId, { name: 'Atrium' });
     createTable(db, outletId, { area: 'Indoor', code: 'i1', label: 'Indoor 1' });
     createTable(db, outletId, { area: 'Indoor', code: 'i2', label: 'Indoor 2', isActive: false });
     createTable(db, outletId, { area: 'Teras', code: 't1', label: 'Teras 1' });
@@ -1474,11 +1475,38 @@ describe('Table areas', () => {
     createTable(db, other.outletId, { area: 'Indoor', code: 'o1', label: 'Other 1' });
 
     expect(listTableAreas(db, outletId)).toEqual([
-      areaShape('Indoor', 10, true, 2),
-      areaShape('Balkon', 20, false, 0),
-      areaShape('Teras', 20, true, 1),
+      areaShape('Atrium', true, 0),
+      areaShape('balkon', false, 0),
+      areaShape('Indoor', true, 2),
+      areaShape('Teras', true, 1),
     ]);
-    expect(listTableAreas(db, other.outletId)).toEqual([areaShape('Indoor', 0, true, 1)]);
+    expect(listTableAreas(db, other.outletId)).toEqual([areaShape('Indoor', true, 1)]);
+  });
+
+  it('lists a new area in its alphabetical place, whatever order the areas were added in', async () => {
+    const { send } = await setupOwnerApp();
+    for (const name of ['Teras', 'Indoor', 'lantai 2']) {
+      expect((await send('POST', '/api/catalog/table-areas', { name })).status).toBe(201);
+    }
+    const names = async () =>
+      ((await (await send('GET', '/api/catalog/table-areas')).json()) as { areas: Array<{ name: string }> }).areas.map(
+        (a) => a.name,
+      );
+    expect(await names()).toEqual(['Indoor', 'lantai 2', 'Teras']);
+
+    expect((await send('POST', '/api/catalog/table-areas', { name: 'Balkon' })).status).toBe(201);
+    expect((await send('POST', '/api/catalog/table-areas', { name: 'Zona VIP' })).status).toBe(201);
+    expect(await names()).toEqual(['Balkon', 'Indoor', 'lantai 2', 'Teras', 'Zona VIP']);
+  });
+
+  it('keeps an area in place when it is renamed, hidden or shown', async () => {
+    const { db, outletId } = setupDb();
+    const teras = createTableArea(db, outletId, { name: 'Teras' });
+    createTableArea(db, outletId, { name: 'Indoor' });
+    updateTableArea(db, outletId, teras.id, { isActive: false });
+    expect(listTableAreas(db, outletId).map((a) => a.name)).toEqual(['Indoor', 'Teras']);
+    updateTableArea(db, outletId, teras.id, { name: 'Atas' });
+    expect(listTableAreas(db, outletId).map((a) => a.name)).toEqual(['Atas', 'Indoor']);
   });
 
   it('creates, edits, lists and deletes areas over HTTP, for the owner only', async () => {
@@ -1502,16 +1530,17 @@ describe('Table areas', () => {
     const created = await send('POST', '/api/catalog/table-areas', { name: '  Teras  ' });
     expect(created.status).toBe(201);
     const { area } = (await created.json()) as { area: { id: string } };
-    expect(area).toEqual(areaShape('Teras', 0, true, 0));
+    expect(area).toEqual(areaShape('Teras', true, 0));
+    // An older client may still send sortOrder: it is dropped, not stored and not returned.
     const second = await send('POST', '/api/catalog/table-areas', { name: 'Indoor', sortOrder: 5, isActive: false });
     expect(second.status).toBe(201);
-    expect(((await second.json()) as { area: unknown }).area).toEqual(areaShape('Indoor', 5, false, 0));
+    expect(((await second.json()) as { area: unknown }).area).toEqual(areaShape('Indoor', false, 0));
 
     const listed = await send('GET', '/api/catalog/table-areas');
     expect(listed.status).toBe(200);
     expect(((await listed.json()) as { areas: unknown[] }).areas).toEqual([
-      areaShape('Teras', 0, true, 0),
-      areaShape('Indoor', 5, false, 0),
+      areaShape('Indoor', false, 0),
+      areaShape('Teras', true, 0),
     ]);
 
     const patched = await send('PATCH', `/api/catalog/table-areas/${area.id}`, {
@@ -1519,11 +1548,15 @@ describe('Table areas', () => {
       isActive: false,
     });
     expect(patched.status).toBe(200);
-    expect(((await patched.json()) as { area: unknown }).area).toEqual(areaShape('Teras', 9, false, 0));
+    expect(((await patched.json()) as { area: unknown }).area).toEqual(areaShape('Teras', false, 0));
 
     const empty = await send('PATCH', `/api/catalog/table-areas/${area.id}`, {});
     expect(empty.status).toBe(400);
     expect(((await empty.json()) as { code: string }).code).toBe('EMPTY_UPDATE');
+    // An older client sending only sortOrder changes nothing, so it is the same empty update.
+    const onlyOrder = await send('PATCH', `/api/catalog/table-areas/${area.id}`, { sortOrder: 3 });
+    expect(onlyOrder.status).toBe(400);
+    expect(((await onlyOrder.json()) as { code: string }).code).toBe('EMPTY_UPDATE');
     const missing = await send('PATCH', '/api/catalog/table-areas/nope', { name: 'X' });
     expect(missing.status).toBe(404);
 
@@ -1608,14 +1641,14 @@ describe('Table areas', () => {
     createTable(db, other.outletId, { area: 'Teras', code: 'o1', label: 'Other 1' });
 
     const renamed = updateTableArea(db, outletId, teras.id, { name: '  Outdoor ' });
-    expect(renamed).toEqual(areaShape('Outdoor', 0, true, 2));
+    expect(renamed).toEqual(areaShape('Outdoor', true, 2));
     const areaOf = (outlet: string) =>
       listTables(db, outlet).map((t) => `${t.code}:${t.area}`).sort();
     expect(areaOf(outletId)).toEqual(['i1:Indoor', 't1:Outdoor', 't2:Outdoor']);
     expect(areaOf(other.outletId)).toEqual(['o1:Teras']);
 
-    // Order and visibility changes leave the tables alone.
-    updateTableArea(db, outletId, teras.id, { sortOrder: 40, isActive: false });
+    // Visibility changes leave the tables alone.
+    updateTableArea(db, outletId, teras.id, { isActive: false });
     expect(areaOf(outletId)).toEqual(['i1:Indoor', 't1:Outdoor', 't2:Outdoor']);
   });
 
@@ -1634,7 +1667,7 @@ describe('Table areas', () => {
     const one = await send('DELETE', `/api/catalog/table-areas/${area.id}`);
     expect(one.status).toBe(409);
     expect(await one.json()).toEqual({
-      error: 'The area still has 1 table. Move it to another area, or delete it, first.',
+      error: 'The area still has 1 table. Move it to another area first.',
       code: 'AREA_IN_USE',
     });
 
@@ -1643,7 +1676,7 @@ describe('Table areas', () => {
     const three = await send('DELETE', `/api/catalog/table-areas/${area.id}`);
     expect(three.status).toBe(409);
     expect(await three.json()).toEqual({
-      error: 'The area still has 3 tables. Move them to another area, or delete them, first.',
+      error: 'The area still has 3 tables. Move them to another area first.',
       code: 'AREA_IN_USE',
     });
     expect(listTableAreas(db, outletId).map((a) => a.name)).toEqual(['Indoor', 'Teras']);

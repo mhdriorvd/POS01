@@ -1,12 +1,11 @@
 import { catalogApi } from '../../lib/api';
 import { PhotoUploadField } from './PhotoUploadField';
-
-/** Menu photos show at most about 200 px wide (cashier card), so 800 px keeps them sharp and small. */
-const MENU_PHOTO_MAX_SIDE = 800;
+import { CROPPED_PHOTO_WIDTH } from './photoCrop';
 
 /**
- * The menu photo: a preview with Upload (camera or gallery) and Remove. The photo is shrunk on the
- * device, stored on the server, and its address goes into the form; saving the menu keeps it.
+ * The menu photo: a 4:3 preview with Upload (camera or gallery), Adjust and Remove. A chosen photo
+ * opens Adjust photo first; the framed part is cut to 800 x 600 on the device, stored on the server,
+ * and its address goes into the form; saving the menu keeps it.
  */
 export function MenuPhotoField({ value, onChange }: { value: string; onChange: (imageUrl: string) => void }) {
   return (
@@ -19,7 +18,9 @@ export function MenuPhotoField({ value, onChange }: { value: string; onChange: (
       uploadLabel="Upload"
       changeLabel="Change"
       removeLabel="Remove photo"
-      maxSide={MENU_PHOTO_MAX_SIDE}
+      maxSide={CROPPED_PHOTO_WIDTH}
+      previewSizeClass="h-[5.625rem] w-[7.5rem]"
+      adjust={{ label: 'Adjust' }}
     />
   );
 }

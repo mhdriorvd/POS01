@@ -27,3 +27,26 @@ export function formatChangePct(change: PeriodChange): string {
   const sign = change.pct > 0 ? '+' : '-';
   return `${sign}${formatPct(Math.abs(change.pct))}`;
 }
+
+/** The text colour of a change, by direction. Green and red always come with an arrow or a sign, never alone. */
+export const CHANGE_COLOR: Record<ChangeKind, string> = {
+  up: 'text-[var(--color-status-online-text)]',
+  down: 'text-[var(--color-destructive-text)]',
+  same: 'text-[var(--color-text-secondary)]',
+  none: 'text-[var(--color-text-secondary)]',
+};
+
+export interface ChartChange {
+  kind: ChangeKind;
+  text: string;
+}
+
+/**
+ * The change shown next to a chart row or legend entry: `+12%`, `-22%` or `0%`. With nothing to
+ * compare against (previous value 0 or less) it says `New` when there are sales now, else `-`.
+ */
+export function chartChange(current: number, previous: number): ChartChange {
+  const change = periodChange(current, previous);
+  if (change.kind === 'none') return { kind: 'none', text: current > 0 ? 'New' : '-' };
+  return { kind: change.kind, text: formatChangePct(change) };
+}

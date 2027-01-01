@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { formatChangePct, periodChange } from '../../src/client/features/admin/reportChange';
+import {
+  CHANGE_COLOR,
+  chartChange,
+  formatChangePct,
+  periodChange,
+} from '../../src/client/features/admin/reportChange';
 
 describe('periodChange', () => {
   it('reports a rise as up with the whole-number percentage', () => {
@@ -44,5 +49,36 @@ describe('formatChangePct', () => {
 
   it('groups thousands the id-ID way for a large jump', () => {
     expect(formatChangePct(periodChange(1600, 100))).toBe('+1.500%');
+  });
+});
+
+describe('chartChange', () => {
+  it('writes a rise or a fall as the signed percentage', () => {
+    expect(chartChange(120, 100)).toEqual({ kind: 'up', text: '+20%' });
+    expect(chartChange(75, 100)).toEqual({ kind: 'down', text: '-25%' });
+  });
+
+  it('writes a change that rounds to 0 as 0%, with no arrow kind', () => {
+    expect(chartChange(1002, 1000)).toEqual({ kind: 'same', text: '0%' });
+  });
+
+  it('says New when there was nothing before and there are sales now', () => {
+    expect(chartChange(10000, 0)).toEqual({ kind: 'none', text: 'New' });
+    // A refund-heavy previous period counts as nothing before
+    expect(chartChange(10000, -500)).toEqual({ kind: 'none', text: 'New' });
+  });
+
+  it('writes a dash when there is nothing to compare and nothing now', () => {
+    expect(chartChange(0, 0)).toEqual({ kind: 'none', text: '-' });
+    expect(chartChange(-500, 0)).toEqual({ kind: 'none', text: '-' });
+  });
+});
+
+describe('CHANGE_COLOR', () => {
+  it('colours a rise green and a fall red, and leaves the rest secondary', () => {
+    expect(CHANGE_COLOR.up).toBe('text-[var(--color-status-online-text)]');
+    expect(CHANGE_COLOR.down).toBe('text-[var(--color-destructive-text)]');
+    expect(CHANGE_COLOR.same).toBe('text-[var(--color-text-secondary)]');
+    expect(CHANGE_COLOR.none).toBe('text-[var(--color-text-secondary)]');
   });
 });

@@ -1,9 +1,10 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { Table } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/Button';
 import type { DailyBucketDto } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
 import { formatDateRange, formatDateSlug, formatDayLabel } from './reportDates';
+import { useMeasuredWidth } from './useMeasuredWidth';
 
 export interface DailySalesTrendProps {
   /** One bucket per day of the range, in date order; days without orders are present as 0. */
@@ -56,25 +57,6 @@ function labelledIndexes(count: number, step: number): Set<number> {
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
-}
-
-/** The width of the box `ref` points at, kept up to date while the card is resized. */
-function useMeasuredWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [width, setWidth] = useState(0);
-
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return undefined;
-    const measure = () => setWidth(element.clientWidth);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-
-  return { ref, width };
 }
 
 const CARD_CLASS =

@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp } from '@phosphor-icons/react';
 import { formatRupiah } from '../../lib/format';
-import { formatChangePct, periodChange, type ChangeKind } from './reportChange';
+import { CHANGE_COLOR, formatChangePct, periodChange, type ChangeKind } from './reportChange';
 
 export interface SalesHeadlineFigures {
   netSalesRp: number;
@@ -53,13 +53,6 @@ function describeChange(
       return { kind: change.kind, text: `${formatChangePct(change)} vs ${label}` };
   }
 }
-
-const CHANGE_COLOR: Record<ChangeKind, string> = {
-  up: 'text-[var(--color-status-online-text)]',
-  down: 'text-[var(--color-destructive-text)]',
-  same: 'text-[var(--color-text-secondary)]',
-  none: 'text-[var(--color-text-secondary)]',
-};
 
 function ChangeLine({ change }: { change: Change }) {
   return (

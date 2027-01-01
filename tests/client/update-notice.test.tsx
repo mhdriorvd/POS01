@@ -60,11 +60,11 @@ describe('UpdateNotice', () => {
 
     const classes = screen.getByRole('status').className.split(/\s+/);
     // Below lg the cashier screen is one column: Pay and the Total row are full-width rows at the
-    // page bottom, so the notice never goes there. It floats top-right, 256px down, under the
-    // tallest header (the KDS one, 247px at 390px wide). From lg up Pay is bottom-right and the
-    // notice stays bottom-left.
+    // page bottom, so the notice never goes there. It floats top-right, 328px down, under the
+    // tallest header measured (the admin dashboard one, 321px at 390px wide). From lg up Pay is
+    // bottom-right and the notice stays bottom-left.
     expect(classes).toContain('right-4');
-    expect(classes).toContain('top-[calc(256px+env(safe-area-inset-top))]');
+    expect(classes).toContain('top-[calc(328px+env(safe-area-inset-top))]');
     expect(classes.filter((name) => name.startsWith('bottom-'))).toEqual([]);
     expect(classes).toContain('lg:left-4');
     expect(classes).toContain('lg:right-auto');

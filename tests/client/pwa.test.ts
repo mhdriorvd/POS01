@@ -1,5 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { MANIFEST_HREF, isStaffPath, syncManifestLink } from '../../src/client/lib/pwa';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  MANIFEST_HREF,
+  isStaffPath,
+  shouldRegisterServiceWorker,
+  syncManifestLink,
+} from '../../src/client/lib/pwa';
 
 function manifestLinks(): HTMLLinkElement[] {
   return Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="manifest"]'));
@@ -57,5 +62,56 @@ describe('syncManifestLink', () => {
 
     expect(other.head.querySelectorAll('link[rel="manifest"]')).toHaveLength(1);
     expect(manifestLinks()).toHaveLength(0);
+  });
+});
+
+describe('shouldRegisterServiceWorker', () => {
+  it.each(['/', '/login', '/pos', '/kds', '/admin/reports'])('registers on the staff page %s', (path) => {
+    expect(shouldRegisterServiceWorker(path)).toBe(true);
+  });
+
+  it.each(['/m/a01', '/m/a01/', '/menu', '/unknown'])(
+    'never registers on %s, so a guest gets no service worker',
+    (path) => {
+      expect(shouldRegisterServiceWorker(path)).toBe(false);
+    },
+  );
+});
+
+describe('update ready state', () => {
+  // A fresh copy of the module per test, so one test's waiting update never leaks into the next.
+  async function freshPwa() {
+    vi.resetModules();
+    return import('../../src/client/lib/pwa');
+  }
+
+  it('has no update waiting at first', async () => {
+    const pwa = await freshPwa();
+
+    expect(pwa.getUpdateReady()).toBeNull();
+  });
+
+  it('keeps the apply callback and tells subscribers, without calling it', async () => {
+    const pwa = await freshPwa();
+    const apply = vi.fn();
+    const listener = vi.fn();
+    pwa.subscribeUpdateReady(listener);
+
+    pwa.markUpdateReady(apply);
+
+    expect(pwa.getUpdateReady()).toBe(apply);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('stops telling a listener once it unsubscribed', async () => {
+    const pwa = await freshPwa();
+    const listener = vi.fn();
+    const unsubscribe = pwa.subscribeUpdateReady(listener);
+
+    unsubscribe();
+    pwa.markUpdateReady(vi.fn());
+
+    expect(listener).not.toHaveBeenCalled();
   });
 });

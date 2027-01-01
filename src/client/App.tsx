@@ -9,6 +9,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
+import { UpdateNotice } from './components/UpdateNotice';
 import { StateView } from './components/ui/StateView';
 import { AdminShell } from './features/admin/AdminShell';
 import { CouponSettingsPage } from './features/admin/CouponSettingsPage';
@@ -36,7 +37,7 @@ import {
   saveOfflineSession,
   usableOfflineSession,
 } from './lib/offlineSession';
-import { syncManifestLink } from './lib/pwa';
+import { isStaffPath, syncManifestLink } from './lib/pwa';
 import { roleHomePath } from './lib/roleHome';
 import { APP_NAME, pageTitle } from '../shared/brand';
 
@@ -604,87 +605,91 @@ export function AppRoutes() {
   }, [navigate]);
 
   return (
-    <Routes>
-      <Route
-        path="/"
-        element={
-          <RoleHome
-            user={user}
-            checking={checking}
-            authError={authError}
-            offlineUser={offlineUser}
-            onRetry={() => void loadSession()}
-          />
-        }
-      />
-      <Route
-        path="/login"
-        element={<LoginPage onLoginSuccess={(u) => void handleLoginSuccess(u)} />}
-      />
-      <Route
-        path="/pos"
-        element={
-          <PosGuard
-            user={user}
-            checking={checking}
-            authError={authError}
-            offlineUser={offlineUser}
-            outletName={outletName}
-            onRetry={() => void loadSession()}
-            onUserSwitched={handleUserSwitched}
-            onLogout={() => void handleLogout()}
-          />
-        }
-      />
-      <Route path="/m/:tableCode" element={<QrMenuPage />} />
-      <Route
-        path="/kds"
-        element={
-          <KdsGuard
-            user={user}
-            checking={checking}
-            authError={authError}
-            outletName={outletName}
-            onRetry={() => void loadSession()}
-            onLogout={() => void handleLogout()}
-          />
-        }
-      />
-      <Route
-        path="/admin"
-        element={
-          <AdminGuard
-            user={user}
-            checking={checking}
-            authError={authError}
-            outletName={outletName}
-            onRetry={() => void loadSession()}
-            onLogout={() => void handleLogout()}
-          />
-        }
-      >
-        <Route index element={<DailyDecisionDashboard />} />
-        <Route path="inventory" element={<InventoryBatchPage />} />
-        <Route path="menu" element={<MenuRecipePage />} />
-        <Route path="tables" element={<TableQrPage />} />
+    <>
+      {/* A waiting app update is offered on staff pages only; the guest QR menu never is. */}
+      {isStaffPath(location.pathname) ? <UpdateNotice /> : null}
+      <Routes>
         <Route
-          path="settings"
-          element={<CouponSettingsPage onOutletNameChange={setOutletName} />}
+          path="/"
+          element={
+            <RoleHome
+              user={user}
+              checking={checking}
+              authError={authError}
+              offlineUser={offlineUser}
+              onRetry={() => void loadSession()}
+            />
+          }
         />
-        <Route path="reports" element={<ReportsPage />} />
-      </Route>
-      <Route
-        path="*"
-        element={
-          <RoutePlaceholder
-            docTitle={pageTitle('Page not found')}
-            title="Page not found"
-            description="Check the address you opened."
-            showLoginLink
+        <Route
+          path="/login"
+          element={<LoginPage onLoginSuccess={(u) => void handleLoginSuccess(u)} />}
+        />
+        <Route
+          path="/pos"
+          element={
+            <PosGuard
+              user={user}
+              checking={checking}
+              authError={authError}
+              offlineUser={offlineUser}
+              outletName={outletName}
+              onRetry={() => void loadSession()}
+              onUserSwitched={handleUserSwitched}
+              onLogout={() => void handleLogout()}
+            />
+          }
+        />
+        <Route path="/m/:tableCode" element={<QrMenuPage />} />
+        <Route
+          path="/kds"
+          element={
+            <KdsGuard
+              user={user}
+              checking={checking}
+              authError={authError}
+              outletName={outletName}
+              onRetry={() => void loadSession()}
+              onLogout={() => void handleLogout()}
+            />
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <AdminGuard
+              user={user}
+              checking={checking}
+              authError={authError}
+              outletName={outletName}
+              onRetry={() => void loadSession()}
+              onLogout={() => void handleLogout()}
+            />
+          }
+        >
+          <Route index element={<DailyDecisionDashboard />} />
+          <Route path="inventory" element={<InventoryBatchPage />} />
+          <Route path="menu" element={<MenuRecipePage />} />
+          <Route path="tables" element={<TableQrPage />} />
+          <Route
+            path="settings"
+            element={<CouponSettingsPage onOutletNameChange={setOutletName} />}
           />
-        }
-      />
-    </Routes>
+          <Route path="reports" element={<ReportsPage />} />
+        </Route>
+        <Route
+          path="*"
+          element={
+            <RoutePlaceholder
+              docTitle={pageTitle('Page not found')}
+              title="Page not found"
+              description="Check the address you opened."
+              showLoginLink
+            />
+          }
+        />
+      </Routes>
+    </>
   );
 }
 

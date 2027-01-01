@@ -15,7 +15,7 @@
     "skipLibCheck": true,
     "esModuleInterop": true,
     "noEmit": true,
-    "types": ["node", "vite/client"]
+    "types": ["node", "vite/client", "vite-plugin-pwa/client"]
   },
   "include": ["src", "tests", "vite.config.ts", "vitest.config.ts", "capacitor.config.ts"],
   // The Worker entry needs the Workers runtime types: tsconfig.worker.json checks it.

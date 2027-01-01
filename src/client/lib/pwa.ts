@@ -34,3 +34,36 @@ export function syncManifestLink(pathname: string, doc: Document = document): vo
   link.setAttribute('href', MANIFEST_HREF);
   doc.head.appendChild(link);
 }
+
+/**
+ * Only the staff pages get a service worker. A customer who opens the QR menu (`/m/...`) never
+ * has one registered, so the guest page stays a plain website.
+ */
+export function shouldRegisterServiceWorker(pathname: string): boolean {
+  return isStaffPath(pathname);
+}
+
+/** The callback that installs the waiting version, once the service worker has one ready. */
+let updateApply: (() => void) | null = null;
+const updateListeners = new Set<() => void>();
+
+/**
+ * Called when a new version has been downloaded and is waiting. It only remembers `apply` and
+ * tells the notice; nothing is reloaded until the person presses Reload.
+ */
+export function markUpdateReady(apply: () => void): void {
+  updateApply = apply;
+  updateListeners.forEach((listener) => listener());
+}
+
+export function subscribeUpdateReady(listener: () => void): () => void {
+  updateListeners.add(listener);
+  return () => {
+    updateListeners.delete(listener);
+  };
+}
+
+/** `null` while the running version is the latest. */
+export function getUpdateReady(): (() => void) | null {
+  return updateApply;
+}

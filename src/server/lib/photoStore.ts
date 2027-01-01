@@ -47,7 +47,7 @@ export interface PhotoStorage {
   /** Stores the bytes as `subdir/fileName`, replacing an earlier file of that name. */
   write(subdir: string, fileName: string, bytes: Uint8Array): void;
   /** The stored bytes, or null when there is no such file. */
-  read(subdir: string, fileName: string): Uint8Array | null;
+  read(subdir: string, fileName: string): Uint8Array<ArrayBuffer> | null;
   /** Best-effort cleanup after a failed save: files already gone are ignored and nothing throws. */
   remove(subdir: string, fileNames: string[]): void;
 }

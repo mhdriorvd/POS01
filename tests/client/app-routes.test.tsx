@@ -52,6 +52,11 @@ vi.mock('../../src/client/features/kds/KdsPage', () => ({
 vi.mock('../../src/client/features/admin/InventoryBatchPage', () => ({
   InventoryBatchPage: () => <div>Stock screen</div>,
 }));
+// The update notice keeps its waiting update in a module, so here it is a marker: the component
+// itself is covered in update-notice.test.tsx, and these tests only ask where it is mounted.
+vi.mock('../../src/client/components/UpdateNotice', () => ({
+  UpdateNotice: () => <div data-testid="update-notice" />,
+}));
 
 const originalFetch = globalThis.fetch;
 
@@ -210,6 +215,24 @@ describe('AppRoutes manifest link', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Test open menu' }));
 
     await waitFor(() => expect(document.querySelector('link[rel="manifest"]')).toBeNull());
+  });
+});
+
+describe('AppRoutes update notice', () => {
+  it('mounts the notice once on a staff page', async () => {
+    mockFetch();
+    renderAt('/login');
+
+    await screen.findByRole('heading', { level: 1, name: 'Sign in to your account' });
+    expect(screen.getAllByTestId('update-notice')).toHaveLength(1);
+  });
+
+  it('leaves the guest QR menu without the notice', async () => {
+    const fetchMock = mockFetch();
+    renderAt('/m/a01?t=tok');
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument();
   });
 });
 

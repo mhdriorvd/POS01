@@ -1,12 +1,10 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 export type PhotoMime = 'image/jpeg' | 'image/png' | 'image/webp';
 
 export const MAX_PHOTOS_PER_SAVE = 3;
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
-const PHOTO_SUBDIR = 'stock-in';
+/** Private stock-in proof photos: only the owner may load them. */
+export const STOCK_IN_PHOTO_SUBDIR = 'stock-in';
 /** Menu photos live apart from the private stock-in proof photos: anyone may load them. */
 export const MENU_PHOTO_SUBDIR = 'menu';
 /** The cafe's QRIS image: public too, since guests pay with it from the table QR menu. */
@@ -41,33 +39,28 @@ export function detectImageType(bytes: Uint8Array): PhotoMime | null {
   return null;
 }
 
-export function photoFilePath(uploadsDir: string, fileName: string, subdir = PHOTO_SUBDIR): string {
-  return join(uploadsDir, subdir, fileName);
+/**
+ * Where uploaded photos are kept: a folder on disk for the Node server, a table for the Cloudflare
+ * Worker. Synchronous, like the database, so a route can store photos and rows in one go.
+ */
+export interface PhotoStorage {
+  /** Stores the bytes as `subdir/fileName`, replacing an earlier file of that name. */
+  write(subdir: string, fileName: string, bytes: Uint8Array): void;
+  /** The stored bytes, or null when there is no such file. */
+  read(subdir: string, fileName: string): Uint8Array | null;
+  /** Best-effort cleanup after a failed save: files already gone are ignored and nothing throws. */
+  remove(subdir: string, fileNames: string[]): void;
 }
 
-/** Writes the photo as `<photoId>.<ext>` and returns that file name. */
-export function writePhoto(
-  uploadsDir: string,
+/** Stores the photo as `<photoId>.<ext>` and returns that file name. */
+export function storePhoto(
+  storage: PhotoStorage,
   photoId: string,
   mime: PhotoMime,
   bytes: Uint8Array,
-  subdir = PHOTO_SUBDIR,
+  subdir = STOCK_IN_PHOTO_SUBDIR,
 ): string {
-  const dir = join(uploadsDir, subdir);
-  mkdirSync(dir, { recursive: true });
   const fileName = `${photoId}.${EXTENSION[mime]}`;
-  writeFileSync(join(dir, fileName), bytes);
+  storage.write(subdir, fileName, bytes);
   return fileName;
-}
-
-/** Best-effort cleanup after a failed save; files already gone are ignored. */
-export function removePhotoFiles(uploadsDir: string, fileNames: string[]): void {
-  for (const fileName of fileNames) {
-    const path = photoFilePath(uploadsDir, fileName);
-    try {
-      if (existsSync(path)) rmSync(path);
-    } catch {
-      // Leave it: a stray file is harmless, a thrown error here would hide the real failure.
-    }
-  }
 }

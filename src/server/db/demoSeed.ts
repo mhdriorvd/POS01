@@ -52,7 +52,7 @@ import {
   openShift,
   recordCashMovement,
 } from '../services/shiftService';
-import { withTransaction } from './client';
+import { withTransaction } from './transaction';
 
 export interface DemoSeedOptions {
   outletId: string;

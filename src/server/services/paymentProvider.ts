@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { afterCommit, withTransaction } from '../db/client';
+import { afterCommit, withTransaction } from '../db/transaction';
 import { getRealtimeHub, type RealtimeHub } from '../realtime/hub';
 
 export const QR_PAYMENT_WINDOW_MS = 15 * 60 * 1000;

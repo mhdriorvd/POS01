@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -8,9 +7,8 @@ import {
   detectImageType,
   MAX_PHOTO_BYTES,
   MAX_PHOTOS_PER_SAVE,
-  photoFilePath,
-  removePhotoFiles,
-  writePhoto,
+  STOCK_IN_PHOTO_SUBDIR,
+  storePhoto,
 } from '../lib/photoStore';
 import { requireAuth, type AppEnv } from '../middleware/auth';
 import {
@@ -522,12 +520,12 @@ export function createInventoryRoutes(): Hono<AppEnv> {
         checked.push({ bytes, mime });
       }
 
-      const uploadsDir = c.get('uploadsDir');
+      const storage = c.get('photos');
       const written: string[] = [];
       try {
         const photos = checked.map(({ bytes, mime }) => {
           const id = randomUUID();
-          const fileName = writePhoto(uploadsDir, id, mime, bytes);
+          const fileName = storePhoto(storage, id, mime, bytes);
           written.push(fileName);
           return { id, fileName, mime, size: bytes.length };
         });
@@ -541,7 +539,7 @@ export function createInventoryRoutes(): Hono<AppEnv> {
         );
         return c.json({ receipt }, 201);
       } catch (err) {
-        removePhotoFiles(uploadsDir, written);
+        storage.remove(STOCK_IN_PHOTO_SUBDIR, written);
         return handleInventoryError(c, err);
       }
     },
@@ -550,14 +548,12 @@ export function createInventoryRoutes(): Hono<AppEnv> {
   router.get('/stock-in/photos/:photoId', requireAuth(['OWNER']), (c) => {
     try {
       const photo = getStockInPhoto(c.get('db'), c.get('user').outletId, c.req.param('photoId'));
-      let bytes: Buffer;
-      try {
-        bytes = readFileSync(photoFilePath(c.get('uploadsDir'), photo.fileName));
-      } catch {
+      const bytes = c.get('photos').read(STOCK_IN_PHOTO_SUBDIR, photo.fileName);
+      if (!bytes) {
         // The row exists but the file is gone (e.g. the uploads folder was not backed up)
         return c.json({ error: 'Photo not found.', code: 'PHOTO_NOT_FOUND' }, 404);
       }
-      return c.body(new Uint8Array(bytes), 200, {
+      return c.body(bytes, 200, {
         'Content-Type': photo.mime,
         'Cache-Control': 'private, max-age=86400',
       });

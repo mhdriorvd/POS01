@@ -6,7 +6,7 @@ import type {
   OrderStatus,
   OrderType,
 } from '../../shared/types';
-import { afterCommit, withTransaction } from '../db/client';
+import { afterCommit, withTransaction } from '../db/transaction';
 import { getRealtimeHub, type RealtimeHub } from '../realtime/hub';
 import {
   formatOrderLocationLabel,

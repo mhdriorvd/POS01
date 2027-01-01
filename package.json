@@ -13,7 +13,10 @@
     "build": "vite build",
     "cap:sync": "npm run build && cap sync android",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "typecheck:worker": "tsc --noEmit -p tsconfig.worker.json",
+    "cf:dev": "npm run build && wrangler dev",
+    "cf:deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
@@ -35,6 +38,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1",
+    "@cloudflare/workers-types": "^5.20261229.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
@@ -50,6 +54,7 @@
     "tsx": "^4.23.16",
     "typescript": "~5.8",
     "vite": "^6.4.6",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }

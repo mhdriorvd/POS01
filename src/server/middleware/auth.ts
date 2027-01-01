@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
 import type { Role } from '../../shared/types';
+import type { PhotoStorage } from '../lib/photoStore';
 import type { RealtimeHub } from '../realtime/hub';
 import {
   getSessionUser,
@@ -16,8 +17,8 @@ export type AppEnv = {
     user: AuthUser;
     sessionId: string;
     sessionToken: string;
-    /** Folder for uploaded files such as stock-in proof photos. */
-    uploadsDir: string;
+    /** Where uploaded photos (menu, QRIS, stock-in proof) are kept. */
+    photos: PhotoStorage;
   };
 };
 

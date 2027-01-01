@@ -21,7 +21,7 @@ import type {
   Station,
 } from '../../shared/types';
 import type { StandardGroupPreset, StandardOptionKey } from '../../shared/standardGroups';
-import { afterCommit, withTransaction } from '../db/client';
+import { afterCommit, withTransaction } from '../db/transaction';
 import {
   generateOpaqueToken,
   hashOpaqueToken,

@@ -1,5 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
+import { createDiskPhotoStorage } from './lib/diskPhotoStorage';
+import type { PhotoStorage } from './lib/photoStore';
 import { createFailedAttemptLimiter } from './lib/rateLimit';
 import type { AppEnv } from './middleware/auth';
 import {
@@ -21,17 +23,20 @@ import { createShiftRoutes } from './routes/shifts';
 export function createApp(
   db: DatabaseSync,
   hub?: RealtimeHub,
-  options: { uploadsDir?: string } = {},
+  /** `photos` replaces the uploads folder (the Cloudflare Worker keeps photos in its database). */
+  options: { uploadsDir?: string; photos?: PhotoStorage } = {},
 ): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const realtimeHub = hub ?? createRealtimeHub();
   attachRealtimeHub(db, realtimeHub);
-  const uploadsDir = options.uploadsDir ?? process.env.UPLOADS_DIR ?? './data/uploads';
+  const photos =
+    options.photos ??
+    createDiskPhotoStorage(options.uploadsDir ?? process.env.UPLOADS_DIR ?? './data/uploads');
 
   app.use('*', async (c, next) => {
     c.set('db', db);
     c.set('realtimeHub', realtimeHub);
-    c.set('uploadsDir', uploadsDir);
+    c.set('photos', photos);
     await next();
   });
 

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { DeliveryChannelCode, OrderType } from '../../shared/types';
 import { hashSecret } from '../lib/crypto';
-import { withTransaction } from './client';
+import { withTransaction } from './transaction';
 
 const DEFAULT_OUTLET_ID = 'outlet-default';
 const DEFAULT_OWNER_ID = 'user-owner-default';

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -9,8 +8,7 @@ import {
   MIME_BY_EXTENSION,
   QRIS_PHOTO_SUBDIR,
   detectImageType,
-  photoFilePath,
-  writePhoto,
+  storePhoto,
 } from '../lib/photoStore';
 import { requireAuth, type AppEnv } from '../middleware/auth';
 import {
@@ -181,7 +179,7 @@ export function createSettingsRoutes(): Hono<AppEnv> {
       if (!mime) {
         return c.json({ error: 'The photo must be JPG, PNG, or WebP.', code: 'PHOTO_TYPE' }, 400);
       }
-      const fileName = writePhoto(c.get('uploadsDir'), randomUUID(), mime, bytes, QRIS_PHOTO_SUBDIR);
+      const fileName = storePhoto(c.get('photos'), randomUUID(), mime, bytes, QRIS_PHOTO_SUBDIR);
       return c.json({ staticQrisUrl: `/api/settings/qris-photos/${fileName}` }, 201);
     },
   );
@@ -192,14 +190,12 @@ export function createSettingsRoutes(): Hono<AppEnv> {
     if (!MENU_PHOTO_FILE.test(fileName)) {
       return c.json({ error: 'Photo not found.', code: 'PHOTO_NOT_FOUND' }, 404);
     }
-    let bytes: Buffer;
-    try {
-      bytes = readFileSync(photoFilePath(c.get('uploadsDir'), fileName, QRIS_PHOTO_SUBDIR));
-    } catch {
+    const bytes = c.get('photos').read(QRIS_PHOTO_SUBDIR, fileName);
+    if (!bytes) {
       return c.json({ error: 'Photo not found.', code: 'PHOTO_NOT_FOUND' }, 404);
     }
     const extension = fileName.slice(fileName.lastIndexOf('.') + 1);
-    return c.body(new Uint8Array(bytes), 200, {
+    return c.body(bytes, 200, {
       'Content-Type': MIME_BY_EXTENSION[extension],
       // A new uuid per upload, so the file at an address never changes.
       'Cache-Control': 'public, max-age=31536000, immutable',

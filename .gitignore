@@ -10,3 +10,5 @@ data/
 .env.local
 coverage/
 public/tesseract/
+.dev.vars
+.wrangler/

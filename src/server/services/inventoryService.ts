@@ -12,7 +12,7 @@ import {
 import type { IngredientType, ProductType, RecipeRuleType } from '../../shared/types';
 import { computeNewWacMicros } from '../../shared/wac';
 import { isIngredientCategory, type IngredientCategory } from '../../shared/ingredientCategories';
-import { afterCommit, withTransaction } from '../db/client';
+import { afterCommit, withTransaction } from '../db/transaction';
 import { getRealtimeHub } from '../realtime/hub';
 
 function scheduleCatalogAvailabilityEvent(

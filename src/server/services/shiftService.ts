@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { withTransaction } from '../db/client';
+import { withTransaction } from '../db/transaction';
 
 export type ShiftStatus = 'OPEN' | 'CLOSED';
 export type CashMovementType = 'CASH_IN' | 'CASH_OUT';

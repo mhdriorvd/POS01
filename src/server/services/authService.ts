@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Role, User } from '../../shared/types';
-import { withTransaction } from '../db/client';
+import { withTransaction } from '../db/transaction';
 import { hashSecret, verifySecret } from '../lib/crypto';
 
 export { hashSecret, verifySecret };

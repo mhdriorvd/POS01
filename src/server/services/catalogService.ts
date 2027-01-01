@@ -22,7 +22,7 @@ import {
   nextTableCodeNumber,
   suggestTableCodePrefix,
 } from '../../shared/tableCodes';
-import { withTransaction } from '../db/client';
+import { withTransaction } from '../db/transaction';
 import { recomputeProductAvailabilityForOutlet } from './inventoryService';
 import { expireStaleQrOrders, parseUtcTimestampMs } from './paymentProvider';
 import { resolveReportDateRange } from './reportService';

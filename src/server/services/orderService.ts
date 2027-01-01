@@ -24,7 +24,7 @@ import type {
   RestockDecision,
   Station,
 } from '../../shared/types';
-import { afterCommit, withTransaction } from '../db/client';
+import { afterCommit, withTransaction } from '../db/transaction';
 import { getRealtimeHub } from '../realtime/hub';
 import { verifyOwnerPin } from './authService';
 import { recomputeProductAvailabilityForOutlet } from './inventoryService';

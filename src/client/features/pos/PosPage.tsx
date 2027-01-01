@@ -56,6 +56,7 @@ import {
 import { useChimePreference } from '../../lib/chime';
 import { countLabel, formatRupiah } from '../../lib/format';
 import { useRealtime } from '../../lib/useRealtime';
+import { isOfflineFailure, saveOfflineSession } from '../../lib/offlineSession';
 import {
   cacheCatalogSnapshot,
   enqueueOfflineOrder,
@@ -2242,6 +2243,8 @@ export interface PosPageProps {
   outletName?: string;
   onUserSwitched?: (user: PublicUserDto) => void;
   onLogout: () => void;
+  /** The shift saved with the offline session, used while the shift check can't reach the server. */
+  offlineShift?: ShiftDto | null;
 }
 
 export function PosPage({
@@ -2249,6 +2252,7 @@ export function PosPage({
   outletName = '',
   onUserSwitched,
   onLogout,
+  offlineShift = null,
 }: PosPageProps) {
   const [catalog, setCatalog] = useState<CatalogResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -2292,6 +2296,10 @@ export function PosPage({
   const activeOrdersTimerRef = useRef<number | null>(null);
   const hasLoadedRef = useRef(false);
   const prevSseConnectedRef = useRef(false);
+  const mountSyncStartedRef = useRef(false);
+  // A ref, so a new shift object from the parent never reloads the screen.
+  const offlineShiftRef = useRef(offlineShift);
+  offlineShiftRef.current = offlineShift;
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -2341,6 +2349,7 @@ export function PosPage({
   const refreshShiftState = useCallback(async () => {
     try {
       const res = await shiftsApi.getActive();
+      saveOfflineSession({ activeShift: res.shift });
       if (!isMountedRef.current) return;
       setActiveShift(res.shift);
       setShiftSummary(res.summary);
@@ -2396,8 +2405,9 @@ export function PosPage({
     }, ACTIVE_ORDERS_DEBOUNCE_MS);
   }, [refreshActiveOrders]);
 
+  // Resolves true when this load reached the server with the catalog request.
   const loadPosData = useCallback(
-    async (options?: { silent?: boolean }) => {
+    async (options?: { silent?: boolean }): Promise<boolean> => {
       const loadSeq = ++loadSeqRef.current;
       const isStale = () => !isMountedRef.current || loadSeq !== loadSeqRef.current;
       const isSilent = options?.silent === true;
@@ -2407,7 +2417,7 @@ export function PosPage({
       }
       setError(null);
       await refreshPendingCount();
-      if (isStale()) return;
+      if (isStale()) return false;
 
       const [catalogRes, shiftRes, tablesRes, couponsRes] = await Promise.allSettled([
         catalogApi.getCatalog(false),
@@ -2415,10 +2425,10 @@ export function PosPage({
         catalogApi.listTables(false),
         catalogApi.listCoupons(false),
       ]);
-      if (isStale()) return;
+      if (isStale()) return false;
 
       const priorCached = await getCachedCatalogSnapshot().catch(() => null);
-      if (isStale()) return;
+      if (isStale()) return false;
 
       const mergedTables =
         tablesRes.status === 'fulfilled'
@@ -2439,6 +2449,10 @@ export function PosPage({
         setActiveShift(shiftRes.value.shift);
         setShiftSummary(shiftRes.value.summary);
         setCashMovements(shiftRes.value.cashMovements ?? []);
+        saveOfflineSession({ activeShift: shiftRes.value.shift });
+      } else if (isOfflineFailure(shiftRes.reason)) {
+        // Server unreachable: keep the shift already on screen, else the one saved offline.
+        setActiveShift((current) => current ?? offlineShiftRef.current ?? null);
       }
 
       if (catalogRes.status === 'fulfilled') {
@@ -2457,10 +2471,9 @@ export function PosPage({
         } catch {
           // Kegagalan cache lokal tidak menghalangi kasir bekerja saat online
         }
-        if (!isStale()) {
-          setLoading(false);
-        }
-        return;
+        if (isStale()) return false;
+        setLoading(false);
+        return true;
       }
 
       if (priorCached) {
@@ -2473,13 +2486,13 @@ export function PosPage({
         });
         setIsOnline(false);
         setLoading(false);
-        return;
+        return false;
       }
 
       if (isSilent && hasLoadedRef.current) {
         setIsOnline(false);
         setLoading(false);
-        return;
+        return false;
       }
 
       const reason = catalogRes.reason;
@@ -2489,6 +2502,7 @@ export function PosPage({
           : 'Check your connection, then reload the catalog.',
       );
       setLoading(false);
+      return false;
     },
     [refreshPendingCount],
   );
@@ -2526,7 +2540,15 @@ export function PosPage({
   }, [emitNotice, loadPosData, refreshPendingCount]);
 
   useEffect(() => {
-    void loadPosData();
+    // Orders queued offline (before a reload or a fresh sign-in) sync once the first load
+    // reaches the server; afterwards the online event and the queue modal take over.
+    void loadPosData().then(async (reachedServer) => {
+      if (!reachedServer || mountSyncStartedRef.current || !isMountedRef.current) return;
+      mountSyncStartedRef.current = true;
+      if ((await refreshPendingCount()) > 0 && isMountedRef.current) {
+        await handleSyncOutbox();
+      }
+    });
     void refreshQrQueue();
     void refreshActiveOrders();
     void refreshDraftCount();
@@ -2546,7 +2568,14 @@ export function PosPage({
         setPrinterConfig(loadDevicePrinterConfig(res.outlet.printerConfig));
       })
       .catch(() => undefined);
-  }, [loadPosData, refreshActiveOrders, refreshDraftCount, refreshQrQueue]);
+  }, [
+    handleSyncOutbox,
+    loadPosData,
+    refreshActiveOrders,
+    refreshDraftCount,
+    refreshPendingCount,
+    refreshQrQueue,
+  ]);
 
   const { connected: sseConnected } = useRealtime(
     isOnline ? '/api/events?channels=pos,catalog' : null,
@@ -2704,6 +2733,7 @@ export function PosPage({
       onCatalogRefreshNeeded={() => void loadPosData({ silent: true })}
       onOpenShiftSubmit={async (openingCashRp) => {
         const res = await shiftsApi.open(openingCashRp);
+        saveOfflineSession({ activeShift: res.shift });
         setActiveShift(res.shift);
         setShiftSummary(res.summary);
         setCashMovements([]);
@@ -2715,6 +2745,8 @@ export function PosPage({
       }}
       onCloseShiftSubmit={async (actualCashRp, notes) => {
         const res = await shiftsApi.close(actualCashRp, notes);
+        // A closed shift must not reopen the cashier screen offline.
+        saveOfflineSession({ activeShift: null });
         setActiveShift(null);
         setShiftSummary(null);
         setCashMovements([]);

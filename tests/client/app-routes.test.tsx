@@ -1,15 +1,35 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { AppRoutes, RoleHome } from '../../src/client/App';
-import { setUnauthorizedHandler, type PublicUserDto } from '../../src/client/lib/api';
+import type { PosPageProps } from '../../src/client/features/pos/PosPage';
+import { setUnauthorizedHandler, type PublicUserDto, type ShiftDto } from '../../src/client/lib/api';
+import { cacheCatalogSnapshot, clearOfflineDb } from '../../src/client/lib/offlineDb';
+import { readOfflineSession, saveOfflineSession } from '../../src/client/lib/offlineSession';
 import type { Role } from '../../src/shared/types';
 
 // The role screens are heavy and fetch their own data; these tests only care where the
-// router lands, so each one is swapped for a marker.
-vi.mock('../../src/client/features/pos/PosPage', () => ({
-  PosPage: () => <div>Cashier screen</div>,
-}));
+// router lands, so each one is swapped for a marker. The offline cashier tests switch the
+// real cashier screen back on.
+const posScreen = vi.hoisted(() => ({ real: false }));
+vi.mock('../../src/client/features/pos/PosPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/client/features/pos/PosPage')>();
+  return {
+    ...actual,
+    PosPage: (props: PosPageProps) =>
+      posScreen.real ? (
+        <actual.PosPage {...props} />
+      ) : (
+        <div>
+          Cashier screen
+          <button type="button" onClick={props.onLogout}>
+            Test sign out
+          </button>
+        </div>
+      ),
+  };
+});
 vi.mock('../../src/client/features/kds/KdsPage', () => ({
   KdsPage: () => <div>Kitchen and bar screen</div>,
 }));
@@ -89,6 +109,11 @@ function renderAt(entry: string | { pathname: string; state?: unknown }) {
     </MemoryRouter>,
   );
 }
+
+beforeEach(async () => {
+  posScreen.real = false;
+  await clearOfflineDb();
+});
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
@@ -238,5 +263,252 @@ describe('RoleHome with an offline session', () => {
     );
 
     expect(screen.getByTestId('current-path')).toHaveTextContent('/pos');
+  });
+});
+
+describe('cashier cold start offline', () => {
+  const HOUR_MS = 60 * 60 * 1000;
+
+  function makeShift(status: ShiftDto['status'] = 'OPEN'): ShiftDto {
+    return {
+      id: 'shift-1',
+      outletId: 'out-1',
+      openedByUserId: 'u-cashier',
+      closedByUserId: null,
+      openingCashRp: 100000,
+      expectedCashRp: 100000,
+      actualCashRp: null,
+      varianceRp: null,
+      notes: '',
+      status,
+      openedAt: '2026-12-31T23:00:00.000Z',
+      closedAt: null,
+    };
+  }
+
+  /** The snapshot a cashier leaves behind: signed in, with the shift open. */
+  function seedSnapshot(
+    options: { role?: Role; status?: ShiftDto['status']; savedAt?: number } = {},
+  ) {
+    saveOfflineSession(
+      {
+        user: makeUser(options.role ?? 'CASHIER'),
+        outletName: 'Kopi Uji',
+        activeShift: makeShift(options.status),
+      },
+      options.savedAt,
+    );
+  }
+
+  /** Every request fails the way a fetch with no network does. */
+  function mockNetworkDown() {
+    const fetchMock = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    return fetchMock;
+  }
+
+  /** The real cashier screen, with the menu it cached the last time it was online. */
+  async function useRealCashierScreen() {
+    posScreen.real = true;
+    await cacheCatalogSnapshot({
+      categories: [
+        {
+          id: 'c1',
+          outletId: 'out-1',
+          name: 'Kopi',
+          sortOrder: 1,
+          isActive: true,
+          createdAt: '2026-12-23T00:00:00.000Z',
+        },
+      ],
+      products: [],
+      deliveryChannels: [],
+      taxRules: [],
+    });
+  }
+
+  function meCalls(fetchMock: { mock: { calls: unknown[][] } }): number {
+    return fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/auth/me')).length;
+  }
+
+  it('opens the cashier screen offline at /pos from a usable snapshot', async () => {
+    await useRealCashierScreen();
+    seedSnapshot();
+    mockNetworkDown();
+    renderAt('/pos');
+
+    const pill = await screen.findByRole('button', { name: /^Offline \(/ });
+    expect(pill).toHaveTextContent(/^Offline/);
+    expect(screen.getByRole('button', { name: 'Profile (Test cashier)' })).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't check the cashier session.")).not.toBeInTheDocument();
+  });
+
+  it('sends the installed app opened at / offline to the cashier screen', async () => {
+    await useRealCashierScreen();
+    seedSnapshot();
+    mockNetworkDown();
+    renderAt('/');
+
+    expect(await screen.findByRole('button', { name: /^Offline \(/ })).toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/pos');
+    expect(screen.queryByText("Couldn't check your session.")).not.toBeInTheDocument();
+  });
+
+  it('opens the cashier screen from the snapshot when the session check gets a 503', async () => {
+    await useRealCashierScreen();
+    seedSnapshot();
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve(jsonResponse({ error: 'Unavailable.', code: 'UNAVAILABLE' }, 503)),
+    ) as unknown as typeof fetch;
+    renderAt('/pos');
+
+    expect(await screen.findByRole('button', { name: /^Offline \(/ })).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't check the cashier session.")).not.toBeInTheDocument();
+  });
+
+  it('sends a 401 to sign-in and clears the snapshot', async () => {
+    seedSnapshot();
+    mockFetch();
+    renderAt('/pos');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sign in to your account' }),
+    ).toBeInTheDocument();
+    expect(readOfflineSession()).toBeNull();
+    expect(screen.queryByText('Cashier screen')).not.toBeInTheDocument();
+  });
+
+  it('shows the session error when the snapshot is 25 hours old', async () => {
+    seedSnapshot({ savedAt: Date.now() - 25 * HOUR_MS });
+    mockNetworkDown();
+    renderAt('/pos');
+
+    expect(await screen.findByText("Couldn't check the cashier session.")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('Cashier screen')).not.toBeInTheDocument();
+  });
+
+  it('shows the session error when the saved shift is closed', async () => {
+    seedSnapshot({ status: 'CLOSED' });
+    mockNetworkDown();
+    renderAt('/pos');
+
+    expect(await screen.findByText("Couldn't check the cashier session.")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('Cashier screen')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['/kds', "Couldn't check the KDS session."],
+    ['/admin', "Couldn't check the admin session."],
+  ])('keeps the session error at %s with a usable snapshot', async (path, title) => {
+    seedSnapshot({ role: 'OWNER' });
+    mockNetworkDown();
+    renderAt(path);
+
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent(path);
+  });
+
+  it('checks the session again when the connection comes back and signs out on a 401', async () => {
+    seedSnapshot();
+    let reply: 'down' | 'signed-out' = 'down';
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      if (reply === 'down') return Promise.reject(new TypeError('Failed to fetch'));
+      const url = String(input);
+      if (url.startsWith('/api/auth/me')) {
+        return Promise.resolve(jsonResponse(SIGNED_OUT.body, SIGNED_OUT.status));
+      }
+      return Promise.resolve(jsonResponse({ branding: null }));
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    renderAt('/pos');
+
+    expect(await screen.findByText('Cashier screen')).toBeInTheDocument();
+    expect(meCalls(fetchMock)).toBe(1);
+
+    reply = 'signed-out';
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sign in to your account' }),
+    ).toBeInTheDocument();
+    expect(meCalls(fetchMock)).toBe(2);
+    expect(readOfflineSession()).toBeNull();
+  });
+
+  it('keeps the cashier screen up while the connection comes back and the session holds', async () => {
+    seedSnapshot({ savedAt: Date.now() - HOUR_MS });
+    let reply: 'down' | 'signed-in' = 'down';
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      if (reply === 'down') return Promise.reject(new TypeError('Failed to fetch'));
+      const url = String(input);
+      if (url.startsWith('/api/auth/me')) {
+        return Promise.resolve(jsonResponse({ user: makeUser('CASHIER') }));
+      }
+      return Promise.resolve(jsonResponse({ error: 'Tidak ditemukan.', code: 'NOT_FOUND' }, 404));
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const savedBefore = readOfflineSession()!.savedAt;
+    renderAt('/pos');
+
+    expect(await screen.findByText('Cashier screen')).toBeInTheDocument();
+
+    reply = 'signed-in';
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+
+    await waitFor(() => expect(meCalls(fetchMock)).toBe(2));
+    await waitFor(() => expect(readOfflineSession()!.savedAt).toBeGreaterThan(savedBefore));
+    // The re-check runs quietly: the cashier screen never gives way to "Checking your session...".
+    expect(screen.queryByText('Checking your session...')).not.toBeInTheDocument();
+    expect(screen.getByText('Cashier screen')).toBeInTheDocument();
+    expect(readOfflineSession()?.activeShift?.status).toBe('OPEN');
+  });
+
+  it('replaces the snapshot when a second cashier signs in, and clears it on sign out', async () => {
+    const first = makeUser('CASHIER');
+    const second: PublicUserDto = {
+      ...makeUser('CASHIER'),
+      id: 'u-cashier-b',
+      name: 'Second cashier',
+    };
+    seedSnapshot();
+    expect(readOfflineSession()?.user.id).toBe(first.id);
+
+    mockFetch({
+      me: () => ({ status: 200, body: { user: first } }),
+      login: {
+        status: 200,
+        body: { token: 'tok', expiresAt: '2027-01-02T00:00:00.000Z', user: second },
+      },
+    });
+    renderAt('/login');
+
+    await screen.findByRole('heading', { level: 1, name: 'Sign in to your account' });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'b@kafe.id' } });
+    fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'rahasia123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sign in/i }));
+
+    expect(await screen.findByText('Cashier screen')).toBeInTheDocument();
+    const snapshot = readOfflineSession();
+    expect(snapshot?.user.id).toBe(second.id);
+    // The first cashier's shift does not carry over to the second person.
+    expect(snapshot?.activeShift).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test sign out' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sign in to your account' }),
+    ).toBeInTheDocument();
+    expect(readOfflineSession()).toBeNull();
   });
 });

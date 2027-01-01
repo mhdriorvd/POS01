@@ -25,6 +25,7 @@ import {
   type PaidOrderResultDto,
   type PublicUserDto,
   type SettingsResponseDto,
+  type ShiftDto,
   type TableDto,
 } from '../../src/client/lib/api';
 import {
@@ -4120,6 +4121,7 @@ describe('PosGuard RBAC', () => {
                 user={user}
                 checking={false}
                 authError=""
+                offlineUser={null}
                 outletName="Kopi Uji"
                 onRetry={vi.fn()}
                 onUserSwitched={vi.fn()}
@@ -4208,5 +4210,150 @@ describe('api.ts 401 unauthorized handler ruling', () => {
     );
     await expect(authApi.verifyOwnerPin('1234')).rejects.toBeInstanceOf(ApiError);
     expect(onUnauthorized).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('PosPage cold start and the offline queue', () => {
+  const openShift: ShiftDto = {
+    id: 'shift-1',
+    outletId: 'outlet-1',
+    openedByUserId: 'u-CASHIER',
+    closedByUserId: null,
+    openingCashRp: 100000,
+    expectedCashRp: 100000,
+    actualCashRp: null,
+    varianceRp: null,
+    notes: '',
+    status: 'OPEN',
+    openedAt: '2026-12-31T23:00:00.000Z',
+    closedAt: null,
+  };
+
+  const queueOneOrder = () =>
+    enqueueOfflineOrder({
+      orderType: 'TAKEAWAY',
+      items: [{ productId: 'p1', qty: 1 }],
+      payments: [{ method: 'CASH', amountRp: 22000 }],
+    });
+
+  /** The server answers the cashier screen's main load; everything else is unreachable. */
+  const serverAnswersMainLoad = () => {
+    vi.spyOn(catalogApi, 'getCatalog').mockResolvedValue(liveShapeCatalog);
+    vi.spyOn(shiftsApi, 'getActive').mockResolvedValue({
+      shift: openShift,
+      summary: null,
+      cashMovements: [],
+    });
+    vi.spyOn(catalogApi, 'listTables').mockResolvedValue({ tables: [] });
+    vi.spyOn(catalogApi, 'listCoupons').mockResolvedValue({ coupons: [] });
+  };
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('syncs an order queued offline once when the cashier screen opens online', async () => {
+    const queued = await queueOneOrder();
+    serverAnswersMainLoad();
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    const syncOffline = vi.spyOn(ordersApi, 'syncOffline').mockResolvedValue({
+      results: [
+        {
+          offlineClientId: queued.offlineClientId,
+          localOrderNumber: queued.localOrderNumber,
+          ok: true,
+          duplicate: false,
+          hasStockAnomaly: false,
+        },
+      ],
+    });
+
+    render(
+      <StrictMode>
+        <MemoryRouter>
+          <PosPage currentUser={makeUser('CASHIER')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    await waitFor(() => expect(syncOffline).toHaveBeenCalledTimes(1));
+    expect(syncOffline.mock.calls[0][0].map((order) => order.offlineClientId)).toEqual([
+      queued.offlineClientId,
+    ]);
+    await waitFor(async () => expect(await getPendingOfflineOrders()).toHaveLength(0));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(syncOffline).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the queued order when the sync meets an expired session', async () => {
+    const queued = await queueOneOrder();
+    serverAnswersMainLoad();
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (String(input).startsWith('/api/orders/sync-offline')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'Sesi berakhir.', code: 'UNAUTHORIZED' }), {
+            status: 401,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.reject(new TypeError('Failed to fetch'));
+    });
+
+    render(
+      <MemoryRouter>
+        <PosPage currentUser={makeUser('CASHIER')} outletName="Kopi Nusantara" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(onUnauthorized).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const pending = await getPendingOfflineOrders();
+    expect(pending.map((order) => order.offlineClientId)).toEqual([queued.offlineClientId]);
+  });
+
+  it('takes a cash payment into the offline queue on the saved shift when the shift check fails', async () => {
+    await cacheCatalogSnapshot({
+      categories: liveShapeCatalog.categories,
+      products: liveShapeCatalog.products,
+      deliveryChannels: liveShapeCatalog.deliveryChannels,
+      taxRules: liveShapeCatalog.taxRules,
+    });
+    const offline = () => new ApiError(0, 'NETWORK_ERROR', "Can't reach the server.");
+    vi.spyOn(catalogApi, 'getCatalog').mockRejectedValue(offline());
+    vi.spyOn(shiftsApi, 'getActive').mockRejectedValue(offline());
+    vi.spyOn(catalogApi, 'listTables').mockRejectedValue(offline());
+    vi.spyOn(catalogApi, 'listCoupons').mockRejectedValue(offline());
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+
+    render(
+      <MemoryRouter>
+        <PosPage
+          currentUser={makeUser('CASHIER')}
+          outletName="Kopi Nusantara"
+          offlineShift={openShift}
+          onLogout={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole('button', { name: 'Offline (0 queued). View offline queue' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Kopi Hitam/ }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Takeaway' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Pay •/ }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Exact/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Complete payment/i }));
+
+    await waitFor(async () => expect(await getPendingOfflineOrders()).toHaveLength(1));
+    expect(screen.queryByText(/The cashier shift isn't open/)).not.toBeInTheDocument();
   });
 });

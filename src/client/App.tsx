@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BrowserRouter,
   Link,
@@ -28,6 +28,14 @@ import {
   settingsApi,
   type PublicUserDto,
 } from './lib/api';
+import {
+  SESSION_CHECK_TIMEOUT_MS,
+  clearOfflineSession,
+  isOfflineFailure,
+  readOfflineSession,
+  saveOfflineSession,
+  usableOfflineSession,
+} from './lib/offlineSession';
 import { roleHomePath } from './lib/roleHome';
 import { APP_NAME, pageTitle } from '../shared/brand';
 
@@ -142,10 +150,15 @@ export function RoleHome({
   return <Navigate to={roleHomePath(user.role)} replace />;
 }
 
+/**
+ * `offlineUser` is the saved cashier session: when the session check cannot reach the server,
+ * the cashier screen opens as that person with the saved outlet name and shift.
+ */
 export function PosGuard({
   user,
   checking,
   authError,
+  offlineUser,
   outletName,
   onRetry,
   onUserSwitched,
@@ -154,22 +167,30 @@ export function PosGuard({
   user: PublicUserDto | null;
   checking: boolean;
   authError: string;
+  offlineUser: PublicUserDto | null;
   outletName: string;
   onRetry: () => void;
   onUserSwitched: (nextUser: PublicUserDto) => void;
   onLogout: () => void;
 }) {
   const location = useLocation();
+  const offlineFallback = authError !== '' && offlineUser !== null;
+  // Read once per fallback person, so the cashier screen gets a steady shift object.
+  const offlineSnapshot = useMemo(() => {
+    if (!offlineFallback || !offlineUser) return null;
+    const snapshot = readOfflineSession();
+    return snapshot && snapshot.user.id === offlineUser.id ? snapshot : null;
+  }, [offlineFallback, offlineUser]);
 
   useEffect(() => {
     if (checking) {
       document.title = pageTitle('Checking session');
-    } else if (authError) {
+    } else if (authError && !offlineUser) {
       document.title = pageTitle('Session check failed');
     } else if (user && user.role !== 'OWNER' && user.role !== 'CASHIER') {
       document.title = pageTitle('Access denied');
     }
-  }, [checking, authError, user]);
+  }, [checking, authError, offlineUser, user]);
 
   if (checking) {
     return (
@@ -185,7 +206,7 @@ export function PosGuard({
     );
   }
 
-  if (authError) {
+  if (authError && !offlineUser) {
     return (
       <main
         id="main-content"
@@ -205,11 +226,15 @@ export function PosGuard({
     );
   }
 
-  if (!user) {
+  // Both the offline and the signed-in screen render the same PosPage below, so a session that
+  // comes back while the cashier works keeps the screen (and the cart) in place.
+  const sessionUser = offlineFallback ? offlineUser : user;
+
+  if (!sessionUser) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
-  if (user.role !== 'OWNER' && user.role !== 'CASHIER') {
+  if (sessionUser.role !== 'OWNER' && sessionUser.role !== 'CASHIER') {
     return (
       <main
         id="main-content"
@@ -220,7 +245,7 @@ export function PosGuard({
           <StateView
             status="error"
             title="Only cashiers and the cafe owner can open this screen."
-            description={`${user.name} doesn't have access to the cashier screen.`}
+            description={`${sessionUser.name} doesn't have access to the cashier screen.`}
             actionLabel="Sign out"
             onAction={onLogout}
           />
@@ -231,8 +256,9 @@ export function PosGuard({
 
   return (
     <PosPage
-      currentUser={user}
-      outletName={outletName}
+      currentUser={sessionUser}
+      outletName={offlineFallback ? (offlineSnapshot?.outletName ?? '') : outletName}
+      offlineShift={offlineSnapshot?.activeShift ?? null}
       onUserSwitched={onUserSwitched}
       onLogout={onLogout}
     />
@@ -441,28 +467,42 @@ export function AppRoutes() {
   const [outletName, setOutletName] = useState('');
   const [checking, setChecking] = useState(true);
   const [authError, setAuthError] = useState('');
+  // The saved cashier session the cashier screen opens with while the server can't be reached.
+  const [offlineUser, setOfflineUser] = useState<PublicUserDto | null>(null);
 
-  const loadSession = useCallback(async () => {
-    setChecking(true);
-    setAuthError('');
+  // `quiet` re-checks without the "Checking your session..." screen, so an open cashier screen
+  // stays mounted while the connection comes back.
+  const loadSession = useCallback(async (options?: { quiet?: boolean }) => {
+    if (!options?.quiet) {
+      setChecking(true);
+      setAuthError('');
+    }
     try {
-      const meRes = await authApi.me();
+      const meRes = await authApi.me({ timeoutMs: SESSION_CHECK_TIMEOUT_MS });
       setUser(meRes.user);
+      setAuthError('');
+      setOfflineUser(null);
+      saveOfflineSession({ user: meRes.user });
       try {
         const settingsRes = await settingsApi.getSettings();
         setOutletName(settingsRes.outlet.name);
+        saveOfflineSession({ user: meRes.user, outletName: settingsRes.outlet.name });
       } catch {
         setOutletName('');
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
+        clearOfflineSession();
         setUser(null);
+        setAuthError('');
+        setOfflineUser(null);
       } else {
         setAuthError(
           err instanceof ApiError
             ? err.message
             : 'Lost the connection to the server while checking your session.',
         );
+        setOfflineUser(isOfflineFailure(err) ? (usableOfflineSession()?.user ?? null) : null);
       }
     } finally {
       setChecking(false);
@@ -471,9 +511,11 @@ export function AppRoutes() {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      clearOfflineSession();
       setUser(null);
       setOutletName('');
       setAuthError('');
+      setOfflineUser(null);
       navigate('/login', { replace: true });
     });
     return () => {
@@ -489,27 +531,62 @@ export function AppRoutes() {
     void loadSession();
   }, [isGuestRoute, loadSession]);
 
+  // Working from the saved session: check again once the browser is back online.
+  const offlineFallback = authError !== '' && offlineUser !== null;
+  useEffect(() => {
+    if (!offlineFallback) return;
+    const handleOnline = () => {
+      void loadSession({ quiet: true });
+    };
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [offlineFallback, loadSession]);
+
   const handleLoginSuccess = useCallback(async (loggedInUser: PublicUserDto) => {
     sessionCheckedRef.current = true;
     setUser(loggedInUser);
     setAuthError('');
+    setOfflineUser(null);
     setChecking(false);
+    saveOfflineSession({ user: loggedInUser });
     try {
       const settingsRes = await settingsApi.getSettings();
       setOutletName(settingsRes.outlet.name);
+      saveOfflineSession({ user: loggedInUser, outletName: settingsRes.outlet.name });
     } catch {
       setOutletName('');
     }
   }, []);
 
+  // A PIN switch only succeeds against the server, so the session is live again.
+  // From the offline screen the outlet name only lives in the saved session.
+  const handleUserSwitched = useCallback(
+    (nextUser: PublicUserDto) => {
+      const knownOutletName = outletName || readOfflineSession()?.outletName || '';
+      setUser(nextUser);
+      setAuthError('');
+      setOfflineUser(null);
+      setOutletName(knownOutletName);
+      saveOfflineSession(
+        knownOutletName ? { user: nextUser, outletName: knownOutletName } : { user: nextUser },
+      );
+    },
+    [outletName],
+  );
+
+  // Signing out clears the saved session; the queue of offline orders stays on the device.
   const handleLogout = useCallback(async () => {
     try {
       await authApi.logout();
     } catch {
       // Tetap bersihkan state lokal agar pengguna keluar ke layar masuk
     } finally {
+      clearOfflineSession();
       setUser(null);
       setOutletName('');
+      setOfflineUser(null);
       navigate('/login', { replace: true });
     }
   }, [navigate]);
@@ -523,7 +600,7 @@ export function AppRoutes() {
             user={user}
             checking={checking}
             authError={authError}
-            offlineUser={null}
+            offlineUser={offlineUser}
             onRetry={() => void loadSession()}
           />
         }
@@ -539,9 +616,10 @@ export function AppRoutes() {
             user={user}
             checking={checking}
             authError={authError}
+            offlineUser={offlineUser}
             outletName={outletName}
             onRetry={() => void loadSession()}
-            onUserSwitched={setUser}
+            onUserSwitched={handleUserSwitched}
             onLogout={() => void handleLogout()}
           />
         }

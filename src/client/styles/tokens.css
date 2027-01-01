@@ -83,6 +83,18 @@
   --color-warning-text: #92400E;       /* 6.37:1 di #FEF3C7, 6.50:1 di kanvas baru (PASS) */
   --color-warning-border: #92400E;     /* 7.09:1 di #FFF, 6.50:1 di kanvas baru (PASS >= 3:1) */
 
+  /* Warna grafik laporan (Reports, tab Finance): enam slot kategori dengan urutan tetap, jadi satu kategori atau
+     metode bayar selalu sama warnanya di semua grafik. Tak pernah jadi satu-satunya penanda: tiap seri punya label,
+     nilai, atau legenda, dan ada tampilan tabel. Periode ini memakai `--color-ink` */
+  --color-chart-1: #257DE0;            /* Slot 1, biru */
+  --color-chart-2: #F47230;            /* Slot 2, oranye */
+  --color-chart-3: #00B894;            /* Slot 3, hijau toska */
+  --color-chart-4: #F2A600;            /* Slot 4, kuning emas */
+  --color-chart-5: #EE7FAC;            /* Slot 5, merah muda */
+  --color-chart-6: #008A17;            /* Slot 6, hijau */
+  --color-chart-previous: #8A827D;     /* Periode sebelumnya di grafik perbandingan: abu hangat yang sama dengan garis input, 3.77:1 di #FFF (PASS >= 3:1 sebagai penanda) */
+  --color-chart-other: #968D87;        /* Kelompok "Other" (seri kecil yang digabung): abu hangat yang sama dengan teks pucat, 3.25:1 di #FFF */
+
   --space-1: 4px;
   --space-2: 8px;   /* Jarak minimum antar target sentuh */
   --space-3: 12px;  /* Gap grid kartu dan padding kartu */

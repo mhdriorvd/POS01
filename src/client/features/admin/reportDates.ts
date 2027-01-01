@@ -60,6 +60,19 @@ export function isDateSlug(value: string | null | undefined): value is string {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The range of the same number of days that ends the day before `from`, for "compared with the
+ * previous period". A week compares with the week before it, a month with the 30 or 31 days before
+ * it, a single day with the day before.
+ */
+export function previousRange(from: string, to: string): { from: string; to: string } {
+  const spanMs = slugToUtcDate(to).getTime() - slugToUtcDate(from).getTime();
+  const dayCount = Math.round(spanMs / DAY_MS) + 1;
+  return { from: shiftDateSlug(from, -dayCount), to: shiftDateSlug(from, -1) };
+}
+
 /** First to last day of the month `deltaMonths` away from the month of `slug`. */
 export function monthRange(slug: string, deltaMonths: number): { from: string; to: string } {
   const [y, m] = slug.split('-').map(Number);

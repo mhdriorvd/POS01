@@ -8,6 +8,7 @@ import {
   isDateSlug,
   monthRange,
   previousDayComparison,
+  previousRange,
   shiftDateSlug,
 } from '../../src/client/features/admin/reportDates';
 
@@ -30,6 +31,36 @@ describe('shiftDateSlug', () => {
     // Year 99 comes out of the Date as 99, and a slug needs 0099
     expect(shiftDateSlug('0100-01-01', -1)).toBe('0099-12-31');
     expect(shiftDateSlug('0999-12-31', 1)).toBe('1000-01-01');
+  });
+});
+
+describe('previousRange', () => {
+  it('returns the same number of days immediately before the range', () => {
+    expect(previousRange('2026-12-22', '2026-12-28')).toEqual({
+      from: '2026-12-15',
+      to: '2026-12-21',
+    });
+  });
+
+  it('steps back over a month boundary for a whole month', () => {
+    expect(previousRange('2026-12-01', '2026-12-31')).toEqual({
+      from: '2026-10-31',
+      to: '2026-11-30',
+    });
+  });
+
+  it('gives the day before for a single day', () => {
+    expect(previousRange('2026-12-31', '2026-12-31')).toEqual({
+      from: '2026-12-30',
+      to: '2026-12-30',
+    });
+  });
+
+  it('crosses a year boundary', () => {
+    expect(previousRange('2027-01-01', '2027-01-07')).toEqual({
+      from: '2026-12-25',
+      to: '2026-12-31',
+    });
   });
 });
 

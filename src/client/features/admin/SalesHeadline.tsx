@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp } from '@phosphor-icons/react';
-import { formatPct } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
+import { formatChangePct, periodChange, type ChangeKind } from './reportChange';
 
 export interface SalesHeadlineFigures {
   netSalesRp: number;
@@ -20,7 +20,7 @@ function averagePerOrderRp({ netSalesRp, orderCount }: SalesHeadlineFigures): nu
 }
 
 interface Change {
-  kind: 'up' | 'down' | 'same' | 'none';
+  kind: ChangeKind;
   text: string;
 }
 
@@ -29,21 +29,18 @@ interface Change {
  * meaningful percentage, so it says so in words instead of printing Infinity or NaN.
  */
 function describeChange(current: number, previous: number, label: string): Change {
-  if (!(previous > 0)) {
-    return { kind: 'none', text: `No sales on ${label}` };
+  const change = periodChange(current, previous);
+  switch (change.kind) {
+    case 'none':
+      return { kind: 'none', text: `No sales on ${label}` };
+    case 'same':
+      return { kind: 'same', text: `Same as ${label}` };
+    default:
+      return { kind: change.kind, text: `${formatChangePct(change)} vs ${label}` };
   }
-  const pct = Math.round(((current - previous) / previous) * 100);
-  if (pct === 0) {
-    return { kind: 'same', text: `Same as ${label}` };
-  }
-  const sign = pct > 0 ? '+' : '-';
-  return {
-    kind: pct > 0 ? 'up' : 'down',
-    text: `${sign}${formatPct(Math.abs(pct))} vs ${label}`,
-  };
 }
 
-const CHANGE_COLOR: Record<Change['kind'], string> = {
+const CHANGE_COLOR: Record<ChangeKind, string> = {
   up: 'text-[var(--color-status-online-text)]',
   down: 'text-[var(--color-destructive-text)]',
   same: 'text-[var(--color-text-secondary)]',

@@ -1994,6 +1994,16 @@ export interface DailyBucketDto {
   totalRp: number;
 }
 
+export interface CategorySalesDto {
+  /** `null` groups items whose menu has no category (or no menu at all, like a custom line). */
+  categoryId: string | null;
+  categoryName: string | null;
+  sortOrder: number | null;
+  qtySold: number;
+  /** Sum of top-level `line_total` of paid orders; refunds are not subtracted. */
+  itemSalesRp: number;
+}
+
 export interface FinancialSummaryDto {
   fromIso: string;
   toIso: string;
@@ -2016,6 +2026,7 @@ export interface FinancialSummaryDto {
   hourlyOrderCounts: HourlyOrderBucketDto[];
   dailyBuckets: DailyBucketDto[];
   paymentMethodCounts: Record<PaymentMethod, number>;
+  salesByCategory: CategorySalesDto[];
 }
 
 export interface ProductPerformanceItemDto {

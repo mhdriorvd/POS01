@@ -91,6 +91,16 @@ export interface DailyBucket {
   totalRp: number;
 }
 
+export interface CategorySales {
+  /** `null` groups items whose menu has no category (or no menu at all, like a custom line). */
+  categoryId: string | null;
+  categoryName: string | null;
+  sortOrder: number | null;
+  qtySold: number;
+  /** Sum of top-level `line_total` of paid orders; refunds are not subtracted. */
+  itemSalesRp: number;
+}
+
 export interface FinancialSummary {
   fromIso: string;
   toIso: string;
@@ -113,6 +123,7 @@ export interface FinancialSummary {
   hourlyOrderCounts: HourlyOrderBucket[];
   dailyBuckets: DailyBucket[];
   paymentMethodCounts: Record<PaymentMethod, number>;
+  salesByCategory: CategorySales[];
 }
 
 export interface ProductPerformanceItem {
@@ -270,6 +281,15 @@ interface PaymentAmountRow {
 interface TopLevelItemCogsRow {
   order_id: string;
   line_cogs: number;
+}
+
+interface CategoryItemRow {
+  order_id: string;
+  category_id: string | null;
+  category_name: string | null;
+  category_sort_order: number | null;
+  quantity: number;
+  line_total: number;
 }
 
 interface ProductPerfItemRow {
@@ -513,6 +533,60 @@ function loadTopLevelCogsByOrder(
   return new Map(rows.map((row) => [row.order_id, row.line_cogs]));
 }
 
+function loadSalesByCategory(
+  db: DatabaseSync,
+  outletId: string,
+  paidOrderIds: Set<string>,
+): CategorySales[] {
+  if (paidOrderIds.size === 0) {
+    return [];
+  }
+  // Top-level lines only: combo children are already rolled up onto their parent line.
+  const rows = db
+    .prepare(
+      `SELECT
+         oi.order_id,
+         c.id AS category_id,
+         c.name AS category_name,
+         c.sort_order AS category_sort_order,
+         oi.quantity,
+         oi.line_total
+       FROM order_items oi
+       LEFT JOIN products p ON p.id = oi.product_id AND p.outlet_id = oi.outlet_id
+       LEFT JOIN categories c ON c.id = p.category_id AND c.outlet_id = p.outlet_id
+       WHERE oi.outlet_id = ?
+         AND oi.combo_parent_item_id IS NULL`,
+    )
+    .all(outletId) as unknown as CategoryItemRow[];
+
+  const grouped = new Map<string | null, CategorySales>();
+  for (const row of rows) {
+    if (!paidOrderIds.has(row.order_id)) {
+      continue;
+    }
+    const entry = grouped.get(row.category_id) ?? {
+      categoryId: row.category_id,
+      categoryName: row.category_name,
+      sortOrder: row.category_sort_order,
+      qtySold: 0,
+      itemSalesRp: 0,
+    };
+    entry.qtySold += row.quantity;
+    entry.itemSalesRp += row.line_total;
+    grouped.set(row.category_id, entry);
+  }
+
+  // Catalog order (sort order, then name); items without a category close the list.
+  const uncategorised = grouped.get(null);
+  grouped.delete(null);
+  const categorised = Array.from(grouped.values()).sort(
+    (a, b) =>
+      (a.sortOrder ?? 0) - (b.sortOrder ?? 0) ||
+      (a.categoryName ?? '').localeCompare(b.categoryName ?? ''),
+  );
+  return uncategorised ? [...categorised, uncategorised] : categorised;
+}
+
 function emptyPaymentMethodMap(): Record<PaymentMethod, number> {
   return {
     CASH: 0,
@@ -752,6 +826,7 @@ export function getFinancialSummary(
     hourlyOrderCounts,
     dailyBuckets,
     paymentMethodCounts,
+    salesByCategory: loadSalesByCategory(db, outletId, paidOrderIds),
   };
 }
 

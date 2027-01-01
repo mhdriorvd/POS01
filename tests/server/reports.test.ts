@@ -906,6 +906,127 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
     });
   });
 
+  describe('salesByCategory', () => {
+    function setupBakery(): {
+      db: DatabaseSync;
+      outletId: string;
+      ownerId: string;
+      rotiId: string;
+      kopiId: string;
+      croissantId: string;
+      latteId: string;
+    } {
+      const { db, outletId, ownerId } = setupEnv();
+      openShift(db, outletId, ownerId, 100_000);
+      // Created in the opposite order to their sortOrder, so the test proves the catalog order is used.
+      const kopi = createCategory(db, outletId, { name: 'Kopi', sortOrder: 2, kind: 'DRINK' });
+      const roti = createCategory(db, outletId, { name: 'Roti', sortOrder: 1, kind: 'FOOD' });
+      const latte = createProduct(db, outletId, {
+        categoryId: kopi.id,
+        name: 'Latte',
+        productType: 'REGULAR',
+        station: 'BAR',
+        priceRp: 20_000,
+      });
+      const croissant = createProduct(db, outletId, {
+        categoryId: roti.id,
+        name: 'Croissant',
+        productType: 'REGULAR',
+        station: 'KITCHEN',
+        priceRp: 15_000,
+      });
+      return {
+        db,
+        outletId,
+        ownerId,
+        rotiId: roti.id,
+        kopiId: kopi.id,
+        croissantId: croissant.id,
+        latteId: latte.id,
+      };
+    }
+
+    // Takeaway adds 10% PB1 on top of the item total, so the cash must cover item total * 1.1.
+    function payTakeaway(
+      env: ReturnType<typeof setupBakery>,
+      paidAtUtc: string,
+      productId: string,
+      qty: number,
+      itemTotalRp: number,
+    ): void {
+      const result = checkoutPosOrder(env.db, env.outletId, env.ownerId, {
+        orderType: 'TAKEAWAY',
+        items: [{ productId, qty }],
+        payments: [{ method: 'CASH', amountRp: Math.round(itemTotalRp * 1.1) }],
+      });
+      env.db
+        .prepare(`UPDATE orders SET paid_at = ? WHERE id = ?`)
+        .run(paidAtUtc, result.order.id);
+    }
+
+    const december1 = {
+      fromIso: '2026-12-01T00:00:00.000+07:00',
+      toIso: '2026-12-01T23:59:59.999+07:00',
+    };
+
+    it('groups top-level item sales of paid orders in the range by category, in catalog order', () => {
+      const env = setupBakery();
+      // 10:15 and 11:15 WIB on the range day
+      payTakeaway(env, '2026-12-01 03:15:00', env.latteId, 2, 40_000);
+      payTakeaway(env, '2026-12-01 04:15:00', env.croissantId, 1, 15_000);
+      // The next day, outside the range
+      payTakeaway(env, '2026-12-02 03:15:00', env.latteId, 1, 20_000);
+
+      const summary = getFinancialSummary(env.db, env.outletId, december1);
+
+      expect(summary.salesByCategory).toEqual([
+        {
+          categoryId: env.rotiId,
+          categoryName: 'Roti',
+          sortOrder: 1,
+          qtySold: 1,
+          itemSalesRp: 15_000,
+        },
+        {
+          categoryId: env.kopiId,
+          categoryName: 'Kopi',
+          sortOrder: 2,
+          qtySold: 2,
+          itemSalesRp: 40_000,
+        },
+      ]);
+    });
+
+    it('puts items without a category last as one null entry', () => {
+      const env = setupBakery();
+      payTakeaway(env, '2026-12-01 03:15:00', env.latteId, 2, 40_000);
+      payTakeaway(env, '2026-12-01 04:15:00', env.croissantId, 1, 15_000);
+      env.db.prepare(`UPDATE products SET category_id = NULL WHERE id = ?`).run(env.croissantId);
+
+      const summary = getFinancialSummary(env.db, env.outletId, december1);
+
+      expect(summary.salesByCategory).toEqual([
+        {
+          categoryId: env.kopiId,
+          categoryName: 'Kopi',
+          sortOrder: 2,
+          qtySold: 2,
+          itemSalesRp: 40_000,
+        },
+        { categoryId: null, categoryName: null, sortOrder: null, qtySold: 1, itemSalesRp: 15_000 },
+      ]);
+    });
+
+    it('returns an empty list when the range has no paid orders', () => {
+      const env = setupBakery();
+      payTakeaway(env, '2026-12-02 03:15:00', env.latteId, 1, 20_000);
+
+      const summary = getFinancialSummary(env.db, env.outletId, december1);
+
+      expect(summary.salesByCategory).toEqual([]);
+    });
+  });
+
   describe('a range that ends part way through a day', () => {
     it('counts only what was paid up to an ISO time given as the end, for the same-time comparison', () => {
       const env = (() => {

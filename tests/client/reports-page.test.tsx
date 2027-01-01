@@ -54,6 +54,7 @@ function makeSummary(overrides: Partial<FinancialSummaryDto> = {}): FinancialSum
     },
     hourlyOrderCounts: [],
     dailyBuckets: [],
+    salesByCategory: [],
     paymentMethodCounts: {
       CASH: 0,
       QRIS_POS: 0,

@@ -6,13 +6,21 @@ import { AppRoutes, RoleHome } from '../../src/client/App';
 import type { PosPageProps } from '../../src/client/features/pos/PosPage';
 import { setUnauthorizedHandler, type PublicUserDto, type ShiftDto } from '../../src/client/lib/api';
 import { cacheCatalogSnapshot, clearOfflineDb } from '../../src/client/lib/offlineDb';
-import { readOfflineSession, saveOfflineSession } from '../../src/client/lib/offlineSession';
+import {
+  readOfflineSession,
+  saveOfflineSession,
+  usableOfflineSession,
+} from '../../src/client/lib/offlineSession';
 import type { Role } from '../../src/shared/types';
 
 // The role screens are heavy and fetch their own data; these tests only care where the
 // router lands, so each one is swapped for a marker. The offline cashier tests switch the
 // real cashier screen back on.
-const posScreen = vi.hoisted(() => ({ real: false }));
+const posScreen = vi.hoisted(() => ({
+  real: false,
+  /** The person the marker's "Test switch cashier" button switches to, as a PIN switch would. */
+  switchTo: null as PublicUserDto | null,
+}));
 vi.mock('../../src/client/features/pos/PosPage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/client/features/pos/PosPage')>();
   return {
@@ -25,6 +33,14 @@ vi.mock('../../src/client/features/pos/PosPage', async (importOriginal) => {
           Cashier screen
           <button type="button" onClick={props.onLogout}>
             Test sign out
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (posScreen.switchTo) props.onUserSwitched?.(posScreen.switchTo);
+            }}
+          >
+            Test switch cashier
           </button>
         </div>
       ),
@@ -112,6 +128,7 @@ function renderAt(entry: string | { pathname: string; state?: unknown }) {
 
 beforeEach(async () => {
   posScreen.real = false;
+  posScreen.switchTo = null;
   await clearOfflineDb();
 });
 
@@ -510,5 +527,32 @@ describe('cashier cold start offline', () => {
       await screen.findByRole('heading', { level: 1, name: 'Sign in to your account' }),
     ).toBeInTheDocument();
     expect(readOfflineSession()).toBeNull();
+  });
+
+  it('keeps the open shift in the snapshot when the cashier switches by PIN', async () => {
+    const second: PublicUserDto = {
+      ...makeUser('CASHIER'),
+      id: 'u-cashier-b',
+      name: 'Second cashier',
+    };
+    seedSnapshot();
+    mockFetch({ me: () => signedInAs('CASHIER') });
+    renderAt('/pos');
+
+    expect(await screen.findByText('Cashier screen')).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    // Switch cashier keeps the outlet's one drawer shift open, so the snapshot keeps it too.
+    posScreen.switchTo = second;
+    fireEvent.click(screen.getByRole('button', { name: 'Test switch cashier' }));
+
+    const snapshot = readOfflineSession();
+    expect(snapshot?.user.id).toBe(second.id);
+    expect(snapshot?.activeShift?.id).toBe('shift-1');
+    expect(snapshot?.activeShift?.status).toBe('OPEN');
+    expect(snapshot?.outletName).toBe('Kopi Uji');
+    expect(usableOfflineSession()?.user.id).toBe(second.id);
   });
 });

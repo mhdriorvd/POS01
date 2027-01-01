@@ -560,18 +560,23 @@ export function AppRoutes() {
     }
   }, []);
 
-  // A PIN switch only succeeds against the server, so the session is live again.
-  // From the offline screen the outlet name only lives in the saved session.
+  // A PIN switch only succeeds against the server, so the session is live again. Switch cashier
+  // leaves the outlet's one drawer shift open, so the next person keeps the saved shift (unlike
+  // a full sign-in, which starts a fresh snapshot). From the offline screen the outlet name only
+  // lives in the saved session.
   const handleUserSwitched = useCallback(
     (nextUser: PublicUserDto) => {
-      const knownOutletName = outletName || readOfflineSession()?.outletName || '';
+      const previous = readOfflineSession();
+      const knownOutletName = outletName || previous?.outletName || '';
       setUser(nextUser);
       setAuthError('');
       setOfflineUser(null);
       setOutletName(knownOutletName);
-      saveOfflineSession(
-        knownOutletName ? { user: nextUser, outletName: knownOutletName } : { user: nextUser },
-      );
+      saveOfflineSession({
+        user: nextUser,
+        outletName: knownOutletName,
+        activeShift: previous?.activeShift ?? null,
+      });
     },
     [outletName],
   );

@@ -54,22 +54,34 @@ describe('UpdateNotice', () => {
     }
   });
 
-  it('sits under the header on stacked screens, and bottom-left from lg', () => {
+  it('is a full-width bar in the page flow below lg, and a fixed card clear of the admin sidebar from lg', () => {
     render(<UpdateNotice />);
     act(() => markUpdateReady(vi.fn()));
 
     const classes = screen.getByRole('status').className.split(/\s+/);
-    // Below lg the cashier screen is one column: Pay and the Total row are full-width rows at the
-    // page bottom, so the notice never goes there. It floats top-right, 328px down, under the
-    // tallest header measured (the admin dashboard one, 321px at 390px wide). From lg up Pay is
-    // bottom-right and the notice stays bottom-left.
-    expect(classes).toContain('right-4');
-    expect(classes).toContain('top-[calc(328px+env(safe-area-inset-top))]');
-    expect(classes.filter((name) => name.startsWith('bottom-'))).toEqual([]);
-    expect(classes).toContain('lg:left-4');
-    expect(classes).toContain('lg:right-auto');
-    expect(classes).toContain('lg:top-auto');
-    expect(classes).toContain('lg:bottom-[calc(16px+env(safe-area-inset-bottom))]');
+    const belowLg = classes.filter((name) => !name.includes(':'));
+    const fromLg = classes.filter((name) => name.startsWith('lg:'));
+
+    // Below lg the screens stack, so the notice is an ordinary block above the page: no position,
+    // offset or z-index at all. It pushes the page down and can never cover a header, the Total
+    // row or Pay.
+    expect(belowLg).toContain('w-full');
+    expect(belowLg).not.toContain('fixed');
+    expect(belowLg).not.toContain('absolute');
+    expect(belowLg).not.toContain('sticky');
+    expect(belowLg.filter((name) => /^(?:z|top|right|bottom|left|inset)-/.test(name))).toEqual([]);
+
+    // From lg up it floats bottom-left, 280px in: the admin sidebar is at most 264px wide.
+    expect(fromLg).toEqual(
+      expect.arrayContaining([
+        'lg:fixed',
+        'lg:z-50',
+        'lg:w-auto',
+        'lg:left-[280px]',
+        'lg:bottom-[calc(16px+env(safe-area-inset-bottom))]',
+      ]),
+    );
+    expect(screen.getAllByRole('button', { name: 'Reload' })).toHaveLength(1);
   });
 
   it('shows the notice on mount when the update was already waiting', () => {

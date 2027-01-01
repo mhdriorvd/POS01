@@ -227,6 +227,15 @@ describe('AppRoutes update notice', () => {
     expect(screen.getAllByTestId('update-notice')).toHaveLength(1);
   });
 
+  it('puts the notice ahead of the page in the document, so a stacked screen shows it as a top bar', async () => {
+    mockFetch();
+    renderAt('/login');
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Sign in to your account' });
+    const notice = screen.getByTestId('update-notice');
+    expect(notice.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('leaves the guest QR menu without the notice', async () => {
     const fetchMock = mockFetch();
     renderAt('/m/a01?t=tok');

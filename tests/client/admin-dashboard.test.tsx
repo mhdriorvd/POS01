@@ -563,15 +563,17 @@ describe('ReportsPage filtering, payment separation, tabs, and CSV export', () =
     expect(within(headline).getByText('Rp370.000')).toBeInTheDocument();
     expect(document.title).toBe('Reports | Azhariv Coffee');
 
-    // Verify all 8 payment methods are separated cleanly
-    expect(screen.getByText('Cash')).toBeInTheDocument();
-    expect(screen.getByText('Cashier QRIS')).toBeInTheDocument();
-    expect(screen.getByText('Table QRIS')).toBeInTheDocument();
-    expect(screen.getByText('Debit/credit card')).toBeInTheDocument();
-    expect(screen.getByText('Bank transfer')).toBeInTheDocument();
-    expect(screen.getByText('GoFood settlement')).toBeInTheDocument();
-    expect(screen.getByText('GrabFood settlement')).toBeInTheDocument();
-    expect(screen.getByText('ShopeeFood settlement')).toBeInTheDocument();
+    // Verify all 8 payment methods are separated cleanly. The chart leaves out a method with
+    // nothing in either period, so the table is where every one of the 8 is listed.
+    const paymentTable = within(screen.getByRole('table', { name: 'Data table Payment methods' }));
+    expect(paymentTable.getByText('Cash')).toBeInTheDocument();
+    expect(paymentTable.getByText('Cashier QRIS')).toBeInTheDocument();
+    expect(paymentTable.getByText('Table QRIS')).toBeInTheDocument();
+    expect(paymentTable.getByText('Debit/credit card')).toBeInTheDocument();
+    expect(paymentTable.getByText('Bank transfer')).toBeInTheDocument();
+    expect(paymentTable.getByText('GoFood settlement')).toBeInTheDocument();
+    expect(paymentTable.getByText('GrabFood settlement')).toBeInTheDocument();
+    expect(paymentTable.getByText('ShopeeFood settlement')).toBeInTheDocument();
 
     // Date validation: from > to shows inline alert
     fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-12-25' } });

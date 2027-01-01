@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -13,6 +14,7 @@ import {
   CheckCircle,
   Clock,
   DownloadSimple,
+  Table,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/Button';
@@ -32,9 +34,14 @@ import {
   type ShiftSummaryDto,
 } from '../../lib/api';
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
+import { groupCategories } from './categoryGroups';
+import { CHART_SERIES_COLORS } from './chartColors';
 import { DailySalesTrend } from './DailySalesTrend';
 import { HourlyOrdersChart } from './DailyDecisionDashboard';
+import { DonutChart, type DonutSlice } from './DonutChart';
+import { PairedBarChart, type PairedBarRow } from './PairedBarChart';
 import { ProfitLossList } from './ProfitLossList';
+import { formatShare } from './reportChange';
 import { SalesHeadline } from './SalesHeadline';
 import type { OrderType, PaymentMethod } from '../../../shared/types';
 import { pageTitle } from '../../../shared/brand';
@@ -178,12 +185,6 @@ function formatCashMovement(cashInRp: number, cashOutRp: number): string {
   return parts.length > 0 ? parts.join(' / ') : '-';
 }
 
-/** `part` as a percentage of `whole`, to one decimal; a dash when there is nothing to share. */
-function formatShare(part: number, whole: number): string {
-  if (!(whole > 0)) return '-';
-  return formatPct(Math.round((part / whole) * 1000) / 10);
-}
-
 function PaymentMethodTable({ summary }: { summary: FinancialSummaryDto }) {
   // Shares are of the money that came in, so a method with a net refund does not shrink the others
   const positiveTotalRp = PAYMENT_METHOD_ORDER.reduce(
@@ -194,6 +195,7 @@ function PaymentMethodTable({ summary }: { summary: FinancialSummaryDto }) {
   return (
     <div className="mt-4 overflow-x-auto">
       <table className="w-full min-w-[420px] border-collapse text-left text-body">
+        <caption className="sr-only">Data table Payment methods</caption>
         <thead>
           <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
             <th scope="col" className="px-3 py-2">Payment method</th>
@@ -243,6 +245,7 @@ function OrderTypeTable({ summary }: { summary: FinancialSummaryDto }) {
   return (
     <div className="mt-4 overflow-x-auto">
       <table className="w-full min-w-[420px] border-collapse text-left text-body">
+        <caption className="sr-only">Data table Sales by order type</caption>
         <thead>
           <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
             <th scope="col" className="px-3 py-2">Type</th>
@@ -277,6 +280,203 @@ function OrderTypeTable({ summary }: { summary: FinancialSummaryDto }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+const CARD_CLASS =
+  'rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]';
+const CARD_TITLE_CLASS = 'text-title font-bold text-[var(--color-text-primary)]';
+const CATEGORY_NOTE =
+  'Item sales before discounts, service charge and PB1 tax. Refunds are not subtracted.';
+
+interface ComparisonProps {
+  summary: FinancialSummaryDto;
+  /** The days before the range. `null` when they could not be loaded, and then nothing is compared. */
+  previousSummary: FinancialSummaryDto | null;
+}
+
+interface PeriodLabelProps {
+  /** What the current bars stand for, e.g. `This period (22 Des 2026 to 28 Des 2026)`. */
+  currentLabel: string;
+  previousLabel: string;
+}
+
+/** The "Show table" button of a chart card. The table it reveals is the element with `controlsId`. */
+function TableToggle({
+  expanded,
+  controlsId,
+  onToggle,
+}: {
+  expanded: boolean;
+  controlsId: string;
+  onToggle: () => void;
+}) {
+  return (
+    <Button
+      variant="secondary"
+      aria-expanded={expanded}
+      aria-controls={controlsId}
+      onClick={onToggle}
+    >
+      <Table size={18} weight="regular" aria-hidden="true" />
+      <span>{expanded ? 'Hide table' : 'Show table'}</span>
+    </Button>
+  );
+}
+
+function OrderTypeCard({ summary, previousSummary }: ComparisonProps) {
+  const [showTable, setShowTable] = useState(false);
+  const tableId = useId();
+  const slices: DonutSlice[] = ORDER_TYPE_ORDER.map((item, index) => ({
+    key: item.key,
+    label: item.label,
+    valueRp: summary.byOrderType[item.key].totalRp,
+    previousRp: previousSummary ? previousSummary.byOrderType[item.key].totalRp : undefined,
+    color: CHART_SERIES_COLORS[index],
+  }));
+
+  return (
+    <section aria-labelledby="heading-report-order-type" className={CARD_CLASS}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="heading-report-order-type" className={CARD_TITLE_CLASS}>
+          Sales by order type
+        </h2>
+        <TableToggle
+          expanded={showTable}
+          controlsId={tableId}
+          onToggle={() => setShowTable((prev) => !prev)}
+        />
+      </div>
+      <div className="mt-4">
+        <DonutChart
+          ariaTitle="Sales by order type"
+          centerLabel="Total paid"
+          slices={slices}
+          showPrevious={previousSummary !== null}
+        />
+      </div>
+      {/* Closed, the table stays in the page for screen readers */}
+      <div id={tableId} className={showTable ? undefined : 'sr-only'}>
+        <OrderTypeTable summary={summary} />
+      </div>
+    </section>
+  );
+}
+
+function CategoryCard({
+  summary,
+  previousSummary,
+  currentLabel,
+  previousLabel,
+}: ComparisonProps & PeriodLabelProps) {
+  const groups = groupCategories(
+    summary.salesByCategory,
+    previousSummary ? previousSummary.salesByCategory : null,
+  );
+  const slices: DonutSlice[] = groups.map((group) => ({
+    key: group.key,
+    label: group.label,
+    valueRp: group.currentRp,
+    previousRp: group.previousRp ?? undefined,
+    color: group.color,
+  }));
+  const rows: PairedBarRow[] = groups.map((group) => ({
+    key: group.key,
+    label: group.label,
+    currentRp: group.currentRp,
+    previousRp: group.previousRp,
+  }));
+  const barsTitle = previousSummary ? 'Category sales, this vs previous period' : 'Category sales';
+
+  return (
+    <section aria-labelledby="heading-report-category" className={CARD_CLASS}>
+      <h2 id="heading-report-category" className={CARD_TITLE_CLASS}>
+        Sales by menu category
+      </h2>
+      <p className="mt-0.5 text-body text-[var(--color-text-secondary)]">{CATEGORY_NOTE}</p>
+      {groups.length === 0 ? (
+        <div className="mt-4">
+          <DonutChart
+            ariaTitle="Sales by menu category"
+            centerLabel="Item sales"
+            slices={[]}
+            showPrevious={false}
+          />
+        </div>
+      ) : (
+        // One column until 2xl. The donut's 4-column legend needs about 27rem and the bars 520px,
+        // which together do not fit a 1280px screen with the sidebar open.
+        <div className="mt-4 grid grid-cols-1 gap-6 2xl:grid-cols-[minmax(0,27rem)_minmax(0,1fr)] 2xl:items-start">
+          <DonutChart
+            ariaTitle="Sales by menu category"
+            centerLabel="Item sales"
+            slices={slices}
+            showPrevious={previousSummary !== null}
+          />
+          <div className="min-w-0">
+            <h3 className="text-lead font-bold text-[var(--color-text-primary)]">{barsTitle}</h3>
+            <div className="mt-3">
+              <PairedBarChart
+                ariaTitle={barsTitle}
+                rows={rows}
+                currentLabel={currentLabel}
+                previousLabel={previousLabel}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PaymentMethodsCard({
+  summary,
+  previousSummary,
+  currentLabel,
+  previousLabel,
+  className,
+}: ComparisonProps & PeriodLabelProps & { className?: string }) {
+  const [showTable, setShowTable] = useState(false);
+  const tableId = useId();
+  // Largest first. A method with nothing in either period has no row; the table below keeps all 8.
+  const rows: PairedBarRow[] = PAYMENT_METHOD_ORDER.map((method) => ({
+    key: method.key,
+    label: method.label,
+    currentRp: summary.byPaymentMethod[method.key] ?? 0,
+    previousRp: previousSummary ? (previousSummary.byPaymentMethod[method.key] ?? 0) : null,
+  }))
+    .filter((row) => row.currentRp !== 0 || (row.previousRp ?? 0) !== 0)
+    .sort((a, b) => b.currentRp - a.currentRp);
+
+  return (
+    <section
+      aria-labelledby="heading-report-payments"
+      className={[CARD_CLASS, className].filter(Boolean).join(' ')}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="heading-report-payments" className={CARD_TITLE_CLASS}>
+          Payment methods
+        </h2>
+        <TableToggle
+          expanded={showTable}
+          controlsId={tableId}
+          onToggle={() => setShowTable((prev) => !prev)}
+        />
+      </div>
+      <div className="mt-4">
+        <PairedBarChart
+          ariaTitle="Payment methods"
+          rows={rows}
+          currentLabel={currentLabel}
+          previousLabel={previousLabel}
+        />
+      </div>
+      {/* Closed, the table stays in the page for screen readers */}
+      <div id={tableId} className={showTable ? undefined : 'sr-only'}>
+        <PaymentMethodTable summary={summary} />
+      </div>
+    </section>
   );
 }
 
@@ -505,6 +705,12 @@ export function ReportsPage() {
   const comparedWith = previousSummary
     ? `, compared with ${formatDateRange(previous.from, previous.to)}`
     : '';
+  // What the two bars of a chart stand for. Without a previous period there are no previous bars,
+  // and the legend says so instead of naming dates it has no figures for.
+  const currentLabel = `This period (${formatDateRange(activeRange.from, activeRange.to)})`;
+  const previousLabel = previousSummary
+    ? `Previous period (${formatDateRange(previous.from, previous.to)})`
+    : 'Previous period (not available)';
 
   const hasFinancialActivity =
     summary !== null &&
@@ -712,12 +918,13 @@ export function ReportsPage() {
                 }
               />
 
-              {/* Side by side only where the payment table (4 columns) has room for every column */}
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+              {/* Side by side only where the payment chart (520px at least) has room: at xl the 7/12
+                  column is about 505px wide inside its padding, so the cards stack until 2xl */}
+              <div className="grid grid-cols-1 gap-6 2xl:grid-cols-12">
                 {/* Laba Rugi */}
                 <section
                   aria-labelledby="heading-report-pnl"
-                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-5 shadow-[var(--shadow-card)] xl:col-span-5"
+                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface-receipt)] p-5 shadow-[var(--shadow-card)] 2xl:col-span-5"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2
@@ -735,34 +942,25 @@ export function ReportsPage() {
                 </section>
 
                 {/* Metode Pembayaran */}
-                <section
-                  aria-labelledby="heading-report-payments"
-                  className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)] xl:col-span-7"
-                >
-                  <h2
-                    id="heading-report-payments"
-                    className="text-title font-bold text-[var(--color-text-primary)]"
-                  >
-                    Payment method breakdown
-                  </h2>
-                  <PaymentMethodTable summary={summary} />
-                </section>
+                <PaymentMethodsCard
+                  summary={summary}
+                  previousSummary={previousSummary}
+                  currentLabel={currentLabel}
+                  previousLabel={previousLabel}
+                  className="2xl:col-span-7"
+                />
               </div>
 
-              {/* Per Tipe Pesanan & Sumber: one full-width card each, so the Subtotal and Total
-                  columns are never pushed out of a half-width card */}
-              <section
-                aria-labelledby="heading-report-order-type"
-                className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]"
-              >
-                <h2
-                  id="heading-report-order-type"
-                  className="text-title font-bold text-[var(--color-text-primary)]"
-                >
-                  Sales by order type
-                </h2>
-                <OrderTypeTable summary={summary} />
-              </section>
+              {/* Per Tipe Pesanan, Kategori & Sumber: one full-width card each, so no column is
+                  pushed out of a half-width card */}
+              <OrderTypeCard summary={summary} previousSummary={previousSummary} />
+
+              <CategoryCard
+                summary={summary}
+                previousSummary={previousSummary}
+                currentLabel={currentLabel}
+                previousLabel={previousLabel}
+              />
 
               <section
                 aria-labelledby="heading-report-source"
@@ -815,6 +1013,15 @@ export function ReportsPage() {
                   buckets={summary.dailyBuckets}
                   from={activeRange.from}
                   to={activeRange.to}
+                  previous={
+                    previousSummary
+                      ? {
+                          buckets: previousSummary.dailyBuckets,
+                          from: previous.from,
+                          to: previous.to,
+                        }
+                      : null
+                  }
                 />
               ) : null}
 

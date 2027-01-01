@@ -28,6 +28,12 @@ export function formatChangePct(change: PeriodChange): string {
   return `${sign}${formatPct(Math.abs(change.pct))}`;
 }
 
+/** `part` as a percentage of `whole`, to one decimal; a dash when there is nothing to share. */
+export function formatShare(part: number, whole: number): string {
+  if (!(whole > 0)) return '-';
+  return formatPct(Math.round((part / whole) * 1000) / 10);
+}
+
 /** The text colour of a change, by direction. Green and red always come with an arrow or a sign, never alone. */
 export const CHANGE_COLOR: Record<ChangeKind, string> = {
   up: 'text-[var(--color-status-online-text)]',

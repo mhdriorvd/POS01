@@ -3,6 +3,7 @@ import {
   CHANGE_COLOR,
   chartChange,
   formatChangePct,
+  formatShare,
   periodChange,
 } from '../../src/client/features/admin/reportChange';
 
@@ -80,5 +81,19 @@ describe('CHANGE_COLOR', () => {
     expect(CHANGE_COLOR.down).toBe('text-[var(--color-destructive-text)]');
     expect(CHANGE_COLOR.same).toBe('text-[var(--color-text-secondary)]');
     expect(CHANGE_COLOR.none).toBe('text-[var(--color-text-secondary)]');
+  });
+});
+
+describe('formatShare', () => {
+  it('writes a part as a percentage of the whole, to one decimal, in id-ID style', () => {
+    expect(formatShare(7, 14)).toBe('50%');
+    expect(formatShare(4, 14)).toBe('28,6%');
+    expect(formatShare(231000, 473000)).toBe('48,8%');
+  });
+
+  it('writes a dash when there is nothing to share', () => {
+    expect(formatShare(5, 0)).toBe('-');
+    expect(formatShare(0, 0)).toBe('-');
+    expect(formatShare(5, -10)).toBe('-');
   });
 });

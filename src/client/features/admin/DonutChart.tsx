@@ -1,8 +1,7 @@
 import { ArrowDown, ArrowUp } from '@phosphor-icons/react';
-import { formatPct } from '../../lib/api';
 import { formatRupiah } from '../../lib/format';
 import { useChartTooltip } from './chartTooltip';
-import { CHANGE_COLOR, chartChange } from './reportChange';
+import { CHANGE_COLOR, chartChange, formatShare } from './reportChange';
 
 export interface DonutSlice {
   key: string;
@@ -35,12 +34,6 @@ const INNER_RADIUS = 64;
 const FULL_TURN = Math.PI * 2;
 /** The first slice starts at 12 o'clock. */
 const START_ANGLE = -Math.PI / 2;
-
-/** `part` as a percentage of `whole`, to one decimal; a dash when there is nothing to share. */
-function formatShare(part: number, whole: number): string {
-  if (!(whole > 0)) return '-';
-  return formatPct(Math.round((part / whole) * 1000) / 10);
-}
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;

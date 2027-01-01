@@ -171,6 +171,11 @@ function lastRequestedRange(): unknown {
   return calls[calls.length - 2]?.[0];
 }
 
+/** The summary of the applied range for the first load; the days before it cannot be loaded. */
+function mockRangeWithoutPrevious(summary: FinancialSummaryDto) {
+  getSummary.mockResolvedValueOnce(summary).mockRejectedValueOnce(new Error('offline'));
+}
+
 describe('ReportsPage URL-synced tab and range', () => {
   it('opens the shift tab and requests the range from ?tab=shifts&from=&to=', async () => {
     renderPage('/admin/reports?tab=shifts&from=2026-12-01&to=2026-12-31');
@@ -721,7 +726,7 @@ describe('ReportsPage finance tab payments and order types', () => {
       makeSummary({ byPaymentMethod: PAYMENT_AMOUNTS, paymentMethodCounts: PAYMENT_COUNTS }),
     );
     renderPage();
-    const payments = await screen.findByRole('region', { name: 'Payment method breakdown' });
+    const payments = await screen.findByRole('region', { name: 'Payment methods' });
 
     expect(
       within(payments)
@@ -752,7 +757,7 @@ describe('ReportsPage finance tab payments and order types', () => {
       }),
     );
     renderPage();
-    const payments = await screen.findByRole('region', { name: 'Payment method breakdown' });
+    const payments = await screen.findByRole('region', { name: 'Payment methods' });
 
     const rows = tableRows(payments);
     expect(rows[0]).toEqual(['Cash', '0', '-', '-Rp22.000']);
@@ -769,9 +774,11 @@ describe('ReportsPage finance tab payments and order types', () => {
       makeSummary({ byPaymentMethod: PAYMENT_AMOUNTS, paymentMethodCounts: PAYMENT_COUNTS }),
     );
     renderPage();
-    const payments = await screen.findByRole('region', { name: 'Payment method breakdown' });
+    const payments = await screen.findByRole('region', { name: 'Payment methods' });
 
-    const row = (label: string) => within(payments).getByText(label).closest('tr') as HTMLElement;
+    // The chart names the methods too, so the rows are looked up in the table
+    const table = within(payments).getByRole('table', { name: 'Data table Payment methods' });
+    const row = (label: string) => within(table).getByText(label).closest('tr') as HTMLElement;
     for (const label of ['Bank transfer', 'ShopeeFood settlement']) {
       expect(row(label)).toHaveClass('text-[var(--color-text-secondary)]');
     }
@@ -797,7 +804,7 @@ describe('ReportsPage finance tab payments and order types', () => {
       }),
     );
     renderPage();
-    const payments = await screen.findByRole('region', { name: 'Payment method breakdown' });
+    const payments = await screen.findByRole('region', { name: 'Payment methods' });
 
     for (const [, , share] of tableRows(payments)) {
       expect(share).toBe('-');
@@ -808,13 +815,14 @@ describe('ReportsPage finance tab payments and order types', () => {
   it('adds a share of orders to the order type table', async () => {
     renderPage();
     const byType = await screen.findByRole('region', { name: 'Sales by order type' });
+    const table = within(byType).getByRole('table', { name: 'Data table Sales by order type' });
 
     expect(
-      within(byType)
+      within(table)
         .getAllByRole('columnheader')
         .map((h) => h.textContent),
     ).toEqual(['Type', 'Orders', 'Share', 'Subtotal', 'Total']);
-    expect(tableRows(byType)).toEqual([
+    expect(tableRows(table)).toEqual([
       ['Dine in', '7', '50%', 'Rp200.000', 'Rp231.000'],
       ['Takeaway', '4', '28,6%', 'Rp120.000', 'Rp132.000'],
       ['Delivery', '3', '21,4%', 'Rp100.000', 'Rp110.000'],
@@ -835,41 +843,49 @@ describe('ReportsPage finance tab payments and order types', () => {
     );
     renderPage();
     const byType = await screen.findByRole('region', { name: 'Sales by order type' });
+    const table = within(byType).getByRole('table', { name: 'Data table Sales by order type' });
 
-    for (const [, , share] of tableRows(byType)) {
+    for (const [, , share] of tableRows(table)) {
       expect(share).toBe('-');
     }
+    // The donut has nothing to draw either, and says so instead of printing NaN
+    expect(within(byType).getByText('No sales in this date range.')).toBeInTheDocument();
     expect(byType.textContent).not.toMatch(/NaN|Infinity/);
   });
 });
 
 describe('ReportsPage finance tab layout', () => {
-  it('sets the profit and loss beside the payments only from the xl width, where the table fits', async () => {
+  it('sets the profit and loss beside the payments only from the 2xl width, where the chart fits', async () => {
     renderPage();
     const pnl = await screen.findByRole('region', { name: 'Profit and loss summary' });
-    const payments = screen.getByRole('region', { name: 'Payment method breakdown' });
+    const payments = screen.getByRole('region', { name: 'Payment methods' });
 
+    // The payment chart needs 520px. At xl (1280px with the sidebar open) the 7/12 column is
+    // about 505px inside its padding, so until 2xl the two cards stack, each as wide as the page.
     expect(pnl.parentElement).toBe(payments.parentElement);
-    expect(pnl.parentElement).toHaveClass('grid', 'grid-cols-1', 'xl:grid-cols-12');
-    expect(pnl.parentElement?.className).not.toMatch(/(^|\s)lg:grid-cols/);
-    expect(pnl).toHaveClass('xl:col-span-5');
-    expect(payments).toHaveClass('xl:col-span-7');
-    expect(pnl.className).not.toMatch(/lg:col-span/);
-    expect(payments.className).not.toMatch(/lg:col-span/);
+    expect(pnl.parentElement).toHaveClass('grid', 'grid-cols-1', '2xl:grid-cols-12');
+    expect(pnl.parentElement?.className).not.toMatch(/(^|\s)(?:lg|xl):grid-cols/);
+    expect(pnl).toHaveClass('2xl:col-span-5');
+    expect(payments).toHaveClass('2xl:col-span-7');
+    expect(pnl.className).not.toMatch(/(^|\s)(?:lg|xl):col-span/);
+    expect(payments.className).not.toMatch(/(^|\s)(?:lg|xl):col-span/);
   });
 
-  it('gives sales by order type and by order source a full-width card each, every column shown', async () => {
+  it('gives order type, menu category and order source a full-width card each, every column shown', async () => {
     renderPage();
     const byType = await screen.findByRole('region', { name: 'Sales by order type' });
+    const byCategory = screen.getByRole('region', { name: 'Sales by menu category' });
     const bySource = screen.getByRole('region', { name: 'Sales by order source' });
 
-    // Neither is squeezed into a half-width cell of a two-column grid
+    // None is squeezed into a half-width cell of a two-column grid
     expect(byType.parentElement).toBe(bySource.parentElement);
+    expect(byCategory.parentElement).toBe(bySource.parentElement);
     expect(byType.parentElement).not.toHaveClass('grid');
-    for (const card of [byType, bySource]) {
+    for (const card of [byType, byCategory, bySource]) {
       expect(card.className).not.toMatch(/col-span/);
     }
-    expect(follows(byType, bySource)).toBe(true);
+    expect(follows(byType, byCategory)).toBe(true);
+    expect(follows(byCategory, bySource)).toBe(true);
 
     expect(
       within(bySource)
@@ -893,9 +909,451 @@ describe('ReportsPage finance tab layout', () => {
   });
 });
 
+describe('ReportsPage finance tab comparison charts', () => {
+  const WEEK = { from: '2026-12-22', to: '2026-12-28' };
+  const BEFORE = { from: '2026-12-15', to: '2026-12-21' };
+  const ENTRY = `/admin/reports?tab=financial&from=${WEEK.from}&to=${WEEK.to}`;
+
+  function weekBuckets(start: string, totals: number[]): FinancialSummaryDto['dailyBuckets'] {
+    return totals.map((totalRp, index) => ({
+      date: shiftDateSlug(start, index),
+      orderCount: totalRp > 0 ? 2 : 0,
+      totalRp,
+    }));
+  }
+
+  // This week: Rp473.000 by order type, Rp970.000 of item sales in 4 categories
+  const THIS_WEEK: Partial<FinancialSummaryDto> = {
+    byPaymentMethod: PAYMENT_AMOUNTS,
+    paymentMethodCounts: PAYMENT_COUNTS,
+    dailyBuckets: weekBuckets('2026-12-22', [80000, 0, 120000, 60000, 90000, 70000, 53000]),
+    hourlyOrderCounts: HOURLY_BUCKETS,
+    salesByCategory: [
+      { categoryId: 'c1', categoryName: 'Coffee', sortOrder: 1, qtySold: 20, itemSalesRp: 500000 },
+      { categoryId: 'c2', categoryName: 'Non coffee', sortOrder: 2, qtySold: 12, itemSalesRp: 300000 },
+      { categoryId: 'c3', categoryName: 'Pastry', sortOrder: 3, qtySold: 9, itemSalesRp: 150000 },
+      { categoryId: null, categoryName: null, sortOrder: null, qtySold: 1, itemSalesRp: 20000 },
+    ],
+  };
+  // The week before: dine in 210.000 and takeaway 165.000 (so +10% and -20%), no delivery at all
+  const WEEK_BEFORE: Partial<FinancialSummaryDto> = {
+    byOrderType: {
+      DINE_IN: { orderCount: 6, subtotalRp: 190000, totalRp: 210000 },
+      TAKEAWAY: { orderCount: 5, subtotalRp: 150000, totalRp: 165000 },
+      DELIVERY: { orderCount: 0, subtotalRp: 0, totalRp: 0 },
+    },
+    byPaymentMethod: {
+      ...PAYMENT_AMOUNTS,
+      CASH: 112000,
+      TRANSFER: 0,
+      SHOPEEFOOD_SETTLEMENT: 15000,
+    },
+    dailyBuckets: weekBuckets('2026-12-15', [70000, 50000, 100000, 0, 80000, 90000, 60000]),
+    salesByCategory: [
+      { categoryId: 'c1', categoryName: 'Coffee', sortOrder: 1, qtySold: 16, itemSalesRp: 400000 },
+      { categoryId: 'c2', categoryName: 'Non coffee', sortOrder: 2, qtySold: 12, itemSalesRp: 300000 },
+      { categoryId: 'c4', categoryName: 'Seasonal', sortOrder: 4, qtySold: 2, itemSalesRp: 50000 },
+      { categoryId: null, categoryName: null, sortOrder: null, qtySold: 2, itemSalesRp: 40000 },
+    ],
+  };
+
+  /** This week for the range, and `before` for the days before it; `null` makes that request fail. */
+  function mockWeeks(before: Partial<FinancialSummaryDto> | null) {
+    getSummary.mockImplementation(async (range: { from: string; to: string }) => {
+      if (range.from === BEFORE.from) {
+        if (before === null) throw new Error('offline');
+        return makeSummary(before);
+      }
+      return makeSummary(THIS_WEEK);
+    });
+  }
+
+  async function renderWeek(before: Partial<FinancialSummaryDto> | null = WEEK_BEFORE) {
+    mockWeeks(before);
+    const view = renderPage(ENTRY);
+    await screen.findByRole('region', { name: 'Sales by order type' });
+    return view;
+  }
+
+  it('puts the cards in order: headline, profit and loss, payments, order type, category, source, trend, hour', async () => {
+    await renderWeek();
+
+    const cards = [
+      screen.getByRole('region', { name: 'Sales headline' }),
+      screen.getByRole('region', { name: 'Profit and loss summary' }),
+      screen.getByRole('region', { name: 'Payment methods' }),
+      screen.getByRole('region', { name: 'Sales by order type' }),
+      screen.getByRole('region', { name: 'Sales by menu category' }),
+      screen.getByRole('region', { name: 'Sales by order source' }),
+      screen.getAllByRole('figure')[0],
+      screen.getAllByRole('figure')[1],
+    ];
+    expect(within(cards[6]).getByText('Total paid per day')).toBeInTheDocument();
+    expect(within(cards[7]).getByText('Orders by hour in this date range')).toBeInTheDocument();
+    for (let i = 0; i < cards.length - 1; i += 1) {
+      expect(follows(cards[i], cards[i + 1])).toBe(true);
+    }
+  });
+
+  describe('sales by order type', () => {
+    it('draws a donut of the three types in a fixed order, in colour slots 1 to 3', async () => {
+      await renderWeek();
+      const byType = screen.getByRole('region', { name: 'Sales by order type' });
+
+      const donut = within(byType).getByRole('img', {
+        name: 'Sales by order type. Rp473.000 in total.',
+      });
+      expect(
+        Array.from(donut.querySelectorAll('path')).map((slice) => slice.getAttribute('fill')),
+      ).toEqual(['var(--color-chart-1)', 'var(--color-chart-2)', 'var(--color-chart-3)']);
+      // The centre says what the total is
+      expect(within(donut).getByText('Total paid')).toBeInTheDocument();
+      expect(within(donut).getByText('Rp473.000')).toBeInTheDocument();
+    });
+
+    it('lists each type with its amount, share and change against the previous period', async () => {
+      await renderWeek();
+      const byType = screen.getByRole('region', { name: 'Sales by order type' });
+      const legend = within(byType).getByRole('table', { name: 'Sales by order type' });
+
+      expect(
+        within(legend)
+          .getAllByRole('columnheader')
+          .map((h) => h.textContent),
+      ).toEqual(['Name', 'Amount', 'Share', 'vs previous period']);
+      // 231.000 of 473.000 is 48,8%; 210.000 to 231.000 is +10%. Delivery sold nothing before.
+      expect(tableRows(legend)).toEqual([
+        ['Dine in', 'Rp231.000', '48,8%', '+10%'],
+        ['Takeaway', 'Rp132.000', '27,9%', '-20%'],
+        ['Delivery', 'Rp110.000', '23,3%', 'New'],
+      ]);
+    });
+
+    it('reveals the order type table behind Show table', async () => {
+      await renderWeek();
+      const byType = screen.getByRole('region', { name: 'Sales by order type' });
+
+      const toggle = within(byType).getByRole('button', { name: 'Show table' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      const table = within(byType).getByRole('table', { name: 'Data table Sales by order type' });
+      const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+      expect(panel).not.toBeNull();
+      expect(panel).toContainElement(table);
+      // Closed, the table is only there for screen readers
+      expect(panel).toHaveClass('sr-only');
+
+      fireEvent.click(toggle);
+
+      expect(within(byType).getByRole('button', { name: 'Hide table' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+      expect(panel).not.toHaveClass('sr-only');
+      expect(
+        within(table)
+          .getAllByRole('columnheader')
+          .map((h) => h.textContent),
+      ).toEqual(['Type', 'Orders', 'Share', 'Subtotal', 'Total']);
+      expect(tableRows(table)[0]).toEqual(['Dine in', '7', '50%', 'Rp200.000', 'Rp231.000']);
+
+      fireEvent.click(within(byType).getByRole('button', { name: 'Hide table' }));
+      expect(panel).toHaveClass('sr-only');
+    });
+  });
+
+  describe('sales by menu category', () => {
+    it('says what the amounts include and leave out', async () => {
+      await renderWeek();
+      const byCategory = screen.getByRole('region', { name: 'Sales by menu category' });
+
+      expect(
+        within(byCategory).getByText(
+          'Item sales before discounts, service charge and PB1 tax. Refunds are not subtracted.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('draws a donut of item sales per category in catalog order, Uncategorised last', async () => {
+      await renderWeek();
+      const byCategory = screen.getByRole('region', { name: 'Sales by menu category' });
+
+      const donut = within(byCategory).getByRole('img', {
+        name: 'Sales by menu category. Rp970.000 in total.',
+      });
+      expect(
+        Array.from(donut.querySelectorAll('path')).map((slice) => slice.getAttribute('fill')),
+      ).toEqual([
+        'var(--color-chart-1)',
+        'var(--color-chart-2)',
+        'var(--color-chart-3)',
+        // Seasonal (slot 4) sold nothing this week, so it has no arc; Uncategorised keeps slot 5
+        'var(--color-chart-5)',
+      ]);
+      expect(within(donut).getByText('Item sales')).toBeInTheDocument();
+      // Coffee 500.000 of 970.000 is 51,5%; a category that sold nothing this week shows -100%
+      expect(tableRows(within(byCategory).getByRole('table', { name: 'Sales by menu category' }))).toEqual([
+        ['Coffee', 'Rp500.000', '51,5%', '+25%'],
+        ['Non coffee', 'Rp300.000', '30,9%', '0%'],
+        ['Pastry', 'Rp150.000', '15,5%', 'New'],
+        ['Seasonal', 'Rp0', '-', '-100%'],
+        ['Uncategorised', 'Rp20.000', '2,1%', '-50%'],
+      ]);
+    });
+
+    it('sets the same categories against the previous period in paired bars', async () => {
+      await renderWeek();
+      const byCategory = screen.getByRole('region', { name: 'Sales by menu category' });
+
+      const bars = within(byCategory).getByRole('img', {
+        name: /^Category sales, this vs previous period\./,
+      });
+      expect(
+        Array.from(bars.querySelectorAll('[data-part="label"]')).map((label) => label.textContent),
+      ).toEqual(['Coffee', 'Non coffee', 'Pastry', 'Seasonal', 'Uncategorised']);
+      expect(
+        Array.from(bars.querySelectorAll('[data-part="value"]')).map((value) => value.textContent),
+      ).toEqual(['Rp500.000', 'Rp300.000', 'Rp150.000', 'Rp0', 'Rp20.000']);
+      expect(bars.querySelectorAll('[data-part="previous-bar"]')).toHaveLength(5);
+      // The legend names both periods by their dates
+      expect(within(byCategory).getByText('This period (22 Des 2026 to 28 Des 2026)')).toBeInTheDocument();
+      expect(
+        within(byCategory).getByText('Previous period (15 Des 2026 to 21 Des 2026)'),
+      ).toBeInTheDocument();
+      // A heading above the bars tells them apart from the donut
+      expect(
+        within(byCategory).getByRole('heading', { name: 'Category sales, this vs previous period' }),
+      ).toBeInTheDocument();
+    });
+
+    it('folds the smallest categories into Other when there are more than 6', async () => {
+      const eight = Array.from({ length: 8 }, (_unused, index) => ({
+        categoryId: `c${index + 1}`,
+        categoryName: `Category ${index + 1}`,
+        sortOrder: index + 1,
+        qtySold: 1,
+        // Category 1 is the smallest, category 8 the largest
+        itemSalesRp: (index + 1) * 10000,
+      }));
+      getSummary.mockImplementation(async (range: { from: string; to: string }) =>
+        makeSummary({ salesByCategory: range.from === BEFORE.from ? [] : eight }),
+      );
+      renderPage(ENTRY);
+      const byCategory = await screen.findByRole('region', { name: 'Sales by menu category' });
+
+      const legend = within(byCategory).getByRole('table', { name: 'Sales by menu category' });
+      // The 5 largest (4 to 8) keep their order; 1, 2 and 3 (10.000 + 20.000 + 30.000) fold together
+      expect(tableRows(legend).map((row) => [row[0], row[1]])).toEqual([
+        ['Category 4', 'Rp40.000'],
+        ['Category 5', 'Rp50.000'],
+        ['Category 6', 'Rp60.000'],
+        ['Category 7', 'Rp70.000'],
+        ['Category 8', 'Rp80.000'],
+        ['Other', 'Rp60.000'],
+      ]);
+    });
+
+    it('says there are no sales instead of drawing empty charts', async () => {
+      getSummary.mockResolvedValue(makeSummary({ salesByCategory: [] }));
+      renderPage(ENTRY);
+      const byCategory = await screen.findByRole('region', { name: 'Sales by menu category' });
+
+      expect(within(byCategory).getByText('No sales in this date range.')).toBeInTheDocument();
+      expect(within(byCategory).queryByRole('img')).not.toBeInTheDocument();
+      expect(byCategory.textContent).not.toMatch(/NaN|Infinity/);
+    });
+
+    it('puts the donut beside the bars only from the 2xl width, and stacks them below it', async () => {
+      await renderWeek();
+      const byCategory = screen.getByRole('region', { name: 'Sales by menu category' });
+      const donut = within(byCategory).getByRole('img', {
+        name: 'Sales by menu category. Rp970.000 in total.',
+      });
+      const bars = within(byCategory).getByRole('img', {
+        name: /^Category sales, this vs previous period\./,
+      });
+
+      // The donut and the bars are the two cells of one grid, one column until 2xl. Side by side
+      // at xl (1280px with the sidebar open) the 4-column legend and the 520px bars do not both fit.
+      const grid = donut.closest('div.grid') as HTMLElement;
+      expect(grid).not.toBeNull();
+      expect(grid).toContainElement(bars);
+      expect(grid).toHaveClass('grid-cols-1');
+      expect(grid.className).toMatch(/2xl:grid-cols-\[/);
+      expect(grid.className).not.toMatch(/(^|\s)(?:lg|xl):grid-cols/);
+    });
+  });
+
+  describe('payment methods', () => {
+    it('draws paired bars, largest first, leaving out a method that has 0 in both periods', async () => {
+      await renderWeek();
+      const payments = screen.getByRole('region', { name: 'Payment methods' });
+
+      const bars = within(payments).getByRole('img', { name: /^Payment methods\./ });
+      // Bank transfer is 0 this week and the week before. ShopeeFood sold nothing this week but
+      // 15.000 before, so it stays, last.
+      expect(
+        Array.from(bars.querySelectorAll('[data-part="label"]')).map((label) => label.textContent),
+      ).toEqual([
+        'Cash',
+        'Cashier QRIS',
+        'GoFood settlement',
+        'Table QRIS',
+        'Debit/credit card',
+        'GrabFood settlement',
+        'ShopeeFood settlement',
+      ]);
+      expect(
+        Array.from(bars.querySelectorAll('[data-part="value"]')).map((value) => value.textContent),
+      ).toEqual([
+        'Rp140.000',
+        'Rp90.000',
+        'Rp45.000',
+        'Rp40.000',
+        'Rp30.000',
+        'Rp25.000',
+        'Rp0',
+      ]);
+      // Cash: 112.000 to 140.000 is +25%; ShopeeFood: 15.000 to nothing is -100%
+      const changes = Array.from(bars.querySelectorAll('[data-part="change"]')).map(
+        (change) => change.textContent,
+      );
+      expect(changes[0]).toBe('+25%');
+      expect(changes[changes.length - 1]).toBe('-100%');
+      expect(within(payments).getByText('This period (22 Des 2026 to 28 Des 2026)')).toBeInTheDocument();
+      expect(
+        within(payments).getByText('Previous period (15 Des 2026 to 21 Des 2026)'),
+      ).toBeInTheDocument();
+    });
+
+    it('reveals the payment table, every method, behind Show table', async () => {
+      await renderWeek();
+      const payments = screen.getByRole('region', { name: 'Payment methods' });
+
+      const toggle = within(payments).getByRole('button', { name: 'Show table' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      const table = within(payments).getByRole('table', { name: 'Data table Payment methods' });
+      const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+      expect(panel).toContainElement(table);
+      expect(panel).toHaveClass('sr-only');
+
+      fireEvent.click(toggle);
+
+      expect(panel).not.toHaveClass('sr-only');
+      expect(within(payments).getByRole('button', { name: 'Hide table' })).toBeInTheDocument();
+      expect(
+        within(table)
+          .getAllByRole('columnheader')
+          .map((h) => h.textContent),
+      ).toEqual(['Payment method', 'Payments', 'Share', 'Net amount']);
+      // The table still lists the method the chart leaves out
+      expect(tableRows(table).map((row) => row[0])).toContain('Bank transfer');
+    });
+
+    it('says there are no sales when no method took any money in either period', async () => {
+      const none = {
+        CASH: 0,
+        QRIS_POS: 0,
+        QRIS_TABLE: 0,
+        CARD: 0,
+        TRANSFER: 0,
+        GOFOOD_SETTLEMENT: 0,
+        GRABFOOD_SETTLEMENT: 0,
+        SHOPEEFOOD_SETTLEMENT: 0,
+      };
+      getSummary.mockResolvedValue(makeSummary({ byPaymentMethod: none }));
+      renderPage(ENTRY);
+      const payments = await screen.findByRole('region', { name: 'Payment methods' });
+
+      expect(within(payments).getByText('No sales in this date range.')).toBeInTheDocument();
+      expect(within(payments).queryByRole('img')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('daily trend', () => {
+    it('receives the days of the previous period', async () => {
+      await renderWeek();
+
+      const [trend] = screen.getAllByRole('figure');
+      expect(trend.querySelector('[data-part="previous-line"]')).not.toBeNull();
+      expect(within(trend).getByText('This period (22 Des 2026 to 28 Des 2026)')).toBeInTheDocument();
+      expect(
+        within(trend).getByText('Previous period (15 Des 2026 to 21 Des 2026)'),
+      ).toBeInTheDocument();
+      fireEvent.click(within(trend).getByRole('button', { name: 'Show table' }));
+      expect(within(trend).getByText('Sel, 15 Des 2026: Rp70.000')).toBeInTheDocument();
+    });
+  });
+
+  describe('without the previous period', () => {
+    it('draws every chart on its own, with no previous data and no error', async () => {
+      await renderWeek(null);
+      const byType = screen.getByRole('region', { name: 'Sales by order type' });
+      const byCategory = screen.getByRole('region', { name: 'Sales by menu category' });
+      const payments = screen.getByRole('region', { name: 'Payment methods' });
+
+      // Donuts: no "vs previous period" column
+      for (const [card, name] of [
+        [byType, 'Sales by order type'],
+        [byCategory, 'Sales by menu category'],
+      ] as const) {
+        const legend = within(card).getByRole('table', { name });
+        expect(
+          within(legend)
+            .getAllByRole('columnheader')
+            .map((h) => h.textContent),
+        ).toEqual(['Name', 'Amount', 'Share']);
+      }
+      // Paired bars: this period only, and the legend does not name dates it has no figures for
+      for (const bars of [
+        // And the bars are not named as a comparison
+        within(byCategory).getByRole('img', { name: /^Category sales\./ }),
+        within(payments).getByRole('img', { name: /^Payment methods\./ }),
+      ]) {
+        expect(bars.querySelectorAll('[data-part="current-bar"]').length).toBeGreaterThan(0);
+        expect(bars.querySelector('[data-part="previous-bar"]')).toBeNull();
+        expect(bars.querySelector('[data-part="change"]')).toBeNull();
+      }
+      expect(within(payments).queryByText(/15 Des 2026/)).not.toBeInTheDocument();
+      expect(within(payments).getByText('Previous period (not available)')).toBeInTheDocument();
+      // Trend: one line
+      const [trend] = screen.getAllByRole('figure');
+      expect(trend.querySelector('[data-part="previous-line"]')).toBeNull();
+      expect(within(trend).queryByText(/^Previous period/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  it('leaves sales by order source, the profit and loss and the hourly chart as they were', async () => {
+    await renderWeek();
+    const bySource = screen.getByRole('region', { name: 'Sales by order source' });
+
+    expect(tableRows(bySource)).toEqual([
+      ['POS cashier', '11', 'Rp340.000', 'Rp385.000'],
+      ['Table QR', '3', 'Rp80.000', 'Rp88.000'],
+    ]);
+    // No chart, no Show table: it is still one plain table
+    expect(within(bySource).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(bySource).queryByRole('img')).not.toBeInTheDocument();
+    const pnl = screen.getByRole('region', { name: 'Profit and loss summary' });
+    expect(within(pnl).getByText('Net sales').nextElementSibling).toHaveTextContent('Rp370.000');
+    expect(within(pnl).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(pnl).queryByRole('img')).not.toBeInTheDocument();
+    // The hourly chart keeps its own title and its single existing Show table button
+    const hourly = screen.getByText('Orders by hour in this date range').closest('figure');
+    expect(hourly).not.toBeNull();
+    expect(within(hourly as HTMLElement).getAllByRole('button')).toHaveLength(1);
+  });
+
+  it('keeps the charts free of bordered controls', async () => {
+    const { container } = await renderWeek();
+
+    expectNoBorderedControls(container);
+  });
+});
+
 describe('ReportsPage finance tab daily trend', () => {
   it('draws the trend above the hourly chart when the range has two or more days', async () => {
-    getSummary.mockResolvedValue(
+    mockRangeWithoutPrevious(
       makeSummary({ dailyBuckets: THREE_DAY_BUCKETS, hourlyOrderCounts: HOURLY_BUCKETS }),
     );
     renderPage('/admin/reports?from=2026-12-29&to=2026-12-31');
@@ -914,7 +1372,7 @@ describe('ReportsPage finance tab daily trend', () => {
   });
 
   it('shows the zero day in the table and toggles the table open and closed', async () => {
-    getSummary.mockResolvedValue(
+    mockRangeWithoutPrevious(
       makeSummary({ dailyBuckets: THREE_DAY_BUCKETS, hourlyOrderCounts: HOURLY_BUCKETS }),
     );
     renderPage('/admin/reports?from=2026-12-29&to=2026-12-31');
@@ -935,7 +1393,7 @@ describe('ReportsPage finance tab daily trend', () => {
   });
 
   it('says what the trend counts and names its average so it is not read as the headline average', async () => {
-    getSummary.mockResolvedValue(
+    mockRangeWithoutPrevious(
       makeSummary({ dailyBuckets: THREE_DAY_BUCKETS, hourlyOrderCounts: HOURLY_BUCKETS }),
     );
     renderPage('/admin/reports?from=2026-12-29&to=2026-12-31');
@@ -1005,7 +1463,7 @@ describe('ReportsPage finance tab daily trend', () => {
       orderCount: index % 3 === 0 ? 0 : 2,
       totalRp: index % 3 === 0 ? 0 : 50000,
     }));
-    getSummary.mockResolvedValue(
+    mockRangeWithoutPrevious(
       makeSummary({ dailyBuckets: days, hourlyOrderCounts: HOURLY_BUCKETS }),
     );
     renderPage('/admin/reports?from=2026-12-01&to=2026-12-31');

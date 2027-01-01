@@ -45,6 +45,8 @@ interface RequestOptions {
   body?: unknown;
   responseType?: 'json' | 'text';
   signal?: AbortSignal;
+  /** Gives up after this many milliseconds with an ApiError(0, 'TIMEOUT'). No limit when unset. */
+  timeoutMs?: number;
 }
 
 function buildHeaders(hasBody: boolean): HeadersInit {
@@ -77,6 +79,27 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
   // FormData (file uploads) goes as-is so the browser sets the multipart boundary itself
   const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
 
+  // With a timeout the request gets its own controller, which the caller's signal also aborts.
+  const controller = options.timeoutMs !== undefined ? new AbortController() : null;
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onCallerAbort: (() => void) | undefined;
+  if (controller && options.timeoutMs !== undefined) {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, options.timeoutMs);
+    const caller = options.signal;
+    if (caller) {
+      if (caller.aborted) {
+        controller.abort();
+      } else {
+        onCallerAbort = () => controller.abort();
+        caller.addEventListener('abort', onCallerAbort, { once: true });
+      }
+    }
+  }
+
   let response: Response;
   try {
     response = await fetch(path, {
@@ -84,14 +107,26 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
       credentials: 'include',
       headers: buildHeaders(hasBody && !isForm),
       body: !hasBody ? undefined : isForm ? (options.body as FormData) : JSON.stringify(options.body),
-      signal: options.signal,
+      signal: controller ? controller.signal : options.signal,
     });
   } catch {
+    if (timedOut) {
+      throw new ApiError(
+        0,
+        'TIMEOUT',
+        'The server took too long to answer. Check your connection and try again.',
+      );
+    }
     throw new ApiError(
       0,
       'NETWORK_ERROR',
       "Can't reach the server. Check your connection and try again.",
     );
+  } finally {
+    clearTimeout(timer);
+    if (onCallerAbort) {
+      options.signal?.removeEventListener('abort', onCallerAbort);
+    }
   }
 
   if (!response.ok) {
@@ -205,8 +240,8 @@ export const authApi = {
   async logout(): Promise<void> {
     await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
   },
-  me(): Promise<{ user: PublicUserDto }> {
-    return apiRequest<{ user: PublicUserDto }>('/api/auth/me');
+  me(options: { timeoutMs?: number } = {}): Promise<{ user: PublicUserDto }> {
+    return apiRequest<{ user: PublicUserDto }>('/api/auth/me', { timeoutMs: options.timeoutMs });
   },
   switchPin(pin: string): Promise<AuthTokenDto> {
     return apiRequest<AuthTokenDto>('/api/auth/switch-pin', {

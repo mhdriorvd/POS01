@@ -34,11 +34,11 @@ import {
   type ShiftSummaryDto,
 } from '../../lib/api';
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
-import { groupCategories } from './categoryGroups';
+import { groupCategories, type CategoryGroup } from './categoryGroups';
 import { CHART_SERIES_COLORS } from './chartColors';
 import { DailySalesTrend } from './DailySalesTrend';
 import { HourlyOrdersChart } from './DailyDecisionDashboard';
-import { DonutChart, type DonutSlice } from './DonutChart';
+import { ChangeText, DonutChart, type DonutSlice } from './DonutChart';
 import { PairedBarChart, type PairedBarRow } from './PairedBarChart';
 import { ProfitLossList } from './ProfitLossList';
 import { formatShare } from './reportChange';
@@ -250,7 +250,7 @@ function OrderTypeTable({ summary }: { summary: FinancialSummaryDto }) {
           <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
             <th scope="col" className="px-3 py-2">Type</th>
             <th scope="col" className="px-3 py-2 text-right">Orders</th>
-            <th scope="col" className="px-3 py-2 text-right">Share</th>
+            <th scope="col" className="px-3 py-2 text-right">Share of orders</th>
             <th scope="col" className="px-3 py-2 text-right">Subtotal</th>
             <th scope="col" className="px-3 py-2 text-right">Total</th>
           </tr>
@@ -363,12 +363,67 @@ function OrderTypeCard({ summary, previousSummary }: ComparisonProps) {
   );
 }
 
+/** The chart's own groups as a table, so the previous amounts are readable without a tooltip. */
+function CategoryTable({
+  groups,
+  comparing,
+}: {
+  groups: CategoryGroup[];
+  /** Adds the previous period and the change; left out when the previous period is unavailable. */
+  comparing: boolean;
+}) {
+  return (
+    <div className="mt-4 overflow-x-auto">
+      <table className="w-full min-w-[420px] border-collapse text-left text-body">
+        <caption className="sr-only">Data table Sales by menu category</caption>
+        <thead>
+          <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
+            <th scope="col" className="px-3 py-2">Category</th>
+            <th scope="col" className="px-3 py-2 text-right">This period</th>
+            {comparing ? (
+              <>
+                <th scope="col" className="px-3 py-2 text-right">Previous period</th>
+                <th scope="col" className="px-3 py-2 text-right">Change</th>
+              </>
+            ) : null}
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map((group) => (
+            <tr
+              key={group.key}
+              className="border-b border-[var(--color-border-divider)] last:border-b-0"
+            >
+              <td className="px-3 py-2.5 font-semibold">{group.label}</td>
+              <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
+                {formatRupiah(group.currentRp)}
+              </td>
+              {comparing ? (
+                <>
+                  <td className="px-3 py-2.5 text-right tabular-nums">
+                    {formatRupiah(group.previousRp ?? 0)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">
+                    <ChangeText current={group.currentRp} previous={group.previousRp ?? 0} />
+                  </td>
+                </>
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function CategoryCard({
   summary,
   previousSummary,
   currentLabel,
   previousLabel,
 }: ComparisonProps & PeriodLabelProps) {
+  const [showTable, setShowTable] = useState(false);
+  const tableId = useId();
   const groups = groupCategories(
     summary.salesByCategory,
     previousSummary ? previousSummary.salesByCategory : null,
@@ -390,10 +445,22 @@ function CategoryCard({
 
   return (
     <section aria-labelledby="heading-report-category" className={CARD_CLASS}>
-      <h2 id="heading-report-category" className={CARD_TITLE_CLASS}>
-        Sales by menu category
-      </h2>
-      <p className="mt-0.5 text-body text-[var(--color-text-secondary)]">{CATEGORY_NOTE}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="heading-report-category" className={CARD_TITLE_CLASS}>
+            Sales by menu category
+          </h2>
+          <p className="mt-0.5 text-body text-[var(--color-text-secondary)]">{CATEGORY_NOTE}</p>
+        </div>
+        {/* With no category sold there is no chart, and so nothing to show as a table */}
+        {groups.length > 0 ? (
+          <TableToggle
+            expanded={showTable}
+            controlsId={tableId}
+            onToggle={() => setShowTable((prev) => !prev)}
+          />
+        ) : null}
+      </div>
       {groups.length === 0 ? (
         <div className="mt-4">
           <DonutChart
@@ -426,6 +493,12 @@ function CategoryCard({
           </div>
         </div>
       )}
+      {/* Closed, the table stays in the page for screen readers */}
+      {groups.length > 0 ? (
+        <div id={tableId} className={showTable ? undefined : 'sr-only'}>
+          <CategoryTable groups={groups} comparing={previousSummary !== null} />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -699,12 +772,14 @@ export function ReportsPage() {
 
   const hasUnappliedDates = draftFrom !== activeRange.from || draftTo !== activeRange.to;
 
-  // Only said when the days before the range were loaded, so it never names a comparison that is
-  // not on screen
+  // Only said on the finance tab, once its report is loaded and the days before the range came with
+  // it, so it never names a comparison that is not on screen. While a new range loads, or after the
+  // request failed, previousSummary still holds the old range's days.
   const previous = previousRange(activeRange.from, activeRange.to);
-  const comparedWith = previousSummary
-    ? `, compared with ${formatDateRange(previous.from, previous.to)}`
-    : '';
+  const comparedWith =
+    activeTab === 'financial' && !loading && !error && previousSummary
+      ? `, compared with ${formatDateRange(previous.from, previous.to)}`
+      : '';
   // What the two bars of a chart stand for. Without a previous period there are no previous bars,
   // and the legend says so instead of naming dates it has no figures for.
   const currentLabel = `This period (${formatDateRange(activeRange.from, activeRange.to)})`;

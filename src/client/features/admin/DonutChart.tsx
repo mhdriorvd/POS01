@@ -65,7 +65,7 @@ function totalFontSize(text: string): number {
   return text.length > 11 ? 14 : 16;
 }
 
-function ChangeText({ current, previous }: { current: number; previous: number }) {
+export function ChangeText({ current, previous }: { current: number; previous: number }) {
   const change = chartChange(current, previous);
   return (
     <span
@@ -159,7 +159,7 @@ export function DonutChart({ ariaTitle, centerLabel, slices, showPrevious }: Don
                 <span className="sr-only">Name</span>
               </th>
               <th scope="col" className={HEADER_CLASS}>Amount</th>
-              <th scope="col" className={HEADER_CLASS}>Share</th>
+              <th scope="col" className={HEADER_CLASS}>Share of sales</th>
               {showPrevious ? (
                 <th scope="col" className={HEADER_CLASS}>vs previous period</th>
               ) : null}

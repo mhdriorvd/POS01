@@ -85,7 +85,7 @@ describe('DonutChart', () => {
       within(screen.getByRole('table'))
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['Name', 'Amount', 'Share', 'vs previous period']);
+    ).toEqual(['Name', 'Amount', 'Share of sales', 'vs previous period']);
     expect(legendRows()).toEqual([
       ['Dine in', 'Rp60.000', '60%', '+20%'],
       ['Takeaway', 'Rp30.000', '30%', '-25%'],
@@ -139,7 +139,7 @@ describe('DonutChart', () => {
       within(screen.getByRole('table'))
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['Name', 'Amount', 'Share']);
+    ).toEqual(['Name', 'Amount', 'Share of sales']);
     expect(legendRows()).toEqual([
       ['Dine in', 'Rp60.000', '60%'],
       ['Takeaway', 'Rp30.000', '30%'],

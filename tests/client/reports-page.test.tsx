@@ -352,7 +352,7 @@ describe('ReportsPage date presets', () => {
       '/admin/reports?tab=financial&from=2026-12-01&to=2026-12-15',
     );
     expect(
-      screen.getByText(
+      await screen.findByText(
         'Showing 1 Des 2026 to 15 Des 2026, compared with 16 Nov 2026 to 30 Nov 2026',
       ),
     ).toBeInTheDocument();
@@ -429,10 +429,14 @@ describe('ReportsPage active range', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(screen.queryByText('Press Apply to show these dates.')).not.toBeInTheDocument();
-    expect(screen.getByText(/^Showing 10 Des 2026 to 31 Des 2026,/)).toBeInTheDocument();
+    // While the new range loads the line names it alone, and the comparison joins it once loaded
+    expect(screen.getByText('Showing 10 Des 2026 to 31 Des 2026')).toBeInTheDocument();
     await waitFor(() => {
       expect(lastRequestedRange()).toEqual({ from: '2026-12-10', to: '2026-12-31' });
     });
+    expect(
+      await screen.findByText(/^Showing 10 Des 2026 to 31 Des 2026, compared with /),
+    ).toBeInTheDocument();
   });
 
   it('drops the hint when a preset replaces the edited dates', async () => {
@@ -672,6 +676,63 @@ describe('ReportsPage previous period', () => {
       screen.getByText(/^Showing Rab, 30 Des 2026, compared with .*, 29 Des 2026$/),
     ).toBeInTheDocument();
   });
+
+  describe('the "compared with" part of the range line', () => {
+    it('is left out on the tabs that compare nothing', async () => {
+      renderPage(`/admin/reports?tab=shifts&from=${RANGE.from}&to=${RANGE.to}`);
+      await screen.findByText('Selisih uang koin');
+
+      // The previous period was loaded, but nothing on this tab is set against it
+      expect(getSummary).toHaveBeenCalledWith(BEFORE);
+      expect(screen.getByText('Showing 22 Des 2026 to 28 Des 2026')).toBeInTheDocument();
+      expect(screen.queryByText(/compared with/)).not.toBeInTheDocument();
+    });
+
+    it('comes back when the finance tab is opened again', async () => {
+      renderPage(`/admin/reports?tab=shifts&from=${RANGE.from}&to=${RANGE.to}`);
+      await screen.findByText('Selisih uang koin');
+      expect(screen.queryByText(/compared with/)).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Finance & payments' }));
+
+      expect(
+        await screen.findByText(
+          'Showing 22 Des 2026 to 28 Des 2026, compared with 15 Des 2026 to 21 Des 2026',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('is left out while a new range is loading, so it does not name dates over the old figures', async () => {
+      renderPage(ENTRY);
+      await screen.findByText('Profit and loss summary');
+      expect(screen.getByText(/compared with 15 Des 2026 to 21 Des 2026$/)).toBeInTheDocument();
+
+      // The next range is never answered, so the page stays in its loading state
+      getSummary.mockImplementation(() => new Promise<FinancialSummaryDto>(() => {}));
+      fireEvent.click(screen.getByRole('button', { name: 'Yesterday' }));
+
+      expect(
+        await screen.findByText('Calculating sales and cost of goods...'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Showing Rab, 30 Des 2026')).toBeInTheDocument();
+      expect(screen.queryByText(/compared with/)).not.toBeInTheDocument();
+    });
+
+    it('is left out when the range could not be loaded', async () => {
+      renderPage(ENTRY);
+      await screen.findByText('Profit and loss summary');
+      expect(screen.getByText(/compared with 15 Des 2026 to 21 Des 2026$/)).toBeInTheDocument();
+
+      getSummary.mockRejectedValue(new Error('boom'));
+      fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        "Couldn't calculate the report because of a server problem.",
+      );
+      expect(screen.getByText('Showing 22 Des 2026 to 28 Des 2026')).toBeInTheDocument();
+      expect(screen.queryByText(/compared with/)).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe('ReportsPage finance tab profit and loss', () => {
@@ -821,7 +882,7 @@ describe('ReportsPage finance tab payments and order types', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((h) => h.textContent),
-    ).toEqual(['Type', 'Orders', 'Share', 'Subtotal', 'Total']);
+    ).toEqual(['Type', 'Orders', 'Share of orders', 'Subtotal', 'Total']);
     expect(tableRows(table)).toEqual([
       ['Dine in', '7', '50%', 'Rp200.000', 'Rp231.000'],
       ['Takeaway', '4', '28,6%', 'Rp120.000', 'Rp132.000'],
@@ -1020,13 +1081,30 @@ describe('ReportsPage finance tab comparison charts', () => {
         within(legend)
           .getAllByRole('columnheader')
           .map((h) => h.textContent),
-      ).toEqual(['Name', 'Amount', 'Share', 'vs previous period']);
+      ).toEqual(['Name', 'Amount', 'Share of sales', 'vs previous period']);
       // 231.000 of 473.000 is 48,8%; 210.000 to 231.000 is +10%. Delivery sold nothing before.
       expect(tableRows(legend)).toEqual([
         ['Dine in', 'Rp231.000', '48,8%', '+10%'],
         ['Takeaway', 'Rp132.000', '27,9%', '-20%'],
         ['Delivery', 'Rp110.000', '23,3%', 'New'],
       ]);
+    });
+
+    it('names the legend share by sales and the table share by orders, so the two never read as one', async () => {
+      await renderWeek();
+      const byType = screen.getByRole('region', { name: 'Sales by order type' });
+
+      const headers = within(byType)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent);
+      expect(headers).toContain('Share of sales');
+      expect(headers).toContain('Share of orders');
+      expect(headers).not.toContain('Share');
+      // Dine in is 48,8% of the money paid and 50% of the orders
+      const legend = within(byType).getByRole('table', { name: 'Sales by order type' });
+      const table = within(byType).getByRole('table', { name: 'Data table Sales by order type' });
+      expect(tableRows(legend)[0]).toContain('48,8%');
+      expect(tableRows(table)[0]).toContain('50%');
     });
 
     it('reveals the order type table behind Show table', async () => {
@@ -1053,7 +1131,7 @@ describe('ReportsPage finance tab comparison charts', () => {
         within(table)
           .getAllByRole('columnheader')
           .map((h) => h.textContent),
-      ).toEqual(['Type', 'Orders', 'Share', 'Subtotal', 'Total']);
+      ).toEqual(['Type', 'Orders', 'Share of orders', 'Subtotal', 'Total']);
       expect(tableRows(table)[0]).toEqual(['Dine in', '7', '50%', 'Rp200.000', 'Rp231.000']);
 
       fireEvent.click(within(byType).getByRole('button', { name: 'Hide table' }));
@@ -1150,6 +1228,59 @@ describe('ReportsPage finance tab comparison charts', () => {
         ['Category 8', 'Rp80.000'],
         ['Other', 'Rp60.000'],
       ]);
+      // The table groups them the same way, with the folded ones as one row; nothing sold before
+      const table = within(byCategory).getByRole('table', { name: 'Data table Sales by menu category' });
+      expect(tableRows(table).map((row) => row[0])).toEqual([
+        'Category 4',
+        'Category 5',
+        'Category 6',
+        'Category 7',
+        'Category 8',
+        'Other',
+      ]);
+      expect(tableRows(table)[5]).toEqual(['Other', 'Rp60.000', 'Rp0', 'New']);
+    });
+
+    it('reveals the same categories as a table, with the previous period, behind Show table', async () => {
+      await renderWeek();
+      const byCategory = screen.getByRole('region', { name: 'Sales by menu category' });
+
+      const toggle = within(byCategory).getByRole('button', { name: 'Show table' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      const table = within(byCategory).getByRole('table', {
+        name: 'Data table Sales by menu category',
+      });
+      const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+      expect(panel).not.toBeNull();
+      expect(panel).toContainElement(table);
+      // Closed, the table is only there for screen readers
+      expect(panel).toHaveClass('sr-only');
+
+      fireEvent.click(toggle);
+
+      expect(within(byCategory).getByRole('button', { name: 'Hide table' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+      expect(panel).not.toHaveClass('sr-only');
+      expect(
+        within(table)
+          .getAllByRole('columnheader')
+          .map((h) => h.textContent),
+      ).toEqual(['Category', 'This period', 'Previous period', 'Change']);
+      // The rows and the change text are the chart's: Seasonal sold nothing this week, Pastry
+      // nothing the week before, and Uncategorised comes last
+      expect(tableRows(table)).toEqual([
+        ['Coffee', 'Rp500.000', 'Rp400.000', '+25%'],
+        ['Non coffee', 'Rp300.000', 'Rp300.000', '0%'],
+        ['Pastry', 'Rp150.000', 'Rp0', 'New'],
+        ['Seasonal', 'Rp0', 'Rp50.000', '-100%'],
+        ['Uncategorised', 'Rp20.000', 'Rp40.000', '-50%'],
+      ]);
+      expect(table.textContent).not.toMatch(/NaN|Infinity/);
+
+      fireEvent.click(within(byCategory).getByRole('button', { name: 'Hide table' }));
+      expect(panel).toHaveClass('sr-only');
     });
 
     it('says there are no sales instead of drawing empty charts', async () => {
@@ -1159,6 +1290,8 @@ describe('ReportsPage finance tab comparison charts', () => {
 
       expect(within(byCategory).getByText('No sales in this date range.')).toBeInTheDocument();
       expect(within(byCategory).queryByRole('img')).not.toBeInTheDocument();
+      // There is no chart, so there is no table to toggle
+      expect(within(byCategory).queryByRole('button')).not.toBeInTheDocument();
       expect(byCategory.textContent).not.toMatch(/NaN|Infinity/);
     });
 
@@ -1301,7 +1434,7 @@ describe('ReportsPage finance tab comparison charts', () => {
           within(legend)
             .getAllByRole('columnheader')
             .map((h) => h.textContent),
-        ).toEqual(['Name', 'Amount', 'Share']);
+        ).toEqual(['Name', 'Amount', 'Share of sales']);
       }
       // Paired bars: this period only, and the legend does not name dates it has no figures for
       for (const bars of [
@@ -1313,6 +1446,16 @@ describe('ReportsPage finance tab comparison charts', () => {
         expect(bars.querySelector('[data-part="previous-bar"]')).toBeNull();
         expect(bars.querySelector('[data-part="change"]')).toBeNull();
       }
+      // The category table has this period only: no previous amount, and no change to show
+      const categoryTable = within(byCategory).getByRole('table', {
+        name: 'Data table Sales by menu category',
+      });
+      expect(
+        within(categoryTable)
+          .getAllByRole('columnheader')
+          .map((h) => h.textContent),
+      ).toEqual(['Category', 'This period']);
+      expect(tableRows(categoryTable)[0]).toEqual(['Coffee', 'Rp500.000']);
       expect(within(payments).queryByText(/15 Des 2026/)).not.toBeInTheDocument();
       expect(within(payments).getByText('Previous period (not available)')).toBeInTheDocument();
       // Trend: one line

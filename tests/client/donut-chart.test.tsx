@@ -118,6 +118,19 @@ describe('DonutChart', () => {
     expect(legendRows().map((cells) => cells[2])).toEqual(['33,3%', '66,7%']);
   });
 
+  it('scrolls the legend table inside its own box, so a narrow card never clips or overflows it', () => {
+    renderDonut();
+
+    // The box that holds the table is the scroller, the same way the report tables are wrapped;
+    // without it the table spills past the card when the card is narrower than its columns
+    const box = screen.getByRole('table').parentElement as HTMLElement;
+    expect(box).toHaveClass('overflow-x-auto');
+    // It keeps its room beside the ring (16rem) and still grows to fill the row
+    expect(box).toHaveClass('min-w-[16rem]', 'flex-1');
+    // The ring is not inside the scroller
+    expect(box).not.toContainElement(chart() as unknown as HTMLElement);
+  });
+
   it('drops the previous period column when there is nothing to compare with', () => {
     renderDonut(SLICES, false);
 

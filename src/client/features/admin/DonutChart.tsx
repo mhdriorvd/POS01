@@ -148,7 +148,9 @@ export function DonutChart({ ariaTitle, centerLabel, slices, showPrevious }: Don
         </text>
       </svg>
 
-      <div className="min-w-[16rem] flex-1">
+      {/* The table scrolls inside its own box when the card is narrower than its columns (a phone, or
+          a tablet without the sidebar), so it never pushes past the card or the page */}
+      <div className="min-w-[16rem] flex-1 overflow-x-auto">
         <table className="w-full border-collapse text-left text-meta tabular-nums">
           <caption className="sr-only">{ariaTitle}</caption>
           <thead>

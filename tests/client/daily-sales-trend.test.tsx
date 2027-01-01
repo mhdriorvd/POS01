@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { CHART_PREVIOUS_COLOR } from '../../src/client/features/admin/chartColors';
 import {
   DailySalesTrend,
   MAX_TREND_DAYS,
+  type DailySalesTrendProps,
 } from '../../src/client/features/admin/DailySalesTrend';
 import { shiftDateSlug } from '../../src/client/features/admin/reportDates';
 import type { DailyBucketDto } from '../../src/client/lib/api';
@@ -341,5 +343,404 @@ describe('DailySalesTrend long ranges', () => {
     expect(screen.queryByRole('table', { hidden: true })).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(document.querySelector('svg')).toBeNull();
+  });
+});
+
+// A week against the week before it: 22 Des 2026 is a Tuesday, and so is 15 Des 2026
+const CURRENT_WEEK: DailyBucketDto[] = weekOf('2026-12-22', [
+  3574120, 2000000, 1500000, 2800000, 3100000, 4100000, 3900000,
+]);
+const PREVIOUS_WEEK: DailyBucketDto[] = weekOf('2026-12-15', [
+  2709890, 2600000, 1900000, 3300000, 5250000, 2200000, 2400000,
+]);
+
+function weekOf(from: string, totals: number[]): DailyBucketDto[] {
+  return totals.map((totalRp, index) => ({
+    date: shiftDateSlug(from, index),
+    orderCount: index + 1,
+    totalRp,
+  }));
+}
+
+const PREVIOUS_WEEK_PROP = { buckets: PREVIOUS_WEEK, from: '2026-12-15', to: '2026-12-21' };
+
+/** `extra` is spread as it is, so a test can leave `previous` out altogether. */
+function renderWith(extra: Partial<DailySalesTrendProps>, current: DailyBucketDto[] = CURRENT_WEEK) {
+  return render(
+    <DailySalesTrend
+      buckets={current}
+      from={current[0].date}
+      to={current[current.length - 1].date}
+      {...extra}
+    />,
+  );
+}
+
+function renderCompared(
+  previous: DailySalesTrendProps['previous'] = PREVIOUS_WEEK_PROP,
+  current: DailyBucketDto[] = CURRENT_WEEK,
+) {
+  return renderWith({ previous }, current);
+}
+
+/** The dashed line of the previous period. */
+function previousLine(): SVGElement | null {
+  return chart().querySelector('polyline[stroke-dasharray]');
+}
+
+/** The hollow points of the previous period. */
+function previousPoints(): SVGCircleElement[] {
+  return Array.from(chart().querySelectorAll<SVGCircleElement>('circle[data-part="previous-point"]'));
+}
+
+/** The points of the current period (the ink ones). */
+function currentPoints(): SVGCircleElement[] {
+  return Array.from(chart().querySelectorAll<SVGCircleElement>('circle:not([data-part])'));
+}
+
+/** The focusable hover columns, one per day. */
+function dayColumns(): SVGGElement[] {
+  return Array.from(chart().querySelectorAll<SVGGElement>('g[tabindex="0"]'));
+}
+
+function hitRect(column: Element): SVGRectElement {
+  return column.querySelector('rect') as SVGRectElement;
+}
+
+describe('DailySalesTrend with a previous period', () => {
+  it('draws the previous period as a dashed 2px line in the previous colour, with hollow points', () => {
+    renderCompared();
+
+    const line = previousLine();
+    expect(line).not.toBeNull();
+    expect(line?.getAttribute('stroke-dasharray')).toBeTruthy();
+    expect(line?.getAttribute('stroke')).toBe(CHART_PREVIOUS_COLOR);
+    expect(line?.getAttribute('stroke-width')).toBe('2');
+    expect(line?.getAttribute('fill')).toBe('none');
+    expect(line?.getAttribute('points')?.trim().split(/\s+/)).toHaveLength(7);
+
+    const hollow = previousPoints();
+    expect(hollow).toHaveLength(7);
+    for (const point of hollow) {
+      expect(point.getAttribute('stroke')).toBe(CHART_PREVIOUS_COLOR);
+      expect(point.getAttribute('class')).toContain('fill-[var(--color-surface)]');
+      expect(point.getAttribute('class')).not.toContain('fill-[var(--color-ink)]');
+    }
+  });
+
+  it('keeps the current period as the solid ink line and points, on top of the previous one', () => {
+    renderCompared();
+
+    const lines = Array.from(chart().querySelectorAll('polyline'));
+    expect(lines).toHaveLength(2);
+    const solid = lines.find((line) => !line.hasAttribute('stroke-dasharray'));
+    expect(solid?.getAttribute('class')).toContain('stroke-[var(--color-ink)]');
+    expect(lines.indexOf(solid as SVGPolylineElement)).toBe(1);
+    expect(currentPoints()).toHaveLength(7);
+    for (const point of currentPoints()) {
+      expect(point.getAttribute('class')).toContain('fill-[var(--color-ink)]');
+    }
+  });
+
+  it('names both periods in a legend', () => {
+    renderCompared();
+
+    expect(screen.getByText('This period (22 Des 2026 to 28 Des 2026)')).toBeInTheDocument();
+    expect(screen.getByText('Previous period (15 Des 2026 to 21 Des 2026)')).toBeInTheDocument();
+  });
+
+  it('draws both series on one scale: the y axis tops out at the larger maximum', () => {
+    renderCompared();
+
+    const svg = within(chart() as unknown as HTMLElement);
+    expect(svg.getByText('Rp5.250.000')).toBeInTheDocument();
+    expect(svg.queryByText('Rp4.100.000')).not.toBeInTheDocument();
+    // The highest previous point is at the top of the plot, the highest current one below it
+    const topOfPlot = 24;
+    expect(Math.min(...previousPoints().map((p) => Number(p.getAttribute('cy'))))).toBe(topOfPlot);
+    expect(Math.min(...currentPoints().map((p) => Number(p.getAttribute('cy'))))).toBeGreaterThan(
+      topOfPlot,
+    );
+  });
+
+  it('lines the previous days up with the current days by index', () => {
+    renderCompared();
+
+    const currentXs = currentPoints().map((p) => p.getAttribute('cx'));
+    const previousXs = previousPoints().map((p) => p.getAttribute('cx'));
+    expect(previousXs).toEqual(currentXs);
+  });
+
+  it('adds a Previous period column to the table, aligned by day', () => {
+    renderCompared();
+    fireEvent.click(screen.getByRole('button', { name: 'Show table' }));
+
+    const table = screen.getByRole('table');
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Date', 'Orders', 'Total paid', 'Average paid per order', 'Previous period']);
+
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(7);
+    const previousCells = rows.map((row) => {
+      const cells = within(row).getAllByRole('cell');
+      return cells[cells.length - 1].textContent;
+    });
+    expect(previousCells[0]).toBe('Sel, 15 Des 2026: Rp2.709.890');
+    expect(previousCells[6]).toBe('Sen, 21 Des 2026: Rp2.400.000');
+    expect(within(rows[0]).getAllByRole('cell')[0]).toHaveTextContent('Sel, 22 Des 2026');
+  });
+
+  it('shows both days, both totals and the change in a tooltip when a day is hovered', () => {
+    renderCompared();
+    const [first, second] = dayColumns();
+
+    fireEvent.mouseEnter(first);
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Sel, 22 Des 2026: Rp3.574.120');
+    expect(tooltip).toHaveTextContent('Sel, 15 Des 2026: Rp2.709.890 (+32%)');
+    fireEvent.mouseLeave(first);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    fireEvent.mouseEnter(second);
+    // A drop reads with its minus sign: 2.000.000 against 2.600.000
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Rab, 23 Des 2026: Rp2.000.000');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Rab, 16 Des 2026: Rp2.600.000 (-23%)');
+  });
+
+  it('gives a focused day the same tooltip, and reads it as sentences', () => {
+    renderCompared();
+    const [first] = dayColumns();
+
+    expect(first).toHaveAttribute(
+      'aria-label',
+      'Sel, 22 Des 2026: Rp3.574.120. Sel, 15 Des 2026: Rp2.709.890 (+32%)',
+    );
+    fireEvent.focus(first);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Sel, 15 Des 2026: Rp2.709.890 (+32%)');
+    fireEvent.blur(first);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('draws the tooltip outside the scrolling box, so the box does not clip it', () => {
+    renderCompared();
+
+    fireEvent.mouseEnter(dayColumns()[0]);
+    expect(screen.getByRole('tooltip').closest('.overflow-x-auto')).toBeNull();
+  });
+
+  it('says New when the previous day had no sales, and leaves out a change between two empty days', () => {
+    const previous = weekOf('2026-12-15', [0, 0, 1900000, 3300000, 5250000, 2200000, 2400000]);
+    const current = weekOf('2026-12-22', [3574120, 0, 1500000, 2800000, 3100000, 4100000, 3900000]);
+    renderCompared({ buckets: previous, from: '2026-12-15', to: '2026-12-21' }, current);
+    const [first, second] = dayColumns();
+
+    fireEvent.mouseEnter(first);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Sel, 15 Des 2026: Rp0 (New)');
+    fireEvent.mouseLeave(first);
+
+    fireEvent.mouseEnter(second);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Rab, 16 Des 2026: Rp0');
+    expect(screen.getByRole('tooltip')).not.toHaveTextContent('Rab, 16 Des 2026: Rp0 (');
+  });
+
+  it('draws a point only where the previous period has a day at that index', () => {
+    const shorter = PREVIOUS_WEEK.slice(0, 4);
+    renderCompared({ buckets: shorter, from: '2026-12-15', to: '2026-12-18' });
+
+    expect(previousPoints()).toHaveLength(4);
+    expect(previousLine()?.getAttribute('points')?.trim().split(/\s+/)).toHaveLength(4);
+    expect(currentPoints()).toHaveLength(7);
+
+    // A day without a previous day names only itself in its tooltip
+    fireEvent.mouseEnter(dayColumns()[5]);
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Min, 27 Des 2026: Rp4.100.000');
+    expect(tooltip).not.toHaveTextContent('Des 2026: Rp2.200.000');
+    expect(tooltip.textContent).not.toContain('(');
+    expect(tooltip.textContent).not.toMatch(/NaN|undefined/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show table' }));
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    const previousCells = rows.map((row) => {
+      const cells = within(row).getAllByRole('cell');
+      return cells[cells.length - 1].textContent;
+    });
+    expect(previousCells).toEqual([
+      'Sel, 15 Des 2026: Rp2.709.890',
+      'Rab, 16 Des 2026: Rp2.600.000',
+      'Kam, 17 Des 2026: Rp1.900.000',
+      'Jum, 18 Des 2026: Rp3.300.000',
+      '-',
+      '-',
+      '-',
+    ]);
+  });
+
+  it('ignores previous days beyond the current range', () => {
+    const longer = weekOf('2026-12-15', [1, 2, 3, 4, 5, 6, 7, 99000000, 99000000]);
+    renderCompared({ buckets: longer, from: '2026-12-15', to: '2026-12-23' });
+
+    expect(previousPoints()).toHaveLength(7);
+    expect(within(chart() as unknown as HTMLElement).queryByText('Rp99.000.000')).not.toBeInTheDocument();
+    expect(dayColumns()).toHaveLength(7);
+  });
+
+  it('names the previous period total in the chart label', () => {
+    renderCompared();
+
+    expect(chart()).toHaveAccessibleName(
+      'Total paid per day. 22 Des 2026 to 28 Des 2026. Rp20.974.120 in total. Best day: Min, 27 Des 2026, Rp4.100.000. ' +
+        'Previous period: 15 Des 2026 to 21 Des 2026, Rp20.359.890 in total.',
+    );
+  });
+
+  it('still names no best day when only the previous period had sales', () => {
+    const empty = weekOf('2026-12-22', [0, 0, 0, 0, 0, 0, 0]);
+    renderCompared(PREVIOUS_WEEK_PROP, empty);
+
+    expect(chart().getAttribute('aria-label')).toContain('No paid orders in this range.');
+    expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('colours through tokens only and keeps the theme guard happy', () => {
+    const { container } = renderCompared();
+
+    for (const el of chart().querySelectorAll('*')) {
+      expect(el.getAttribute('fill') ?? '', el.tagName).not.toMatch(/^#/);
+      expect(el.getAttribute('stroke') ?? '', el.tagName).not.toMatch(/^#/);
+    }
+    expectNoBorderedControls(container);
+    expect(container.innerHTML).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
+  });
+});
+
+describe('DailySalesTrend hover columns', () => {
+  it('gives every day a full-height column, at least 48px wide when the card has room', () => {
+    stubCardWidth(900);
+    renderCompared();
+
+    const columns = dayColumns();
+    expect(columns).toHaveLength(7);
+    const height = Number(chart().getAttribute('height'));
+    for (const column of columns) {
+      const rect = hitRect(column);
+      expect(Number(rect.getAttribute('y'))).toBe(0);
+      expect(Number(rect.getAttribute('height'))).toBe(height);
+      expect(Number(rect.getAttribute('width'))).toBeGreaterThanOrEqual(48);
+    }
+  });
+
+  it('keeps a week at 48px or more even on the narrowest card', () => {
+    stubCardWidth(320);
+    renderCompared();
+
+    for (const column of dayColumns()) {
+      expect(Number(hitRect(column).getAttribute('width'))).toBeGreaterThanOrEqual(48);
+    }
+  });
+
+  it('centres each column on its day', () => {
+    renderCompared();
+
+    const xs = currentPoints().map((p) => Number(p.getAttribute('cx')));
+    dayColumns().forEach((column, index) => {
+      const rect = hitRect(column);
+      const middle = Number(rect.getAttribute('x')) + Number(rect.getAttribute('width')) / 2;
+      expect(middle).toBeCloseTo(xs[index], 0);
+    });
+  });
+
+  it.each([7, 31, 120, MAX_TREND_DAYS])(
+    'tiles the plot with no gaps for %i days, from the axis to the right padding',
+    (days) => {
+      stubCardWidth(900);
+      const current = makeDays(days, '2026-01-01');
+      const previous = makeDays(days, '2025-01-01');
+      renderCompared({ buckets: previous, from: '2025-01-01', to: previous[days - 1].date }, current);
+
+      const rects = dayColumns().map(hitRect);
+      expect(rects).toHaveLength(days);
+      expect(Number(rects[0].getAttribute('x'))).toBe(96);
+      for (let i = 1; i < days; i++) {
+        const end = Number(rects[i - 1].getAttribute('x')) + Number(rects[i - 1].getAttribute('width'));
+        expect(Number(rects[i].getAttribute('x'))).toBeCloseTo(end, 1);
+      }
+      const last = rects[days - 1];
+      expect(Number(last.getAttribute('x')) + Number(last.getAttribute('width'))).toBeCloseTo(
+        900 - 24,
+        1,
+      );
+      expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
+    },
+  );
+
+  it('shows a guide line under the pointer and keeps the lines and points visible', () => {
+    renderCompared();
+
+    const column = dayColumns()[0];
+    const guide = column.querySelector('line');
+    expect(guide?.getAttribute('class')).toContain('group-hover:stroke-[var(--color-border-input)]');
+    // The columns come last, so they catch the pointer above the lines and points
+    expect(column.parentElement?.lastElementChild).toBe(dayColumns()[6]);
+  });
+});
+
+describe('DailySalesTrend without a previous period', () => {
+  const withoutPrevious: [string, DailySalesTrendProps['previous']][] = [
+    ['absent', undefined],
+    ['null', null],
+    ['empty', { buckets: [], from: '2026-12-15', to: '2026-12-21' }],
+  ];
+
+  /** The markup without the generated ids, which differ from one render to the next. */
+  function markup(container: HTMLElement): string {
+    return container.innerHTML.replace(/ (?:id|aria-controls)="[^"]*"/g, '');
+  }
+
+  it.each(withoutPrevious)('draws exactly what it drew before when previous is %s', (_name, previous) => {
+    const before = renderWith({});
+    const beforeMarkup = markup(before.container);
+    before.unmount();
+
+    const { container } = renderWith(previous === undefined ? {} : { previous });
+    expect(markup(container)).toBe(beforeMarkup);
+    expect(previousLine()).toBeNull();
+    expect(previousPoints()).toHaveLength(0);
+    expect(dayColumns()).toHaveLength(0);
+    expect(screen.queryByText(/This period/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Previous period/)).not.toBeInTheDocument();
+    expect(chart()).toHaveAccessibleName(
+      'Total paid per day. 22 Des 2026 to 28 Des 2026. Rp20.974.120 in total. Best day: Min, 27 Des 2026, Rp4.100.000.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show table' }));
+    expect(
+      within(screen.getByRole('table'))
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Date', 'Orders', 'Total paid', 'Average paid per order']);
+  });
+
+  it('keeps the y axis at the current maximum', () => {
+    renderWith({ previous: null });
+
+    expect(within(chart() as unknown as HTMLElement).getByText('Rp4.100.000')).toBeInTheDocument();
+  });
+
+  it('still says to pick a shorter range for more than 366 days, whatever the previous period', () => {
+    const current = makeDays(MAX_TREND_DAYS + 1);
+    renderCompared(
+      { buckets: makeDays(MAX_TREND_DAYS + 1, '2025-01-01'), from: '2025-01-01', to: '2026-01-01' },
+      current,
+    );
+
+    expect(
+      screen.getByText('The daily trend shows ranges up to 366 days. Pick a shorter range.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

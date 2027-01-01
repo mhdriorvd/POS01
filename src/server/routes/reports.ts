@@ -6,6 +6,7 @@ import {
   getInventoryReport,
   getProductPerformance,
   getShiftReport,
+  getVoidRefundReport,
   ReportError,
   type ReportDateRangeInput,
   type ReportExportType,
@@ -96,6 +97,17 @@ export function createReportRoutes(): Hono<AppEnv> {
         user.outletId,
         extractDateRangeQuery(c),
       );
+      return c.json(report, 200);
+    } catch (err) {
+      return handleReportError(c, err);
+    }
+  });
+
+  router.get('/refunds', requireAuth(['OWNER']), (c) => {
+    try {
+      const db = c.get('db');
+      const user = c.get('user');
+      const report = getVoidRefundReport(db, user.outletId, extractDateRangeQuery(c));
       return c.json(report, 200);
     } catch (err) {
       return handleReportError(c, err);

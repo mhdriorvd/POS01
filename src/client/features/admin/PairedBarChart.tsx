@@ -22,6 +22,8 @@ export interface PairedBarChartProps {
   currentLabel: string;
   /** What the grey bar stands for, e.g. `15 Des - 21 Des`. */
   previousLabel: string;
+  /** Shown instead of the chart when there are no rows. */
+  emptyMessage?: string;
 }
 
 const EMPTY_MESSAGE = 'No sales in this date range.';
@@ -84,7 +86,11 @@ function rowTooltipText(row: PairedBarRow, currentLabel: string, previousLabel: 
  */
 export function PairedBarChart(props: PairedBarChartProps) {
   if (props.rows.length === 0) {
-    return <p className="text-body text-[var(--color-text-secondary)]">{EMPTY_MESSAGE}</p>;
+    return (
+      <p className="text-body text-[var(--color-text-secondary)]">
+        {props.emptyMessage ?? EMPTY_MESSAGE}
+      </p>
+    );
   }
   return <Bars {...props} />;
 }

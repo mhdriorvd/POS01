@@ -29,6 +29,7 @@ import {
   getInventoryReport,
   getProductPerformance,
   getShiftReport,
+  getVoidRefundReport,
   toSafeCsv,
 } from '../../src/server/services/reportService';
 import {
@@ -261,6 +262,123 @@ describe('Financial/HPP reports (RF-4.1), refunds, inventory, shifts, and CSV sa
       grossProfitRp: 22_000,
       marginPct: 84.6,
     });
+  });
+
+  it('lists the voids and refunds of a day, newest first, with reason, method and who approved', async () => {
+    const { db, outletId, ownerId, cashierId, ownerToken } = setupEnv();
+    openShift(db, outletId, ownerId, 100_000);
+    const cat = createCategory(db, outletId, { name: 'Kopi', sortOrder: 1, kind: 'DRINK' });
+    const menu = createProduct(db, outletId, {
+      categoryId: cat.id,
+      name: 'Latte',
+      productType: 'REGULAR',
+      station: 'BAR',
+      priceRp: 20_000,
+      baseRecipe: [],
+    });
+    const checkout = () =>
+      checkoutPosOrder(db, outletId, ownerId, {
+        orderType: 'TAKEAWAY',
+        items: [{ productId: menu.id, qty: 1 }],
+        payments: [{ method: 'CASH', amountRp: 22_000 }],
+      });
+
+    // Refunded on 2 Dec 11:00 WIB by the cashier, approved with the owner PIN
+    const early = checkout();
+    voidAndRefundOrder(db, outletId, cashierId, early.order.id, {
+      ownerPin: '1234',
+      reason: 'Salah pesan',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'CASH',
+    });
+    db.prepare(`UPDATE refunds SET refunded_at = '2026-12-02 04:00:00' WHERE order_id = ?`).run(
+      early.order.id,
+    );
+
+    // Refunded on 2 Dec 15:00 WIB through QRIS
+    const late = checkout();
+    voidAndRefundOrder(db, outletId, ownerId, late.order.id, {
+      ownerPin: '1234',
+      reason: 'Minuman tumpah',
+      restockDecision: 'WASTE',
+      refundMethod: 'QRIS_POS',
+    });
+    db.prepare(`UPDATE refunds SET refunded_at = '2026-12-02 08:00:00' WHERE order_id = ?`).run(
+      late.order.id,
+    );
+
+    // Refunded on 3 Dec: another day, not listed
+    const nextDay = checkout();
+    voidAndRefundOrder(db, outletId, ownerId, nextDay.order.id, {
+      ownerPin: '1234',
+      reason: 'Besoknya',
+      restockDecision: 'RESTOCK',
+      refundMethod: 'CASH',
+    });
+    db.prepare(`UPDATE refunds SET refunded_at = '2026-12-03 04:00:00' WHERE order_id = ?`).run(
+      nextDay.order.id,
+    );
+
+    // An Rp0 order voided on 2 Dec 13:00 WIB keeps its reason only in the notes
+    db.prepare(
+      `INSERT INTO orders (id, outlet_id, order_number, source, order_type, status, subtotal, total_amount, notes, paid_at, updated_at)
+       VALUES ('ord-zero', ?, 'POS-ZERO', 'POS', 'TAKEAWAY', 'VOIDED', 0, 0,
+               'Free tasting | [VOID: Tester (WASTE)]', '2026-12-02 05:30:00', '2026-12-02 06:00:00')`,
+    ).run(outletId);
+
+    const report = getVoidRefundReport(db, outletId, {
+      fromIso: '2026-12-02',
+      toIso: '2026-12-02',
+    });
+
+    expect(report.entries.map((e) => e.orderId)).toEqual([
+      late.order.id,
+      'ord-zero',
+      early.order.id,
+    ]);
+    expect(report.totalRefundedRp).toBe(44_000);
+
+    const [lateEntry, zeroEntry, earlyEntry] = report.entries;
+    expect(lateEntry).toMatchObject({
+      kind: 'REFUND',
+      amountRp: 22_000,
+      refundMethod: 'QRIS_POS',
+      reason: 'Minuman tumpah',
+      restockDecision: 'WASTE',
+      at: '2026-12-02 08:00:00',
+    });
+    expect(earlyEntry).toMatchObject({
+      kind: 'REFUND',
+      reason: 'Salah pesan',
+      restockDecision: 'RESTOCK',
+      approvedByName: expect.any(String),
+      processedByName: 'Kasir Satu',
+    });
+    expect(earlyEntry.orderNumber).toBe(early.order.orderNumber);
+    expect(zeroEntry).toEqual({
+      orderId: 'ord-zero',
+      orderNumber: 'POS-ZERO',
+      kind: 'VOID',
+      amountRp: 0,
+      refundMethod: null,
+      reason: 'Tester',
+      restockDecision: 'WASTE',
+      approvedByName: null,
+      processedByName: null,
+      at: '2026-12-02 06:00:00',
+    });
+
+    // The route returns the same list for the owner
+    const res = await createApp(db).request('/api/reports/refunds?from=2026-12-02&to=2026-12-02', {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { entries: Array<{ orderId: string }> };
+    expect(body.entries.map((e) => e.orderId)).toEqual([
+      late.order.id,
+      'ord-zero',
+      early.order.id,
+    ]);
   });
 
   it('keeps prior-day reports immutable on cross-day refunds and differentiates RESTOCK vs WASTE COGS', () => {
@@ -1258,6 +1376,7 @@ describe('Reports HTTP API RBAC, outlet isolation, validation, and CSV download'
       '/api/reports/products',
       '/api/reports/inventory',
       '/api/reports/shifts',
+      '/api/reports/refunds',
       '/api/reports/export.csv?type=orders',
     ];
 

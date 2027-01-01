@@ -23,7 +23,9 @@ import {
   type FinancialSummaryDto,
   type HourlyOrderBucketDto,
   type LowStockItemDto,
+  type ProductPerformanceItemDto,
   type ShiftSummaryDto,
+  type VoidRefundEntryDto,
 } from '../../lib/api';
 import { countLabel, formatDateTimeWib, formatRupiah } from '../../lib/format';
 import { pageTitle } from '../../../shared/brand';
@@ -34,6 +36,13 @@ import {
   previousDayComparison,
   shiftDateSlug,
 } from './reportDates';
+import {
+  BestSellersCard,
+  DayShiftsList,
+  renderShiftVariance,
+  VoidsRefundsCard,
+} from './DailySummaryCards';
+import { PaymentMethodsCard } from './PaymentMethodsCard';
 import { ProfitLossList } from './ProfitLossList';
 import { SalesHeadline } from './SalesHeadline';
 
@@ -60,6 +69,23 @@ export interface DailyDecisionDashboardViewProps {
   latestShift: ShiftSummaryDto | null;
   /** The WIB day the figures belong to (`YYYY-MM-DD`). Defaults to today. */
   date?: string;
+  /**
+   * A past day's cashier shifts (the ones opened that day). Given, the shift card shows them
+   * instead of the latest shift, which may belong to another day.
+   */
+  dayShifts?: ShiftSummaryDto[];
+  /** Money in per payment method against the day compared with. Left out, no card. */
+  payments?: {
+    summary: FinancialSummaryDto;
+    /** `null` when the day compared with could not be loaded. */
+    previous: FinancialSummaryDto | null;
+    /** Names the day compared with, e.g. `Sab, 26 Des 2026`. */
+    previousLabel: string;
+  };
+  /** Menu figures of the day; `null` when they could not be loaded. Left out, no card. */
+  bestSellers?: ProductPerformanceItemDto[] | null;
+  /** Voids and refunds of the day; `null` when they could not be loaded. Left out, no card. */
+  voidsRefunds?: VoidRefundEntryDto[] | null;
 }
 
 export interface HourlyOrdersChartProps {
@@ -289,40 +315,21 @@ export function HourlyOrdersChart({
   );
 }
 
-function renderShiftVariance(varianceRp: number) {
-  if (varianceRp === 0) {
-    return (
-      <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-status-online-text)] tabular-nums">
-        <CheckCircle size={18} weight="fill" aria-hidden="true" />
-        <span>Matches (Rp0)</span>
-      </span>
-    );
-  }
-  if (varianceRp < 0) {
-    return (
-      <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-destructive-text)] tabular-nums">
-        <WarningCircle size={18} weight="fill" aria-hidden="true" />
-        <span>Short {formatRupiah(Math.abs(varianceRp))}</span>
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-warning-text)] tabular-nums">
-      <WarningCircle size={18} weight="fill" aria-hidden="true" />
-      <span>Over {formatRupiah(varianceRp)}</span>
-    </span>
-  );
-}
-
 export function DailyDecisionDashboardView({
   summary,
   lowStockItems,
   latestShift,
   date = getTodayWibDateSlug(),
+  dayShifts,
+  payments,
+  bestSellers,
+  voidsRefunds,
 }: DailyDecisionDashboardViewProps) {
   const isToday = date === getTodayWibDateSlug();
   const dayLabel = formatDayLabel(date);
   const hasOpenShift = latestShift?.status === 'OPEN';
+  // A past day shows its own shifts; the latest shift may have been opened days later.
+  const showDayShifts = !isToday && dayShifts !== undefined;
   const shiftHistoryHref = `/admin/reports?tab=shifts&from=${date}&to=${date}`;
   const hasTransactions =
     summary.orderCount > 0 ||
@@ -394,10 +401,20 @@ export function DailyDecisionDashboardView({
             id="heading-daily-shift"
             className="text-title font-bold text-[var(--color-text-primary)]"
           >
-            {isToday ? 'Cashier shift status' : 'Cashier shift status right now'}
+            {isToday
+              ? 'Cashier shift status'
+              : showDayShifts
+                ? `Cashier shifts on ${dayLabel}`
+                : 'Cashier shift status right now'}
           </h2>
 
-          {!latestShift ? (
+          {showDayShifts ? (
+            <DayShiftsList
+              shifts={dayShifts ?? []}
+              dayLabel={dayLabel}
+              historyHref={shiftHistoryHref}
+            />
+          ) : !latestShift ? (
             <div className="mt-4 space-y-3">
               <p className="text-body text-[var(--color-text-secondary)]">
                 No cashier shifts recorded yet. Open a shift on the cashier screen before taking cash payments.
@@ -508,6 +525,36 @@ export function DailyDecisionDashboardView({
           )}
         </section>
       </div>
+
+      {/* Payments and best sellers sit side by side only where the bar chart has its full width */}
+      {hasTransactions && (payments || bestSellers !== undefined) ? (
+        <div className="grid grid-cols-1 gap-6 2xl:grid-cols-12">
+          {payments ? (
+            <PaymentMethodsCard
+              summary={payments.summary}
+              previousSummary={payments.previous}
+              currentLabel={isToday ? 'Today' : dayLabel}
+              previousLabel={payments.previous ? payments.previousLabel : 'Day before (not available)'}
+              headingId="heading-daily-payments"
+              emptyMessage={isToday ? 'No payments yet today.' : `No payments on ${dayLabel}.`}
+              className="2xl:col-span-7"
+            />
+          ) : null}
+          {bestSellers !== undefined ? (
+            <BestSellersCard
+              items={bestSellers}
+              date={date}
+              isToday={isToday}
+              dayLabel={dayLabel}
+              className="2xl:col-span-5"
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {voidsRefunds !== undefined ? (
+        <VoidsRefundsCard entries={voidsRefunds} isToday={isToday} dayLabel={dayLabel} />
+      ) : null}
 
       {/* Blok 2: Bahan Menipis Perlu Dibeli Hari Ini */}
       <section
@@ -739,6 +786,12 @@ interface DashboardData {
   previousLabel: string;
   lowStockItems: LowStockItemDto[];
   latestShift: ShiftSummaryDto | null;
+  /** The shifts opened on the day. */
+  dayShifts: ShiftSummaryDto[];
+  /** null when the menu figures failed to load; the rest of the page still opens. */
+  products: ProductPerformanceItemDto[] | null;
+  /** null when the voids and refunds failed to load; the rest of the page still opens. */
+  voidsRefunds: VoidRefundEntryDto[] | null;
 }
 
 export function DailyDecisionDashboard() {
@@ -780,12 +833,17 @@ export function DailyDecisionDashboard() {
     setLoading(true);
     setError('');
     try {
-      const [summaryRes, previousRes, inventoryRes, shiftRes] = await Promise.all([
-        reportsApi.getSummary({ from: date, to: date }),
-        reportsApi.getSummary(comparison.range).catch(() => null),
-        reportsApi.getInventory(),
-        reportsApi.getShifts(),
-      ]);
+      const dayRange = { from: date, to: date };
+      const [summaryRes, previousRes, inventoryRes, shiftRes, productsRes, refundsRes] =
+        await Promise.all([
+          reportsApi.getSummary(dayRange),
+          reportsApi.getSummary(comparison.range).catch(() => null),
+          reportsApi.getInventory(),
+          // The range picks the shifts opened on the day; the open shift comes back either way
+          reportsApi.getShifts(dayRange),
+          reportsApi.getProducts(dayRange).catch(() => null),
+          reportsApi.getRefunds(dayRange).catch(() => null),
+        ]);
 
       let resolvedShift = pickLatestShift(shiftRes.activeShift, shiftRes.shifts);
       if (!resolvedShift) {
@@ -807,6 +865,9 @@ export function DailyDecisionDashboard() {
         previousLabel: comparison.label,
         lowStockItems: inventoryRes.lowStockItems,
         latestShift: resolvedShift,
+        dayShifts: shiftRes.shifts,
+        products: productsRes ? productsRes.items : null,
+        voidsRefunds: refundsRes ? refundsRes.entries : null,
       });
     } catch (err) {
       if (seq !== reqSeqRef.current) return;
@@ -864,6 +925,14 @@ export function DailyDecisionDashboard() {
           lowStockItems={data.lowStockItems}
           latestShift={data.latestShift}
           date={data.date}
+          dayShifts={data.dayShifts}
+          payments={{
+            summary: data.summary,
+            previous: data.previous,
+            previousLabel: data.previousLabel,
+          }}
+          bestSellers={data.products}
+          voidsRefunds={data.voidsRefunds}
         />
       </>
     );

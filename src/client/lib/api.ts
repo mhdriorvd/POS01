@@ -2137,6 +2137,28 @@ export interface ShiftReportDto {
   shifts: ShiftSummaryDto[];
 }
 
+/** One paid order taken back. `VOID` is an Rp0 order, `REFUND` returned money. */
+export interface VoidRefundEntryDto {
+  orderId: string;
+  orderNumber: string;
+  kind: 'VOID' | 'REFUND';
+  amountRp: number;
+  refundMethod: PaymentMethod | null;
+  reason: string;
+  restockDecision: 'RESTOCK' | 'WASTE';
+  approvedByName: string | null;
+  processedByName: string | null;
+  at: string;
+}
+
+export interface VoidRefundReportDto {
+  fromIso: string;
+  toIso: string;
+  /** Newest first. */
+  entries: VoidRefundEntryDto[];
+  totalRefundedRp: number;
+}
+
 function parseCsvFilename(
   contentDisposition: string | null,
   fallbackType: ReportExportType,
@@ -2190,6 +2212,13 @@ export const reportsApi = {
   ): Promise<ShiftReportDto> {
     const query = buildQuery({ from: params?.from, to: params?.to });
     return apiRequest<ShiftReportDto>(`/api/reports/shifts${query}`, { signal });
+  },
+  getRefunds(
+    params?: ReportDateRangeParams,
+    signal?: AbortSignal,
+  ): Promise<VoidRefundReportDto> {
+    const query = buildQuery({ from: params?.from, to: params?.to });
+    return apiRequest<VoidRefundReportDto>(`/api/reports/refunds${query}`, { signal });
   },
   getExportCsvUrl(type: ReportExportType, params?: ReportDateRangeParams): string {
     const query = buildQuery({

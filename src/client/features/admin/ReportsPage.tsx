@@ -14,7 +14,6 @@ import {
   CheckCircle,
   Clock,
   DownloadSimple,
-  Table,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/Button';
@@ -40,10 +39,11 @@ import { DailySalesTrend } from './DailySalesTrend';
 import { HourlyOrdersChart } from './DailyDecisionDashboard';
 import { ChangeText, DonutChart, type DonutSlice } from './DonutChart';
 import { PairedBarChart, type PairedBarRow } from './PairedBarChart';
+import { PaymentMethodsCard, TableToggle } from './PaymentMethodsCard';
 import { ProfitLossList } from './ProfitLossList';
 import { formatShare } from './reportChange';
 import { SalesHeadline } from './SalesHeadline';
-import type { OrderType, PaymentMethod } from '../../../shared/types';
+import type { OrderType } from '../../../shared/types';
 import { pageTitle } from '../../../shared/brand';
 import {
   formatDateRange,
@@ -63,17 +63,6 @@ const TABS: { id: ReportTab; label: string }[] = [
   { id: 'products', label: 'Menu & combo performance' },
   { id: 'inventory', label: 'Inventory & waste' },
   { id: 'shifts', label: 'Cashier shift history' },
-];
-
-const PAYMENT_METHOD_ORDER: { key: PaymentMethod; label: string }[] = [
-  { key: 'CASH', label: 'Cash' },
-  { key: 'QRIS_POS', label: 'Cashier QRIS' },
-  { key: 'QRIS_TABLE', label: 'Table QRIS' },
-  { key: 'CARD', label: 'Debit/credit card' },
-  { key: 'TRANSFER', label: 'Bank transfer' },
-  { key: 'GOFOOD_SETTLEMENT', label: 'GoFood settlement' },
-  { key: 'GRABFOOD_SETTLEMENT', label: 'GrabFood settlement' },
-  { key: 'SHOPEEFOOD_SETTLEMENT', label: 'ShopeeFood settlement' },
 ];
 
 const ORDER_TYPE_ORDER: { key: OrderType; label: string }[] = [
@@ -185,57 +174,6 @@ function formatCashMovement(cashInRp: number, cashOutRp: number): string {
   return parts.length > 0 ? parts.join(' / ') : '-';
 }
 
-function PaymentMethodTable({ summary }: { summary: FinancialSummaryDto }) {
-  // Shares are of the money that came in, so a method with a net refund does not shrink the others
-  const positiveTotalRp = PAYMENT_METHOD_ORDER.reduce(
-    (sum, pm) => sum + Math.max(0, summary.byPaymentMethod[pm.key] ?? 0),
-    0,
-  );
-
-  return (
-    <div className="mt-4 overflow-x-auto">
-      <table className="w-full min-w-[420px] border-collapse text-left text-body">
-        <caption className="sr-only">Data table Payment methods</caption>
-        <thead>
-          <tr className="border-b border-[var(--color-border-divider)] text-meta font-semibold text-[var(--color-text-secondary)]">
-            <th scope="col" className="px-3 py-2">Payment method</th>
-            <th scope="col" className="px-3 py-2 text-right">Payments</th>
-            <th scope="col" className="px-3 py-2 text-right">Share</th>
-            <th scope="col" className="px-3 py-2 text-right">Net amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {PAYMENT_METHOD_ORDER.map((pm) => {
-            const amountRp = summary.byPaymentMethod[pm.key] ?? 0;
-            const paymentCount = summary.paymentMethodCounts[pm.key] ?? 0;
-            return (
-              <tr
-                key={pm.key}
-                className={[
-                  'border-b border-[var(--color-border-divider)] last:border-b-0',
-                  paymentCount === 0
-                    ? 'text-[var(--color-text-secondary)]'
-                    : 'text-[var(--color-text-primary)]',
-                ].join(' ')}
-              >
-                <td className="px-3 py-2.5 font-semibold">{pm.label}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{paymentCount}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
-                  {/* No share for a method with nothing paid in, or only refunds */}
-                  {amountRp > 0 ? formatShare(amountRp, positiveTotalRp) : '-'}
-                </td>
-                <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
-                  {formatRupiah(amountRp)}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 function OrderTypeTable({ summary }: { summary: FinancialSummaryDto }) {
   const totalOrders = ORDER_TYPE_ORDER.reduce(
     (sum, item) => sum + summary.byOrderType[item.key].orderCount,
@@ -299,29 +237,6 @@ interface PeriodLabelProps {
   /** What the current bars stand for, e.g. `This period (22 Des 2026 to 28 Des 2026)`. */
   currentLabel: string;
   previousLabel: string;
-}
-
-/** The "Show table" button of a chart card. The table it reveals is the element with `controlsId`. */
-function TableToggle({
-  expanded,
-  controlsId,
-  onToggle,
-}: {
-  expanded: boolean;
-  controlsId: string;
-  onToggle: () => void;
-}) {
-  return (
-    <Button
-      variant="secondary"
-      aria-expanded={expanded}
-      aria-controls={controlsId}
-      onClick={onToggle}
-    >
-      <Table size={18} weight="regular" aria-hidden="true" />
-      <span>{expanded ? 'Hide table' : 'Show table'}</span>
-    </Button>
-  );
 }
 
 function OrderTypeCard({ summary, previousSummary }: ComparisonProps) {
@@ -499,56 +414,6 @@ function CategoryCard({
           <CategoryTable groups={groups} comparing={previousSummary !== null} />
         </div>
       ) : null}
-    </section>
-  );
-}
-
-function PaymentMethodsCard({
-  summary,
-  previousSummary,
-  currentLabel,
-  previousLabel,
-  className,
-}: ComparisonProps & PeriodLabelProps & { className?: string }) {
-  const [showTable, setShowTable] = useState(false);
-  const tableId = useId();
-  // Largest first. A method with nothing in either period has no row; the table below keeps all 8.
-  const rows: PairedBarRow[] = PAYMENT_METHOD_ORDER.map((method) => ({
-    key: method.key,
-    label: method.label,
-    currentRp: summary.byPaymentMethod[method.key] ?? 0,
-    previousRp: previousSummary ? (previousSummary.byPaymentMethod[method.key] ?? 0) : null,
-  }))
-    .filter((row) => row.currentRp !== 0 || (row.previousRp ?? 0) !== 0)
-    .sort((a, b) => b.currentRp - a.currentRp);
-
-  return (
-    <section
-      aria-labelledby="heading-report-payments"
-      className={[CARD_CLASS, className].filter(Boolean).join(' ')}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="heading-report-payments" className={CARD_TITLE_CLASS}>
-          Payment methods
-        </h2>
-        <TableToggle
-          expanded={showTable}
-          controlsId={tableId}
-          onToggle={() => setShowTable((prev) => !prev)}
-        />
-      </div>
-      <div className="mt-4">
-        <PairedBarChart
-          ariaTitle="Payment methods"
-          rows={rows}
-          currentLabel={currentLabel}
-          previousLabel={previousLabel}
-        />
-      </div>
-      {/* Closed, the table stays in the page for screen readers */}
-      <div id={tableId} className={showTable ? undefined : 'sr-only'}>
-        <PaymentMethodTable summary={summary} />
-      </div>
     </section>
   );
 }

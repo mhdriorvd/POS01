@@ -234,6 +234,33 @@ export interface ShiftReport {
   shifts: ShiftSummary[];
 }
 
+/** One paid order taken back: a refund row, or an Rp0 order voided without one. */
+export interface VoidRefundEntry {
+  orderId: string;
+  orderNumber: string;
+  /** `VOID` is an Rp0 order (nothing to pay back), `REFUND` returned money. */
+  kind: 'VOID' | 'REFUND';
+  amountRp: number;
+  /** How the money went back. `null` for a void, which returned nothing. */
+  refundMethod: PaymentMethod | null;
+  reason: string;
+  restockDecision: 'RESTOCK' | 'WASTE';
+  /** The owner whose PIN approved it. `null` for a void, which does not record it. */
+  approvedByName: string | null;
+  processedByName: string | null;
+  /** When it happened, as stored (UTC `YYYY-MM-DD HH:MM:SS`). */
+  at: string;
+}
+
+export interface VoidRefundReport {
+  fromIso: string;
+  toIso: string;
+  /** Newest first. */
+  entries: VoidRefundEntry[];
+  /** Money paid back in the range. Voids add nothing. */
+  totalRefundedRp: number;
+}
+
 interface PaidOrderRow {
   id: string;
   order_number: string;
@@ -1219,6 +1246,109 @@ export function getShiftReport(
     toIso: resolved.toIso,
     activeShift,
     shifts,
+  };
+}
+
+// An Rp0 void keeps its reason only in the order notes, as `[VOID: <reason> (RESTOCK|WASTE)]`.
+const VOID_NOTE_PATTERN = /\[VOID: ([\s\S]*?) \((RESTOCK|WASTE)\)\]/g;
+
+function parseVoidNote(notes: string): { reason: string; restockDecision: 'RESTOCK' | 'WASTE' } {
+  let last: RegExpExecArray | null = null;
+  for (const match of notes.matchAll(VOID_NOTE_PATTERN)) last = match;
+  if (!last) return { reason: '', restockDecision: 'RESTOCK' };
+  return { reason: last[1].trim(), restockDecision: last[2] as 'RESTOCK' | 'WASTE' };
+}
+
+/**
+ * Paid orders taken back in the range, by when they were taken back (the same window the
+ * financial summary uses, so a refund today of yesterday's order shows today).
+ */
+export function getVoidRefundReport(
+  db: DatabaseSync,
+  outletId: string,
+  range?: ReportDateRangeInput,
+): VoidRefundReport {
+  const resolved = resolveReportDateRange(range);
+  const entries: VoidRefundEntry[] = [];
+
+  const refundRows = db
+    .prepare(
+      `SELECT r.order_id, o.order_number, r.amount, r.refund_method, r.reason,
+              r.restock_decision, r.refunded_at,
+              approver.name AS approved_by_name, processor.name AS processed_by_name
+       FROM refunds r
+       INNER JOIN orders o ON o.id = r.order_id AND o.outlet_id = r.outlet_id
+       LEFT JOIN users approver ON approver.id = r.approved_by_user_id
+       LEFT JOIN users processor ON processor.id = r.processed_by_user_id
+       WHERE r.outlet_id = ?`,
+    )
+    .all(outletId) as unknown as Array<{
+    order_id: string;
+    order_number: string;
+    amount: number;
+    refund_method: PaymentMethod;
+    reason: string;
+    restock_decision: 'RESTOCK' | 'WASTE';
+    refunded_at: string;
+    approved_by_name: string | null;
+    processed_by_name: string | null;
+  }>;
+  for (const row of refundRows) {
+    if (!isInRange(row.refunded_at, resolved.fromMs, resolved.toMs)) continue;
+    entries.push({
+      orderId: row.order_id,
+      orderNumber: row.order_number,
+      kind: 'REFUND',
+      amountRp: row.amount,
+      refundMethod: row.refund_method,
+      reason: row.reason,
+      restockDecision: row.restock_decision,
+      approvedByName: row.approved_by_name,
+      processedByName: row.processed_by_name,
+      at: row.refunded_at,
+    });
+  }
+
+  // Rp0 voids have no refund row (CHECK amount > 0); the order turns VOIDED when it happens.
+  const voidRows = db
+    .prepare(
+      `SELECT o.id, o.order_number, o.notes, o.updated_at
+       FROM orders o
+       WHERE o.outlet_id = ? AND o.status = 'VOIDED'
+         AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id)`,
+    )
+    .all(outletId) as unknown as Array<{
+    id: string;
+    order_number: string;
+    notes: string;
+    updated_at: string;
+  }>;
+  for (const row of voidRows) {
+    if (!isInRange(row.updated_at, resolved.fromMs, resolved.toMs)) continue;
+    const { reason, restockDecision } = parseVoidNote(row.notes ?? '');
+    entries.push({
+      orderId: row.id,
+      orderNumber: row.order_number,
+      kind: 'VOID',
+      amountRp: 0,
+      refundMethod: null,
+      reason,
+      restockDecision,
+      approvedByName: null,
+      processedByName: null,
+      at: row.updated_at,
+    });
+  }
+
+  entries.sort(
+    (a, b) => (parseUtcTimestampMs(b.at) ?? 0) - (parseUtcTimestampMs(a.at) ?? 0),
+  );
+
+  return {
+    fromIso: resolved.fromIso,
+    toIso: resolved.toIso,
+    entries,
+    totalRefundedRp: entries.reduce((sum, entry) => sum + entry.amountRp, 0),
   };
 }
 

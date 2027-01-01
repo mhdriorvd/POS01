@@ -8,8 +8,12 @@ import {
   shiftsApi,
   type FinancialSummaryDto,
   type InventoryReportDto,
+  type ProductPerformanceItemDto,
+  type ProductPerformanceReportDto,
   type ShiftReportDto,
   type ShiftSummaryDto,
+  type VoidRefundEntryDto,
+  type VoidRefundReportDto,
 } from '../../src/client/lib/api';
 import { expectNoBorderedControls } from './helpers/themeGuards';
 
@@ -134,6 +138,52 @@ function makeShiftReport(overrides: Partial<ShiftReportDto> = {}): ShiftReportDt
   return { fromIso: '', toIso: '', activeShift: null, shifts: [], ...overrides };
 }
 
+function makeProduct(
+  name: string,
+  qtySold: number,
+  grossSalesRp: number,
+): ProductPerformanceItemDto {
+  return {
+    productId: `p-${name}`,
+    productName: name,
+    productType: 'REGULAR',
+    qtySold,
+    grossSalesRp,
+    totalCogsRp: 0,
+    grossProfitRp: grossSalesRp,
+    marginPct: 100,
+  };
+}
+
+function makeProducts(items: ProductPerformanceItemDto[]): ProductPerformanceReportDto {
+  return { fromIso: '', toIso: '', items };
+}
+
+function makeRefundEntry(overrides: Partial<VoidRefundEntryDto> = {}): VoidRefundEntryDto {
+  return {
+    orderId: 'ord-1',
+    orderNumber: 'POS-0042',
+    kind: 'REFUND',
+    amountRp: 38500,
+    refundMethod: 'QRIS_POS',
+    reason: 'Wrong order',
+    restockDecision: 'WASTE',
+    approvedByName: 'Owner',
+    processedByName: 'Budi',
+    at: '2026-12-31 04:05:00',
+    ...overrides,
+  };
+}
+
+function makeRefunds(entries: VoidRefundEntryDto[]): VoidRefundReportDto {
+  return {
+    fromIso: '',
+    toIso: '',
+    entries,
+    totalRefundedRp: entries.reduce((sum, e) => sum + e.amountRp, 0),
+  };
+}
+
 function LocationProbe() {
   const location = useLocation();
   return <p data-testid="location">{`${location.pathname}${location.search}`}</p>;
@@ -150,6 +200,8 @@ function renderPage(entry = '/admin') {
 
 let getSummary: MockInstance<typeof reportsApi.getSummary>;
 let getShifts: MockInstance<typeof reportsApi.getShifts>;
+let getProducts: MockInstance<typeof reportsApi.getProducts>;
+let getRefunds: MockInstance<typeof reportsApi.getRefunds>;
 /** Per-day summary the mock returns; days that are not listed return `makeSummary()`. */
 let summaryByDay: Record<string, FinancialSummaryDto>;
 
@@ -164,6 +216,8 @@ beforeEach(() => {
   vi.spyOn(reportsApi, 'getInventory').mockResolvedValue(makeInventory());
   getShifts = vi.spyOn(reportsApi, 'getShifts').mockResolvedValue(makeShiftReport());
   vi.spyOn(shiftsApi, 'history').mockResolvedValue({ shifts: [] });
+  getProducts = vi.spyOn(reportsApi, 'getProducts').mockResolvedValue(makeProducts([]));
+  getRefunds = vi.spyOn(reportsApi, 'getRefunds').mockResolvedValue(makeRefunds([]));
 });
 
 afterEach(() => {
@@ -216,14 +270,18 @@ describe('Daily summary date picker', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Low-stock ingredients right now' })).toBeInTheDocument();
   });
 
-  it('names the shift card for right now on a past day, like the low-stock card', async () => {
+  it('names the shift card after the past day, because it lists that day\'s shifts', async () => {
     renderPage(`/admin?date=${YESTERDAY}`);
     await waitForLoaded();
 
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Cashier shift status right now' }),
+      screen.getByRole('heading', {
+        level: 2,
+        name: `Cashier shifts on ${formatDayLabel(YESTERDAY)}`,
+      }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 2, name: 'Cashier shift status' })).toBeNull();
+    expect(screen.queryByText('Cashier shift status right now')).toBeNull();
   });
 
   it('keeps the plain shift card title for today', async () => {
@@ -693,5 +751,207 @@ describe('Daily summary header', () => {
     for (const icon of container.querySelectorAll('header svg')) {
       expect(icon).toHaveAttribute('aria-hidden', 'true');
     }
+  });
+});
+
+describe('Daily summary shifts of a past day', () => {
+  it('asks for the shifts of the viewed day and lists them, not the shift open right now', async () => {
+    getShifts.mockResolvedValue(
+      makeShiftReport({
+        activeShift: makeShift({ id: 'shift-now', openedByName: 'Citra' }),
+        shifts: [
+          makeShift({
+            id: 'shift-yesterday',
+            status: 'CLOSED',
+            openedByName: 'Budi',
+            closedByName: 'Budi',
+            openedAt: '2026-12-30 01:00:00',
+            closedAt: '2026-12-30 14:30:00',
+            expectedCashRp: 450000,
+            actualCashRp: 445000,
+            varianceRp: -5000,
+            notes: 'Kembalian kurang',
+          }),
+        ],
+      }),
+    );
+    renderPage(`/admin?date=${YESTERDAY}`);
+    await waitForLoaded();
+
+    expect(getShifts).toHaveBeenCalledWith({ from: YESTERDAY, to: YESTERDAY });
+    const card = screen.getByRole('region', {
+      name: `Cashier shifts on ${formatDayLabel(YESTERDAY)}`,
+    });
+    expect(within(card).getByText('Budi')).toBeInTheDocument();
+    expect(within(card).queryByText('Citra')).toBeNull();
+    expect(within(card).getByText('Closed')).toBeInTheDocument();
+    expect(within(card).getByText('08.00 to 21.30')).toBeInTheDocument();
+    expect(within(card).getByText('Rp445.000')).toBeInTheDocument();
+    expect(within(card).getByText('Short Rp5.000')).toBeInTheDocument();
+    expect(within(card).getByText('Note: Kembalian kurang')).toBeInTheDocument();
+  });
+
+  it('says so when no shift was opened on the past day', async () => {
+    getShifts.mockResolvedValue(makeShiftReport({ activeShift: makeShift() }));
+    renderPage(`/admin?date=${YESTERDAY}`);
+    await waitForLoaded();
+
+    expect(
+      screen.getByText(`No cashier shift was opened on ${formatDayLabel(YESTERDAY)}.`),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Open shift')).toBeNull();
+  });
+
+  it('keeps showing the shift open right now for today', async () => {
+    getShifts.mockResolvedValue(makeShiftReport({ activeShift: makeShift() }));
+    renderPage();
+    await waitForLoaded();
+
+    expect(getShifts).toHaveBeenCalledWith({ from: TODAY, to: TODAY });
+    expect(screen.getByText('Open shift')).toBeInTheDocument();
+    expect(screen.getByText('Expected cash in drawer')).toBeInTheDocument();
+  });
+});
+
+describe('Daily summary payment methods', () => {
+  it('compares each payment method with the day before and has a table view', async () => {
+    summaryByDay[TODAY] = makeSummary({
+      byPaymentMethod: { ...makeSummary().byPaymentMethod, CASH: 150000, QRIS_POS: 250000 },
+      paymentMethodCounts: { ...makeSummary().paymentMethodCounts, CASH: 5, QRIS_POS: 9 },
+    });
+    summaryByDay[YESTERDAY] = makeSummary({
+      byPaymentMethod: { ...makeSummary().byPaymentMethod, CASH: 100000, QRIS_POS: 250000 },
+    });
+    renderPage();
+    await waitForLoaded();
+
+    const card = screen.getByRole('region', { name: 'Payment methods' });
+    // Largest first, each with the day before beside it
+    expect(within(card).getByRole('img', { name: /^Payment methods\./ })).toHaveAccessibleName(
+      'Payment methods. Cashier QRIS Rp250.000, previous Rp250.000. Cash Rp150.000, previous Rp100.000.',
+    );
+    expect(within(card).getByText('+50%')).toBeInTheDocument();
+    expect(
+      within(card)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Today', 'Rab, 30 Des 2026 by 12.00']);
+    expect(within(card).getByRole('button', { name: 'Show table' })).toBeInTheDocument();
+    expect(within(card).getByRole('table', { name: 'Data table Payment methods' })).toBeInTheDocument();
+  });
+
+  it('leaves the payment and best-seller cards out on a day with no transactions', async () => {
+    summaryByDay[TODAY] = makeEmptySummary();
+    renderPage();
+    await waitForLoaded();
+
+    expect(screen.queryByRole('region', { name: 'Payment methods' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Best sellers today' })).toBeNull();
+  });
+});
+
+describe('Daily summary best sellers', () => {
+  it('lists the five menus that sold the most, by quantity then sales, and links to the menu report', async () => {
+    getProducts.mockResolvedValue(
+      makeProducts([
+        makeProduct('Latte', 12, 336000),
+        makeProduct('Americano', 20, 400000),
+        makeProduct('Croissant', 12, 360000),
+        makeProduct('Matcha', 3, 90000),
+        makeProduct('Refunded away', 0, 0),
+        makeProduct('Tea', 5, 75000),
+        makeProduct('Cookie', 1, 15000),
+      ]),
+    );
+    renderPage(`/admin?date=${YESTERDAY}`);
+    await waitForLoaded();
+
+    expect(getProducts).toHaveBeenCalledWith({ from: YESTERDAY, to: YESTERDAY });
+    const card = screen.getByRole('region', {
+      name: `Best sellers on ${formatDayLabel(YESTERDAY)}`,
+    });
+    const bodyRows = within(card).getAllByRole('row').slice(1);
+    expect(bodyRows.map((row) => within(row).getAllByRole('cell')[1].textContent)).toEqual([
+      'Americano',
+      'Croissant',
+      'Latte',
+      'Tea',
+      'Matcha',
+    ]);
+    expect(within(bodyRows[0]).getByText('Rp400.000')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'See all menu performance' })).toHaveAttribute(
+      'href',
+      `/admin/reports?tab=products&from=${YESTERDAY}&to=${YESTERDAY}`,
+    );
+  });
+
+  it('keeps the page open and says so when the menu figures fail to load', async () => {
+    getProducts.mockRejectedValue(new Error('offline'));
+    renderPage();
+    await waitForLoaded();
+
+    const card = screen.getByRole('region', { name: 'Best sellers today' });
+    expect(within(card).getByText(/Couldn't load the menu figures/)).toBeInTheDocument();
+  });
+});
+
+describe('Daily summary voids and refunds', () => {
+  it('lists each void and refund of the day with time, reason, method, stock and approver', async () => {
+    getRefunds.mockResolvedValue(
+      makeRefunds([
+        makeRefundEntry(),
+        makeRefundEntry({
+          orderId: 'ord-2',
+          orderNumber: 'POS-0040',
+          kind: 'VOID',
+          amountRp: 0,
+          refundMethod: null,
+          reason: 'Tester',
+          restockDecision: 'RESTOCK',
+          approvedByName: null,
+          processedByName: null,
+          at: '2026-12-31 02:00:00',
+        }),
+      ]),
+    );
+    renderPage();
+    await waitForLoaded();
+
+    expect(getRefunds).toHaveBeenCalledWith({ from: TODAY, to: TODAY });
+    const card = screen.getByRole('region', { name: 'Voids and refunds today' });
+    expect(within(card).getByText('2 orders, Rp38.500 paid back')).toBeInTheDocument();
+
+    const [, refundRow, voidRow] = within(card).getAllByRole('row');
+    expect(within(refundRow).getByText('11.05')).toBeInTheDocument();
+    expect(within(refundRow).getByText('POS-0042')).toBeInTheDocument();
+    expect(within(refundRow).getByText('Refund')).toBeInTheDocument();
+    expect(within(refundRow).getByText('Wrong order')).toBeInTheDocument();
+    expect(within(refundRow).getByText('Rp38.500')).toBeInTheDocument();
+    expect(within(refundRow).getByText('Cashier QRIS')).toBeInTheDocument();
+    expect(within(refundRow).getByText('Wasted')).toBeInTheDocument();
+    expect(within(refundRow).getByText('Owner')).toBeInTheDocument();
+
+    expect(within(voidRow).getByText('09.00')).toBeInTheDocument();
+    expect(within(voidRow).getByText('Void (Rp0 order)')).toBeInTheDocument();
+    expect(within(voidRow).getByText('Back to stock')).toBeInTheDocument();
+  });
+
+  it('says there were none, and shows the card even on a day without sales', async () => {
+    summaryByDay[YESTERDAY] = makeEmptySummary();
+    renderPage(`/admin?date=${YESTERDAY}`);
+    await waitForLoaded();
+
+    expect(
+      screen.getByText(`No voids or refunds on ${formatDayLabel(YESTERDAY)}.`),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the page open and says so when the list fails to load', async () => {
+    getRefunds.mockRejectedValue(new Error('offline'));
+    renderPage();
+    await waitForLoaded();
+
+    expect(screen.getByText(/Couldn't load the voids and refunds/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /finances/i })).toBeInTheDocument();
   });
 });

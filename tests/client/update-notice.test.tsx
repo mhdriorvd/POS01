@@ -54,16 +54,22 @@ describe('UpdateNotice', () => {
     }
   });
 
-  it('sits clear of the Pay button: above it when the screen is stacked, bottom-left from lg', () => {
+  it('sits under the header on stacked screens, and bottom-left from lg', () => {
     render(<UpdateNotice />);
     act(() => markUpdateReady(vi.fn()));
 
     const classes = screen.getByRole('status').className.split(/\s+/);
-    // Below lg the cashier screen is one column and Pay is a full-width row at the page bottom
-    // (20px padding + 56px button), so the notice floats above it. From lg up Pay is bottom-right.
-    expect(classes).toContain('bottom-[calc(88px+env(safe-area-inset-bottom))]');
+    // Below lg the cashier screen is one column: Pay and the Total row are full-width rows at the
+    // page bottom, so the notice never goes there. It floats top-right, 256px down, under the
+    // tallest header (the KDS one, 247px at 390px wide). From lg up Pay is bottom-right and the
+    // notice stays bottom-left.
+    expect(classes).toContain('right-4');
+    expect(classes).toContain('top-[calc(256px+env(safe-area-inset-top))]');
+    expect(classes.filter((name) => name.startsWith('bottom-'))).toEqual([]);
+    expect(classes).toContain('lg:left-4');
+    expect(classes).toContain('lg:right-auto');
+    expect(classes).toContain('lg:top-auto');
     expect(classes).toContain('lg:bottom-[calc(16px+env(safe-area-inset-bottom))]');
-    expect(classes).toContain('left-4');
   });
 
   it('shows the notice on mount when the update was already waiting', () => {

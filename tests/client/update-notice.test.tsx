@@ -54,6 +54,18 @@ describe('UpdateNotice', () => {
     }
   });
 
+  it('sits clear of the Pay button: above it when the screen is stacked, bottom-left from lg', () => {
+    render(<UpdateNotice />);
+    act(() => markUpdateReady(vi.fn()));
+
+    const classes = screen.getByRole('status').className.split(/\s+/);
+    // Below lg the cashier screen is one column and Pay is a full-width row at the page bottom
+    // (20px padding + 56px button), so the notice floats above it. From lg up Pay is bottom-right.
+    expect(classes).toContain('bottom-[calc(88px+env(safe-area-inset-bottom))]');
+    expect(classes).toContain('lg:bottom-[calc(16px+env(safe-area-inset-bottom))]');
+    expect(classes).toContain('left-4');
+  });
+
   it('shows the notice on mount when the update was already waiting', () => {
     markUpdateReady(vi.fn());
 

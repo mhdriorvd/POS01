@@ -93,6 +93,63 @@ describe('SalesHeadline', () => {
     expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
   });
 
+  it('names the previous period and shows its figure under each change, formatted like the figure', () => {
+    render(
+      <SalesHeadline
+        current={{ netSalesRp: 112000, orderCount: 4 }}
+        previous={{
+          figures: { netSalesRp: 100000, orderCount: 4 },
+          label: 'previous period',
+          emptyText: 'No sales in the previous period',
+          previousCaption: 'Previous period',
+        }}
+      />,
+    );
+
+    const netSales = within(figure('Net sales'));
+    expect(netSales.getByText('+12% vs previous period')).toBeInTheDocument();
+    expect(netSales.getByText('Previous period: Rp100.000')).toBeInTheDocument();
+    const paidOrders = within(figure('Paid orders'));
+    expect(paidOrders.getByText('Same as previous period')).toBeInTheDocument();
+    expect(paidOrders.getByText('Previous period: 4')).toBeInTheDocument();
+    // 100000 / 4 = Rp25.000 before, 112000 / 4 = Rp28.000 now
+    const average = within(figure('Average per order'));
+    expect(average.getByText('+12% vs previous period')).toBeInTheDocument();
+    expect(average.getByText('Previous period: Rp25.000')).toBeInTheDocument();
+  });
+
+  it('uses the empty text instead of "No sales on" when the previous value is 0', () => {
+    render(
+      <SalesHeadline
+        current={{ netSalesRp: 112000, orderCount: 4 }}
+        previous={{
+          figures: { netSalesRp: 0, orderCount: 0 },
+          label: 'previous period',
+          emptyText: 'No sales in the previous period',
+          previousCaption: 'Previous period',
+        }}
+      />,
+    );
+
+    for (const name of ['Net sales', 'Paid orders', 'Average per order']) {
+      expect(within(figure(name)).getByText('No sales in the previous period')).toBeInTheDocument();
+    }
+    expect(document.body.textContent).not.toMatch(/No sales on|NaN|Infinity/);
+  });
+
+  it('adds no previous figure line without a caption', () => {
+    render(
+      <SalesHeadline
+        current={{ netSalesRp: 112000, orderCount: 4 }}
+        previous={{ figures: { netSalesRp: 100000, orderCount: 4 }, label: LABEL }}
+      />,
+    );
+
+    expect(screen.getByRole('region', { name: 'Sales headline' }).textContent).not.toMatch(
+      /Previous period|Rp100\.000/,
+    );
+  });
+
   it('compares the average per order as well', () => {
     render(
       <SalesHeadline

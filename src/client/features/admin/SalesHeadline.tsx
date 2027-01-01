@@ -9,8 +9,17 @@ export interface SalesHeadlineFigures {
 
 export interface SalesHeadlineProps {
   current: SalesHeadlineFigures;
-  /** Figures of the day (or range) to compare with, and how to name it, e.g. `Rab, 30 Des 2026`. */
-  previous?: { figures: SalesHeadlineFigures; label: string } | null;
+  /**
+   * Figures of the day (or range) to compare with, and how to name it, e.g. `Rab, 30 Des 2026`.
+   * `emptyText` replaces the default `No sales on ${label}`. With `previousCaption`, each card also
+   * shows what the previous figure was, e.g. `Previous period: Rp100.000`.
+   */
+  previous?: {
+    figures: SalesHeadlineFigures;
+    label: string;
+    emptyText?: string;
+    previousCaption?: string;
+  } | null;
 }
 
 const countFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -28,11 +37,16 @@ interface Change {
  * One change line. A previous value of 0 (or less, which only a refund-heavy day gives) has no
  * meaningful percentage, so it says so in words instead of printing Infinity or NaN.
  */
-function describeChange(current: number, previous: number, label: string): Change {
+function describeChange(
+  current: number,
+  previous: number,
+  label: string,
+  emptyText: string | undefined,
+): Change {
   const change = periodChange(current, previous);
   switch (change.kind) {
     case 'none':
-      return { kind: 'none', text: `No sales on ${label}` };
+      return { kind: 'none', text: emptyText ?? `No sales on ${label}` };
     case 'same':
       return { kind: 'same', text: `Same as ${label}` };
     default:
@@ -67,19 +81,19 @@ export function SalesHeadline({ current, previous }: SalesHeadlineProps) {
   const figures = [
     {
       name: 'Net sales',
-      text: formatRupiah(current.netSalesRp),
+      format: formatRupiah,
       now: current.netSalesRp,
       before: previous?.figures.netSalesRp,
     },
     {
       name: 'Paid orders',
-      text: countFormat.format(current.orderCount),
+      format: (count: number) => countFormat.format(count),
       now: current.orderCount,
       before: previous?.figures.orderCount,
     },
     {
       name: 'Average per order',
-      text: formatRupiah(averagePerOrderRp(current)),
+      format: formatRupiah,
       now: averagePerOrderRp(current),
       before: previous ? averagePerOrderRp(previous.figures) : undefined,
     },
@@ -95,10 +109,24 @@ export function SalesHeadline({ current, previous }: SalesHeadlineProps) {
           >
             <dt className="text-body text-[var(--color-text-secondary)]">{figure.name}</dt>
             <dd className="mt-1 text-heading font-extrabold text-[var(--color-text-primary)] tabular-nums">
-              {figure.text}
+              {figure.format(figure.now)}
             </dd>
             {previous && figure.before !== undefined ? (
-              <ChangeLine change={describeChange(figure.now, figure.before, previous.label)} />
+              <>
+                <ChangeLine
+                  change={describeChange(
+                    figure.now,
+                    figure.before,
+                    previous.label,
+                    previous.emptyText,
+                  )}
+                />
+                {previous.previousCaption ? (
+                  <dd className="mt-0.5 text-meta text-[var(--color-text-secondary)] tabular-nums">
+                    {`${previous.previousCaption}: ${figure.format(figure.before)}`}
+                  </dd>
+                ) : null}
+              </>
             ) : null}
           </div>
         ))}

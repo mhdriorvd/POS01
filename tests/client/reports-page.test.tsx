@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { ReportsPage } from '../../src/client/features/admin/ReportsPage';
 import { shiftDateSlug } from '../../src/client/features/admin/reportDates';
@@ -165,9 +165,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// Every load asks for the summary of the range, then for the one of the days before it.
 function lastRequestedRange(): unknown {
   const calls = getSummary.mock.calls;
-  return calls[calls.length - 1]?.[0];
+  return calls[calls.length - 2]?.[0];
 }
 
 describe('ReportsPage URL-synced tab and range', () => {
@@ -213,8 +214,10 @@ describe('ReportsPage URL-synced tab and range', () => {
     renderPage(`/admin/reports${query}`);
 
     expect(await screen.findByText('Profit and loss summary')).toBeInTheDocument();
-    expect(getSummary).toHaveBeenCalledTimes(1);
-    expect(getSummary).toHaveBeenCalledWith({ from: TODAY, to: TODAY });
+    // One load: today, and the day before it to compare with
+    expect(getSummary).toHaveBeenCalledTimes(2);
+    expect(getSummary).toHaveBeenNthCalledWith(1, { from: TODAY, to: TODAY });
+    expect(getSummary).toHaveBeenNthCalledWith(2, { from: '2026-12-30', to: '2026-12-30' });
     expect(screen.getByLabelText('From date')).toHaveValue(TODAY);
     expect(screen.getByLabelText('To date')).toHaveValue(TODAY);
   });
@@ -343,7 +346,11 @@ describe('ReportsPage date presets', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(
       '/admin/reports?tab=financial&from=2026-12-01&to=2026-12-15',
     );
-    expect(screen.getByText('Showing 1 Des 2026 to 15 Des 2026')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Showing 1 Des 2026 to 15 Des 2026, compared with 16 Nov 2026 to 30 Nov 2026',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'This month' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -386,7 +393,9 @@ describe('ReportsPage active range', () => {
     renderPage('/admin/reports?from=2026-12-01&to=2026-12-31');
     await screen.findByText('Profit and loss summary');
 
-    const line = screen.getByText('Showing 1 Des 2026 to 31 Des 2026');
+    const line = screen.getByText(
+      'Showing 1 Des 2026 to 31 Des 2026, compared with 31 Okt 2026 to 30 Nov 2026',
+    );
     expect(line).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByRole('region', { name: 'Report date range filter' })).toContainElement(
       line,
@@ -397,7 +406,9 @@ describe('ReportsPage active range', () => {
     renderPage();
     await screen.findByText('Profit and loss summary');
 
-    expect(screen.getByText('Showing Kam, 31 Des 2026')).toBeInTheDocument();
+    expect(
+      screen.getByText('Showing Kam, 31 Des 2026, compared with Rab, 30 Des 2026'),
+    ).toBeInTheDocument();
   });
 
   it('asks for Apply after a date edit and clears the hint once applied', async () => {
@@ -409,11 +420,11 @@ describe('ReportsPage active range', () => {
     fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-12-10' } });
     expect(screen.getByText('Press Apply to show these dates.')).toBeInTheDocument();
     // The line still names the range that is on screen
-    expect(screen.getByText('Showing 1 Des 2026 to 31 Des 2026')).toBeInTheDocument();
+    expect(screen.getByText(/^Showing 1 Des 2026 to 31 Des 2026,/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(screen.queryByText('Press Apply to show these dates.')).not.toBeInTheDocument();
-    expect(screen.getByText('Showing 10 Des 2026 to 31 Des 2026')).toBeInTheDocument();
+    expect(screen.getByText(/^Showing 10 Des 2026 to 31 Des 2026,/)).toBeInTheDocument();
     await waitFor(() => {
       expect(lastRequestedRange()).toEqual({ from: '2026-12-10', to: '2026-12-31' });
     });
@@ -443,7 +454,8 @@ describe('ReportsPage active range', () => {
       "The start date can't be later than the end date.",
     );
     expect(screen.queryByText('Press Apply to show these dates.')).not.toBeInTheDocument();
-    expect(getSummary).toHaveBeenCalledTimes(1);
+    // Only the first load asked: the range and the one before it, none for the invalid draft
+    expect(getSummary).toHaveBeenCalledTimes(2);
   });
 
   it('writes the empty-state range as readable dates', async () => {
@@ -521,7 +533,6 @@ describe('ReportsPage finance tab headline', () => {
     expect(
       within(headline).getByText('Average per order').nextElementSibling,
     ).toHaveTextContent('Rp26.429');
-    expect(headline.textContent).not.toMatch(/vs |Same as|No sales on/);
     expect(
       follows(headline, screen.getByRole('region', { name: 'Profit and loss summary' })),
     ).toBe(true);
@@ -537,6 +548,124 @@ describe('ReportsPage finance tab headline', () => {
     renderPage();
     await screen.findByText(/No transactions in this date range/);
     expect(screen.queryByRole('region', { name: 'Sales headline' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ReportsPage previous period', () => {
+  const RANGE = { from: '2026-12-22', to: '2026-12-28' };
+  const BEFORE = { from: '2026-12-15', to: '2026-12-21' };
+  const ENTRY = `/admin/reports?from=${RANGE.from}&to=${RANGE.to}`;
+
+  it('asks for the range and for the same number of days before it, and names both', async () => {
+    renderPage(ENTRY);
+    await screen.findByText('Profit and loss summary');
+
+    expect(getSummary).toHaveBeenCalledTimes(2);
+    expect(getSummary).toHaveBeenCalledWith(RANGE);
+    expect(getSummary).toHaveBeenCalledWith(BEFORE);
+    expect(
+      screen.getByText(
+        'Showing 22 Des 2026 to 28 Des 2026, compared with 15 Des 2026 to 21 Des 2026',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('compares each headline figure with the previous period and shows what it was', async () => {
+    getSummary.mockImplementation(async (range: { from: string; to: string }) =>
+      range.from === BEFORE.from
+        ? makeSummary({ netSalesRp: 300000, orderCount: 10 })
+        : makeSummary(),
+    );
+    renderPage(ENTRY);
+
+    const headline = await screen.findByRole('region', { name: 'Sales headline' });
+    const netSales = within(within(headline).getByText('Net sales').closest('div') as HTMLElement);
+    // 370000 against 300000 is +23.3%
+    expect(netSales.getByText('+23% vs previous period')).toBeInTheDocument();
+    expect(netSales.getByText('Previous period: Rp300.000')).toBeInTheDocument();
+    const paidOrders = within(
+      within(headline).getByText('Paid orders').closest('div') as HTMLElement,
+    );
+    expect(paidOrders.getByText('+40% vs previous period')).toBeInTheDocument();
+    expect(paidOrders.getByText('Previous period: 10')).toBeInTheDocument();
+  });
+
+  it('says there were no sales when the previous period had none', async () => {
+    getSummary.mockImplementation(async (range: { from: string; to: string }) =>
+      range.from === BEFORE.from ? makeSummary({ netSalesRp: 0, orderCount: 0 }) : makeSummary(),
+    );
+    renderPage(ENTRY);
+
+    const headline = await screen.findByRole('region', { name: 'Sales headline' });
+    expect(within(headline).getAllByText('No sales in the previous period')).toHaveLength(3);
+    expect(headline.textContent).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('keeps the page working, without a comparison, when the previous period cannot be loaded', async () => {
+    getSummary.mockImplementation(async (range: { from: string; to: string }) => {
+      if (range.from === BEFORE.from) throw new Error('boom');
+      return makeSummary();
+    });
+    renderPage(ENTRY);
+
+    const headline = await screen.findByRole('region', { name: 'Sales headline' });
+    expect(within(headline).getByText('Rp370.000')).toBeInTheDocument();
+    expect(headline.textContent).not.toMatch(/vs |Same as|No sales|Previous period/);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Couldn't calculate the report because of a server problem."),
+    ).not.toBeInTheDocument();
+    // The line does not claim a comparison that is not there
+    expect(screen.getByText('Showing 22 Des 2026 to 28 Des 2026')).toBeInTheDocument();
+  });
+
+  it('still shows an error when the range itself cannot be loaded', async () => {
+    getSummary.mockImplementation(async (range: { from: string; to: string }) => {
+      if (range.from === RANGE.from) throw new Error('boom');
+      return makeSummary();
+    });
+    renderPage(ENTRY);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't calculate the report because of a server problem.",
+    );
+    expect(screen.queryByRole('region', { name: 'Sales headline' })).not.toBeInTheDocument();
+  });
+
+  it('ignores the previous period of a range that was replaced while it was loading', async () => {
+    // The first range asks for 2026-12-15..21, and that answer is held back until the end
+    let answerFirstBefore: (summary: FinancialSummaryDto) => void = () => {};
+    getSummary.mockImplementation((range: { from: string; to: string }) => {
+      if (range.from === BEFORE.from) {
+        return new Promise<FinancialSummaryDto>((resolve) => {
+          answerFirstBefore = resolve;
+        });
+      }
+      // The day before Yesterday (30 Dec) is 29 Dec
+      if (range.from === '2026-12-29') {
+        return Promise.resolve(makeSummary({ netSalesRp: 200000, orderCount: 10 }));
+      }
+      return Promise.resolve(makeSummary());
+    });
+    renderPage(ENTRY);
+    fireEvent.click(screen.getByRole('button', { name: 'Yesterday' }));
+
+    const headline = await screen.findByRole('region', { name: 'Sales headline' });
+    // 370000 against 200000 is +85%
+    expect(within(headline).getByText('+85% vs previous period')).toBeInTheDocument();
+    expect(within(headline).getByText('Previous period: Rp200.000')).toBeInTheDocument();
+
+    await act(async () => {
+      answerFirstBefore(makeSummary({ netSalesRp: 111000, orderCount: 1 }));
+    });
+
+    const after = screen.getByRole('region', { name: 'Sales headline' });
+    expect(within(after).getByText('+85% vs previous period')).toBeInTheDocument();
+    expect(within(after).getByText('Previous period: Rp200.000')).toBeInTheDocument();
+    expect(after.textContent).not.toContain('Rp111.000');
+    expect(
+      screen.getByText(/^Showing Rab, 30 Des 2026, compared with .*, 29 Des 2026$/),
+    ).toBeInTheDocument();
   });
 });
 

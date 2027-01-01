@@ -43,6 +43,7 @@ import {
   getTodayWibDateSlug,
   isDateSlug,
   monthRange,
+  previousRange,
   shiftDateSlug,
 } from './reportDates';
 
@@ -379,6 +380,8 @@ export function ReportsPage() {
   }
 
   const [summary, setSummary] = useState<FinancialSummaryDto | null>(null);
+  // The days just before the range, to compare with. Null when they could not be loaded.
+  const [previousSummary, setPreviousSummary] = useState<FinancialSummaryDto | null>(null);
   const [products, setProducts] = useState<ProductPerformanceReportDto | null>(null);
   const [inventory, setInventory] = useState<InventoryReportDto | null>(null);
   const [shifts, setShifts] = useState<ShiftReportDto | null>(null);
@@ -398,14 +401,17 @@ export function ReportsPage() {
     setLoading(true);
     setError('');
     try {
-      const [summaryRes, productsRes, inventoryRes, shiftsRes] = await Promise.all([
+      const [summaryRes, productsRes, inventoryRes, shiftsRes, previousRes] = await Promise.all([
         reportsApi.getSummary(range),
         reportsApi.getProducts(range),
         reportsApi.getInventory(range),
         reportsApi.getShifts(range),
+        // A comparison is a bonus: when it fails the report still opens, just without it
+        reportsApi.getSummary(previousRange(range.from, range.to)).catch(() => null),
       ]);
       if (seq !== reqSeqRef.current) return;
       setSummary(summaryRes);
+      setPreviousSummary(previousRes);
       setProducts(productsRes);
       setInventory(inventoryRes);
       setShifts(shiftsRes);
@@ -492,6 +498,13 @@ export function ReportsPage() {
   }
 
   const hasUnappliedDates = draftFrom !== activeRange.from || draftTo !== activeRange.to;
+
+  // Only said when the days before the range were loaded, so it never names a comparison that is
+  // not on screen
+  const previous = previousRange(activeRange.from, activeRange.to);
+  const comparedWith = previousSummary
+    ? `, compared with ${formatDateRange(previous.from, previous.to)}`
+    : '';
 
   const hasFinancialActivity =
     summary !== null &&
@@ -585,7 +598,7 @@ export function ReportsPage() {
           aria-live="polite"
           className="mt-3 text-body font-semibold text-[var(--color-text-primary)] tabular-nums"
         >
-          {`Showing ${formatDateRange(activeRange.from, activeRange.to)}`}
+          {`Showing ${formatDateRange(activeRange.from, activeRange.to)}${comparedWith}`}
         </p>
       </section>
 
@@ -684,6 +697,19 @@ export function ReportsPage() {
             <div className="space-y-6">
               <SalesHeadline
                 current={{ netSalesRp: summary.netSalesRp, orderCount: summary.orderCount }}
+                previous={
+                  previousSummary
+                    ? {
+                        figures: {
+                          netSalesRp: previousSummary.netSalesRp,
+                          orderCount: previousSummary.orderCount,
+                        },
+                        label: 'previous period',
+                        emptyText: 'No sales in the previous period',
+                        previousCaption: 'Previous period',
+                      }
+                    : null
+                }
               />
 
               {/* Side by side only where the payment table (4 columns) has room for every column */}

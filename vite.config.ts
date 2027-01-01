@@ -58,6 +58,7 @@ function pwaServiceWorker(): Plugin[] {
     workbox: {
       globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,webmanifest}'],
       globIgnores: ['tesseract/**', 'demo/**'],
+      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       navigateFallback: '/index.html',
       navigateFallbackDenylist: [/^\/api\//],
       cleanupOutdatedCaches: true,

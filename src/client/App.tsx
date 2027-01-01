@@ -510,7 +510,14 @@ export function AppRoutes() {
             ? err.message
             : 'Lost the connection to the server while checking your session.',
         );
-        setOfflineUser(isOfflineFailure(err) ? (usableOfflineSession()?.user ?? null) : null);
+        // A quiet re-check runs under an open cashier screen, so when it fails offline again the
+        // person already on that screen stays, even if the saved shift has aged past the window
+        // meanwhile: swapping the screen out would lose the order in progress.
+        setOfflineUser((current) => {
+          if (!isOfflineFailure(err)) return null;
+          if (options?.quiet && current) return current;
+          return usableOfflineSession()?.user ?? null;
+        });
       }
     } finally {
       setChecking(false);
@@ -569,9 +576,10 @@ export function AppRoutes() {
   }, []);
 
   // A PIN switch only succeeds against the server, so the session is live again. Switch cashier
-  // leaves the outlet's one drawer shift open, so the next person keeps the saved shift (unlike
-  // a full sign-in, which starts a fresh snapshot). From the offline screen the outlet name only
-  // lives in the saved session.
+  // leaves the outlet's one drawer shift open, so the next person keeps the saved shift and the
+  // time it was last confirmed (unlike a full sign-in, which starts a fresh snapshot). The switch
+  // itself does not re-check the shift, so it must not renew that time. From the offline screen
+  // the outlet name only lives in the saved session.
   const handleUserSwitched = useCallback(
     (nextUser: PublicUserDto) => {
       const previous = readOfflineSession();
@@ -584,6 +592,7 @@ export function AppRoutes() {
         user: nextUser,
         outletName: knownOutletName,
         activeShift: previous?.activeShift ?? null,
+        shiftSavedAt: previous?.shiftSavedAt ?? null,
       });
     },
     [outletName],

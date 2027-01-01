@@ -8,10 +8,13 @@ export interface OfflineSessionSnapshot {
   user: PublicUserDto;
   outletName: string;
   activeShift: ShiftDto | null;
-  savedAt: number;
+  /** When the server last confirmed `activeShift`; null until it has. The 24 hours count from here. */
+  shiftSavedAt: number | null;
 }
 
-type OfflineSessionPatch = Partial<Pick<OfflineSessionSnapshot, 'user' | 'outletName' | 'activeShift'>>;
+type OfflineSessionPatch = Partial<
+  Pick<OfflineSessionSnapshot, 'user' | 'outletName' | 'activeShift' | 'shiftSavedAt'>
+>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -25,8 +28,8 @@ function isSnapshot(value: unknown): value is OfflineSessionSnapshot {
     typeof value.user.role === 'string' &&
     typeof value.outletName === 'string' &&
     (value.activeShift === null || isRecord(value.activeShift)) &&
-    typeof value.savedAt === 'number' &&
-    Number.isFinite(value.savedAt)
+    (value.shiftSavedAt === null ||
+      (typeof value.shiftSavedAt === 'number' && Number.isFinite(value.shiftSavedAt)))
   );
 }
 
@@ -43,10 +46,12 @@ export function readOfflineSession(): OfflineSessionSnapshot | null {
 }
 
 /**
- * Merges `patch` into the stored snapshot and stamps it with `now`. A patch with a
- * different user replaces the whole snapshot, so a second person on the same tablet never
- * inherits the previous person's outlet or shift. A patch without a user is ignored when
- * nothing is stored.
+ * Merges `patch` into the stored snapshot. A patch with an `activeShift` is the server's answer
+ * about the shift, so it stamps `shiftSavedAt` with `now`; a patch that only names the user or the
+ * outlet leaves the shift time alone, and a patch that carries its own `shiftSavedAt` (a PIN
+ * switch keeping the saved shift) keeps that one. A patch with a different user replaces the
+ * whole snapshot, so a second person on the same tablet never inherits the previous person's
+ * outlet or shift. A patch without a user is ignored when nothing is stored.
  */
 export function saveOfflineSession(patch: OfflineSessionPatch, now: number = Date.now()): void {
   try {
@@ -56,11 +61,17 @@ export function saveOfflineSession(patch: OfflineSessionPatch, now: number = Dat
 
     const sameUser = current !== null && current.user.id === user.id;
     const base = sameUser ? current : null;
+    const shiftConfirmed = patch.activeShift !== undefined;
     const next: OfflineSessionSnapshot = {
       user,
       outletName: patch.outletName ?? base?.outletName ?? '',
       activeShift: patch.activeShift !== undefined ? patch.activeShift : (base?.activeShift ?? null),
-      savedAt: now,
+      shiftSavedAt:
+        patch.shiftSavedAt !== undefined
+          ? patch.shiftSavedAt
+          : shiftConfirmed
+            ? now
+            : (base?.shiftSavedAt ?? null),
     };
     localStorage.setItem(OFFLINE_SESSION_STORAGE_KEY, JSON.stringify(next));
   } catch {
@@ -77,13 +88,14 @@ export function clearOfflineSession(): void {
 }
 
 /**
- * The snapshot when it is safe to open the cashier screen without the server: fresh
- * (24 hours at most), a shift that was open, and a role that may use the cashier screen.
+ * The snapshot when it is safe to open the cashier screen without the server: a shift the server
+ * confirmed open within the last 24 hours, and a role that may use the cashier screen.
  */
 export function usableOfflineSession(now: number = Date.now()): OfflineSessionSnapshot | null {
   const snapshot = readOfflineSession();
   if (!snapshot) return null;
-  if (now - snapshot.savedAt > OFFLINE_SESSION_MAX_AGE_MS) return null;
+  if (snapshot.shiftSavedAt === null) return null;
+  if (now - snapshot.shiftSavedAt > OFFLINE_SESSION_MAX_AGE_MS) return null;
   if (snapshot.activeShift?.status !== 'OPEN') return null;
   if (snapshot.user.role !== 'OWNER' && snapshot.user.role !== 'CASHIER') return null;
   return snapshot;

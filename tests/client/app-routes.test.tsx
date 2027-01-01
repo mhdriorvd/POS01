@@ -380,9 +380,12 @@ describe('cashier cold start offline', () => {
     };
   }
 
-  /** The snapshot a cashier leaves behind: signed in, with the shift open. */
+  /**
+   * The snapshot a cashier leaves behind: signed in, with the shift open. `shiftSavedAt` is when
+   * the server last confirmed that shift.
+   */
   function seedSnapshot(
-    options: { role?: Role; status?: ShiftDto['status']; savedAt?: number } = {},
+    options: { role?: Role; status?: ShiftDto['status']; shiftSavedAt?: number } = {},
   ) {
     saveOfflineSession(
       {
@@ -390,7 +393,7 @@ describe('cashier cold start offline', () => {
         outletName: 'Kopi Uji',
         activeShift: makeShift(options.status),
       },
-      options.savedAt,
+      options.shiftSavedAt,
     );
   }
 
@@ -473,12 +476,23 @@ describe('cashier cold start offline', () => {
   });
 
   it('shows the session error when the snapshot is 25 hours old', async () => {
-    seedSnapshot({ savedAt: Date.now() - 25 * HOUR_MS });
+    seedSnapshot({ shiftSavedAt: Date.now() - 25 * HOUR_MS });
     mockNetworkDown();
     renderAt('/pos');
 
     expect(await screen.findByText("Couldn't check the cashier session.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('Cashier screen')).not.toBeInTheDocument();
+  });
+
+  it('shows the session error when the snapshot was renewed but the shift was last seen 25 hours ago', async () => {
+    seedSnapshot({ shiftSavedAt: Date.now() - 25 * HOUR_MS });
+    // A later sign-in or session check on the same tablet saves the user again, not the shift.
+    saveOfflineSession({ user: makeUser('CASHIER'), outletName: 'Kopi Uji' });
+    mockNetworkDown();
+    renderAt('/pos');
+
+    expect(await screen.findByText("Couldn't check the cashier session.")).toBeInTheDocument();
     expect(screen.queryByText('Cashier screen')).not.toBeInTheDocument();
   });
 
@@ -535,7 +549,7 @@ describe('cashier cold start offline', () => {
   });
 
   it('keeps the cashier screen up while the connection comes back and the session holds', async () => {
-    seedSnapshot({ savedAt: Date.now() - HOUR_MS });
+    seedSnapshot({ shiftSavedAt: Date.now() - HOUR_MS });
     let reply: 'down' | 'signed-in' = 'down';
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       if (reply === 'down') return Promise.reject(new TypeError('Failed to fetch'));
@@ -546,7 +560,7 @@ describe('cashier cold start offline', () => {
       return Promise.resolve(jsonResponse({ error: 'Tidak ditemukan.', code: 'NOT_FOUND' }, 404));
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
-    const savedBefore = readOfflineSession()!.savedAt;
+    const shiftSeenBefore = readOfflineSession()!.shiftSavedAt;
     renderAt('/pos');
 
     expect(await screen.findByText('Cashier screen')).toBeInTheDocument();
@@ -557,11 +571,40 @@ describe('cashier cold start offline', () => {
     });
 
     await waitFor(() => expect(meCalls(fetchMock)).toBe(2));
-    await waitFor(() => expect(readOfflineSession()!.savedAt).toBeGreaterThan(savedBefore));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
     // The re-check runs quietly: the cashier screen never gives way to "Checking your session...".
     expect(screen.queryByText('Checking your session...')).not.toBeInTheDocument();
     expect(screen.getByText('Cashier screen')).toBeInTheDocument();
     expect(readOfflineSession()?.activeShift?.status).toBe('OPEN');
+    // Only the cashier screen's own shift check renews the shift time, not a session check.
+    expect(readOfflineSession()?.shiftSavedAt).toBe(shiftSeenBefore);
+  });
+
+  it('keeps the cashier screen up when the connection comes back but the server is still out of reach', async () => {
+    seedSnapshot({ shiftSavedAt: Date.now() - 23 * HOUR_MS });
+    const fetchMock = mockNetworkDown();
+    renderAt('/pos');
+
+    const cashierScreen = await screen.findByText('Cashier screen');
+    expect(meCalls(fetchMock)).toBe(1);
+
+    // The shift check ages past 24 hours while the screen is open, then the tablet joins a
+    // Wi-Fi network with no internet: the re-check fails again.
+    saveOfflineSession({ activeShift: makeShift() }, Date.now() - 25 * HOUR_MS);
+    expect(usableOfflineSession()).toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(meCalls(fetchMock)).toBe(2));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    // The same screen stays mounted, so an order in progress is not lost.
+    expect(screen.getByText('Cashier screen')).toBe(cashierScreen);
+    expect(screen.queryByText("Couldn't check the cashier session.")).not.toBeInTheDocument();
   });
 
   it('replaces the snapshot when a second cashier signs in, and clears it on sign out', async () => {
@@ -612,7 +655,8 @@ describe('cashier cold start offline', () => {
       id: 'u-cashier-b',
       name: 'Second cashier',
     };
-    seedSnapshot();
+    const shiftSeenAt = Date.now() - 3 * HOUR_MS;
+    seedSnapshot({ shiftSavedAt: shiftSeenAt });
     mockFetch({ me: () => signedInAs('CASHIER') });
     renderAt('/pos');
 
@@ -630,6 +674,8 @@ describe('cashier cold start offline', () => {
     expect(snapshot?.activeShift?.id).toBe('shift-1');
     expect(snapshot?.activeShift?.status).toBe('OPEN');
     expect(snapshot?.outletName).toBe('Kopi Uji');
+    // The switch does not re-check the shift, so the shift keeps its old time.
+    expect(snapshot?.shiftSavedAt).toBe(shiftSeenAt);
     expect(usableOfflineSession()?.user.id).toBe(second.id);
   });
 });

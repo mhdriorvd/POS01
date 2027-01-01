@@ -50,6 +50,7 @@ function makeShift(status: ShiftDto['status'] = 'OPEN'): ShiftDto {
 }
 
 const T0 = 1_800_000_000_000;
+const HOUR_MS = 60 * 60 * 1000;
 
 describe('offline session snapshot', () => {
   beforeEach(() => {
@@ -66,7 +67,7 @@ describe('offline session snapshot', () => {
     expect(SESSION_CHECK_TIMEOUT_MS).toBe(8000);
   });
 
-  it('merges a later patch into the stored snapshot and moves savedAt', () => {
+  it('merges a later patch into the stored snapshot and stamps the shift when it is saved', () => {
     const user = makeUser('u1');
     const shift = makeShift();
     saveOfflineSession({ user, outletName: 'Azhariv' }, T0);
@@ -76,13 +77,17 @@ describe('offline session snapshot', () => {
       user,
       outletName: 'Azhariv',
       activeShift: shift,
-      savedAt: T0 + 5000,
+      shiftSavedAt: T0 + 5000,
     });
   });
 
-  it('starts with no shift and an empty outlet name when only the user is given', () => {
+  it('starts with no shift, no shift time and an empty outlet name when only the user is given', () => {
     saveOfflineSession({ user: makeUser('u1') }, T0);
-    expect(readOfflineSession()).toMatchObject({ outletName: '', activeShift: null, savedAt: T0 });
+    expect(readOfflineSession()).toMatchObject({
+      outletName: '',
+      activeShift: null,
+      shiftSavedAt: null,
+    });
   });
 
   it('replaces the whole snapshot when a different user is saved', () => {
@@ -94,11 +99,11 @@ describe('offline session snapshot', () => {
       user: userB,
       outletName: '',
       activeShift: null,
-      savedAt: T0 + 1000,
+      shiftSavedAt: null,
     });
   });
 
-  it('keeps the other fields when the same user is saved again', () => {
+  it('keeps the other fields and the shift time when the same user is saved again', () => {
     const shift = makeShift();
     saveOfflineSession({ user: makeUser('u1'), outletName: 'Azhariv', activeShift: shift }, T0);
     const renamed = { ...makeUser('u1'), name: 'Renamed' };
@@ -108,14 +113,33 @@ describe('offline session snapshot', () => {
       user: renamed,
       outletName: 'Azhariv',
       activeShift: shift,
-      savedAt: T0 + 1000,
+      shiftSavedAt: T0,
     });
   });
 
-  it('lets a patch set the shift back to null', () => {
+  it('keeps the shift time on an outlet-only patch', () => {
+    saveOfflineSession({ user: makeUser('u1'), activeShift: makeShift() }, T0);
+    saveOfflineSession({ outletName: 'Azhariv' }, T0 + 1000);
+    expect(readOfflineSession()).toMatchObject({ outletName: 'Azhariv', shiftSavedAt: T0 });
+  });
+
+  it('lets a patch set the shift back to null, stamped as a shift check', () => {
     saveOfflineSession({ user: makeUser('u1'), activeShift: makeShift() }, T0);
     saveOfflineSession({ activeShift: null }, T0 + 1000);
-    expect(readOfflineSession()?.activeShift).toBeNull();
+    expect(readOfflineSession()).toMatchObject({ activeShift: null, shiftSavedAt: T0 + 1000 });
+  });
+
+  it('carries an explicit shift time over instead of stamping a new one', () => {
+    const shift = makeShift();
+    saveOfflineSession({ user: makeUser('u1'), activeShift: shift }, T0);
+    // What a PIN switch does: a new person, the same open shift, the time it was last confirmed.
+    saveOfflineSession({ user: makeUser('u2'), activeShift: shift, shiftSavedAt: T0 }, T0 + 20 * HOUR_MS);
+
+    expect(readOfflineSession()).toMatchObject({
+      user: { id: 'u2' },
+      activeShift: shift,
+      shiftSavedAt: T0,
+    });
   });
 
   it('ignores a patch without a user when nothing is stored', () => {
@@ -142,6 +166,19 @@ describe('offline session snapshot', () => {
     expect(readOfflineSession()).toBeNull();
   });
 
+  it('reads null for a snapshot saved before the shift time existed or with a bad shift time', () => {
+    const stored = { user: makeUser('u1'), outletName: 'Azhariv', activeShift: makeShift() };
+
+    localStorage.setItem(OFFLINE_SESSION_STORAGE_KEY, JSON.stringify({ ...stored, savedAt: T0 }));
+    expect(readOfflineSession()).toBeNull();
+
+    localStorage.setItem(
+      OFFLINE_SESSION_STORAGE_KEY,
+      JSON.stringify({ ...stored, shiftSavedAt: 'yesterday' }),
+    );
+    expect(readOfflineSession()).toBeNull();
+  });
+
   it('does not throw when storage fails', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('Quota exceeded', 'QuotaExceededError');
@@ -165,10 +202,46 @@ describe('usableOfflineSession', () => {
     localStorage.clear();
   });
 
-  it('accepts a snapshot exactly 24 hours old and rejects one 1 ms older', () => {
+  it('accepts a shift confirmed exactly 24 hours ago and rejects one 1 ms older', () => {
     saveOfflineSession({ user: makeUser('u1'), activeShift: makeShift() }, T0);
     expect(usableOfflineSession(T0 + OFFLINE_SESSION_MAX_AGE_MS)).not.toBeNull();
     expect(usableOfflineSession(T0 + OFFLINE_SESSION_MAX_AGE_MS + 1)).toBeNull();
+  });
+
+  it('counts the 24 hours from the last shift check, not from the last time the user was saved', () => {
+    saveOfflineSession({ user: makeUser('u1'), activeShift: makeShift() }, T0);
+    // The owner's phone keeps re-checking the session on another page, with no shift check.
+    saveOfflineSession({ user: makeUser('u1') }, T0 + 20 * HOUR_MS);
+    saveOfflineSession({ outletName: 'Azhariv' }, T0 + 21 * HOUR_MS);
+
+    expect(usableOfflineSession(T0 + 25 * HOUR_MS)).toBeNull();
+  });
+
+  it('renews the 24 hours when the shift is confirmed again', () => {
+    saveOfflineSession({ user: makeUser('u1'), activeShift: makeShift() }, T0);
+    saveOfflineSession({ activeShift: makeShift() }, T0 + 20 * HOUR_MS);
+
+    expect(usableOfflineSession(T0 + 25 * HOUR_MS)).not.toBeNull();
+    expect(usableOfflineSession(T0 + 44 * HOUR_MS)).not.toBeNull();
+    expect(usableOfflineSession(T0 + 44 * HOUR_MS + 1)).toBeNull();
+  });
+
+  it('keeps counting from the old shift check across a PIN switch', () => {
+    const shift = makeShift();
+    saveOfflineSession({ user: makeUser('u1'), activeShift: shift }, T0);
+    const previous = readOfflineSession()!;
+    saveOfflineSession(
+      { user: makeUser('u2'), activeShift: previous.activeShift, shiftSavedAt: previous.shiftSavedAt },
+      T0 + 20 * HOUR_MS,
+    );
+
+    expect(usableOfflineSession(T0 + 23 * HOUR_MS)?.user.id).toBe('u2');
+    expect(usableOfflineSession(T0 + 25 * HOUR_MS)).toBeNull();
+  });
+
+  it('is not usable without a shift time', () => {
+    saveOfflineSession({ user: makeUser('u1') }, T0);
+    expect(usableOfflineSession(T0)).toBeNull();
   });
 
   it('needs an open shift', () => {

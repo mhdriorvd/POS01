@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { AppRoutes, RoleHome } from '../../src/client/App';
 import type { PosPageProps } from '../../src/client/features/pos/PosPage';
 import { setUnauthorizedHandler, type PublicUserDto, type ShiftDto } from '../../src/client/lib/api';
@@ -136,6 +136,8 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   setUnauthorizedHandler(null);
   localStorage.clear();
+  // The document head is shared between tests, so a manifest link must not leak into the next one.
+  document.querySelectorAll('link[rel="manifest"]').forEach((link) => link.remove());
   vi.restoreAllMocks();
 });
 
@@ -165,6 +167,49 @@ describe('AppRoutes staff session check', () => {
       await screen.findByRole('heading', { level: 1, name: 'Sign in to your account' }),
     ).toBeInTheDocument();
     expect(calledUrls(fetchMock).filter((url) => url.startsWith('/api/auth/me'))).toHaveLength(1);
+  });
+});
+
+describe('AppRoutes manifest link', () => {
+  it('gives a customer opening the QR menu directly no manifest link', async () => {
+    const fetchMock = mockFetch();
+    renderAt('/m/a01?t=tok');
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(document.querySelector('link[rel="manifest"]')).toBeNull();
+  });
+
+  it('links the manifest on the staff sign-in page', async () => {
+    mockFetch();
+    renderAt('/login');
+
+    await screen.findByRole('heading', { level: 1, name: 'Sign in to your account' });
+    expect(document.querySelectorAll('link[rel="manifest"]')).toHaveLength(1);
+  });
+
+  it('drops the manifest link when the route moves from a staff page to the QR menu', async () => {
+    mockFetch();
+    function GoToMenu() {
+      const navigate = useNavigate();
+      return (
+        <button type="button" onClick={() => navigate('/m/a01?t=tok')}>
+          Test open menu
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <AppRoutes />
+        <GoToMenu />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('heading', { level: 1, name: 'Sign in to your account' });
+    expect(document.querySelectorAll('link[rel="manifest"]')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test open menu' }));
+
+    await waitFor(() => expect(document.querySelector('link[rel="manifest"]')).toBeNull());
   });
 });
 

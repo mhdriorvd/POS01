@@ -36,6 +36,7 @@ import {
   saveOfflineSession,
   usableOfflineSession,
 } from './lib/offlineSession';
+import { syncManifestLink } from './lib/pwa';
 import { roleHomePath } from './lib/roleHome';
 import { APP_NAME, pageTitle } from '../shared/brand';
 
@@ -462,6 +463,12 @@ export function AppRoutes() {
   // Guest QR menu (/m/...) never uses a staff session, so checking it there
   // only produces a 401 in the customer's browser console.
   const isGuestRoute = location.pathname.startsWith('/m/');
+
+  // Only staff pages offer the app to install; the guest QR menu never does.
+  useEffect(() => {
+    syncManifestLink(location.pathname);
+  }, [location.pathname]);
+
   const sessionCheckedRef = useRef(false);
   const [user, setUser] = useState<PublicUserDto | null>(null);
   const [outletName, setOutletName] = useState('');

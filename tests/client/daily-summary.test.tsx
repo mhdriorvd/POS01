@@ -955,3 +955,40 @@ describe('Daily summary voids and refunds', () => {
     expect(screen.getByRole('heading', { level: 2, name: /finances/i })).toBeInTheDocument();
   });
 });
+
+describe('Daily summary menu sold donut', () => {
+  it('splits the day\'s item sales by menu category beside the hourly chart, compared with the day before', async () => {
+    summaryByDay[YESTERDAY] = makeSummary({
+      salesByCategory: [
+        { categoryId: 'c-coffee', categoryName: 'Coffee', sortOrder: 1, qtySold: 20, itemSalesRp: 300000 },
+        { categoryId: 'c-food', categoryName: 'Food', sortOrder: 2, qtySold: 8, itemSalesRp: 100000 },
+      ],
+    });
+    summaryByDay[TWO_DAYS_AGO] = makeSummary({
+      salesByCategory: [
+        { categoryId: 'c-coffee', categoryName: 'Coffee', sortOrder: 1, qtySold: 10, itemSalesRp: 200000 },
+        { categoryId: 'c-food', categoryName: 'Food', sortOrder: 2, qtySold: 8, itemSalesRp: 100000 },
+      ],
+    });
+    renderPage(`/admin?date=${YESTERDAY}`);
+    await waitForLoaded();
+
+    const card = screen.getByRole('region', { name: `Menu sold on ${formatDayLabel(YESTERDAY)}` });
+    expect(within(card).getByText('Rp400.000')).toBeInTheDocument();
+    const legend = within(card).getByRole('table');
+    const rows = within(legend).getAllByRole('row').slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/^Coffee.*Rp300\.000.*75%.*\+50%$/),
+      expect.stringMatching(/^Food.*Rp100\.000.*25%.*0%$/),
+    ]);
+  });
+
+  it('leaves the donut out on a day with no transactions', async () => {
+    summaryByDay[TODAY] = makeEmptySummary();
+    renderPage();
+    await waitForLoaded();
+
+    expect(screen.queryByRole('region', { name: 'Menu sold today' })).toBeNull();
+    expect(screen.getByText('No hourly orders to show yet today.')).toBeInTheDocument();
+  });
+});

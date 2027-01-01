@@ -366,8 +366,10 @@ describe('DailyDecisionDashboard Anti-Slop compliance (RF-4.5)', () => {
     const figure = screen.getByRole('figure');
     expect(within(figure).getByText('Orders by hour today')).toBeInTheDocument();
     const chartSvg = figure.querySelector('svg[role="img"]');
-    // Capped at its intrinsic width so the 13px labels never scale up on a wide card
-    expect(chartSvg).toHaveStyle({ maxWidth: '480px' });
+    // Drawn at its own size (width = viewBox width), so the 13px labels are never scaled
+    const width = chartSvg?.getAttribute('width');
+    expect(Number(width)).toBeGreaterThan(0);
+    expect(chartSvg?.getAttribute('viewBox')).toBe(`0 0 ${width} ${chartSvg?.getAttribute('height')}`);
     const rect = figure.querySelector('rect');
     expect(rect).not.toBeNull();
     expect(rect?.getAttribute('class')).toContain('fill-[var(--color-ink)]');

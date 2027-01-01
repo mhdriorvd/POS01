@@ -22,6 +22,11 @@ export interface DonutChartProps {
   slices: DonutSlice[];
   /** Adds the `vs previous period` column to the legend. */
   showPrevious: boolean;
+  /**
+   * Puts the legend under the ring at every width. For a card too narrow to hold the ring and the
+   * legend side by side, where the wrap would otherwise leave the legend squeezed beside the ring.
+   */
+  stacked?: boolean;
 }
 
 const EMPTY_MESSAGE = 'No sales in this date range.';
@@ -85,7 +90,13 @@ const HEADER_CLASS = 'px-2 py-2 text-right font-semibold';
  * numbers, so the colours never stand alone. Shares are of the positive amounts only, so a slice with
  * a net refund does not shrink the others.
  */
-export function DonutChart({ ariaTitle, centerLabel, slices, showPrevious }: DonutChartProps) {
+export function DonutChart({
+  ariaTitle,
+  centerLabel,
+  slices,
+  showPrevious,
+  stacked = false,
+}: DonutChartProps) {
   const { containerRef, tooltip, markProps } = useChartTooltip<HTMLDivElement>();
 
   const totalRp = slices.reduce((sum, slice) => sum + Math.max(0, slice.valueRp), 0);
@@ -104,7 +115,14 @@ export function DonutChart({ ariaTitle, centerLabel, slices, showPrevious }: Don
   });
 
   return (
-    <div ref={containerRef} className="relative flex flex-wrap items-center gap-5">
+    <div
+      ref={containerRef}
+      className={
+        stacked
+          ? 'relative flex flex-col items-center gap-5'
+          : 'relative flex flex-wrap items-center gap-5'
+      }
+    >
       <svg
         role="img"
         aria-label={`${ariaTitle}. ${totalText} in total.`}
@@ -150,7 +168,11 @@ export function DonutChart({ ariaTitle, centerLabel, slices, showPrevious }: Don
 
       {/* The table scrolls inside its own box when the card is narrower than its columns (a phone, or
           a tablet without the sidebar), so it never pushes past the card or the page */}
-      <div className="min-w-[16rem] flex-1 overflow-x-auto">
+      <div
+        className={
+          stacked ? 'w-full overflow-x-auto' : 'min-w-[16rem] flex-1 overflow-x-auto'
+        }
+      >
         <table className="w-full border-collapse text-left text-meta tabular-nums">
           <caption className="sr-only">{ariaTitle}</caption>
           <thead>

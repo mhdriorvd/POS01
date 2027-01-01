@@ -2,11 +2,14 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle, Clock, WarningCircle } from '@phosphor-icons/react';
 import type {
+  CategorySalesDto,
   ProductPerformanceItemDto,
   ShiftSummaryDto,
   VoidRefundEntryDto,
 } from '../../lib/api';
 import { countLabel, formatRupiah } from '../../lib/format';
+import { groupCategories } from './categoryGroups';
+import { DonutChart, type DonutSlice } from './DonutChart';
 import { paymentMethodLabel } from './PaymentMethodsCard';
 import { formatWibTime } from './reportDates';
 
@@ -360,5 +363,54 @@ export function DayShiftsList({ shifts, dayLabel, historyHref }: DayShiftsListPr
         See shift history
       </Link>
     </div>
+  );
+}
+
+export interface MenuSalesDonutCardProps {
+  categories: CategorySalesDto[];
+  /** The day compared with. `null` when it could not be loaded; the legend then has no change column. */
+  previousCategories: CategorySalesDto[] | null;
+  isToday: boolean;
+  dayLabel: string;
+  className?: string;
+}
+
+/** The day's item sales split by menu category: the five largest and Other. */
+export function MenuSalesDonutCard({
+  categories,
+  previousCategories,
+  isToday,
+  dayLabel,
+  className,
+}: MenuSalesDonutCardProps) {
+  const groups = groupCategories(categories, previousCategories);
+  const slices: DonutSlice[] = groups.map((group) => ({
+    key: group.key,
+    label: group.label,
+    valueRp: group.currentRp,
+    previousRp: group.previousRp ?? undefined,
+    color: group.color,
+  }));
+  return (
+    <section
+      aria-labelledby="heading-daily-menu-sales"
+      className={['min-w-0', CARD_CLASS, className].filter(Boolean).join(' ')}
+    >
+      <h2 id="heading-daily-menu-sales" className={CARD_TITLE_CLASS}>
+        {isToday ? 'Menu sold today' : `Menu sold on ${dayLabel}`}
+      </h2>
+      <p className="mt-0.5 text-body text-[var(--color-text-secondary)]">
+        Item sales by menu category, before discounts.
+      </p>
+      <div className="mt-4">
+        <DonutChart
+          ariaTitle="Menu sold by category"
+          centerLabel="Item sales"
+          slices={slices}
+          showPrevious={previousCategories !== null && slices.length > 0}
+          stacked
+        />
+      </div>
+    </section>
   );
 }

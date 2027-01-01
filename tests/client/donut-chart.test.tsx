@@ -131,6 +131,25 @@ describe('DonutChart', () => {
     expect(box).not.toContainElement(chart() as unknown as HTMLElement);
   });
 
+  it('puts the legend under the ring when stacked, full width and still scrolling in its own box', () => {
+    render(
+      <DonutChart
+        ariaTitle="Menu sold by category"
+        centerLabel="Item sales"
+        slices={SLICES}
+        showPrevious
+        stacked
+      />,
+    );
+
+    const box = screen.getByRole('table').parentElement as HTMLElement;
+    expect(box).toHaveClass('w-full', 'overflow-x-auto');
+    expect(box).not.toHaveClass('min-w-[16rem]');
+    // Ring and legend sit in one column, not a wrapping row
+    expect(box.parentElement).toHaveClass('flex-col');
+    expect(box.parentElement).not.toHaveClass('flex-wrap');
+  });
+
   it('drops the previous period column when there is nothing to compare with', () => {
     renderDonut(SLICES, false);
 

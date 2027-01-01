@@ -39,10 +39,12 @@ import {
 import {
   BestSellersCard,
   DayShiftsList,
+  MenuSalesDonutCard,
   renderShiftVariance,
   VoidsRefundsCard,
 } from './DailySummaryCards';
 import { PaymentMethodsCard } from './PaymentMethodsCard';
+import { useMeasuredWidth } from './useMeasuredWidth';
 import { ProfitLossList } from './ProfitLossList';
 import { SalesHeadline } from './SalesHeadline';
 
@@ -92,7 +94,16 @@ export interface HourlyOrdersChartProps {
   title?: string;
   buckets: HourlyOrderBucketDto[];
   emptyMessage?: string;
+  className?: string;
 }
+
+const HOURLY_PADDING_LEFT = 40;
+const HOURLY_PADDING_RIGHT = 24;
+/** Below this a column is too narrow for its bar and count; the chart scrolls instead. */
+const HOURLY_MIN_SLOT = 28;
+/** An hour label such as `08:00` needs this much room; narrower columns label every other hour. */
+const HOURLY_LABEL_SLOT = 46;
+const HOURLY_MAX_BAR = 40;
 
 function getErrorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
@@ -123,9 +134,11 @@ export function HourlyOrdersChart({
   title = 'Orders by hour today',
   buckets,
   emptyMessage = 'No hourly orders to show yet today.',
+  className,
 }: HourlyOrdersChartProps) {
   const [showTable, setShowTable] = useState(false);
   const tableId = useId();
+  const { ref: chartBoxRef, width: boxWidth } = useMeasuredWidth<HTMLDivElement>();
 
   const maxCount = buckets.reduce((max, bucket) => Math.max(max, bucket.count), 0);
   const totalOrders = buckets.reduce((sum, bucket) => sum + bucket.count, 0);
@@ -134,13 +147,19 @@ export function HourlyOrdersChart({
       ? buckets.reduce((best, bucket) => (bucket.count > best.count ? bucket : best), buckets[0])
       : null;
 
-  const slotWidth = 64;
-  const chartPaddingLeft = 40;
-  const chartPaddingRight = 24;
+  // The chart fills its card: each hour gets an equal column of the measured width, at real size,
+  // so the labels stay 13px whether the card is full width or half of it.
+  const chartPaddingLeft = HOURLY_PADDING_LEFT;
+  const chartPaddingRight = HOURLY_PADDING_RIGHT;
   const chartPaddingTop = 32;
   const chartPaddingBottom = 38;
   const plotHeight = 168;
-  const chartWidth = Math.max(480, chartPaddingLeft + chartPaddingRight + buckets.length * slotWidth);
+  const columns = Math.max(1, buckets.length);
+  const minChartWidth = chartPaddingLeft + chartPaddingRight + columns * HOURLY_MIN_SLOT;
+  const chartWidth = Math.max(minChartWidth, boxWidth);
+  const slotWidth = (chartWidth - chartPaddingLeft - chartPaddingRight) / columns;
+  const barWidth = Math.min(HOURLY_MAX_BAR, Math.max(12, Math.round(slotWidth * 0.55)));
+  const labelEvery = slotWidth >= HOURLY_LABEL_SLOT ? 1 : 2;
   const chartHeight = chartPaddingTop + plotHeight + chartPaddingBottom;
   const baselineY = chartPaddingTop + plotHeight;
 
@@ -191,7 +210,14 @@ export function HourlyOrdersChart({
   );
 
   return (
-    <figure className="rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]">
+    <figure
+      className={[
+        'min-w-0 rounded-[var(--radius-lg)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-card)]',
+        className,
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <figcaption className="text-title font-bold text-[var(--color-text-primary)]">
           {title}
@@ -221,14 +247,14 @@ export function HourlyOrdersChart({
         </>
       ) : (
         <>
-          <div className="mt-4 overflow-x-auto">
-            {/* maxWidth = intrinsic width, so the 13px labels never scale up on a wide card */}
+          <div ref={chartBoxRef} className="mt-4 overflow-x-auto">
             <svg
               role="img"
               aria-label={svgSummaryLabel}
+              width={chartWidth}
+              height={chartHeight}
               viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-              className="h-auto w-full min-w-[440px]"
-              style={{ maxWidth: chartWidth }}
+              className="block"
             >
               <line
                 x1={chartPaddingLeft}
@@ -265,7 +291,6 @@ export function HourlyOrdersChart({
                 0
               </text>
               {buckets.map((bucket, idx) => {
-                const barWidth = 34;
                 const centerX = chartPaddingLeft + idx * slotWidth + slotWidth / 2;
                 const barHeight =
                   maxCount > 0 ? Math.max(bucket.count > 0 ? 6 : 0, Math.round((bucket.count / maxCount) * plotHeight)) : 0;
@@ -291,15 +316,17 @@ export function HourlyOrdersChart({
                     >
                       {bucket.count}
                     </text>
-                    <text
-                      x={centerX}
-                      y={baselineY + 24}
-                      textAnchor="middle"
-                      className="fill-[var(--color-text-secondary)]"
-                      fontSize="13"
-                    >
-                      {bucket.label}
-                    </text>
+                    {idx % labelEvery === 0 ? (
+                      <text
+                        x={centerX}
+                        y={baselineY + 24}
+                        textAnchor="middle"
+                        className="fill-[var(--color-text-secondary)]"
+                        fontSize="13"
+                      >
+                        {bucket.label}
+                      </text>
+                    ) : null}
                   </g>
                 );
               })}
@@ -646,14 +673,26 @@ export function DailyDecisionDashboardView({
         )}
       </section>
 
-      {/* Blok 4: Grafik Jam Ramai */}
-      <HourlyOrdersChart
-        title={isToday ? 'Orders by hour today' : `Orders by hour on ${dayLabel}`}
-        emptyMessage={
-          isToday ? 'No hourly orders to show yet today.' : `No hourly orders on ${dayLabel}.`
-        }
-        buckets={summary.hourlyOrderCounts}
-      />
+      {/* Blok 4: Grafik Jam Ramai, with the menu sold beside it once there are sales */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <HourlyOrdersChart
+          title={isToday ? 'Orders by hour today' : `Orders by hour on ${dayLabel}`}
+          emptyMessage={
+            isToday ? 'No hourly orders to show yet today.' : `No hourly orders on ${dayLabel}.`
+          }
+          buckets={summary.hourlyOrderCounts}
+          className={payments && hasTransactions ? 'xl:col-span-7' : 'xl:col-span-12'}
+        />
+        {payments && hasTransactions ? (
+          <MenuSalesDonutCard
+            categories={payments.summary.salesByCategory}
+            previousCategories={payments.previous ? payments.previous.salesByCategory : null}
+            isToday={isToday}
+            dayLabel={dayLabel}
+            className="xl:col-span-5"
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

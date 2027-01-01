@@ -4,6 +4,7 @@ import { SignIn, Storefront, WarningCircle } from '@phosphor-icons/react';
 import { Button } from '../../components/ui/Button';
 import { LabeledInput } from '../../components/ui/LabeledInput';
 import { ApiError, authApi, type LoginBrandingDto, type PublicUserDto } from '../../lib/api';
+import { landingPathAfterLogin } from '../../lib/roleHome';
 import { useLoginBranding } from './loginBranding';
 import { APP_NAME, pageTitle } from '../../../shared/brand';
 
@@ -99,17 +100,8 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       const result = await authApi.login(trimmedEmail, password);
       onLoginSuccess(result.user);
 
-      const stateFrom = (location.state as { from?: string } | null)?.from;
-      if (result.user.role === 'OWNER') {
-        const target =
-          typeof stateFrom === 'string' &&
-          (stateFrom === '/admin' || stateFrom.startsWith('/admin/'))
-            ? stateFrom
-            : '/admin/inventory';
-        navigate(target, { replace: true });
-      } else {
-        navigate('/pos', { replace: true });
-      }
+      const stateFrom = (location.state as { from?: unknown } | null)?.from;
+      navigate(landingPathAfterLogin(result.user.role, stateFrom), { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setServerError(err.message);

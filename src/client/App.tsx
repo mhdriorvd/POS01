@@ -28,6 +28,7 @@ import {
   settingsApi,
   type PublicUserDto,
 } from './lib/api';
+import { roleHomePath } from './lib/roleHome';
 import { APP_NAME, pageTitle } from '../shared/brand';
 
 function RoutePlaceholder({
@@ -70,6 +71,75 @@ function RoutePlaceholder({
       </main>
     </div>
   );
+}
+
+/**
+ * The `/` route: sends a signed-in person to their own screen and everyone else to sign-in.
+ * `offlineUser` is the saved cashier session used when the server cannot be reached.
+ */
+export function RoleHome({
+  user,
+  checking,
+  authError,
+  offlineUser,
+  onRetry,
+}: {
+  user: PublicUserDto | null;
+  checking: boolean;
+  authError: string;
+  offlineUser: PublicUserDto | null;
+  onRetry: () => void;
+}) {
+  useEffect(() => {
+    if (checking) {
+      document.title = pageTitle('Checking session');
+    } else if (authError && !offlineUser) {
+      document.title = pageTitle('Session check failed');
+    }
+  }, [checking, authError, offlineUser]);
+
+  if (checking) {
+    return (
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
+      >
+        <div className="w-full">
+          <StateView status="loading" title="Checking your session..." />
+        </div>
+      </main>
+    );
+  }
+
+  if (authError) {
+    if (offlineUser) {
+      return <Navigate to="/pos" replace />;
+    }
+    return (
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4"
+      >
+        <div className="w-full">
+          <StateView
+            status="error"
+            title="Couldn't check your session."
+            description={authError}
+            actionLabel="Try again"
+            onAction={onRetry}
+          />
+        </div>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <Navigate to={roleHomePath(user.role)} replace />;
 }
 
 export function PosGuard({
@@ -446,7 +516,18 @@ export function AppRoutes() {
 
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/admin/inventory" replace />} />
+      <Route
+        path="/"
+        element={
+          <RoleHome
+            user={user}
+            checking={checking}
+            authError={authError}
+            offlineUser={null}
+            onRetry={() => void loadSession()}
+          />
+        }
+      />
       <Route
         path="/login"
         element={<LoginPage onLoginSuccess={(u) => void handleLoginSuccess(u)} />}
